@@ -22,6 +22,7 @@ const IS_EDITABLE: &str = include_str!("../js/is_editable.js");
 const SCROLL_INTO_VIEW: &str = include_str!("../js/scroll_into_view_if_needed.js");
 const MEASURE_DRIFT: &str = include_str!("../js/measure_drift.js");
 const CLICK_POINT: &str = include_str!("../js/click_point.js");
+const SEES_MOUSE: &str = include_str!("../js/sees_mouse.js");
 const READ_CHECKED: &str = include_str!("../js/read_checked_state.js");
 const FILL: &str = include_str!("../js/fill.js");
 const SELECT_OPTIONS: &str = include_str!("../js/select_options.js");
@@ -665,8 +666,42 @@ impl Locator {
 
     async fn center(&self, handle: &ElementHandle) -> Result<(f64, f64)> {
         let ClickPoint { x, y, .. } = self.eval(handle, CLICK_POINT, &[]).await?;
-        let (ox, oy) = self.resolve_frame().await?.origin().await?;
-        Ok((x + ox, y + oy))
+        let frame = self.resolve_frame().await?;
+        let (ox, oy) = frame.origin().await?;
+        let (x, y) = (x + ox, y + oy);
+        if frame.is_out_of_process() {
+            self.wait_for_mouse(handle, x, y).await?;
+        }
+        Ok((x, y))
+    }
+
+    /// Moves the mouse to a point until the frame there hears of it. Chrome gives the mouse to the
+    /// outer page until a frame in another process was drawn, and a click would be lost.
+    async fn wait_for_mouse(&self, handle: &ElementHandle, x: f64, y: f64) -> Result<()> {
+        // A page can keep the mouse to itself, so this does not wait for ever.
+        let limit = [Value::from(1000)];
+        let seen = self.eval::<bool>(handle, SEES_MOUSE, &limit);
+        tokio::pin!(seen);
+        let mut moves = 0;
+        loop {
+            // Only a mouse that moves is heard of.
+            let aside = f64::from(moves % 2);
+            moves += 1;
+            let nudge = async {
+                self.page.mouse().move_to(x + aside, y, 1).await?;
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                Ok::<_, Error>(())
+            };
+            tokio::select! {
+                // The frame listens before the mouse moves.
+                biased;
+                seen = &mut seen => {
+                    seen?;
+                    return Ok(());
+                }
+                nudged = nudge => nudged?,
+            }
+        }
     }
 
     /// Clicks the element's center.

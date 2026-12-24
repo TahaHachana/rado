@@ -117,6 +117,34 @@ async fn cross_origin_iframe_runs_out_of_process() -> rado_cdp::Result<()> {
     Ok(())
 }
 
+/// Chrome gives the mouse to the outer page until a frame in another process was drawn.
+#[tokio::test(flavor = "multi_thread")]
+async fn clicks_reach_a_cross_origin_iframe_that_just_appeared() -> rado_cdp::Result<()> {
+    let page = common::page().await?;
+    let base = serve(&[("/", 200, "<p>outer</p>"), ("/inner", 200, BUTTON)]).await;
+    page.goto(&base).await?;
+    let mut lost = 0;
+    for i in 0..10 {
+        // A site of its own, and so a process of its own.
+        page.evaluate::<()>(&format!(
+            "(() => {{
+                document.querySelector('iframe')?.remove();
+                const f = document.createElement('iframe');
+                f.id = 'f';
+                f.src = 'http://site{i}.localhost:' + location.port + '/inner';
+                document.body.append(f);
+            }})()",
+        ))
+        .await?;
+        let button = page.frame_locator("#f").locator("#b");
+        button.click().await?;
+        let clicked = expect(&button).with_timeout(std::time::Duration::from_secs(1));
+        lost += usize::from(clicked.to_have_text("clicked").await.is_err());
+    }
+    assert_eq!(lost, 0);
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn frames_navigate_and_detach() -> rado_cdp::Result<()> {
     let page = common::page().await?;
