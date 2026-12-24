@@ -1,0 +1,47 @@
+{
+  "rado": 1,
+  "name": "form",
+  "inputs": {
+    "site": { "type": "string", "default": "http://localhost:8000" },
+    "from": { "type": "string", "default": "Bern" },
+    "to": { "type": "string", "default": "Zürich" },
+    "day": { "type": "string", "default": "2026-12-24" }
+  },
+  "output": {
+    "trip": { "type": "string" },
+    "options": { "type": "string" },
+    "time": { "type": "string" },
+    "price": { "type": "number" }
+  },
+  "steps": [
+    { "id": "open", "do": "goto", "url": "${input.site}/form.html" },
+    { "id": "from", "do": "fill", "at": "[name=from]", "value": "${input.from}" },
+    { "id": "to", "do": "fill", "at": "[name=to]", "value": "${input.to}" },
+    { "id": "day", "do": "fill", "at": "[name=day]", "value": "${input.day}" },
+    { "id": "class", "do": "select", "at": "[name=class]", "option": "first", "closest": true },
+    { "id": "bike", "do": "check", "at": "[name=bike]" },
+    { "id": "earliest", "do": "check", "at": "[name=sort][value=time]" },
+    { "id": "search", "do": "click", "at": "button" },
+    {
+      "id": "trip",
+      "do": "extract",
+      "fields": { "trip": { "at": "h1" }, "options": { "at": "#options" } }
+    },
+    {
+      "id": "trains",
+      "do": "each",
+      "at": "tbody tr",
+      "steps": [
+        {
+          "id": "read",
+          "do": "extract",
+          "fields": {
+            "time": { "at": "td:first" },
+            "price": { "at": "td:last", "clean": [{ "replace": ["[^0-9.]", ""] }] }
+          }
+        },
+        { "id": "save", "do": "emit" }
+      ]
+    }
+  ]
+}

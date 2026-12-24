@@ -36,9 +36,9 @@ pub fn run(args: &Args) -> ExitCode {
         },
     };
     if args.json {
-        println!("{docs}");
+        crate::output::print(format_args!("{docs}\n"));
     } else {
-        print!("{text}");
+        crate::output::print(format_args!("{text}"));
     }
     ExitCode::SUCCESS
 }

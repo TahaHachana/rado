@@ -262,6 +262,21 @@ fn stp_1_skip_is_only_for_loops() {
 }
 
 #[test]
+fn val_3_there_are_no_expressions() {
+    for text in [
+        "${input.x + 1}",
+        "${1}",
+        "${input.x.length}",
+        "${row.x || 1}",
+        "${f()}",
+    ] {
+        let found = problems(json!([{ "id": "a", "do": "goto", "url": text }]));
+        assert_eq!(found.len(), 1, "{text}: {found:?}");
+        assert!(found[0].contains("unknown reference"), "{found:?}");
+    }
+}
+
+#[test]
 fn val_2_references_must_be_declared() {
     assert_eq!(
         problems(json!([

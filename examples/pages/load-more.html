@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>News</title>
+
+<h1>News</h1>
+<ul id="news"></ul>
+<button id="more">Load more</button>
+<script type="module">
+  const list = document.querySelector('#news');
+  let news;
+  const more = async (count) => {
+    news ??= await (await fetch('news.json')).json();
+    for (const { title, day } of news.splice(0, count)) {
+      list.insertAdjacentHTML('beforeend', `<li><h2>${title}</h2><time datetime="${day}">${day}</time></li>`);
+    }
+  };
+  const button = document.querySelector('#more');
+  button.onclick = async () => {
+    button.disabled = true;
+    await more(3);
+    button.disabled = false;
+    if (!news.length) button.hidden = true;
+  };
+  await more(3);
+</script>

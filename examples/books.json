@@ -1,0 +1,54 @@
+{
+  "rado": 1,
+  "name": "books",
+  "inputs": { "maxPages": { "type": "integer", "default": 2 } },
+  "output": {
+    "title": { "type": "string", "required": true },
+    "price": { "type": "number" },
+    "url": { "type": "url" },
+    "description": { "type": "string" }
+  },
+  "steps": [
+    { "id": "open", "do": "goto", "url": "https://books.toscrape.com/" },
+    {
+      "id": "pages",
+      "do": "paginate",
+      "next": "li.next a",
+      "max": "${input.maxPages}",
+      "steps": [
+        {
+          "id": "books",
+          "do": "each",
+          "at": "article.product_pod",
+          "steps": [
+            {
+              "id": "card",
+              "do": "extract",
+              "fields": {
+                "title": { "at": "h3 a", "get": "attr:title" },
+                "price": { "at": ".price_color", "clean": [{ "replace": ["[^0-9.]", ""] }] },
+                "url": { "at": "h3 a", "get": "attr:href" }
+              }
+            },
+            {
+              "id": "detail",
+              "do": "visit",
+              "url": "${row.url}",
+              "onError": "continue",
+              "steps": [
+                {
+                  "id": "desc",
+                  "do": "extract",
+                  "fields": {
+                    "description": { "at": "#product_description:next", "optional": true }
+                  }
+                }
+              ]
+            },
+            { "id": "save", "do": "emit" }
+          ]
+        }
+      ]
+    }
+  ]
+}

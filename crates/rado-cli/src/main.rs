@@ -47,7 +47,7 @@ fn main() -> ExitCode {
         Command::Check(bot) => check(&bot),
         Command::Fmt { bot, check } => fmt(&bot, check),
         Command::Schema => {
-            println!("{:#}", rado_bot::schema());
+            crate::output::print(format_args!("{:#}\n", rado_bot::schema()));
             Ok(ExitCode::SUCCESS)
         }
         Command::Steps(args) => Ok(steps::run(&args)),
@@ -58,9 +58,9 @@ fn main() -> ExitCode {
 fn check(bot: &file::Args) -> Result<ExitCode, ExitCode> {
     bot.read()?;
     if bot.json {
-        println!("{}", json!({ "ok": true, "errors": [] }));
+        crate::output::print(format_args!("{}\n", json!({ "ok": true, "errors": [] })));
     } else {
-        println!("{}: ok", bot.file);
+        crate::output::print(format_args!("{}: ok\n", bot.file));
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -71,15 +71,18 @@ fn fmt(args: &file::Args, check: bool) -> Result<ExitCode, ExitCode> {
     let changed = formatted != source;
     if check {
         if args.json {
-            println!("{}", json!({ "ok": !changed, "changed": changed }));
+            crate::output::print(format_args!(
+                "{}\n",
+                json!({ "ok": !changed, "changed": changed })
+            ));
         } else if changed {
-            println!("{}: not in canonical form", args.file);
+            crate::output::print(format_args!("{}: not in canonical form\n", args.file));
         }
         return Ok(ExitCode::from(u8::from(changed)));
     }
     if args.file == "-" {
         // The bot is JSON already, with or without --json.
-        print!("{formatted}");
+        crate::output::print(format_args!("{formatted}"));
         return Ok(ExitCode::SUCCESS);
     }
     if changed {
@@ -91,7 +94,10 @@ fn fmt(args: &file::Args, check: bool) -> Result<ExitCode, ExitCode> {
         })?;
     }
     if args.json {
-        println!("{}", json!({ "ok": true, "changed": changed }));
+        crate::output::print(format_args!(
+            "{}\n",
+            json!({ "ok": true, "changed": changed })
+        ));
     }
     Ok(ExitCode::SUCCESS)
 }

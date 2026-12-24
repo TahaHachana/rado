@@ -1,0 +1,21 @@
+# Examples
+
+`books.json` runs on a site made for scraping: `rado run examples/books.json`.
+
+The others run on the pages in `pages`. Serve those, and run a bot:
+
+```
+python3 -m http.server -d examples/pages
+rado run examples/table.json
+```
+
+| Bot | Shows |
+|---|---|
+| `table.json` | Reading a table: numbers, lists and links |
+| `list-detail.json` | Opening the page of each item, with optional fields and a list of objects |
+| `pagination.json` | Going from page to page; `--input pages=2` limits it |
+| `load-more.json` | Clicking a button until everything is there |
+| `infinite-scroll.json` | Scrolling until nothing new loads |
+| `form.json` | Filling in a form; try `--input from=Basel` |
+
+`cargo test` checks that all of them are valid, and with `--all-features` that they give the right rows.

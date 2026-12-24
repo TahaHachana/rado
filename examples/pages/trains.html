@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Trains found</title>
+
+<h1></h1>
+<p id="options"></p>
+<table><tbody></tbody></table>
+<script>
+  const asked = new URLSearchParams(location.search);
+  document.querySelector('h1').textContent = `${asked.get('from')} to ${asked.get('to')}`;
+  document.querySelector('#options').textContent =
+    `${asked.get('day')}, class ${asked.get('class')}${asked.get('bike') ? ', with a bicycle' : ''}`;
+  const trains = [['09:32', 58], ['07:02', 74], ['12:15', 39]];
+  const column = asked.get('sort') === 'time' ? 0 : 1;
+  trains.sort((a, b) => (a[column] < b[column] ? -1 : 1));
+  // The results come a moment after the page.
+  setTimeout(() => {
+    document.querySelector('tbody').innerHTML =
+      trains.map(([time, price]) => `<tr><td>${time}</td><td>${price}.00 CHF</td></tr>`).join('');
+  }, 300);
+</script>

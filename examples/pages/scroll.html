@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>News feed</title>
+
+<style>li { height: 50vh }</style>
+<h1>News feed</h1>
+<ul id="news"></ul>
+<p id="end">Loading</p>
+<script type="module">
+  const list = document.querySelector('#news');
+  let news;
+  const more = async (count) => {
+    news ??= await (await fetch('news.json')).json();
+    for (const { title, day } of news.splice(0, count)) {
+      list.insertAdjacentHTML('beforeend', `<li><h2>${title}</h2><time datetime="${day}">${day}</time></li>`);
+    }
+  };
+  // More stories load when the end of the page comes into view.
+  new IntersectionObserver(async ([entry], observer) => {
+    if (!entry.isIntersecting) return;
+    observer.unobserve(entry.target);
+    await more(3);
+    if (news.length) observer.observe(entry.target);
+    else entry.target.textContent = 'That is all.';
+  }).observe(document.querySelector('#end'));
+</script>

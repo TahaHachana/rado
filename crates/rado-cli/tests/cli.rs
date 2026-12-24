@@ -161,3 +161,29 @@ fn agt_2_steps_lists_and_describes() {
 
     assert_eq!(rado(&["steps", "nothing"], "").0, Some(2));
 }
+
+/// As in `rado schema | head`. The exit code still tells the result.
+#[test]
+fn output_that_nobody_reads_is_no_error() {
+    use std::process::{Command, Stdio};
+
+    let commands = [
+        (&["schema"][..], Some(0)),
+        (&["steps"], Some(0)),
+        (&["check", "--json", "no-such-bot.json"], None),
+    ];
+    for (args, expected) in commands {
+        let expected = expected.or_else(|| rado(args, "").0);
+        let mut child = Command::new(env!("CARGO_BIN_EXE_rado"))
+            .args(args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        drop(child.stdout.take());
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(out.status.code(), expected, "{args:?}: {out:?}");
+        assert!(out.stderr.is_empty(), "{args:?}: {out:?}");
+    }
+    assert_ne!(rado(commands[2].0, "").0, Some(0));
+}

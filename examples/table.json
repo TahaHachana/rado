@@ -1,0 +1,34 @@
+{
+  "rado": 1,
+  "name": "table",
+  "inputs": { "site": { "type": "string", "default": "http://localhost:8000" } },
+  "output": {
+    "name": { "type": "string" },
+    "capital": { "type": "string" },
+    "population": { "type": "integer" },
+    "languages": { "type": "list", "items": { "type": "string" } },
+    "link": { "type": "url" }
+  },
+  "steps": [
+    { "id": "open", "do": "goto", "url": "${input.site}/table.html" },
+    {
+      "id": "rows",
+      "do": "each",
+      "at": "#countries tbody tr",
+      "steps": [
+        {
+          "id": "read",
+          "do": "extract",
+          "fields": {
+            "name": { "at": "td:eq(0)" },
+            "capital": { "at": "td:eq(1)" },
+            "population": { "at": "td:eq(2)", "clean": [{ "replace": ["[^0-9.]", ""] }] },
+            "languages": { "at": "td:eq(3) span", "all": true },
+            "link": { "at": "a", "get": "attr:href" }
+          }
+        },
+        { "id": "save", "do": "emit" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "rado": 1,
+  "name": "load-more",
+  "inputs": { "site": { "type": "string", "default": "http://localhost:8000" } },
+  "output": { "title": { "type": "string" }, "day": { "type": "string" } },
+  "steps": [
+    { "id": "open", "do": "goto", "url": "${input.site}/load-more.html" },
+    { "id": "more", "do": "load_more", "at": "#more" },
+    {
+      "id": "stories",
+      "do": "each",
+      "at": "#news li",
+      "steps": [
+        {
+          "id": "read",
+          "do": "extract",
+          "fields": { "title": { "at": "h2" }, "day": { "at": "time", "get": "attr:datetime" } }
+        },
+        { "id": "save", "do": "emit" }
+      ]
+    }
+  ]
+}

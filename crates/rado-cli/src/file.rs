@@ -75,7 +75,7 @@ impl Args {
         let json = json!({ "ok": false, "errors": errors });
         match (self.json, self.errors_to_stderr) {
             (false, _) => for_people(),
-            (true, false) => println!("{json}"),
+            (true, false) => crate::output::print(format_args!("{json}\n")),
             (true, true) => eprintln!("{json}"),
         }
     }
@@ -85,7 +85,10 @@ impl Args {
 pub fn fail(json: bool, code: &str, message: &str) -> ExitCode {
     if json {
         let error = json!({ "code": code, "message": message });
-        println!("{}", json!({ "ok": false, "errors": [error] }));
+        crate::output::print(format_args!(
+            "{}\n",
+            json!({ "ok": false, "errors": [error] })
+        ));
     } else {
         eprintln!("error: {message}");
     }

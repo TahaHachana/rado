@@ -6,6 +6,19 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
+/// Prints to standard output. It is fine if nobody reads it any more, as in `rado schema | head`,
+/// where `println!` would panic: the command goes on, and ends with its own exit code.
+pub fn print(text: std::fmt::Arguments<'_>) {
+    let mut out = io::stdout().lock();
+    match out.write_fmt(text).and_then(|()| out.flush()) {
+        Err(error) if error.kind() != io::ErrorKind::BrokenPipe => {
+            eprintln!("error: could not write the output: {error}");
+            std::process::exit(1);
+        }
+        _ => {}
+    }
+}
+
 /// Where rows go, and in which format.
 pub enum Output {
     /// JSON Lines.

@@ -1,0 +1,64 @@
+{
+  "rado": 1,
+  "name": "list-detail",
+  "inputs": { "site": { "type": "string", "default": "http://localhost:8000" } },
+  "output": {
+    "name": { "type": "string", "required": true },
+    "price": { "type": "number" },
+    "description": { "type": "string" },
+    "variants": {
+      "type": "list",
+      "items": {
+        "type": "object",
+        "fields": { "sku": { "type": "string" }, "name": { "type": "string" } }
+      }
+    }
+  },
+  "steps": [
+    { "id": "open", "do": "goto", "url": "${input.site}/products.html" },
+    {
+      "id": "products",
+      "do": "each",
+      "at": ".product",
+      "steps": [
+        { "id": "card", "do": "extract", "fields": { "name": { "at": "h2" } } },
+        {
+          "id": "detail",
+          "do": "visit",
+          "at": "a",
+          "steps": [
+            {
+              "id": "facts",
+              "do": "extract",
+              "fields": {
+                "price": { "at": ".price", "clean": [{ "replace": ["[^0-9.]", ""] }] },
+                "description": { "at": ".description", "optional": true }
+              }
+            },
+            {
+              "id": "has-variants",
+              "do": "if",
+              "when": { "exists": ".variants" },
+              "steps": [
+                {
+                  "id": "variants",
+                  "do": "each",
+                  "at": ".variants li",
+                  "into": "variants",
+                  "steps": [
+                    {
+                      "id": "variant",
+                      "do": "extract",
+                      "fields": { "sku": { "get": "attr:data-sku" }, "name": {} }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        { "id": "save", "do": "emit" }
+      ]
+    }
+  ]
+}

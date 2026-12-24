@@ -205,6 +205,15 @@ async fn stp_6_js_reads_values_and_returns_one() {
 }
 
 #[tokio::test]
+async fn saf_2_js_runs_only_in_the_page() {
+    let outside = "[typeof process, typeof require, typeof Deno, typeof window].join()";
+    let rows = run(json!([js(outside)])).await.unwrap();
+    assert_eq!(rows[0]["a"], "undefined,undefined,undefined,object");
+    let error = run(json!([js("await fetch('file:///etc/passwd')")])).await;
+    assert_eq!(error.unwrap_err().code, Code::ScriptError);
+}
+
+#[tokio::test]
 async fn stp_6_script_errors_have_a_message_and_a_line() {
     for (code, expected, message, line) in [
         ("const a = 1;\nnull.x", Code::ScriptError, "TypeError: ", 2),

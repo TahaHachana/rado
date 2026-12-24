@@ -75,13 +75,20 @@ mod tests {
     }
 
     #[test]
-    fn sandbox_can_be_turned_off() {
-        let options = LaunchOptions {
-            chromium_sandbox: false,
-            ..LaunchOptions::default()
+    fn saf_6_the_sandbox_is_on_unless_turned_off() {
+        let args = |chromium_sandbox| {
+            let options = LaunchOptions {
+                chromium_sandbox,
+                ..LaunchOptions::default()
+            };
+            chromium_args(&options, Path::new("/tmp/p"), None)
         };
-        let args = chromium_args(&options, Path::new("/tmp/p"), None);
-        assert!(args.contains(&"--no-sandbox".to_owned()));
+        assert!(!args(true).contains(&"--no-sandbox".to_owned()));
+        assert!(args(false).contains(&"--no-sandbox".to_owned()));
+        // CI turns it off for all its tests.
+        if std::env::var_os("RADO_CHROMIUM_SANDBOX").is_none() {
+            assert!(LaunchOptions::default().chromium_sandbox);
+        }
     }
 
     #[test]

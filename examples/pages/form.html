@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Trains</title>
+
+<h1>Find a train</h1>
+<form action="trains.html">
+  <label>From <input name="from" required></label>
+  <label>To <input name="to" required></label>
+  <label>Day <input name="day" type="date"></label>
+  <label>Class <select name="class"><option value="2">Second class</option><option value="1">First class</option></select></label>
+  <label><input name="bike" type="checkbox" value="yes"> With a bicycle</label>
+  <label><input name="sort" type="radio" value="price" checked> Cheapest first</label>
+  <label><input name="sort" type="radio" value="time"> Earliest first</label>
+  <button disabled>Search</button>
+</form>
+<script>
+  // The button works once both places are given.
+  const form = document.forms[0];
+  form.oninput = () => { form.querySelector('button').disabled = !form.checkValidity(); };
+</script>

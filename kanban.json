@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T15:18:53.200774484Z",
+    "saved_at": "2026-12-24T15:25:59.670127503Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,6 +55,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 19,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.658675145Z",
+        "description": "Spec: section 10, M1 \"Done when\"\nAfter: all other M1 cards\n\nWrite local test pages and bots for: table, list/detail, pagination, load more, infinite scroll and form. Keep the bots as examples.\n\nDone when: all six pass in CI against the local pages, the books bot from spec section 2 runs on the real site, and every M1 requirement ID is named by a test.",
+        "due_date": null,
+        "id": "ab862c8a-e751-4b06-b13f-03d4d5aabe78",
+        "labels": [
+          "M1",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 0,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Accept milestone 1 with example bots",
+        "updated_at": "2026-12-24T15:25:59.670023281Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 2,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.459147838Z",
@@ -75,29 +98,6 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 18,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.652378758Z",
-        "description": "Spec: PERF-1, PERF-2, PERF-3\nAfter: Add each and within; Add rado run\n\nMeasure first, then run neighbouring read-only steps as one call into the page.\n\nDone when: benchmarks run on local pages, the results are compared with the targets in the spec, and batched and unbatched runs give the same rows and errors. If a target is wrong, change the spec.",
-        "due_date": null,
-        "id": "891a7860-3974-414e-b7a5-91e9a6992ca0",
-        "labels": [
-          "M1",
-          "runner"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Batch page reads and add benchmarks",
-        "updated_at": "2026-12-24T15:14:35.554395240Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -449,26 +449,26 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 19,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.658675145Z",
-        "description": "Spec: section 10, M1 \"Done when\"\nAfter: all other M1 cards\n\nWrite local test pages and bots for: table, list/detail, pagination, load more, infinite scroll and form. Keep the bots as examples.\n\nDone when: all six pass in CI against the local pages, the books bot from spec section 2 runs on the real site, and every M1 requirement ID is named by a test.",
+        "card_number": 18,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T15:25:59.662781249Z",
+        "created_at": "2026-12-24T13:11:28.652378758Z",
+        "description": "Spec: PERF-1, PERF-2, PERF-3\nAfter: Add each and within; Add rado run\n\nMeasure first, then run neighbouring read-only steps as one call into the page.\n\nDone when: benchmarks run on local pages, the results are compared with the targets in the spec, and batched and unbatched runs give the same rows and errors. If a target is wrong, change the spec.",
         "due_date": null,
-        "id": "ab862c8a-e751-4b06-b13f-03d4d5aabe78",
+        "id": "891a7860-3974-414e-b7a5-91e9a6992ca0",
         "labels": [
           "M1",
-          "acceptance"
+          "runner"
         ],
         "points": null,
-        "position": 18,
+        "position": 17,
         "prefix": "task",
-        "priority": "High",
+        "priority": "Medium",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "Todo",
-        "title": "Accept milestone 1 with example bots",
-        "updated_at": "2026-12-24T13:11:28.658675145Z"
+        "status": "Done",
+        "title": "Batch page reads and add benchmarks",
+        "updated_at": "2026-12-24T15:25:59.662781191Z"
       }
     ],
     "columns": [

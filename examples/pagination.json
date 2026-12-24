@@ -1,0 +1,44 @@
+{
+  "rado": 1,
+  "name": "pagination",
+  "inputs": {
+    "site": { "type": "string", "default": "http://localhost:8000" },
+    "pages": { "type": "integer", "default": 10 }
+  },
+  "output": {
+    "text": { "type": "string" },
+    "author": { "type": "string" },
+    "page": { "type": "integer" }
+  },
+  "steps": [
+    { "id": "open", "do": "goto", "url": "${input.site}/quotes-1.html" },
+    {
+      "id": "pages",
+      "do": "paginate",
+      "next": "a[rel=next]",
+      "max": "${input.pages}",
+      "steps": [
+        {
+          "id": "count",
+          "do": "js",
+          "code": "Number(location.pathname.match(/\\d+/)[0])",
+          "to": "var.page"
+        },
+        {
+          "id": "quotes",
+          "do": "each",
+          "at": "blockquote",
+          "steps": [
+            {
+              "id": "read",
+              "do": "extract",
+              "fields": { "text": { "at": "p" }, "author": { "at": "cite" } }
+            },
+            { "id": "number", "do": "set", "fields": { "page": "${var.page}" } },
+            { "id": "save", "do": "emit" }
+          ]
+        }
+      ]
+    }
+  ]
+}
