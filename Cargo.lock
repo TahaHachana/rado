@@ -1089,9 +1089,12 @@ name = "rado-mcp"
 version = "0.3.0"
 dependencies = [
  "rado-bot",
+ "rado-run",
  "rmcp",
  "serde",
  "serde_json",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]

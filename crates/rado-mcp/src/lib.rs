@@ -1,9 +1,12 @@
 //! An MCP server with which AI agents build, run and debug bots (section 7 of the spec).
 
 mod folder;
+mod runs;
 mod tools;
 
 use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, Implementation, ListToolsResult,
@@ -13,26 +16,35 @@ use rmcp::service::{RequestContext, ServiceExt};
 use rmcp::{ErrorData, RoleServer, ServerHandler};
 
 use folder::Folder;
+use runs::Runs;
 
 /// What an agent is told of the server as a whole.
 const INSTRUCTIONS: &str = "\
 rado scrapes web pages with bots. A bot is a JSON file with steps that run in Chrome and output rows. \
-`steps` documents the format; read it before you write a bot. `check` finds mistakes in one, and writes it to a file.";
+`steps` documents the format; read it before you write a bot. `check` finds mistakes in one, and writes it to a file. \
+`run` runs one, and `results` shows its rows, or with `trace` what each step did.";
 
 /// Serves on standard input and output until the client goes away. Agents can use the bots in
-/// `folder`.
-pub async fn serve(folder: &Path) -> Result<(), String> {
+/// `folder`. Tools answer after `patience`, even if a bot still runs then.
+pub async fn serve(folder: &Path, patience: Duration) -> Result<(), String> {
+    let folder = Folder::new(folder)?;
+    let runs = Arc::new(Runs::new(folder.root()));
     let server = Server {
-        folder: Folder::new(folder)?,
+        folder,
+        runs: runs.clone(),
+        patience,
     };
     let running = server.serve(rmcp::transport::stdio()).await;
     let running = running.map_err(|e| format!("cannot serve: {e}"))?;
     let ended = running.waiting().await;
+    runs.stop_all().await;
     ended.map(drop).map_err(|e| format!("cannot serve: {e}"))
 }
 
 struct Server {
     folder: Folder,
+    runs: Arc<Runs>,
+    patience: Duration,
 }
 
 impl ServerHandler for Server {
@@ -54,10 +66,12 @@ impl ServerHandler for Server {
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
-        _: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let arguments = request.arguments.unwrap_or_default();
-        let result = self.call(&request.name, arguments.into());
+        let result = self
+            .call(&request.name, arguments.into(), &context.ct)
+            .await;
         Ok(result?.into())
     }
 }

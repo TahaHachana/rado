@@ -17,10 +17,16 @@ struct Client {
 impl Client {
     /// Starts the server in a folder of its own.
     fn new(name: &str) -> Self {
+        Self::with(name, &[])
+    }
+
+    fn with(name: &str, args: &[&str]) -> Self {
         let folder = std::env::temp_dir().join(format!("rado-mcp-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let mut child = Command::new(env!("CARGO_BIN_EXE_rado"))
             .args(["mcp", "--dir", folder.to_str().unwrap()])
+            .args(args)
+            .env("RADO_SECRET_KEY", "hunter22")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -95,7 +101,7 @@ fn agt_3_agents_learn_the_format_and_check_bots() {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["steps", "check"]);
+    assert_eq!(names, ["steps", "check", "run", "results", "close"]);
     for tool in &tools {
         assert_eq!(tool["inputSchema"]["additionalProperties"], false);
         assert!(!tool["description"].as_str().unwrap().is_empty());
@@ -195,4 +201,320 @@ fn agt_9_the_server_ends_with_its_client() {
     client.stdin = None;
     assert!(client.child.wait().unwrap().success());
     assert!(client.lines.next().is_none());
+}
+
+#[cfg(feature = "integration")]
+#[path = "../../rado-cdp/tests/common/mod.rs"]
+mod common;
+
+#[cfg(feature = "integration")]
+mod with_chrome {
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    /// Whether a server has a Chrome.
+    #[cfg(unix)]
+    fn has_chrome(client: &Client) -> bool {
+        let pattern = format!("rado-profile-{}-", client.child.id());
+        let found = Command::new("pgrep")
+            .args(["-f", &pattern])
+            .stdout(Stdio::null())
+            .status();
+        found.unwrap().success()
+    }
+
+    /// Writes a bot that reads the items at `base`, and then runs `last`.
+    fn write_bot(client: &mut Client, base: &str, last: Value) {
+        let bot = json!({
+            "rado": 1,
+            "name": "test",
+            "inputs": { "tag": { "type": "string", "default": "b" }, "key": { "type": "string", "secret": true } },
+            "output": { "name": { "type": "string" }, "key": { "type": "string" } },
+            "settings": { "timeout": 100 },
+            "steps": [
+                { "id": "open", "do": "goto", "url": base },
+                { "id": "items", "do": "each", "at": "li", "steps": [
+                    { "id": "name", "do": "extract", "fields": { "name": { "at": "${input.tag}" } } },
+                    { "id": "key", "do": "set", "fields": { "key": "${input.key}" } },
+                    { "id": "save", "do": "emit" } ] },
+                last,
+            ],
+        });
+        client
+            .call(
+                "check",
+                json!({ "bot": bot, "file": "bot.json", "replace": true }),
+            )
+            .unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn agt_5_rows_and_traces_are_read_page_by_page() {
+        let items: String = (0..1000)
+            .map(|i| format!("<li><b>Item {i}</b> {}", "x".repeat(50)))
+            .collect();
+        let base = common::serve(&[("/", 200, &items)]).await;
+        tokio::task::block_in_place(|| {
+            let mut client = Client::new("pages");
+            write_bot(
+                &mut client,
+                &base,
+                json!({ "id": "end", "do": "wait", "ms": 1 }),
+            );
+            assert!(
+                client
+                    .call("results", json!({}))
+                    .unwrap_err()
+                    .contains("no runs")
+            );
+            let ran = json_of(&client.call("run", json!({ "file": "bot.json" })).unwrap());
+            assert_eq!(
+                (&ran["ok"], &ran["rows"]),
+                (&json!(true), &json!(1000)),
+                "{ran}"
+            );
+            assert_eq!(ran["first"].as_array().unwrap().len(), 5);
+            assert_eq!(ran["next"], "`results` with \"from\": 6");
+
+            let (mut from, mut pages, mut rows) = (1, 0, Vec::new());
+            loop {
+                let text = client.call("results", json!({ "from": from })).unwrap();
+                assert!(
+                    text.len() < 8000 && !text.contains("hunter22"),
+                    "{}",
+                    text.len()
+                );
+                let page = json_of(&text);
+                rows.extend(page["page"].as_array().unwrap().iter().cloned());
+                pages += 1;
+                let Some(next) = page["next"].as_str() else {
+                    break;
+                };
+                from = next.strip_prefix("\"from\": ").unwrap().parse().unwrap();
+            }
+            assert!(pages > 3, "{pages}");
+            assert_eq!(rows.len(), 1000);
+            assert_eq!(rows[999]["name"], "Item 999");
+
+            let tree = json_of(&client.call("results", json!({ "trace": true })).unwrap());
+            let tree = tree["text"].as_str().unwrap();
+            assert!(
+                tree.contains("... 997 more") && tree.lines().count() < 30,
+                "{tree}"
+            );
+            // Long ones come in parts.
+            let part = json_of(&client.call("results", json!({ "step": "name" })).unwrap());
+            let next = part["next"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("\"from\": ")
+                .unwrap();
+            let from: u64 = next.parse().unwrap();
+            let again = client
+                .call("results", json!({ "step": "name", "from": from }))
+                .unwrap();
+            let count = part["text"].as_str().unwrap().lines().count() as u64;
+            assert_eq!(from, count + 1);
+            assert_ne!(json_of(&again)["text"], part["text"]);
+            let row = client.call("results", json!({ "row": 7 })).unwrap();
+            assert!(
+                json_of(&row)["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("name: \"Item 6\"  from name #")
+            );
+
+            // Only some rows, and what was wrong.
+            let few = client
+                .call("run", json!({ "file": "bot.json", "max_rows": 3 }))
+                .unwrap();
+            assert_eq!(json_of(&few)["rows"], 3);
+            let wrong = json!({ "file": "bot.json", "inputs": { "tag": "u" } });
+            let wrong = json_of(&client.call("run", wrong).unwrap());
+            assert_eq!(
+                (&wrong["ok"], &wrong["error"]["code"]),
+                (&json!(false), &json!("not_found"))
+            );
+            assert!(wrong["trace"].as_str().unwrap().contains("failed"));
+            let failed = client.call("results", json!({ "failed": true })).unwrap();
+            assert!(
+                json_of(&failed)["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("nothing matched ${input.tag}")
+            );
+            let event = json_of(&client.call("results", json!({ "event": 3 })).unwrap());
+            assert!(
+                event["text"].as_str().unwrap().contains("not_found"),
+                "{event}"
+            );
+            assert!(client.call("results", json!({ "run": ran["run"] })).is_ok());
+            for wrong in [
+                json!({ "run": "x" }),
+                json!({ "event": 99999 }),
+                json!({ "row": 9 }),
+            ] {
+                assert!(client.call("results", wrong.clone()).is_err(), "{wrong}");
+            }
+        });
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn agt_7_tools_take_no_secrets() {
+        let base = common::serve(&[("/", 200, "<li><b>x</b>")]).await;
+        tokio::task::block_in_place(|| {
+            let mut client = Client::new("secret");
+            write_bot(
+                &mut client,
+                &base,
+                json!({ "id": "end", "do": "wait", "ms": 1 }),
+            );
+            let given = json!({ "file": "bot.json", "inputs": { "key": "hunter22" } });
+            let error = client.call("run", given).unwrap_err();
+            assert!(
+                error.contains("RADO_SECRET_KEY") && !error.contains("hunter22"),
+                "{error}"
+            );
+            assert!(
+                client
+                    .call("run", json!({ "file": "../bot.json" }))
+                    .is_err()
+            );
+            let unknown = json!({ "file": "bot.json", "inputs": { "tga": "b" } });
+            assert!(client.call("run", unknown).unwrap_err().contains("tga"));
+            assert!(
+                client.call("results", json!({})).is_err(),
+                "none of these is a run"
+            );
+
+            // Files of this computer are not for pages, nor for agents.
+            write_bot(
+                &mut client,
+                "file:///etc/hostname",
+                json!({ "id": "end", "do": "wait", "ms": 1 }),
+            );
+            let ran = json_of(&client.call("run", json!({ "file": "bot.json" })).unwrap());
+            assert_eq!(ran["ok"], false);
+            assert!(
+                ran["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("file: URLs are not opened")
+            );
+        });
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn agt_8_long_runs_do_not_hold_up_an_agent() {
+        let base = common::serve(&[("/", 200, "<li><b>x</b>")]).await;
+        tokio::task::block_in_place(|| {
+            let mut client = Client::with("long", &["--wait", "3"]);
+            write_bot(
+                &mut client,
+                &base,
+                json!({ "id": "end", "do": "wait", "ms": 5000 }),
+            );
+            let since = Instant::now();
+            let ran = json_of(&client.call("run", json!({ "file": "bot.json" })).unwrap());
+            assert!(since.elapsed() < Duration::from_millis(4500));
+            assert_eq!(
+                (&ran["running"], ran.get("ok")),
+                (&json!(true), None),
+                "{ran}"
+            );
+            // It waits again, and then it has ended.
+            let id = ran["run"].clone();
+            let mut ran = ran;
+            while ran.get("ok").is_none() {
+                assert!(since.elapsed() < Duration::from_secs(30));
+                let wait = json!({ "run": id, "wait": true });
+                ran = json_of(&client.call("results", wait).unwrap());
+            }
+            assert_eq!(
+                (&ran["ok"], &ran["page"][0]["name"]),
+                (&json!(true), &json!("x"))
+            );
+            assert!(
+                client
+                    .call("close", json!({ "id": id }))
+                    .unwrap_err()
+                    .contains("ended already")
+            );
+
+            // One that is closed.
+            write_bot(
+                &mut client,
+                &base,
+                json!({ "id": "end", "do": "wait", "ms": 60000 }),
+            );
+            let ran = json_of(&client.call("run", json!({ "file": "bot.json" })).unwrap());
+            let closed = client.call("close", json!({ "id": ran["run"] })).unwrap();
+            let closed = json_of(&closed);
+            assert_eq!(
+                (&closed["interrupted"], &closed["rows"]),
+                (&json!(true), &json!(1))
+            );
+            #[cfg(unix)]
+            assert!(!has_chrome(&client));
+
+            // One whose call is cancelled.
+            client.calls += 1;
+            let id = client.calls;
+            let params = json!({ "name": "run", "arguments": { "file": "bot.json" } });
+            client.send(
+                &json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params }),
+            );
+            std::thread::sleep(Duration::from_millis(1500));
+            #[cfg(unix)]
+            assert!(has_chrome(&client));
+            let params = json!({ "requestId": id });
+            client.send(
+                &json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": params }),
+            );
+            #[cfg(unix)]
+            {
+                let since = Instant::now();
+                while has_chrome(&client) {
+                    assert!(
+                        since.elapsed() < Duration::from_secs(10),
+                        "Chrome is still running"
+                    );
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+
+            // Those that still run when the client goes away.
+            let ran = json_of(&client.call("run", json!({ "file": "bot.json" })).unwrap());
+            assert_eq!(ran["running"], true);
+            client.stdin = None;
+            assert!(client.child.wait().unwrap().success());
+            #[cfg(unix)]
+            assert!(!has_chrome(&client));
+        });
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn agt_9_only_a_few_bots_run_at_a_time() {
+        let base = common::serve(&[("/", 200, "<li><b>x</b>")]).await;
+        tokio::task::block_in_place(|| {
+            let mut client = Client::with("many", &["--wait", "1"]);
+            write_bot(
+                &mut client,
+                &base,
+                json!({ "id": "end", "do": "wait", "ms": 60000 }),
+            );
+            let mut ids = Vec::new();
+            for _ in 0..4 {
+                let ran = json_of(&client.call("run", json!({ "file": "bot.json" })).unwrap());
+                ids.push(ran["run"].clone());
+            }
+            let error = client
+                .call("run", json!({ "file": "bot.json" }))
+                .unwrap_err();
+            assert!(error.contains("4 bots run already"), "{error}");
+            client.call("close", json!({ "id": ids[0] })).unwrap();
+            assert!(client.call("run", json!({ "file": "bot.json" })).is_ok());
+        });
+    }
 }

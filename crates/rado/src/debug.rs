@@ -7,14 +7,14 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
+use rado_run::history::{clean, describe, fit};
 use rado_run::{Breakpoint, Control, Debugger, Error, Event, Next, Plan, Resume, Session};
 use serde_json::{Map, Value, json};
 use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
-use crate::output::{clean, print};
+use crate::output::print;
 use crate::run::{Common, Interruption, Outcome, Report, interruptions};
-use crate::trace::{describe, fit};
 
 #[derive(clap::Args)]
 pub struct Args {

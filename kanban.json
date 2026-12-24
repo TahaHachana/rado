@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T17:43:56.098504490Z",
+    "saved_at": "2026-12-24T17:58:28.743794371Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,13 +55,13 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 30,
+        "card_number": 31,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
-        "created_at": "2026-12-24T17:38:40.714362632Z",
-        "description": "Spec: AGT-3, AGT-7\nAfter: Accept milestone 2 with a broken bot\n\nNew crate rado-mcp and the command `rado mcp`, over standard input and output. The tools steps and check, and the rule that bot files are only read and written in one folder.\n\nDone when: a test client lists the tools and calls both, and paths outside the folder are refused, also through links.",
+        "created_at": "2026-12-24T17:38:40.728925823Z",
+        "description": "Spec: AGT-3, AGT-5, AGT-7, AGT-8\nAfter: Start the MCP server with steps and check\n\nThe tools run and results. Rows and events are paged, secret inputs come from the environment only, long runs are answered within 30 seconds, and cancelling a call ends the run.\n\nDone when: tests cover a run of 1,000 rows read page by page, a refused secret, a run longer than 30 seconds and a cancelled one that leaves no Chrome behind.",
         "due_date": null,
-        "id": "ccb6e000-d443-4579-8228-5da0ad17edc0",
+        "id": "c4b7fee5-0cb6-47bc-a470-7d4fbe8a18ee",
         "labels": [
           "M3",
           "mcp"
@@ -73,8 +73,8 @@
         "sprint_id": null,
         "sprint_logs": [],
         "status": "InProgress",
-        "title": "Start the MCP server with steps and check",
-        "updated_at": "2026-12-24T17:43:56.098415868Z"
+        "title": "Run bots and page through results over MCP",
+        "updated_at": "2026-12-24T17:58:28.743706647Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -98,29 +98,6 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 31,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T17:38:40.728925823Z",
-        "description": "Spec: AGT-3, AGT-5, AGT-7, AGT-8\nAfter: Start the MCP server with steps and check\n\nThe tools run and results. Rows and events are paged, secret inputs come from the environment only, long runs are answered within 30 seconds, and cancelling a call ends the run.\n\nDone when: tests cover a run of 1,000 rows read page by page, a refused secret, a run longer than 30 seconds and a cancelled one that leaves no Chrome behind.",
-        "due_date": null,
-        "id": "c4b7fee5-0cb6-47bc-a470-7d4fbe8a18ee",
-        "labels": [
-          "M3",
-          "mcp"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Run bots and page through results over MCP",
-        "updated_at": "2026-12-24T17:38:40.728925823Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -841,6 +818,29 @@
         "status": "Done",
         "title": "Accept milestone 2 with a broken bot",
         "updated_at": "2026-12-24T17:38:25.106185885Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 30,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T17:58:28.736206261Z",
+        "created_at": "2026-12-24T17:38:40.714362632Z",
+        "description": "Spec: AGT-3, AGT-7\nAfter: Accept milestone 2 with a broken bot\n\nNew crate rado-mcp and the command `rado mcp`, over standard input and output. The tools steps and check, and the rule that bot files are only read and written in one folder.\n\nDone when: a test client lists the tools and calls both, and paths outside the folder are refused, also through links.",
+        "due_date": null,
+        "id": "ccb6e000-d443-4579-8228-5da0ad17edc0",
+        "labels": [
+          "M3",
+          "mcp"
+        ],
+        "points": null,
+        "position": 29,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Start the MCP server with steps and check",
+        "updated_at": "2026-12-24T17:58:28.736206204Z"
       }
     ],
     "columns": [

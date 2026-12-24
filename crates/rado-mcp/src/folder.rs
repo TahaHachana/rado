@@ -22,6 +22,10 @@ impl Folder {
         }
     }
 
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn read(&self, file: &str) -> Result<String, String> {
         let path = self.existing(file)?;
         std::fs::read_to_string(path).map_err(|e| format!("cannot read {file}: {e}"))

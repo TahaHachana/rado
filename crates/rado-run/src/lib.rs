@@ -14,6 +14,7 @@ mod error;
 mod event;
 mod explain;
 mod extract;
+pub mod history;
 mod pages;
 mod place;
 mod run;

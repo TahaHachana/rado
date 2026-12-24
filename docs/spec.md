@@ -439,7 +439,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   | `open` | Starts a debug session with a bot file, or with only a URL to explore a site. Returns where it is paused |
   | `debug` | Gives a session one command of section 6, with the same names and parameters, and returns where it pauses next |
   | `look` | Shows the page of a paused session (AGT-4) |
-  | `close` | Ends a session and its browser |
+  | `close` | Ends a session, or a bot that still runs, and its browser |
 
 - **AGT-4 (M3)** `look` returns a compact tree, not raw HTML: headings, text, links, buttons, fields, and lists.
   - Each element has a selector that matches only it, and is likely to last: by id, name, role or class, rather than by position.
@@ -450,7 +450,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 - **AGT-6 (M3)** Text from web pages is marked as untrusted content in tool results. It is kept apart from what rado says itself, also in errors.
 - **AGT-7 (M3)** The server reads and writes bot files only in the folder it was started in, or the one of `--dir`. `file:` URLs are never
   opened. Secret inputs come from the environment only (SAF-1): a tool that is given one refuses, and names the variable.
-- **AGT-8 (M3)** A tool answers within 30 seconds. If a bot still runs then, the answer says so, and `debug` with `wait` goes on waiting. Cancelling a call to
+- **AGT-8 (M3)** A tool answers within 30 seconds. If a bot still runs then, the answer says so, and `results` or `debug` with `wait` go on waiting. `--wait` sets another time than 25 seconds. Cancelling a call to
   `run` ends the run.
 - **AGT-9 (M3)** At most 4 sessions are open at a time. One that is not used for 10 minutes is closed, and all are when the client goes away. Edits that
   were not saved are given in the answer to `close`.

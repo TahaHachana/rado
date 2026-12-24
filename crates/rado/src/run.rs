@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use rado_bot::{Bot, Type};
+use rado_run::history::clean;
 use rado_run::{
     Capture, Error, Event, Next, Options, Plan, Session, SessionOptions, Summary, Trace,
 };
@@ -13,7 +14,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::file;
-use crate::output::{Output, clean};
+use crate::output::Output;
 
 /// The exit code for a run that failed.
 const FAILED: u8 = 1;

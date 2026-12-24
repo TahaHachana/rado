@@ -1,7 +1,6 @@
 //! Runs the steps of a bot.
 
 use std::collections::{HashMap, VecDeque};
-use std::hash::{BuildHasher, Hasher, RandomState};
 use std::num::NonZeroU32;
 use std::ops::ControlFlow;
 use std::pin::Pin;
@@ -87,14 +86,14 @@ impl<'b> Plan<'b> {
     pub fn new(bot: &'b Bot, inputs: &Map<String, Value>) -> std::result::Result<Self, Vec<Error>> {
         let mut errors = Vec::new();
         let now = jiff::Timestamp::now();
-        // Runs may start in the same second.
-        let random = RandomState::new().build_hasher().finish() as u16;
+        // Runs may start in the same second. Their ids sort in the order they started.
+        let fraction = i64::from(now.subsec_nanosecond()) * 0x10000 / 1_000_000_000;
         let mut plan = Self {
             bot,
             settings: Settings::default(),
             inputs: Map::new(),
             secrets: Secrets::default(),
-            id: format!("{}-{random:04x}", now.strftime("%Y%m%d-%H%M%S")),
+            id: format!("{}-{fraction:04x}", now.strftime("%Y%m%d-%H%M%S")),
             time: format!("{now:.0}"),
         };
         match convert::inputs(bot, inputs) {
@@ -1101,5 +1100,22 @@ impl Wait {
         tokio::time::sleep(self.pause).await;
         self.pause = (self.pause * 2).min(Duration::from_millis(100));
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trc_1_ids_sort_in_the_order_that_runs_start() {
+        let bot = Bot::parse(r#"{ "rado": 1, "name": "x", "steps": [] }"#).unwrap();
+        let ids: Vec<_> = (0..200)
+            .map(|_| {
+                std::thread::sleep(Duration::from_micros(100));
+                Plan::new(&bot, &Map::new()).unwrap().id().to_owned()
+            })
+            .collect();
+        assert!(ids.windows(2).all(|two| two[0] < two[1]), "{ids:?}");
     }
 }
