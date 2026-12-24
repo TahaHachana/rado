@@ -87,8 +87,11 @@ function typed(at, value, key, read, { rows = 1, mode, name } = {}) {
     placeholder: key?.required === false ? (key.default == null ? "not set" : `${key.default}`) : undefined,
   });
   input.value = value ?? "";
+  // What was typed since is not applied yet.
+  input.applied = input.value;
   // Each value is applied once, when the field is left or with Enter.
   const apply = () => {
+    input.applied = input.value;
     // A key that is there without a text stays as it is until somebody changes it.
     if (input.value === "" && value === "") return;
     if (input.value === "" && key?.required === false) return at.set(undefined);

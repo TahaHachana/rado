@@ -13,6 +13,8 @@ use tokio::sync::{Notify, broadcast, watch};
 
 /// How many messages a slow tab may be behind before it gets everything anew.
 const BEHIND: usize = 256;
+/// How often to look whether the file was changed.
+const WATCH: Duration = Duration::from_millis(300);
 
 #[derive(Debug)]
 pub struct State {
@@ -41,6 +43,8 @@ struct Now {
     source: String,
     /// Counts the changes.
     version: u64,
+    /// What is wrong with the file, if somebody left no bot in it.
+    outside: Option<String>,
     window: Window,
 }
 
@@ -90,6 +94,7 @@ impl State {
                 bot: bot.map(Arc::new),
                 source: source.unwrap_or_default(),
                 version: 0,
+                outside: None,
                 window: Window::Closed,
             }),
             told: broadcast::Sender::new(BEHIND),
@@ -119,6 +124,7 @@ impl State {
             "file": self.file.display().to_string(),
             "bot": now.bot.as_ref().map(|bot| bot.to_json()),
             "version": now.version,
+            "outside": now.outside,
             "format": crate::format::describe(),
             "window": now.window.to_json(),
         });
@@ -215,11 +221,19 @@ impl State {
     }
 
     /// Writes a changed bot to its file, if it is valid. Returns what is wrong with it otherwise.
-    /// `version` is the one that was changed.
-    pub fn change(&self, tab: &Tab<'_>, bot: &Value, version: u64) -> Result<Value, String> {
+    /// `version` is the one that was changed. With `replaces`, it is written also when the file is
+    /// no bot any more.
+    pub fn change(
+        &self,
+        tab: &Tab<'_>,
+        bot: &Value,
+        version: u64,
+        replaces: bool,
+    ) -> Result<Value, Failure> {
         let mut now = self.now();
+        let wrong = self.look(&mut now);
         if version != now.version {
-            return Err("the bot was changed elsewhere".into());
+            return Err(Failure::Outdated);
         }
         let bot = match Bot::parse(&bot.to_string()) {
             Ok(bot) => bot,
@@ -228,28 +242,103 @@ impl State {
                 return Ok(json!({ "version": now.version, "problems": problems }));
             }
         };
-        let shown = self.file.display();
-        let text = bot.to_text();
-        if text != now.source {
-            let there = std::fs::read_to_string(&self.file)
-                .map_err(|e| format!("cannot read {shown}: {e}"))?;
-            if there != now.source {
-                return Err(format!(
-                    "{shown} has changed since it was read; nothing was written"
-                ));
-            }
-            // A file that only had another form is left as it is.
-            if now.bot.as_deref() != Some(&bot) {
-                std::fs::write(&self.file, &text)
-                    .map_err(|e| format!("cannot write {shown}: {e}"))?;
-                now.source = text;
-                now.version += 1;
-                let news = json!({ "bot": bot.to_json(), "version": now.version });
-                now.bot = Some(Arc::new(bot));
-                self.tell(Some(tab.id), notification("bot", &news));
+        if let (Some(wrong), false) = (&wrong, replaces) {
+            now.outside = Some(wrong.clone());
+            self.tell(None, notification("outside", &json!(wrong)));
+            return Err(Failure::Other(wrong.clone()));
+        }
+        // A file that only has another form is left as it is.
+        if wrong.is_some() || now.bot.as_deref() != Some(&bot) {
+            let text = bot.to_text();
+            std::fs::write(&self.file, &text).map_err(|e| {
+                Failure::Other(format!("cannot write {}: {e}", self.file.display()))
+            })?;
+            now.source = text;
+            now.version += 1;
+            now.bot = Some(Arc::new(bot));
+            self.tell(Some(tab.id), now.news());
+            if now.outside.take().is_some() {
+                self.tell(None, notification("outside", &Value::Null));
             }
         }
-        Ok(json!({ "version": now.version, "problems": [] }))
+        let bot = now.bot.as_ref().map(|bot| bot.to_json());
+        Ok(json!({ "version": now.version, "problems": [], "bot": bot }))
+    }
+
+    /// Tells all tabs when the file was changed elsewhere, for ever.
+    pub async fn watch(&self) {
+        // Somebody may still be writing it, so what is wrong with it counts the second time.
+        let mut before = None;
+        loop {
+            tokio::time::sleep(WATCH).await;
+            let mut now = self.now();
+            if now.bot.is_none() {
+                continue;
+            }
+            let wrong = self.look(&mut now);
+            if wrong.is_some() && wrong == before && now.outside != wrong {
+                self.tell(None, notification("outside", &json!(wrong)));
+                now.outside.clone_from(&wrong);
+            }
+            before = wrong;
+        }
+    }
+
+    /// Takes over what is in the file, if somebody changed it. Returns what is wrong if that is no
+    /// bot.
+    fn look(&self, now: &mut Now) -> Option<String> {
+        let shown = self.file.display();
+        let there = match std::fs::read_to_string(&self.file) {
+            Ok(there) => there,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Some(format!("{shown} is gone"));
+            }
+            Err(e) => return Some(format!("cannot read {shown}: {e}")),
+        };
+        if there != now.source {
+            let bot = match Bot::parse(&there) {
+                Ok(bot) => bot,
+                Err(problems) => {
+                    let first = problems.first().map(ToString::to_string);
+                    return Some(format!(
+                        "{shown} was changed elsewhere, and is no valid bot now: {}",
+                        first.unwrap_or_default()
+                    ));
+                }
+            };
+            now.source = there;
+            if now.bot.as_deref() != Some(&bot) {
+                now.version += 1;
+                now.bot = Some(Arc::new(bot));
+                self.tell(None, now.news());
+            }
+        }
+        if now.outside.take().is_some() {
+            self.tell(None, notification("outside", &Value::Null));
+        }
+        None
+    }
+}
+
+impl Now {
+    /// Tells tabs of another bot.
+    fn news(&self) -> String {
+        let bot = self.bot.as_ref().map(|bot| bot.to_json());
+        notification("bot", &json!({ "bot": bot, "version": self.version }))
+    }
+}
+
+/// Why something was not done.
+#[derive(Debug)]
+pub enum Failure {
+    /// The bot was changed elsewhere, which the tab is told apart from this.
+    Outdated,
+    Other(String),
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self::Other(message)
     }
 }
 

@@ -16,6 +16,7 @@
   <button id="open-window" type="button" hidden>Open Chrome</button>
 </header>
 <p id="problem" role="alert" hidden></p>
+<p id="outside" role="alert" hidden><span></span> <button type="button">Replace it with this bot</button></p>
 <form id="create" hidden>
   <h2>A new bot</h2>
   <label>Name <input name="name" required autocomplete="off"></label>
@@ -28,6 +29,8 @@
       <button type="button" data-act="add" title="Add a step after this one (+)">Add</button>
       <button type="button" data-act="copy" title="Copy the step (Ctrl+D)">Copy</button>
       <button type="button" data-act="remove" title="Delete the step (Delete)">Delete</button>
+      <button type="button" data-act="undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button type="button" data-act="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
       <span></span>
       <button type="button" data-act="up" title="Move up (Alt+↑)" aria-label="Move up">↑</button>
       <button type="button" data-act="down" title="Move down (Alt+↓)" aria-label="Move down">↓</button>
@@ -45,6 +48,14 @@
 <dialog id="types" aria-label="Add a step">
   <input id="type-filter" aria-label="Find a step type" placeholder="Find a step type" autocomplete="off" spellcheck="false">
   <div id="type-list"></div>
+</dialog>
+<dialog id="conflicts" aria-labelledby="conflicts-title">
+  <form>
+    <h2 id="conflicts-title">Changed here and elsewhere</h2>
+    <p>Somebody changed the file while you changed the same. Choose what to keep.</p>
+    <div id="conflict-list"></div>
+    <button>Go on</button>
+  </form>
 </dialog>
 </body>
 </html>

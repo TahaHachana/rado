@@ -13,7 +13,7 @@ use axum::routing::get;
 use serde_json::{Value, json};
 use tokio::sync::broadcast::error::RecvError;
 
-use crate::state::{State, Tab};
+use crate::state::{Failure, State, Tab};
 
 /// The name of the messages' form, for the WebSocket.
 const PROTOCOL: &str = "rado";
@@ -116,6 +116,7 @@ async fn file(uri: Uri) -> Response {
         "/editor.js" => ("text/javascript", include_str!("../page/editor.js")),
         "/model.js" => ("text/javascript", include_str!("../page/model.js")),
         "/make.js" => ("text/javascript", include_str!("../page/make.js")),
+        "/merge.js" => ("text/javascript", include_str!("../page/merge.js")),
         "/form.js" => ("text/javascript", include_str!("../page/form.js")),
         "/tree.js" => ("text/javascript", include_str!("../page/tree.js")),
         "/editor.css" => ("text/css", include_str!("../page/editor.css")),
@@ -184,10 +185,12 @@ fn answer(state: &State, tab: &Tab<'_>, text: &str) -> Option<Value> {
     let done = match request["method"].as_str().unwrap_or_default() {
         "create" => state
             .create(given("name"), given("url"))
-            .map(|()| json!({})),
+            .map(|()| json!({}))
+            .map_err(Failure::Other),
         "change" => {
             let version = params["version"].as_u64().unwrap_or_default();
-            state.change(tab, &params["bot"], version)
+            let replaces = params["replace"] == true;
+            state.change(tab, &params["bot"], version, replaces)
         }
         "openWindow" => {
             state.open.notify_one();
@@ -197,6 +200,7 @@ fn answer(state: &State, tab: &Tab<'_>, text: &str) -> Option<Value> {
     };
     match done {
         Ok(result) => Some(json!({ "jsonrpc": "2.0", "id": id, "result": result })),
-        Err(message) => error(id, 1, &message),
+        Err(Failure::Other(message)) => error(id, 1, &message),
+        Err(Failure::Outdated) => error(id, 2, "the bot was changed elsewhere"),
     }
 }

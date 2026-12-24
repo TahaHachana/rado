@@ -26,7 +26,7 @@ const holdsSteps = (shape) => shape.is === "step" || (shape.is === "list" && hol
 export const stepKeys = (def) => def.keys.filter((key) => holdsSteps(key.shape));
 
 /** The lists of steps that a step holds: the keys and indices to each, and a word for people. */
-function listsOf(step) {
+export function listsOf(step) {
   return stepKeys(definition(step) ?? { keys: [] }).flatMap((key, i) => {
     if (key.shape.of.is === "step") return [{ keys: [key.name], word: i > 0 ? key.name : "" }];
     return (step[key.name] ?? []).map((_, n) => ({ keys: [key.name, n], word: n > 0 ? "or" : "first" }));
@@ -64,7 +64,7 @@ export function rows(bot, keys = ["steps"], depth = 0, word = "", holder = undef
   });
 }
 
-function allSteps(steps) {
+export function allSteps(steps) {
   return steps.flatMap((step) => [step, ...listsOf(step).flatMap((list) => allSteps(listAt(step, list.keys)))]);
 }
 

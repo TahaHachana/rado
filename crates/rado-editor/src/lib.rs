@@ -62,6 +62,7 @@ impl Editor {
                 () = stop => Ok(()),
                 () = self.state.unused_for(idle) => Ok(()),
                 served = served => served,
+                () = self.state.watch() => Ok(()),
             };
             self.state.end();
             over

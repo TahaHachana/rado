@@ -481,6 +481,8 @@ The editor is two windows: a web page with the bot, in the person's own browser,
     nothing is written until it is mended. Changes can be undone and redone.
   - A change made elsewhere shows in the editor within a second. If the file and an unfinished change in the
     editor touch the same step, both are shown and the person chooses. An outside change is never overwritten silently.
+    Undoing takes back the person's own change only.
+  - If the file is gone, or is no valid bot any more, the editor says so and writes nothing until it is mended or the person has it replaced.
 - **EDT-3 (M4)** Steps appear as a nested list beside a form for the selected step. Forms are generated from ARC-2 definitions, with their help
   and defaults, so a new step type needs no work in the editor. Steps can be added, moved into and out of others, copied, renamed and deleted. Renaming
   an input or an output field also changes the references to it. A step can be edited as JSON instead.

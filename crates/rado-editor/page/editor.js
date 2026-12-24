@@ -3,6 +3,7 @@
 
 import * as forms from "./form.js";
 import { make } from "./make.js";
+import { merge, same } from "./merge.js";
 import * as model from "./model.js";
 import { Tree } from "./tree.js";
 
@@ -10,6 +11,8 @@ const $ = (id) => document.getElementById(id);
 
 /** What the tab shows. The draft is the bot with changes that may not be saved yet, because it is not valid. */
 let draft = null;
+/** The bot as rado has it, which the draft was made from. */
+let base = null;
 let version = 0;
 let selected = null;
 let problems = [];
@@ -29,7 +32,7 @@ function connect() {
     if (message.method) return told[message.method]?.(message.params);
     const { resolve, reject } = waiting.get(message.id) ?? {};
     waiting.delete(message.id);
-    if (message.error) reject?.(new Error(message.error.message));
+    if (message.error) reject?.(Object.assign(new Error(message.error.message), { code: message.error.code }));
     else resolve?.(message.result);
   };
   socket.onclose = () => {
@@ -50,7 +53,7 @@ function ask(method, params = {}) {
 }
 
 const told = {
-  state({ file, bot, version: now, format, window }) {
+  state({ file, bot, version: now, outside, format, window }) {
     complain("");
     model.setFormat(format);
     $("file").textContent = file;
@@ -58,13 +61,30 @@ const told = {
     $("bot").hidden = bot === null;
     // After a lost connection, a draft of the same version goes on.
     if (bot && (!draft || now !== version)) told.bot({ bot, version: now });
+    else if (draft) save();
     told.window(window);
+    told.outside(outside);
   },
   bot({ bot, version: now }) {
-    draft = bot;
+    if (!draft) {
+      version = now;
+      [draft, base, applied] = [bot, model.clone(bot), JSON.stringify(bot)];
+      return show();
+    }
+    const row = selectedRow();
+    const typing = document.activeElement;
+    const isTyping = typing?.applied !== undefined && typing.value !== typing.applied;
+    if (isTyping && row && isTouched(row, bot)) typing.dispatchEvent(new Event("change"));
+    // Not before, or the draft would be sent as if it was made from this.
     version = now;
-    problems = [];
-    show();
+    bring(bot);
+  },
+  /** The file is no bot any more. */
+  outside(message) {
+    $("outside").firstElementChild.textContent = message ?? "";
+    $("outside").hidden = !message;
+    // It was mended, so what could not be saved can be now.
+    if (!message && draft && !same(draft, base)) save();
   },
   window({ state, errors = [], ignoredSettings = [] }) {
     const words = {
@@ -85,33 +105,113 @@ function complain(text) {
   $("problem").hidden = !text;
 }
 
+/** Whether somebody else changed what a row's form shows. */
+function isTouched(row, bot) {
+  if (row.section) return row.keys.some((key) => !same(base[key], bot[key], key));
+  const find = (bot) => model.rows(bot).find((other) => other.key === row.key)?.step;
+  return !same(find(base), find(bot));
+}
+
+/** Goes on from what somebody else made of the bot, with what is not saved yet. */
+function bring(theirs, choices) {
+  const { merged, conflicts } = merge(base, draft, theirs, choices);
+  if (conflicts.length && !choices) return choose(theirs, conflicts);
+  isChoosing = false;
+  const hasOwn = !same(draft, base);
+  // What was taken over is no change of the person's, so there is nothing to undo.
+  [draft, base, applied] = [merged, model.clone(theirs), JSON.stringify(merged)];
+  if ($("conflicts").open) $("conflicts").close();
+  if (!hasOwn) problems = [];
+  show();
+  if (hasOwn) save();
+}
+
+/** Asks which of two changes to keep. Until then nothing is saved. */
+function choose(theirs, conflicts) {
+  isChoosing = true;
+  const side = (key, value, title, text) =>
+    make("label", {}, make("input", { type: "radio", name: key, value, required: true }), ` ${title}`, make("pre", {}, text || "deleted"));
+  $("conflict-list").replaceChildren(...conflicts.map(({ key, what, mine, theirs }) =>
+    make("fieldset", {}, make("legend", {}, what), side(key, "mine", "Mine", mine), side(key, "theirs", "The other", theirs))));
+  $("conflicts").querySelector("form").onsubmit = (event) => {
+    event.preventDefault();
+    const chosen = [...new FormData(event.target)].map(([key, value]) => [key, value === "mine"]);
+    bring(theirs, Object.fromEntries(chosen));
+  };
+  if (!$("conflicts").open) $("conflicts").showModal();
+}
+
+let isChoosing = false;
+// It cannot be put off, since nothing could be saved meanwhile.
+// Chrome closes it at the second Escape all the same.
+$("conflicts").addEventListener("cancel", (event) => event.preventDefault());
+$("conflicts").addEventListener("close", () => isChoosing && $("conflicts").showModal());
+
+// Undoing.
+
+/** The changes that can be undone, and those that were: the bot before and after, and what was selected. */
+let undone = [];
+let done = [];
+/** The draft after the last change. */
+let applied = "";
+
+/** Takes back a change, or makes it again, in what the bot is now. */
+function goBack(from, to, isUndo) {
+  const change = from.pop();
+  if (!change) return;
+  const [was, will] = isUndo ? [change.after, change.before] : [change.before, change.after];
+  const { merged, conflicts } = merge(JSON.parse(was), JSON.parse(will), draft);
+  if (conflicts.length) {
+    from.push(change);
+    return complain(`This cannot be ${isUndo ? "undone" : "redone"}: ${conflicts.map(({ what }) => what).join(", ")} changed since.`);
+  }
+  to.push(change);
+  draft = merged;
+  applied = JSON.stringify(draft);
+  if (isUndo) selected = change.selected;
+  show();
+  save();
+}
+
 // Saving. One change is sent at a time, and always the latest.
 
 let isSending = false;
 let isChanged = false;
 
-async function save() {
+async function save(replace = false) {
   isChanged = true;
-  if (isSending) return;
+  if (isSending || isChoosing) return;
   isSending = true;
   try {
-    while (isChanged) {
+    while (isChanged && !isChoosing) {
       isChanged = false;
-      const said = await ask("change", { bot: draft, version });
-      version = said.version;
+      const sentVersion = version;
+      const said = await ask("change", { bot: draft, version, replace });
+      // Something newer may have come from elsewhere meanwhile, which counts on from this.
+      if (version === sentVersion) version = said.version;
+      if (said.bot) base = said.bot;
       if (!isChanged) {
         problems = said.problems;
         complain("");
+        if (said.bot && !same(said.bot, draft)) {
+          // Written in another way, such as with defaults.
+          draft = model.clone(said.bot);
+          applied = JSON.stringify(draft);
+          showForm();
+        }
         showTree();
         mark();
       }
     }
   } catch (error) {
-    complain(error.message);
     $("saved").textContent = "Not saved";
+    // What somebody else made of it comes on its own, and then this is tried again.
+    if (error.code !== 2) complain(error.message);
   }
   isSending = false;
 }
+
+$("outside").querySelector("button").addEventListener("click", () => save(true));
 
 // Showing.
 
@@ -183,16 +283,26 @@ function showTree() {
 /** Whether controls are being replaced. One that loses the focus by that has nothing to apply. */
 let isShowing = false;
 
+/** Where the step whose form is shown was then. */
+let shownPath = "";
+let shownKey = "";
+
 function showForm() {
-  const { id, selectionStart, selectionEnd } = document.activeElement ?? {};
+  const { id = "", value, applied: before, selectionStart, selectionEnd } = document.activeElement ?? {};
   const row = selectedRow();
+  // Steps before it may be new or gone.
+  const now = id.replace(`:${shownPath}`, () => `:${row.path}`);
+  shownPath = row.path;
+  shownKey = row.key;
   $("json-switch").hidden = !row.step;
   isShowing = true;
   $("form").replaceChildren(...formOf(row));
   isShowing = false;
-  const again = id && $("form").contains($(id)) && $(id);
+  const again = now && $("form").contains($(now)) && $(now);
   if (again) {
     again.focus();
+    // What was typed and not applied yet stays.
+    if (before !== undefined && value !== before) again.value = value;
     if (again.tagName === "TEXTAREA" && selectionStart !== undefined) again.setSelectionRange(selectionStart, selectionEnd);
   }
   mark();
@@ -250,6 +360,12 @@ function changed(row, anew = false) {
     }
     if (selected === row.key) selected = row.step.id;
     row.key = row.step.id;
+  }
+  const after = JSON.stringify(draft);
+  if (after !== applied) {
+    done.push({ before: applied, after, selected: shownKey });
+    undone = [];
+    applied = after;
   }
   $("name").textContent = draft.name;
   document.title = `${draft.name} - rado`;
@@ -310,6 +426,8 @@ const actions = {
 function act(name) {
   const row = selectedRow();
   if (name === "add") return pick();
+  if (name === "undo") return goBack(done, undone, true);
+  if (name === "redo") return goBack(undone, done, false);
   if (row.section) return;
   const before = JSON.stringify(draft);
   selected = actions[name](draft, row);
@@ -369,6 +487,16 @@ $("form").addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   // Leaving a field applies it.
   tree.focus();
+});
+
+document.addEventListener("keydown", (event) => {
+  const key = event.key.toLowerCase();
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || (key !== "z" && key !== "y") || !draft) return;
+  // What is being typed is undone by the browser.
+  const { applied, value } = document.activeElement ?? {};
+  if ($("conflicts").open || $("types").open || (applied !== undefined && value !== applied)) return;
+  event.preventDefault();
+  act(key === "y" || event.shiftKey ? "redo" : "undo");
 });
 
 $("as-json").addEventListener("change", showForm);
