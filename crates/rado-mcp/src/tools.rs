@@ -446,13 +446,19 @@ impl Server {
         };
         let mut problems = match Bot::parse(&source) {
             Ok(checked) => {
-                return match (bot, file) {
-                    (Some(_), Some(file)) => {
-                        self.folder.write(&file, &checked.to_text(), replace)?;
-                        Ok(json!({ "ok": true, "written": file }))
-                    }
-                    _ => Ok(json!({ "ok": true })),
-                };
+                let mut said = json!({ "ok": true });
+                let mut warnings = checked.warnings(&source);
+                if bot.is_some() {
+                    warnings.iter_mut().for_each(|w| w.position = None);
+                }
+                if !warnings.is_empty() {
+                    said["warnings"] = warnings.iter().map(Problem::to_warning).collect();
+                }
+                if let (Some(_), Some(file)) = (bot, file) {
+                    self.folder.write(&file, &checked.to_text(), replace)?;
+                    said["written"] = file.into();
+                }
+                return Ok(said);
             }
             Err(problems) => problems,
         };

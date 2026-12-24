@@ -62,6 +62,10 @@ async fn edt_4_elements_are_picked_without_the_page_noticing() {
     ))
     .await
     .unwrap();
+    // An iframe in a process of its own takes part a moment after it is there. Until then, clicks in
+    // it still reach the site.
+    let inner = page.frame_locator("#other").locator("#inner");
+    assert_eq!(inner.text_content().await.unwrap().as_deref(), Some("I"));
     let mut picker = page.pick().await.unwrap();
     let shadow = "document.getElementById('open').shadowRoot.firstChild";
     for (element, id, url) in [
@@ -89,7 +93,6 @@ async fn edt_4_elements_are_picked_without_the_page_noticing() {
     }
     let heard: Vec<String> = page.evaluate("heard").await.unwrap();
     assert_eq!(heard, Vec::<String>::new());
-    let inner = page.frame_locator("#other").locator("#inner");
     assert_eq!(inner.text_content().await.unwrap().as_deref(), Some("I"));
 
     // The page has the mouse again afterwards.

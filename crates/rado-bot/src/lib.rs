@@ -11,6 +11,7 @@
 #[macro_use]
 mod define;
 
+mod advice;
 mod bot;
 mod docs;
 mod format;

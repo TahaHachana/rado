@@ -99,7 +99,10 @@ fn check_accepts_a_valid_bot() {
     let bot = r#"{ "rado": 1, "name": "a", "steps": [] }"#;
     assert_eq!(rado(&["check", "-"], bot), (Some(0), "-: ok\n".into()));
     let (code, out) = rado(&["check", "-", "--json"], bot);
-    assert_eq!((code, out.trim()), (Some(0), r#"{"ok":true,"errors":[]}"#));
+    assert_eq!(
+        (code, out.trim()),
+        (Some(0), r#"{"ok":true,"errors":[],"warnings":[]}"#)
+    );
 }
 
 #[test]
@@ -186,4 +189,19 @@ fn output_that_nobody_reads_is_no_error() {
         assert!(out.stderr.is_empty(), "{args:?}: {out:?}");
     }
     assert_ne!(rado(commands[2].0, "").0, Some(0));
+}
+
+#[test]
+fn val_4_check_warns_of_what_is_never_output() {
+    let bot = r#"{ "rado": 1, "name": "x", "output": { "a": { "type": "string" } },
+  "steps": [{ "id": "a", "do": "set", "fields": { "a": "1" } }] }"#;
+    let (code, out) = rado(&["check", "--json", "-"], bot);
+    let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((code, &out["ok"]), (Some(0), &true.into()));
+    let warning = &out["warnings"][0];
+    assert_eq!(
+        (&warning["path"], &warning["line"]),
+        (&"steps[0]".into(), &2.into())
+    );
+    assert!(warning.get("code").is_none(), "{warning}");
 }

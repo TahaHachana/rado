@@ -100,10 +100,17 @@ fn mcp(folder: &std::path::Path, wait: u64, idle: u64) -> ExitCode {
 }
 
 fn check(bot: &file::Args) -> Result<ExitCode, ExitCode> {
-    bot.read()?;
+    let (checked, source) = bot.read()?;
+    let warnings = checked.warnings(&source);
     if bot.json {
-        crate::output::print(format_args!("{}\n", json!({ "ok": true, "errors": [] })));
+        let warnings: Vec<_> = warnings.iter().map(rado_bot::Problem::to_warning).collect();
+        let checked = json!({ "ok": true, "errors": [], "warnings": warnings });
+        crate::output::print(format_args!("{checked}\n"));
     } else {
+        for warning in &warnings {
+            let (line, column) = warning.position.unwrap_or((1, 1));
+            eprintln!("{}:{line}:{column}: warning: {warning}", bot.file);
+        }
         crate::output::print(format_args!("{}: ok\n", bot.file));
     }
     Ok(ExitCode::SUCCESS)

@@ -418,3 +418,109 @@ async fn edt_10_a_change_shows_at_once_with_300_steps() {
     open.stop.notify_one();
     open.ended().await;
 }
+
+/// Rows of nulls came from this, and nothing said why.
+#[tokio::test(flavor = "multi_thread")]
+async fn val_4_an_early_emit_is_warned_of_until_it_is_moved() {
+    let bot = json!({ "rado": 1, "name": "early", "output": { "t": { "type": "string" } }, "steps": [
+        { "id": "all", "do": "each", "at": "li", "steps": [
+            { "id": "out", "do": "emit" },
+            { "id": "read", "do": "extract", "fields": { "t": {} } },
+        ] },
+    ] });
+    let open = Open::new("early", Some(bot), IDLE).await;
+    let warning = "out: the row is output before \"t\" is put in it; move this step after \"read\"";
+    open.has("#problems .warning", warning).await;
+    open.tab
+        .locator("#problems .warning")
+        .click()
+        .await
+        .unwrap();
+    open.has("#tree [aria-selected=true] .id", "out").await;
+    open.tab.locator("[data-act=down]").click().await.unwrap();
+    expect(&open.tab.locator("#problems li"))
+        .to_have_count(0)
+        .await
+        .unwrap();
+    // It is valid either way.
+    assert_eq!(open.saved().await["steps"][0]["steps"][1]["id"], "out");
+    open.tab.locator("[data-act=up]").click().await.unwrap();
+    open.has("#problems .warning", warning).await;
+    open.has("#saved", "Saved").await;
+    open.stop.notify_one();
+    open.ended().await;
+}
+
+/// A person made fields in one place and missed them in the other.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_3_fields_of_steps_and_of_the_output_are_the_same() {
+    let bot = json!({ "rado": 1, "name": "fields", "steps": [
+        { "id": "read", "do": "extract", "fields": {} },
+        { "id": "all", "do": "each", "at": "li", "steps": [{ "id": "inner", "do": "set", "fields": {} }] },
+        { "id": "out", "do": "emit" },
+    ] });
+    let open = Open::new("fields", Some(bot), IDLE).await;
+    let click = async |selector: &str| open.tab.locator(selector).first().click().await.unwrap();
+    let output = async || open.saved().await["output"].clone();
+    let string = json!({ "type": "string" });
+
+    // One that is made in a step is in the output, also under its new name.
+    open.select("read").await;
+    click("#form [aria-label='Add to fields']").await;
+    assert_eq!(output().await, json!({ "new": string }));
+    open.set("name:steps[0].fields.new", "price").await;
+    assert_eq!(output().await, json!({ "price": string }));
+    // Its type fits how it is read, until somebody chooses one.
+    click("[id='in:steps[0].fields.price.all']").await;
+    let list = json!({ "type": "list", "items": string });
+    assert_eq!(output().await, json!({ "price": list }));
+    click("[id='in:steps[0].fields.price.all']").await;
+    assert_eq!(output().await, json!({ "price": string }));
+    open.select("Output").await;
+    open.set("in:output.price.type", "datetime").await;
+    open.select("read").await;
+    open.set("in:steps[0].fields.price.get", "attr:href").await;
+    assert_eq!(output().await, json!({ "price": { "type": "datetime" } }));
+
+    // One that is made in the output can be chosen in a step.
+    open.select("Output").await;
+    open.has("#form .filled button", "read").await;
+    click("#form [aria-label='Add to output']").await;
+    open.set("name:output.new", "title").await;
+    let filled = open.tab.locator("#form .filled").nth(1);
+    expect(&filled)
+        .to_have_text("No step fills it")
+        .await
+        .unwrap();
+    click("#form .filled button").await;
+    open.has("#tree [aria-selected=true] .id", "read").await;
+    let choose = "(() => { const s = document.querySelector('#form .known'); const all = [...s.options].map(o => o.value); s.value = 'title'; s.dispatchEvent(new Event('change')); return all; })()";
+    let offered: Vec<String> = open.tab.evaluate(choose).await.unwrap();
+    assert_eq!(offered, ["", "title"]);
+    let bot = open.saved().await;
+    assert_eq!(
+        bot["steps"][0]["fields"],
+        json!({ "price": { "get": "attr:href" }, "title": {} })
+    );
+
+    // The items of a list have fields of their own.
+    open.select("all").await;
+    open.set("in:steps[1].into", "parts").await;
+    open.select("inner").await;
+    click("#form [aria-label='Add to fields']").await;
+    open.set("name:steps[1].steps[0].fields.new", "size").await;
+    let parts =
+        json!({ "type": "list", "items": { "type": "object", "fields": { "size": string } } });
+    assert_eq!(output().await["parts"], parts);
+
+    // What is dropped from the output stays so, and is a problem while a step fills it.
+    open.select("Output").await;
+    click("#form [aria-label='Remove title']").await;
+    let problem = open.tab.locator("#problems");
+    expect(&problem).to_contain_text("title").await.unwrap();
+    // One change, one undo.
+    click("[data-act=undo]").await;
+    assert_eq!(output().await["title"], string);
+    open.stop.notify_one();
+    open.ended().await;
+}

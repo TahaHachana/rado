@@ -145,6 +145,7 @@ impl State {
         let state = json!({
             "file": self.file.display().to_string(),
             "bot": now.bot.as_ref().map(|bot| bot.to_json()),
+            "warnings": now.warnings(),
             "version": now.version,
             "outside": now.outside,
             "format": crate::format::describe(),
@@ -289,7 +290,8 @@ impl State {
             }
         }
         let bot = now.bot.as_ref().map(|bot| bot.to_json());
-        Ok(json!({ "version": now.version, "problems": [], "bot": bot }))
+        let warnings = now.warnings();
+        Ok(json!({ "version": now.version, "problems": [], "warnings": warnings, "bot": bot }))
     }
 
     /// Tells all tabs when the file was changed elsewhere, for ever.
@@ -349,10 +351,19 @@ impl State {
 }
 
 impl Now {
+    /// What the bot does for nothing.
+    fn warnings(&self) -> Vec<Value> {
+        let warnings = self.bot.as_ref().map(|bot| bot.warnings(&self.source));
+        warnings.iter().flatten().map(problem).collect()
+    }
+
     /// Tells tabs of another bot.
     fn news(&self) -> String {
         let bot = self.bot.as_ref().map(|bot| bot.to_json());
-        notification("bot", &json!({ "bot": bot, "version": self.version }))
+        notification(
+            "bot",
+            &json!({ "bot": bot, "version": self.version, "warnings": self.warnings() }),
+        )
     }
 }
 

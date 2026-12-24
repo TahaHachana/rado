@@ -528,3 +528,74 @@ fn saf_1_a_secret_has_no_default() {
     assert_eq!(problems.len(), 1);
     assert_eq!(problems[0].path, "inputs.key.default");
 }
+
+/// The warnings for steps that work with the fields a, b and list, as `path: message`.
+fn warnings(steps: serde_json::Value) -> Vec<String> {
+    let item = json!({ "type": "object", "fields": { "a": { "type": "string" } } });
+    let output = json!({ "a": { "type": "string" }, "b": { "type": "string" }, "list": { "type": "list", "items": item } });
+    let bot = json!({ "rado": 1, "name": "x", "output": output, "steps": steps });
+    let source = serde_json::to_string_pretty(&bot).unwrap();
+    let bot = Bot::parse(&source).unwrap();
+    let warnings = bot.warnings(&source);
+    assert!(warnings.iter().all(|warning| warning.position.is_some()));
+    warnings.iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn val_4_values_that_are_never_output_are_warned_of() {
+    let a = || json!({ "id": "a", "do": "extract", "fields": { "a": { "at": "h1" } } });
+    let b = || json!({ "id": "b", "do": "set", "fields": { "b": "x" } });
+    let emit = || json!({ "id": "emit", "do": "emit" });
+    let each = |steps| json!({ "id": "each", "do": "each", "at": "li", "steps": steps });
+
+    // What a person made in the editor.
+    assert_eq!(
+        warnings(json!([each(json!([emit(), a(), b()]))])),
+        [
+            r#"steps[0].steps[0]: the row is output before "a" and "b" are put in it; move this step after "b""#
+        ]
+    );
+    let never = r#""a" is put in the row, but no "emit" outputs the row after that"#;
+    assert_eq!(warnings(json!([a()])), [format!("steps[0]: {never}")]);
+    // The row of an iteration ends with it.
+    assert_eq!(
+        warnings(json!([each(json!([a()])), emit()])),
+        [format!("steps[0].steps[0]: {never}")]
+    );
+    let either = json!({ "id": "if", "do": "if", "when": { "exists": "p" }, "steps": [emit()], "else": [a()] });
+    assert_eq!(
+        warnings(json!([either])),
+        [format!("steps[0].else[0]: {never}")]
+    );
+}
+
+#[test]
+fn val_4_bots_that_are_fine_are_not_warned_of() {
+    let a = || json!({ "id": "a", "do": "extract", "fields": { "a": { "at": "h1" } } });
+    let emit = |id: &str| json!({ "id": id, "do": "emit" });
+    let fine = [
+        json!([a(), emit("e")]),
+        // More is output later, or in a loop with a copy of the row.
+        json!([emit("e"), a(), emit("f")]),
+        json!([a(), { "id": "each", "do": "each", "at": "li", "steps": [emit("e")] }]),
+        json!([{ "id": "in", "do": "visit", "at": "a", "steps": [a()] }, emit("e")]),
+        json!([{ "id": "t", "do": "try", "any": [[a()], [{ "id": "b", "do": "set", "fields": { "b": "x" } }]] }, emit("e")]),
+        json!([{ "id": "each", "do": "each", "at": "li", "into": "list", "steps": [a()] }, emit("e")]),
+        // Something reads it.
+        json!([a(), { "id": "go", "do": "goto", "url": "${row.a}" }]),
+        json!([a(), { "id": "js", "do": "js", "code": "console.log(row.a)" }]),
+        json!([{ "id": "open", "do": "goto", "url": "https://example.com/" }]),
+    ];
+    for steps in fine {
+        assert_eq!(warnings(steps.clone()), [""; 0], "{steps}");
+    }
+    let examples = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
+    for file in std::fs::read_dir(examples).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_some_and(|e| e == "json") {
+            let source = std::fs::read_to_string(&path).unwrap();
+            let bot = Bot::parse(&source).unwrap();
+            assert_eq!(bot.warnings(&source), [], "{}", path.display());
+        }
+    }
+}

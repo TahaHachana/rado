@@ -233,6 +233,8 @@ function list(shape, value, at, key) {
 
 function map(shape, value, at, key) {
   const names = Object.keys(value);
+  // The fields of the output that are not here yet.
+  const others = at.known?.(at.path)?.filter((name) => !names.includes(name));
   const rebuild = (order) => at.set(Object.fromEntries(order.map((name) => [name, value[name]])), true);
   const shown = names.map((name, i) => {
     const here = inside(at, name, (given, anew) => {
@@ -241,6 +243,7 @@ function map(shape, value, at, key) {
     });
     const input = make("input", { class: "name", id: `name:${here.path}`, "aria-label": `Name of ${name}`, spellcheck: "false", autocomplete: "off" });
     input.value = name;
+    if (others?.length) input.setAttribute("list", `known:${at.path}`);
     input.addEventListener("change", () => {
       const to = input.value.trim();
       if (to === name) return;
@@ -262,6 +265,7 @@ function map(shape, value, at, key) {
       "div",
       { class: "entry", "data-path": here.path },
       make("div", { class: "head" }, input, order(name, i, names.length, move, () => rebuild(names.filter((other) => other !== name)))),
+      at.filledBy?.(here.path, name),
       control(shape.of, value[name], here, { name }),
     );
   });
@@ -273,7 +277,18 @@ function map(shape, value, at, key) {
     at.set(value, true);
     at.focus(pathTo(at.path, name), "name:");
   });
-  return make("div", { class: "items" }, ...shown, more);
+  if (!others?.length) return make("div", { class: "items" }, ...shown, more);
+  const options = [make("option", { value: "" }, "Fill one of the output"), ...others.map((name) => make("option", { value: name }, name))];
+  const known = make("select", { class: "known", "aria-label": "Fill a field of the output" }, ...options);
+  known.addEventListener("change", () => {
+    const name = known.value;
+    if (!name) return;
+    value[name] = blank(shape.of);
+    at.set(value, true);
+    at.focus(pathTo(at.path, name));
+  });
+  const list = make("datalist", { id: `known:${at.path}` }, ...others.map((name) => make("option", { value: name })));
+  return make("div", { class: "items" }, ...shown, make("div", { class: "line" }, more, known), list);
 }
 
 function tagged(shape, value, at, name) {

@@ -44,6 +44,8 @@ is still there to look at.
 
 `rado run shop.json` now gives the same rows without the editor.
 
+If the editor says that a row is output before something is put in it, move `emit` down with **↓** until it is the last step of the loop.
+
 ## When it fails later
 
 **Runs** shows the last runs of the bot, step by step. One that failed opens at the error, with a picture of the page as it was then.

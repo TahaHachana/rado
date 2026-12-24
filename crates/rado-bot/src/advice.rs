@@ -1,0 +1,165 @@
+//! Finds what a valid bot does for nothing (VAL-4).
+
+use serde_json::{Map, Value};
+
+use crate::position;
+use crate::reader::Problem;
+
+/// A step that puts fields in the row which no later step outputs.
+struct Lost {
+    path: String,
+    id: String,
+    names: Vec<String>,
+}
+
+struct Advice {
+    /// All of the bot, to find what reads the row.
+    text: String,
+    /// Whether scripts read the row, in which case any field may be used.
+    scripts_read: bool,
+    found: Vec<Problem>,
+}
+
+/// What is wrong with a valid bot in all likelihood. `source` is what it was read from.
+pub(crate) fn warnings(bot: &Value, source: &str) -> Vec<Problem> {
+    let mut advice = Advice {
+        text: bot.to_string(),
+        scripts_read: scripts_read(bot),
+        found: Vec::new(),
+    };
+    if let Some(steps) = bot["steps"].as_array() {
+        advice.steps(steps, "steps", false);
+    }
+    let (positions, _) = position::scan(source);
+    for problem in &mut advice.found {
+        problem.position = positions.get(&problem.path).copied();
+    }
+    advice.found
+}
+
+impl Advice {
+    /// Goes through steps that share a row. `is_output` says whether the row is output after them.
+    fn steps(&mut self, steps: &[Value], path: &str, is_output: bool) {
+        let mut lost: Vec<(usize, Lost)> = Vec::new();
+        for (i, step) in steps.iter().enumerate() {
+            let Some(step) = step.as_object() else {
+                continue;
+            };
+            let is_output = is_output || steps[i + 1..].iter().any(emits);
+            let at = format!("{path}[{i}]");
+            // An iteration has a row of its own, which ends with it. The items of `into` are
+            // kept without being output.
+            let inner = match step["do"].as_str() {
+                Some("each") => step.contains_key("into"),
+                Some("paginate") => false,
+                _ => is_output,
+            };
+            for (key, list) in lists(step) {
+                self.steps(list, &format!("{at}.{key}"), inner);
+            }
+            let mut names = filled(step);
+            names.retain(|name| !self.reads(name));
+            if !is_output && !names.is_empty() {
+                let id = step["id"].as_str().unwrap_or_default().to_owned();
+                let path = at;
+                lost.push((i, Lost { path, id, names }));
+            }
+        }
+        // What was put in the row too late is for the step that output it to mend.
+        let emit = steps.iter().rposition(|step| step["do"] == "emit");
+        let (late, never): (Vec<_>, Vec<_>) = lost
+            .into_iter()
+            .partition(|(i, _)| emit.is_some_and(|emit| emit < *i));
+        if let (Some(emit), Some((_, last))) = (emit, late.last()) {
+            let names: Vec<_> = late.iter().flat_map(|(_, lost)| &lost.names).collect();
+            let message = format!(
+                "the row is output before {} in it; move this step after {:?}",
+                are_put(&names),
+                last.id
+            );
+            self.found.push(problem(format!("{path}[{emit}]"), message));
+        }
+        for (_, lost) in never {
+            let names: Vec<_> = lost.names.iter().collect();
+            let message = format!(
+                "{} in the row, but no \"emit\" outputs the row after that",
+                are_put(&names)
+            );
+            self.found.push(problem(lost.path, message));
+        }
+    }
+
+    fn reads(&self, name: &str) -> bool {
+        self.scripts_read || self.text.contains(&format!("${{row.{name}}}"))
+    }
+}
+
+fn problem(path: String, message: String) -> Problem {
+    Problem {
+        path,
+        message,
+        suggestion: None,
+        position: None,
+    }
+}
+
+fn are_put(names: &[&String]) -> String {
+    let quoted: Vec<_> = names.iter().map(|name| format!("{name:?}")).collect();
+    match &quoted[..] {
+        [one] => format!("{one} is put"),
+        [all @ .., last] => format!("{} and {last} are put", all.join(", ")),
+        [] => String::new(),
+    }
+}
+
+/// The lists of steps in a step, with their paths.
+fn lists(step: &Map<String, Value>) -> Vec<(String, &[Value])> {
+    let mut lists = Vec::new();
+    for key in ["steps", "else"] {
+        if let Some(steps) = step.get(key).and_then(Value::as_array) {
+            lists.push((key.to_owned(), &steps[..]));
+        }
+    }
+    let any = step.get("any").and_then(Value::as_array);
+    for (i, steps) in any.into_iter().flatten().enumerate() {
+        if let Some(steps) = steps.as_array() {
+            lists.push((format!("any[{i}]"), &steps[..]));
+        }
+    }
+    lists
+}
+
+/// Whether a step or one in it outputs a row.
+fn emits(step: &Value) -> bool {
+    let Some(step) = step.as_object() else {
+        return false;
+    };
+    step["do"] == "emit" || lists(step).iter().any(|(_, list)| list.iter().any(emits))
+}
+
+/// The fields that a step puts in the row itself.
+fn filled(step: &Map<String, Value>) -> Vec<String> {
+    let mut names = Vec::new();
+    if let Some(fields) = step.get("fields").and_then(Value::as_object) {
+        names.extend(fields.keys().cloned());
+    }
+    let to = step.get("to").and_then(Value::as_str);
+    names.extend(to.and_then(|to| to.strip_prefix("row.")).map(str::to_owned));
+    let into = step.get("into").and_then(Value::as_str);
+    names.extend(into.map(str::to_owned));
+    names
+}
+
+/// Whether the code of a step or condition mentions the row.
+fn scripts_read(json: &Value) -> bool {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let reads = |code: &str| code.split(|c| !is_word(c)).any(|word| word == "row");
+    match json {
+        Value::Object(object) => object.iter().any(|(key, value)| match value {
+            Value::String(code) => (key == "code" || key == "js") && reads(code),
+            _ => scripts_read(value),
+        }),
+        Value::Array(list) => list.iter().any(scripts_read),
+        _ => false,
+    }
+}

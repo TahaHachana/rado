@@ -64,6 +64,12 @@ impl Bot {
         }
     }
 
+    /// What this bot does for nothing in all likelihood, though it is valid (VAL-4). `source` is
+    /// what it was read from, for the positions.
+    pub fn warnings(&self, source: &str) -> Vec<Problem> {
+        crate::advice::warnings(&self.to_json(), source)
+    }
+
     /// The bot's file in canonical form.
     pub fn to_text(&self) -> String {
         crate::text::write(&self.to_json())

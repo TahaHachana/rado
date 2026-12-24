@@ -242,3 +242,78 @@ export function renameField(bot, lists, from, to) {
   };
   visit(bot.steps, []);
 }
+
+// Fields that steps fill, and those of the output.
+
+/** What fills fields of the row: `{ lists, name, id, def, isInto }`, where `lists` is as for `renameField`. */
+export function fills(bot) {
+  const found = [];
+  const visit = (steps, lists) => {
+    for (const step of steps) {
+      const { id } = step;
+      if (step.do === "extract" || step.do === "set") {
+        for (const [name, def] of Object.entries(step.fields ?? {})) found.push({ lists, name, id, def, isSet: step.do === "set" });
+      }
+      if (step.to?.startsWith?.("row.")) found.push({ lists, name: step.to.slice(4), id });
+      if (step.into) found.push({ lists, name: step.into, id, isInto: true });
+      const inner = step.into ? [...lists, step.into] : lists;
+      for (const list of listsOf(step)) visit(listAt(step, list.keys), inner);
+    }
+  };
+  visit(bot.steps, []);
+  return found;
+}
+
+/** The declared fields of a row, or nothing if the lists it is in are not declared. */
+export const fieldsOf = (bot, lists) =>
+  lists.reduce((fields, list) => fields?.[list]?.items?.fields, bot.output);
+
+/** The type that fits how a field is filled. */
+function typeFor({ def, isSet, isInto }) {
+  if (isInto) return { type: "list", items: { type: "object", fields: {} } };
+  if (isSet) {
+    const type = { boolean: "boolean", number: Number.isInteger(def) ? "integer" : "number" }[typeof def];
+    return { type: type ?? "string" };
+  }
+  if (!def) return { type: "string" };
+  if (def.get === "count") return { type: "integer" };
+  if (def.get === "exists") return { type: "boolean" };
+  const isNumber = def.clean?.at?.(-1)?.number !== undefined;
+  const type = isNumber ? "number" : /^attr:(href|src)$/.test(def.get) ? "url" : "string";
+  return def.all ? { type: "list", items: { type } } : { type };
+}
+
+const isPlaceholder = (name) => /^new\d*$/.test(name);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const isRead = (bot, name) => JSON.stringify(bot).includes(`\${row.${name}}`);
+
+/** Declares the fields that steps fill since `before`, and fits the types that nobody chose. */
+export function connect(before, bot) {
+  const key = ({ lists, name }) => JSON.stringify([lists, name]);
+  const old = new Map(fills(before).map((fill) => [key(fill), fill]));
+  const now = fills(bot);
+  for (const fill of now) {
+    if (!fill.lists.length) bot.output ??= {};
+    const declared = fieldsOf(bot, fill.lists);
+    if (!declared) continue;
+    const was = old.get(key(fill));
+    if (!was) declared[fill.name] ??= typeFor(fill);
+    else if (now.filter((other) => key(other) === key(fill)).length === 1 && same(declared[fill.name], typeFor(was))) {
+      declared[fill.name] = typeFor(fill);
+    }
+  }
+  for (const [gone, { lists, name }] of old) {
+    const declared = fieldsOf(bot, lists);
+    if (!isPlaceholder(name) || !declared?.[name] || now.some((fill) => key(fill) === gone) || isRead(bot, name)) continue;
+    delete declared[name];
+  }
+}
+
+/** A field was renamed in a step, where it has its new name already. */
+export function renameFill(bot, lists, from, to) {
+  const declared = fieldsOf(bot, lists);
+  const isFilled = fills(bot).some((fill) => fill.name === from && same(fill.lists, lists));
+  if (!declared?.[from] || isFilled || declared[to]) return;
+  renameKey(declared, from, to);
+  renameField(bot, lists, from, to);
+}

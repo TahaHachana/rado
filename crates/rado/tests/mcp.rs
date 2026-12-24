@@ -166,6 +166,14 @@ fn agt_3_agents_learn_the_format_and_check_bots() {
     let mut bot = json_of(bot);
     let checked = client.call("check", json!({ "bot": bot })).unwrap();
     assert_eq!(json_of(&checked), json!({ "ok": true }));
+    // One that does something for nothing is valid, and the agent is told (VAL-4).
+    let idle = json!({ "rado": 1, "name": "x", "output": { "a": { "type": "string" } },
+        "steps": [{ "id": "a", "do": "set", "fields": { "a": "1" } }] });
+    let checked = json_of(&client.call("check", json!({ "bot": idle })).unwrap());
+    assert_eq!(
+        (&checked["ok"], &checked["warnings"][0]["path"]),
+        (&json!(true), &json!("steps[0]"))
+    );
     // Every step type is listed, and its documentation is not too long (AGT-5).
     let types = format.split("Step types:\n").nth(1).unwrap();
     assert!(types.lines().count() > 20);

@@ -22,6 +22,15 @@ pub struct Problem {
 }
 
 impl Problem {
+    /// The same for what is only a warning, which has no code.
+    pub fn to_warning(&self) -> Value {
+        let mut warning = self.to_json();
+        if let Some(warning) = warning.as_object_mut() {
+            warning.remove("code");
+        }
+        warning
+    }
+
     /// The problem in the form all errors have (ERR-1).
     pub fn to_json(&self) -> Value {
         let mut error = serde_json::json!({

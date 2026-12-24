@@ -142,6 +142,9 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
   that `output` does not declare, reading a variable that no step sets, `loop.index` outside a loop, and anything but
   `input` and `run` in `settings`. Values a bot needs but does not output go in variables.
 - **VAL-3 (M1)** There is no expression language. Anything beyond substitution uses a `js` step.
+- **VAL-4 (M4)** A valid bot can still do something for nothing: put a value in the row when no `emit` outputs the row after that, and nothing reads
+  the value. That is a warning, not an error. The bot runs as it is; `rado check` prints warnings (as `warnings` with `--json`), and so do the
+  MCP server's `check` and the editor, at the step that is to be moved.
 
 ### Rows
 
@@ -487,6 +490,9 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 - **EDT-3 (M4)** Steps appear as a nested list beside a form for the selected step. Forms are generated from ARC-2 definitions, with their help
   and defaults, so a new step type needs no work in the editor. Steps can be added, moved into and out of others, copied, renamed and deleted. Renaming
   an input or an output field also changes the references to it. A step can be edited as JSON instead.
+  - Fields in steps and in the output are the same thing. A new one in a step is declared in the output, with a type that fits how it is read, until
+    the person chooses another. Those of the output can be chosen in a step. A field renamed in the only step that fills it is renamed everywhere.
+    The output says which steps fill each field.
 - **EDT-4 (M4)** While the run is paused, picking can be turned on: moving over the page in Chrome outlines elements, and clicking one does nothing on the site. The editor
   shows it, and offers fitting actions: extract, click, fill, loop over similar elements, paginate. The new step goes where the run is: before the
   step it is paused at, or after the last one at the end. It runs at once if the person wants, a loop only for its first 3 elements or 2 pages.

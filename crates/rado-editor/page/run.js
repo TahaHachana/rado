@@ -253,7 +253,10 @@ export class Run {
       if (id === place.step && place.reason === "step") this.command("step");
     }
     if (isPaused) {
-      const isNew = was.state !== "paused" || was.place.step !== place.step || was.place.position !== place.position;
+      // At the end, only a step that was just picked and run moves the place. It is selected already, and by now
+      // the person may have chosen another.
+      const isMoved = was.place?.step !== place.step && !(was.place?.reason === "end" && place.reason === "end");
+      const isNew = was.state !== "paused" || isMoved || was.place.position !== place.position;
       if (isNew && !$("form").contains(document.activeElement)) this.select(place.step);
       this.showHere();
     } else {

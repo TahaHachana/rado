@@ -19,6 +19,8 @@ let base = null;
 let version = 0;
 let selected = null;
 let problems = [];
+/** What the bot does for nothing, though it is valid. */
+let warnings = [];
 
 // Talking with rado.
 
@@ -56,14 +58,14 @@ function ask(method, params = {}) {
 }
 
 const told = {
-  state({ file, bot, version: now, outside, format, window, run: now_, rows, breakpoints, values }) {
+  state({ file, bot, warnings, version: now, outside, format, window, run: now_, rows, breakpoints, values }) {
     complain("");
     model.setFormat(format);
     $("file").textContent = file;
     $("create").hidden = bot !== null;
     $("bot").hidden = bot === null;
     // After a lost connection, a draft of the same version goes on.
-    if (bot && (!draft || now !== version)) told.bot({ bot, version: now });
+    if (bot && (!draft || now !== version)) told.bot({ bot, version: now, warnings });
     else if (draft) save();
     told.window(window);
     told.outside(outside);
@@ -84,7 +86,8 @@ const told = {
   picked: (about) => showPick(about),
   breakpoints: (all) => run.setBreakpoints(all),
   values: (values) => run.setValues(values),
-  bot({ bot, version: now }) {
+  bot({ bot, version: now, warnings: found }) {
+    warnings = found;
     if (!draft) {
       version = now;
       [draft, base, applied] = [bot, model.clone(bot), JSON.stringify(bot)];
@@ -212,6 +215,7 @@ async function save(replace = false) {
       if (said.bot) base = said.bot;
       if (!isChanged) {
         problems = said.problems;
+        warnings = said.warnings ?? [];
         complain("");
         if (said.bot && !same(said.bot, draft)) {
           // Written in another way, such as with defaults.
@@ -390,14 +394,15 @@ function showTree() {
   for (const { path } of problems) for (let row = rowOf(path); row; row = row.holder) wrong.add(row.key);
   tree.show(rows(), selected, wrong);
   $("saved").textContent = problems.length ? `Not saved: ${problems.length} problem${problems.length === 1 ? "" : "s"}` : "Saved";
-  $("problems").replaceChildren(...problems.map(({ path, message, suggestion }) => {
+  const all = [...problems, ...warnings.map((warning) => ({ ...warning, kind: "warning" }))];
+  $("problems").replaceChildren(...all.map(({ path, message, suggestion, kind }) => {
     const row = rowOf(path);
     const text = `${message}${suggestion ? `; did you mean ${suggestion}?` : ""}`;
     const go = () => {
       if (row) select(row.key);
       focusPath(path);
     };
-    return make("li", {}, make("button", { type: "button", onclick: go }, `${row?.step?.id ?? row?.section ?? "bot"}: ${text}`));
+    return make("li", {}, make("button", { type: "button", class: kind, onclick: go }, `${row?.step?.id ?? row?.section ?? "bot"}: ${text}`));
   }));
 }
 
@@ -435,6 +440,9 @@ function formOf(row) {
     complain,
     focus: focusPath,
     renamed,
+    // Of what a step fills, and of the output.
+    known: (path) => (row.step && path === model.pathTo(row.path, "fields") ? Object.keys(model.fieldsOf(draft, listsAround(row)) ?? {}) : undefined),
+    filledBy,
     changed: (anew) => isShowing || changed(row, anew),
   };
   if (row.section) {
@@ -447,6 +455,25 @@ function formOf(row) {
   const title = make("h2", {}, make("code", {}, row.step.do));
   if (isJson || !def) return [title, jsonForm(row)];
   return [title, make("p", { class: "help" }, def.help), ...forms.stepForm(row.step, def, at)];
+}
+
+/** The list fields that the row of a step is in. */
+const listsAround = ({ holder }) => (holder ? [...listsAround(holder), ...(holder.step?.into ? [holder.step.into] : [])] : []);
+
+/** The lists around an output field with this path, or nothing if it is something else. */
+function listsOfField(path) {
+  const lists = path.match(/^output((?:\.[^.[]+\.items\.fields)*)(?:\.[^.[]+|\[.+\])$/)?.[1];
+  return lists?.split(".items.fields").map((name) => name.slice(1)).filter(Boolean);
+}
+
+/** Says which steps fill an output field. */
+function filledBy(path, name) {
+  const lists = listsOfField(path);
+  if (!lists) return undefined;
+  const ids = [...new Set(model.fills(draft).filter((fill) => fill.name === name && same(fill.lists, lists)).map(({ id }) => id))];
+  if (!ids.length) return make("p", { class: "filled" }, "No step fills it");
+  const steps = ids.map((id) => make("button", { type: "button", title: `Select ${id}`, onclick: () => select(id) }, id));
+  return make("p", { class: "filled" }, "Filled by ", ...steps);
 }
 
 const format = () => model.format.bot;
@@ -482,6 +509,8 @@ function changed(row, anew = false) {
     if (selected === row.key) selected = row.step.id;
     row.key = row.step.id;
   }
+  // A field of the output that was dropped there is not declared again.
+  if (!row?.section) model.connect(JSON.parse(applied), draft);
   const after = JSON.stringify(draft);
   if (after !== applied) {
     done.push({ before: applied, after, selected: shownKey });
@@ -498,9 +527,10 @@ function changed(row, anew = false) {
 /** An input or an output field has another name. */
 function renamed(path, from, to) {
   if (path === model.pathTo("inputs", from)) return model.renameInput(draft, from, to);
-  const lists = path.match(/^output((?:\.[^.[]+\.items\.fields)*)(?:\.[^.[]+|\[.+\])$/)?.[1];
-  if (lists === undefined) return;
-  model.renameField(draft, lists.split(".items.fields").map((name) => name.slice(1)).filter(Boolean), from, to);
+  const row = selectedRow();
+  if (row.step && path === model.pathTo(model.pathTo(row.path, "fields"), from)) return model.renameFill(draft, listsAround(row), from, to);
+  const lists = listsOfField(path);
+  if (lists) model.renameField(draft, lists, from, to);
 }
 
 /** Says at the controls what is wrong. */
