@@ -229,4 +229,12 @@ async fn sel_5_all_matches_are_counted() {
     let page = page(PAGE).await;
     let found = look(&Scope::page(&page), &["li a"], 1).await.unwrap();
     assert_eq!((found.total, found.elements.len()), (4, 1));
+    let found = look(&Scope::page(&page), &["li a"], 0).await.unwrap();
+    assert_eq!((found.total, found.elements.len()), (4, 0));
+
+    // Matches in the second shadow root count too.
+    let host = "<div><template shadowrootmode=open><p></p><p></p></template></div>";
+    page.goto(&common::html(&host.repeat(2))).await.unwrap();
+    let found = look(&Scope::page(&page), &["div >> p"], 1).await.unwrap();
+    assert_eq!((found.total, found.elements.len()), (4, 1));
 }

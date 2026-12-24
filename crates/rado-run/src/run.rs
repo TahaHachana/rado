@@ -9,7 +9,7 @@ use std::time::Duration;
 use indexmap::IndexMap;
 use rado_bot as bot;
 use rado_bot::selector::Query;
-use rado_bot::{Action, Bot, Data, OnError, Reference, Selector, Step, Templated, Text};
+use rado_bot::{Action, Bot, Data, Field, OnError, Reference, Selector, Step, Templated, Text};
 use rado_cdp::{NavigateOptions, Page, WaitUntil};
 use serde_json::{Map, Value};
 use tokio::time::Instant;
@@ -18,7 +18,7 @@ use crate::convert;
 use crate::error::{Code, Error};
 use crate::select::{self, Found, Scope};
 
-type Result<T> = std::result::Result<T, Error>;
+pub(crate) type Result<T> = std::result::Result<T, Error>;
 
 /// One run of a bot, ready to start.
 #[derive(Debug)]
@@ -153,6 +153,7 @@ impl<'b> Plan<'b> {
             page,
             on_event,
             row: Map::new(),
+            fields: &self.bot.output,
             vars: Map::new(),
             last_navigation: None,
             loops: Vec::new(),
@@ -188,6 +189,7 @@ fn unsupported(steps: &[Step], errors: &mut Vec<Error>) {
             Action::Goto(_)
             | Action::Set(_)
             | Action::Emit(_)
+            | Action::Extract(_)
             | Action::Stop(_)
             | Action::Fail(_) => {}
             Action::Each(each) => unsupported(&each.steps, errors),
@@ -212,18 +214,20 @@ enum Flow {
 }
 
 /// A run under way.
-struct Run<'r> {
+pub(crate) struct Run<'r> {
     plan: &'r Plan<'r>,
     options: &'r Options,
     page: &'r Page,
     on_event: &'r mut (dyn FnMut(Event<'_>) -> Next + Send),
-    row: Map<String, Value>,
+    pub(crate) row: Map<String, Value>,
+    /// The declared fields of the row.
+    pub(crate) fields: &'r IndexMap<String, Field>,
     vars: Map<String, Value>,
     last_navigation: Option<Instant>,
     /// The loops around the current step, outermost first: their ids and positions.
     loops: Vec<(&'r str, usize)>,
     /// Where selectors search.
-    scope: Scope,
+    pub(crate) scope: Scope,
     message: Option<String>,
     rows: usize,
     absorbed: usize,
@@ -307,6 +311,9 @@ impl<'r> Run<'r> {
                 self.vars.extend(vars);
             }
             Action::Emit(_) => return self.emit(),
+            Action::Extract(bot::Extract { fields }) => {
+                self.extract(fields, timeout(settings.timeout)).await?;
+            }
             Action::Each(bot::Each {
                 at,
                 skip,
@@ -360,6 +367,11 @@ impl<'r> Run<'r> {
     ) -> Result<Flow> {
         let outer_scope = self.scope.clone();
         let outer_row = std::mem::take(&mut self.row);
+        let outer_fields = self.fields;
+        if let Some(list) = into {
+            let items = self.fields.get(list).and_then(|field| field.items.as_ref());
+            self.fields = items.map_or(outer_fields, |items| &items.fields);
+        }
         let mut items = Vec::new();
         let mut result = Ok(Flow::Next);
         for (index, scope) in scopes.enumerate() {
@@ -379,6 +391,7 @@ impl<'r> Run<'r> {
         }
         self.scope = outer_scope;
         self.row = outer_row;
+        self.fields = outer_fields;
         if let Some(list) = into
             && result.is_ok()
         {
@@ -456,44 +469,37 @@ impl<'r> Run<'r> {
         limit: usize,
         timeout: Duration,
     ) -> Result<Found> {
-        let queries = selector
-            .0
-            .iter()
-            .map(|s| Query::fill(s, |r| self.value_text(r)))
-            .collect::<std::result::Result<Vec<_>, _>>()
-            .map_err(Error::invalid_value)?;
-        let deadline = Instant::now() + timeout;
-        let mut pause = Duration::from_millis(10);
+        let queries = self.queries(selector)?;
+        let mut wait = Wait::new(timeout);
         loop {
-            let found = select::find(&self.scope, &queries, limit).await;
-            let error = match found {
+            let error = match select::find(&self.scope, &queries, limit).await {
                 Ok(found) if found.total > 0 => return Ok(found),
                 Ok(_) => None,
-                Err(e @ select::Error::Invalid { .. }) => return Err(e.into()),
-                Err(select::Error::Browser(e)) => {
-                    let error = Error::from(e);
-                    // An element does not come back, but a page that is loading does.
-                    if error.is_final() || self.scope.element.is_some() {
-                        return Err(error);
-                    }
-                    Some(error)
-                }
+                Err(e) => Some(self.passing(e.into())?),
             };
-            if Instant::now() + pause > deadline {
-                let written: Vec<_> = selector.0.iter().map(Text::to_string).collect();
-                let message = format!(
-                    "nothing matched {} within {} ms",
-                    written.join(" or "),
-                    timeout.as_millis()
-                );
-                let error = error.unwrap_or_else(|| Error::new(Code::NotFound, message));
+            if !wait.again().await {
+                let written = written(selector);
+                let error = error.unwrap_or_else(|| {
+                    let message = format!(
+                        "nothing matched {} within {} ms",
+                        written.join(" or "),
+                        timeout.as_millis()
+                    );
+                    Error::new(Code::NotFound, message)
+                });
                 return Err(error
                     .fact("selector", written)
                     .fact("url", self.scope.frame.url()));
             }
-            tokio::time::sleep(pause).await;
-            pause = (pause * 2).min(Duration::from_millis(100));
         }
+    }
+
+    /// Gives back an error that may pass if tried again: one of a page that is loading. Others,
+    /// such as those of an element that is gone, fail at once.
+    pub(crate) fn passing(&self, error: Error) -> Result<Error> {
+        let may_pass =
+            !error.is_final() && error.code != Code::InvalidValue && self.scope.element.is_none();
+        if may_pass { Ok(error) } else { Err(error) }
     }
 
     /// Where the loops are, such as `pages[1].books[4]`.
@@ -523,7 +529,16 @@ impl<'r> Run<'r> {
         in_text(reference, self.value(reference))
     }
 
-    fn text(&self, text: &Text) -> Result<String> {
+    /// Reads the selectors of `selector`, with the values they refer to.
+    pub(crate) fn queries(&self, selector: &Selector) -> Result<Vec<Query>> {
+        let selectors = selector.0.iter();
+        selectors
+            .map(|s| Query::fill(s, |r| self.value_text(r)))
+            .collect::<std::result::Result<_, _>>()
+            .map_err(Error::invalid_value)
+    }
+
+    pub(crate) fn text(&self, text: &Text) -> Result<String> {
         text.fill(|r| self.value_text(r))
             .map_err(Error::invalid_value)
     }
@@ -554,5 +569,35 @@ impl<'r> Run<'r> {
         entries
             .map(|(name, data)| Ok((name.clone(), self.data(data)?)))
             .collect()
+    }
+}
+
+/// The selectors as they are written in the bot.
+pub(crate) fn written(selector: &Selector) -> Vec<String> {
+    selector.0.iter().map(Text::to_string).collect()
+}
+
+/// Spaces out attempts until a time has passed.
+pub(crate) struct Wait {
+    deadline: Instant,
+    pause: Duration,
+}
+
+impl Wait {
+    pub(crate) fn new(timeout: Duration) -> Self {
+        Self {
+            deadline: Instant::now() + timeout,
+            pause: Duration::from_millis(10),
+        }
+    }
+
+    /// Pauses before the next attempt. False when there is no time for one.
+    pub(crate) async fn again(&mut self) -> bool {
+        if Instant::now() + self.pause > self.deadline {
+            return false;
+        }
+        tokio::time::sleep(self.pause).await;
+        self.pause = (self.pause * 2).min(Duration::from_millis(100));
+        true
     }
 }

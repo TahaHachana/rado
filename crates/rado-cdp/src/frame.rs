@@ -280,6 +280,17 @@ impl Frame {
         Selected::read(&self.session(), result).await
     }
 
+    /// Calls a JavaScript function with the document as `this`, and decodes its result.
+    pub async fn call<T: DeserializeOwned>(
+        &self,
+        function: &str,
+        args: &[serde_json::Value],
+    ) -> Result<T> {
+        let args: String = args.iter().map(|arg| format!(", {arg}")).collect();
+        let expression = format!("({function}).call(document{args})");
+        decode_value(self.evaluate_raw(&expression, true).await?)
+    }
+
     /// Evaluates a JavaScript expression in this frame and decodes its value. A function
     /// expression (`() => document.title`) is called; a promise is awaited.
     pub async fn evaluate<T: DeserializeOwned>(&self, expression: &str) -> Result<T> {

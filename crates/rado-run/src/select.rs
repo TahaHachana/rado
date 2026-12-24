@@ -6,9 +6,14 @@ use rado_bot::selector::{Combinator, Op, Query, Segment, TextTest};
 use rado_cdp::{ElementHandle, Frame, Page, Selected};
 use serde_json::{Value, json};
 
-static SELECT: LazyLock<String> = LazyLock::new(|| {
-    include_str!("select.js").replace("(VISIBLE)", &format!("({})", rado_cdp::locator::IS_VISIBLE))
-});
+static SELECT: LazyLock<String> = LazyLock::new(|| with_query(include_str!("select.js")));
+
+/// `script` with the code that runs selectors in it.
+pub(crate) fn with_query(script: &str) -> String {
+    let visible = format!("({})", rado_cdp::locator::IS_VISIBLE);
+    let query = include_str!("query.js").replace("(VISIBLE)", &visible);
+    script.replace("/* QUERY */", &query)
+}
 
 /// Where selectors search: a document, or an element in it.
 #[derive(Debug, Clone)]
@@ -116,8 +121,12 @@ async fn find_one(scope: &Scope, query: &Query, limit: usize) -> Result<Found, E
     }
     for scope in &scopes {
         let left = limit - found.elements.len();
-        let selected = select(scope, last, false, left).await?;
+        // Without any element, the answer has no room for their number.
+        let mut selected = select(scope, last, false, left.max(1)).await?;
         found.total += selected.total;
+        for extra in selected.elements.drain(left.min(selected.elements.len())..) {
+            let _ = extra.dispose().await;
+        }
         let elements = selected.elements.into_iter().map(|handle| Element {
             frame: scope.frame.clone(),
             handle,
@@ -177,8 +186,8 @@ async fn select(
     }
 }
 
-/// A segment in the form `select.js` takes.
-fn to_json(segment: &Segment) -> Value {
+/// A segment in the form `query.js` takes.
+pub(crate) fn to_json(segment: &Segment) -> Value {
     let selectors = match segment {
         Segment::XPath(xpath) => return json!({ "xpath": xpath }),
         Segment::Css(selectors) => selectors,

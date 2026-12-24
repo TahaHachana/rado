@@ -150,7 +150,7 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
   error on the `emit` step that names the field and value. A row has every declared field, in the declared order, with null
   for those not set. Texts that hold a number or `true`/`false` convert to one; numbers become text. A `datetime` is written
   in ISO 8601, and a `url` is absolute. `emit` inside a loop with `into` is a validation error. Inputs convert the same way.
-- **ROW-6 (M1)** Relative URLs extracted into a `url` field become absolute.
+- **ROW-6 (M1)** Relative URLs extracted into a `url` field become absolute, after `clean`.
 
 ## 3. Selectors
 
@@ -219,12 +219,17 @@ uncovered. There is no general "wait until the page is idle": `goto` is done whe
 
 - **STP-3 (M1)** `extract` fields take `at` (default: current element), `get`, `all`, `clean` and `optional`.
   `get` is `text` (default), `html`, `value`, `attr:NAME`, `css:NAME`, `count` or `exists`. `all` returns a list. A missing element is
-  an error unless `optional`, which gives null.
+  an error unless `optional`, which gives null, or an empty list with `all`. So is an attribute, value or style that the
+  element does not have. The step waits until everything that is not optional is there, then reads all fields at the same
+  moment. It does not wait for optional fields, `count` or `exists`; put a `wait` before it if they load late.
 - **STP-4 (M1)** `clean` is a list applied in order: `trim`, `strip_html`, `replace`, `match`, `prefix`, `suffix`, `lower`, `upper`,
   `cut_before`, `cut_after`, `round`, `floor`, `ceil`, `date`. Text from `get: "text"` is already trimmed.
   Operations without arguments are written as a string, `"trim"`; the others as an object with one key: `{ "replace": [regex,
   replacement] }`, `{ "match": regex }` (keeps the first group, or the whole match), `{ "prefix": text }`, `{ "suffix": text }`,
   `{ "cut_before": text }` and `{ "cut_after": text }` (the text itself goes too), `{ "round": decimals }`, `{ "date": format }`.
+  Lists are cleaned item by item, and null stays null. `round`, `floor` and `ceil` give a number, and `date` gives ISO 8601. A
+  `match` that finds nothing is an error, or null if the field is `optional`. `cut_before` and `cut_after` change nothing when
+  the text is not there. `strip_html` also decodes entities such as `&amp;`.
 - **STP-5 (M1)** Conditions, for `if` and `wait`: `exists`, `missing`, `equals`, `matches`, `js`, combined with `all`, `any`, `not`.
   A condition is an object with one key: `{ "exists": selector }`, `{ "missing": selector }`, `{ "equals": [a, b] }`,
   `{ "matches": [text, regex] }`, `{ "js": code }`, `{ "all": [conditions] }`, `{ "any": [conditions] }`, `{ "not": condition }`.
