@@ -1,0 +1,164 @@
+//! The folder that agents may read and write bots in (AGT-7).
+
+use std::ffi::OsStr;
+use std::io::{ErrorKind, Write};
+use std::path::{Component, Path, PathBuf};
+
+#[derive(Debug)]
+pub struct Folder {
+    /// Without links or `..` in it.
+    root: PathBuf,
+}
+
+impl Folder {
+    pub fn new(path: &Path) -> Result<Self, String> {
+        let shown = path.display();
+        let root = path
+            .canonicalize()
+            .map_err(|e| format!("cannot use the folder {shown}: {e}"))?;
+        match root.is_dir() {
+            true => Ok(Self { root }),
+            false => Err(format!("{shown} is not a folder")),
+        }
+    }
+
+    pub fn read(&self, file: &str) -> Result<String, String> {
+        let path = self.existing(file)?;
+        std::fs::read_to_string(path).map_err(|e| format!("cannot read {file}: {e}"))
+    }
+
+    /// Writes a file. One that exists is only replaced if `replace`.
+    pub fn write(&self, file: &str, text: &str, replace: bool) -> Result<(), String> {
+        let path = self.path(file)?;
+        // It must not be a link, even one that leads nowhere yet.
+        if path.symlink_metadata().is_ok() {
+            if !replace {
+                return Err(format!("{file} exists; `replace` lets it be replaced"));
+            }
+            let path = self.existing(file)?;
+            return std::fs::write(path, text).map_err(|e| format!("cannot write {file}: {e}"));
+        }
+        let folder = path.parent().unwrap_or(&self.root);
+        let folder = folder.canonicalize().map_err(|e| match e.kind() {
+            ErrorKind::NotFound => format!("the folder of {file} does not exist"),
+            _ => format!("cannot write {file}: {e}"),
+        })?;
+        self.check(&folder, file)?;
+        let name = path.file_name().unwrap_or_default();
+        // Fails if somebody just made one.
+        let created = std::fs::File::create_new(folder.join(name));
+        created
+            .and_then(|mut new| new.write_all(text.as_bytes()))
+            .map_err(|e| format!("cannot write {file}: {e}"))
+    }
+
+    /// Where a file that exists really is.
+    pub fn existing(&self, file: &str) -> Result<PathBuf, String> {
+        let path = self.path(file)?;
+        let real = path
+            .canonicalize()
+            .map_err(|e| format!("cannot read {file}: {e}"))?;
+        self.check(&real, file)?;
+        // A link could give it another name.
+        is_json(&real, file)?;
+        Ok(real)
+    }
+
+    fn path(&self, file: &str) -> Result<PathBuf, String> {
+        let path = Path::new(file);
+        is_json(path, file)?;
+        if path.components().any(|part| part == Component::ParentDir) {
+            return Err(self.outside(file));
+        }
+        Ok(self.root.join(path))
+    }
+
+    fn check(&self, path: &Path, file: &str) -> Result<(), String> {
+        match path.starts_with(&self.root) {
+            true => Ok(()),
+            false => Err(self.outside(file)),
+        }
+    }
+
+    fn outside(&self, file: &str) -> String {
+        let root = self.root.display();
+        format!("{file} is not in {root}, the only folder that this server uses")
+    }
+}
+
+fn is_json(path: &Path, file: &str) -> Result<(), String> {
+    match path.extension() == Some(OsStr::new("json")) {
+        true => Ok(()),
+        false => Err(format!("{file} is not a .json file")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agt_7_files_stay_in_one_folder() {
+        let base = std::env::temp_dir().join(format!("rado-mcp-folder-{}", std::process::id()));
+        let inside = base.join("in");
+        std::fs::create_dir_all(inside.join("sub")).unwrap();
+        std::fs::write(base.join("out.json"), "secret").unwrap();
+        std::fs::write(inside.join("a.txt"), "text").unwrap();
+        let folder = Folder::new(&inside).unwrap();
+
+        folder.write("sub/a.json", "1", false).unwrap();
+        assert_eq!(folder.read("sub/a.json").unwrap(), "1");
+        let whole = inside.join("sub/a.json");
+        assert_eq!(folder.read(whole.to_str().unwrap()).unwrap(), "1");
+        assert!(
+            folder
+                .write("sub/a.json", "2", false)
+                .unwrap_err()
+                .contains("exists")
+        );
+        folder.write("sub/a.json", "2", true).unwrap();
+        assert_eq!(folder.read("sub/a.json").unwrap(), "2");
+
+        let out = base.join("out.json");
+        let new = base.join("new.json");
+        for file in [
+            "../out.json",
+            "sub/../../out.json",
+            out.to_str().unwrap(),
+            "a.txt",
+            "",
+            "no.json",
+        ] {
+            assert!(folder.read(file).is_err(), "{file}");
+        }
+        for file in [
+            "../new.json",
+            new.to_str().unwrap(),
+            "a.txt",
+            "none/new.json",
+        ] {
+            assert!(folder.write(file, "x", true).is_err(), "{file}");
+        }
+        assert!(!new.exists());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+
+            symlink(&out, inside.join("link.json")).unwrap();
+            symlink(&new, inside.join("nowhere.json")).unwrap();
+            symlink(&base, inside.join("up")).unwrap();
+            symlink(inside.join("a.txt"), inside.join("text.json")).unwrap();
+            for file in ["link.json", "nowhere.json", "up/out.json", "text.json"] {
+                assert!(folder.read(file).is_err(), "{file}");
+                assert!(folder.write(file, "x", true).is_err(), "{file}");
+                assert!(folder.write(file, "x", false).is_err(), "{file}");
+            }
+            assert!(folder.write("up/new.json", "x", true).is_err());
+            assert!(!new.exists());
+        }
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "secret");
+        assert!(Folder::new(&out).is_err());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+}

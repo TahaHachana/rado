@@ -21,6 +21,25 @@ pub struct Problem {
     pub position: Option<(usize, usize)>,
 }
 
+impl Problem {
+    /// The problem in the form all errors have (ERR-1).
+    pub fn to_json(&self) -> Value {
+        let mut error = serde_json::json!({
+            "code": "invalid_bot",
+            "message": self.message,
+            "path": self.path,
+        });
+        if let Some((line, column)) = self.position {
+            error["line"] = line.into();
+            error["column"] = column.into();
+        }
+        if let Some(suggestion) = &self.suggestion {
+            error["suggestion"] = suggestion.as_str().into();
+        }
+        error
+    }
+}
+
 /// The path, the message and the suggestion, without the position.
 impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

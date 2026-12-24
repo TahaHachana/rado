@@ -433,7 +433,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   | Tool | Does |
   |---|---|
   | `steps` | Documents the step types, as AGT-2 |
-  | `check` | Reports everything wrong with a bot, given as a file or as JSON |
+  | `check` | Reports everything wrong with a bot, given as a file or as JSON. Given both, it writes the valid bot to the file, and replaces one that exists only with `replace` |
   | `run` | Runs a bot file, and returns how it went, the first rows and the run's id |
   | `results` | Pages through the rows of a run, or its events with the filters of `rado trace` (TRC-4) |
   | `open` | Starts a debug session with a bot file, or with only a URL to explore a site. Returns where it is paused |

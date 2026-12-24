@@ -19,8 +19,10 @@ indexmap = "2"
 jiff = { version = "1", default-features = false, features = ["std"] }
 rado-bot = { version = "0.3.0", path = "crates/rado-bot" }
 rado-cdp = { version = "0.3.0", path = "crates/rado-cdp" }
+rado-mcp = { version = "0.3.0", path = "crates/rado-mcp" }
 rado-run = { version = "0.3.0", path = "crates/rado-run" }
 regex = "1"
+rmcp = { version = "3", default-features = false, features = ["base64", "server", "transport-io"] }
 serde = { version = "1", features = ["derive"] }
 # preserve_order: the order of keys in a bot, such as output fields, means something.
 serde_json = { version = "1", features = ["preserve_order"] }

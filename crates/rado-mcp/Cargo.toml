@@ -1,0 +1,21 @@
+[package]
+name = "rado-mcp"
+description = "Lets AI agents build, run and debug rado web scraping bots, over MCP"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+keywords = ["scraping", "crawler", "chrome", "mcp", "bot"]
+categories = ["web-programming"]
+# These need files from the rest of the repository.
+exclude = ["/tests"]
+
+[lints]
+workspace = true
+
+[dependencies]
+rado-bot = { workspace = true }
+rmcp = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

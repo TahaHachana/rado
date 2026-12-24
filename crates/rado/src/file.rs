@@ -59,7 +59,7 @@ impl Args {
     }
 
     fn report(&self, problems: &[Problem]) {
-        let errors: Vec<_> = problems.iter().map(to_json).collect();
+        let errors: Vec<_> = problems.iter().map(Problem::to_json).collect();
         self.print_errors(&errors, || {
             for problem in problems {
                 let (line, column) = problem.position.unwrap_or((1, 1));
@@ -93,21 +93,4 @@ pub fn fail(json: bool, code: &str, message: &str) -> ExitCode {
         eprintln!("error: {message}");
     }
     ExitCode::from(INVALID)
-}
-
-/// A problem in the form all errors have (ERR-1).
-fn to_json(problem: &Problem) -> Value {
-    let mut error = json!({
-        "code": "invalid_bot",
-        "message": problem.message,
-        "path": problem.path,
-    });
-    if let Some((line, column)) = problem.position {
-        error["line"] = line.into();
-        error["column"] = column.into();
-    }
-    if let Some(suggestion) = &problem.suggestion {
-        error["suggestion"] = suggestion.as_str().into();
-    }
-    error
 }

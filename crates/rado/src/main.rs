@@ -28,6 +28,12 @@ enum Command {
     Debug(debug::Args),
     /// Show what happened in a run.
     Trace(trace::Args),
+    /// Let AI agents build, run and debug bots: an MCP server on standard input and output.
+    Mcp {
+        /// The only folder in which agents can read and write bots.
+        #[arg(long, value_name = "DIR", default_value = ".")]
+        dir: std::path::PathBuf,
+    },
     /// Report everything wrong with a bot, without running it.
     Check(file::Args),
     /// Write a bot in canonical form.
@@ -51,6 +57,7 @@ fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Run(args) => run::run(args),
         Command::Debug(args) => debug::run(args),
+        Command::Mcp { dir } => Ok(mcp(&dir)),
         Command::Trace(args) => Ok(trace::run(&args)),
         Command::Check(bot) => check(&bot),
         Command::Fmt { bot, check } => fmt(&bot, check),
@@ -61,6 +68,21 @@ fn main() -> ExitCode {
         Command::Steps(args) => Ok(steps::run(&args)),
     };
     result.unwrap_or_else(|code| code)
+}
+
+fn mcp(folder: &std::path::Path) -> ExitCode {
+    let served = tokio::runtime::Runtime::new()
+        .map_err(|e| format!("cannot start the runtime: {e}"))
+        .and_then(|runtime| {
+            let served = runtime.block_on(rado_mcp::serve(folder));
+            // It may still wait for standard input.
+            runtime.shutdown_background();
+            served
+        });
+    match served {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => file::fail(false, "invalid_arguments", &message),
+    }
 }
 
 fn check(bot: &file::Args) -> Result<ExitCode, ExitCode> {
