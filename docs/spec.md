@@ -112,7 +112,9 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
   with its JSON path, line, and a suggestion when one is close. A key given twice is an error too. `rado check bot.json`
   prints them (`-` reads standard input); with `--json` it prints `{ "ok": false, "errors": [...] }`.
 - **BOT-5 (M1)** Settings left at their default are omitted. `rado fmt` writes one canonical form, and formatting twice
-  changes nothing.
+  changes nothing. Each step starts on its own line, and other values stay on one line when they fit in 100 columns. It
+  rewrites the file, or with `-` goes from standard input to standard output; `--check` only says whether it would change
+  anything (exit 1). A bot with problems is left as it is.
 - **BOT-6 (M1)** `rado schema` prints a JSON Schema for the format.
 - **BOT-7 (M1)** `inputs` and `output` declare fields by type: `string`, `integer`, `number`, `boolean`, `datetime`, `url`,
   `file`, `list` (with `items`) and `object` (with `fields`). Inputs can have `default`, `required` and `secret`.

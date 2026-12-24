@@ -12,15 +12,20 @@
 mod define;
 
 mod bot;
+mod docs;
 mod format;
 mod position;
 mod reader;
+mod schema;
 mod scope;
 mod step;
+mod text;
 mod value;
 
 pub use bot::*;
+pub use docs::{step_docs, step_list};
 pub use format::{Format, KeyDef, ObjectDef, Shape, StringKind, VariantDef, WordDef};
 pub use reader::{Problem, Reader};
+pub use schema::schema;
 pub use step::*;
 pub use value::*;

@@ -64,6 +64,11 @@ impl Bot {
         }
     }
 
+    /// The bot's file in canonical form.
+    pub fn to_text(&self) -> String {
+        crate::text::write(&self.to_json())
+    }
+
     /// The bot as JSON, with everything at its default left out.
     pub fn to_json(&self) -> Value {
         self.write()
@@ -71,7 +76,7 @@ impl Bot {
 }
 
 words! {
-    /// The type of an input or output field (BOT-7).
+    /// The type of an input or output field.
     pub enum Type {
         /// Text.
         String = "string",

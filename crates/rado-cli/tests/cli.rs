@@ -23,12 +23,14 @@ fn bad_arguments_exit_with_2() {
     assert_eq!(out.status.code(), Some(2));
 }
 
-/// Runs `rado` with `input` on standard input. Returns its exit code and output.
+/// Runs `rado` with `input` on standard input. Returns its exit code, and what it printed: to
+/// standard output, then to standard error.
 fn rado(args: &[&str], input: &str) -> (Option<i32>, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_rado"))
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     child
@@ -38,7 +40,8 @@ fn rado(args: &[&str], input: &str) -> (Option<i32>, String) {
         .write_all(input.as_bytes())
         .unwrap();
     let out = child.wait_with_output().unwrap();
-    (out.status.code(), String::from_utf8(out.stdout).unwrap())
+    let printed = String::from_utf8([out.stdout, out.stderr].concat()).unwrap();
+    (out.status.code(), printed)
 }
 
 const BROKEN: &str = r#"{
@@ -97,4 +100,64 @@ fn check_accepts_a_valid_bot() {
     assert_eq!(rado(&["check", "-"], bot), (Some(0), "-: ok\n".into()));
     let (code, out) = rado(&["check", "-", "--json"], bot);
     assert_eq!((code, out.trim()), (Some(0), r#"{"ok":true,"errors":[]}"#));
+}
+
+#[test]
+fn bot_5_fmt_rewrites_the_file_once() {
+    let file = std::env::temp_dir().join(format!("rado-fmt-{}.json", std::process::id()));
+    let path = file.to_str().unwrap();
+    let source = r#"{"name":"a","rado":1,"steps":[]}"#;
+    let formatted = "{\n  \"rado\": 1,\n  \"name\": \"a\",\n  \"steps\": []\n}\n";
+    std::fs::write(&file, source).unwrap();
+
+    assert_eq!(rado(&["fmt", "--check", path], "").0, Some(1));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), source);
+    let (code, out) = rado(&["fmt", "--json", path], "");
+    assert_eq!(
+        (code, out.trim()),
+        (Some(0), r#"{"ok":true,"changed":true}"#)
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), formatted);
+    assert_eq!(
+        rado(&["fmt", "--check", path], ""),
+        (Some(0), String::new())
+    );
+    assert_eq!(rado(&["fmt", "-"], source), (Some(0), formatted.into()));
+
+    // A bot with problems is left as it is.
+    std::fs::write(&file, BROKEN).unwrap();
+    assert_eq!(rado(&["fmt", path], "").0, Some(2));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), BROKEN);
+    std::fs::remove_file(&file).unwrap();
+}
+
+#[test]
+fn bot_6_schema_prints_json() {
+    let (code, out) = rado(&["schema"], "");
+    assert_eq!(code, Some(0));
+    let schema: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(schema["properties"]["rado"]["const"], 1);
+}
+
+#[test]
+fn agt_2_steps_lists_and_describes() {
+    let (code, out) = rado(&["steps"], "");
+    assert_eq!(code, Some(0));
+    assert!(out.contains("\nload_more  Click a button"), "{out}");
+
+    let (code, out) = rado(&["steps", "wait"], "");
+    assert_eq!(code, Some(0));
+    for part in [
+        "for: Condition (optional)",
+        "Needs exactly one of for, ms.",
+        "onError: \"fail\" or \"continue\" or \"skip\" (default \"fail\")",
+        "{ \"matches\": [text; may contain ${...}, regular expression] }",
+    ] {
+        assert!(out.contains(part), "{part}\n{out}");
+    }
+    let (_, json) = rado(&["steps", "wait", "--json"], "");
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(json["keys"][0]["name"], "for");
+
+    assert_eq!(rado(&["steps", "nothing"], "").0, Some(2));
 }

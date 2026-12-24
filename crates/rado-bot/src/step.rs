@@ -14,7 +14,7 @@ use crate::value::{Data, Get, JavaScript, Pattern, Selector, StepId, Target, Tem
 const ONE: NonZeroU32 = NonZeroU32::MIN;
 
 object! {
-    /// The keys every step has (STP-1).
+    /// The keys every step has.
     pub struct StepCommon {
         /// The step's name in logs, breakpoints and errors. Unique in the bot.
         id: StepId,
@@ -376,7 +376,7 @@ words! {
 }
 
 object! {
-    /// How to read a field from the page (STP-3).
+    /// How to read a field from the page.
     pub struct Read {
         /// The element; the current one when left out.
         at: Option<Selector> = None,
@@ -392,7 +392,7 @@ object! {
 }
 
 tagged! {
-    /// A change to an extracted value (STP-4).
+    /// A change to an extracted value.
     pub enum Clean {
         /// Remove whitespace at both ends.
         Trim = "trim",
@@ -426,7 +426,7 @@ tagged! {
 }
 
 tagged! {
-    /// A condition (STP-5).
+    /// A condition.
     pub enum Condition {
         /// An element matches.
         Exists(Selector) = "exists",

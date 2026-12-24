@@ -14,3 +14,6 @@ workspace = true
 indexmap = { workspace = true }
 regex = { workspace = true }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+jsonschema = { version = "0.67", default-features = false }
