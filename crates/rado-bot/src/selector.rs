@@ -3,6 +3,7 @@
 //! CSS itself is left to the browser, so a mistake in it only shows when the bot runs.
 
 use crate::reader::closest;
+use crate::value::{Part, Reference, Text};
 
 /// One selector, read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +95,49 @@ const EXTENSIONS: [&str; 16] = [
 ];
 
 impl Query {
+    /// Reads a selector, asking `value` for what its references refer to. A value inside quotes
+    /// stays inside them, whatever it holds.
+    pub fn fill(
+        selector: &Text,
+        mut value: impl FnMut(&Reference) -> Result<String, String>,
+    ) -> Result<Self, String> {
+        let mut filled = String::new();
+        let mut quote = None;
+        for part in &selector.parts {
+            let reference = match part {
+                Part::Literal(text) => {
+                    quote = open_quote(text, quote);
+                    filled.push_str(text);
+                    continue;
+                }
+                Part::Reference(reference) => reference,
+            };
+            let value = value(reference)?;
+            let Some(quote) = quote else {
+                filled.push_str(&value);
+                continue;
+            };
+            let segment = filled.rsplit(">>").next().unwrap_or_default().trim_start();
+            let segment = segment.strip_prefix(":page").unwrap_or(segment);
+            if !segment.trim_start().starts_with("xpath=") {
+                for c in value.chars() {
+                    if c == '\\' || c == quote {
+                        filled.push('\\');
+                    }
+                    filled.push(c);
+                }
+            } else if value.contains(quote) {
+                // XPath has no way to write it.
+                return Err(format!(
+                    "${{{reference}}} has a {quote}, which ends the text in XPath"
+                ));
+            } else {
+                filled.push_str(&value);
+            }
+        }
+        Self::parse(&filled)
+    }
+
     /// Reads a selector, or says what is wrong with it.
     pub fn parse(selector: &str) -> Result<Self, String> {
         let selector = selector.trim();
@@ -170,6 +214,22 @@ fn marks(s: &str) -> Result<Vec<(usize, char)>, String> {
         Some(close) => Err(format!("missing {close} in {s:?}")),
         None => Ok(marks),
     }
+}
+
+/// The quote that is open after `text`, given the one open before it.
+fn open_quote(text: &str, mut quote: Option<char>) -> Option<char> {
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                chars.next();
+            }
+            '"' | '\'' if quote.is_none() => quote = Some(c),
+            c if quote == Some(c) => quote = None,
+            _ => {}
+        }
+    }
+    quote
 }
 
 /// Splits `s` at each `separator` that is not in quotes or brackets.
@@ -482,6 +542,28 @@ mod tests {
             css(r#":text_matches("^\d+ \"$")"#)[1],
             Op::Text(TextTest::Matches, r#"^\d+ \"$"#.into())
         );
+    }
+
+    #[test]
+    fn val_1_values_stay_inside_quotes() {
+        let fill = |selector: &str, value: &str| {
+            let selector = Text::parse(selector).unwrap();
+            Query::fill(&selector, |_| Ok(value.to_owned()))
+        };
+        assert_eq!(
+            fill("a:text(\"${input.x}\")", "b\"):first \\").unwrap(),
+            Query::parse(r#"a:text("b\"):first \\")"#).unwrap()
+        );
+        assert_eq!(
+            fill("${input.x} b", "a >").unwrap(),
+            Query::parse("a > b").unwrap()
+        );
+        let xpath = "xpath=//a[. = '${input.x}']";
+        assert_eq!(
+            fill(xpath, "b\"").unwrap(),
+            Query::parse("xpath=//a[. = 'b\"']").unwrap()
+        );
+        assert!(fill(xpath, "it's").unwrap_err().contains("XPath"));
     }
 
     #[test]

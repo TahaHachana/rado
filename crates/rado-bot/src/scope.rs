@@ -59,6 +59,8 @@ pub enum Use {
     SetsVariable(String),
     /// Ends the iteration of the surrounding loop.
     Skips,
+    /// Outputs the row.
+    Emits,
 }
 
 /// A use, and where it is.
@@ -118,6 +120,13 @@ impl UseIn {
                 reader.problem("\"skip\" is only for steps in a loop");
             }
             Use::Skips => {}
+            Use::Emits => {
+                if let Some(list) = scope.into.last() {
+                    reader.problem(format!(
+                        "the row here is an item of {list:?}; emit after the loop instead"
+                    ));
+                }
+            }
         }
     }
 

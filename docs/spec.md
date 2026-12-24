@@ -65,6 +65,8 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
 
 - **ARC-5 (M1)** Connecting to an `http://` debugging address works with current Chrome. agito's version waits for
   the connection to close and times out; it must stop after `Content-Length`.
+- **ARC-7 (M1)** The navigation timeout covers the whole navigation. agito's version starts it once the server has
+  answered, so a server that never does could hold a run for a minute.
 
 ## 2. Bot format
 
@@ -127,7 +129,8 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
 - **VAL-1 (M1)** Strings may contain `${...}`: `input.x`, `row.x`, `var.x`, `loop.index` (from 0), `run.id`, `run.time`.
   `$${` is a literal `${`. A string that is only one reference keeps the value's type, so numbers and true/false can also
   be given as one reference: `"max": "${input.maxPages}"`. JavaScript, regular expressions, date formats and `note` are
-  taken as written, since `${` has its own meaning there: scripts read `input`, `row` and `vars` instead.
+  taken as written, since `${` has its own meaning there: scripts read `input`, `row` and `vars` instead. Lists and objects become JSON inside text. A value that is missing or
+  null is an error there, `invalid_value`, instead of an empty text. In a selector, a value inside quotes is always taken as text.
 - **VAL-2 (M1)** References to undeclared inputs or fields are validation errors, not run-time surprises. So is filling a field
   that `output` does not declare, reading a variable that no step sets, `loop.index` outside a loop, and anything but
   `input` and `run` in `settings`. Values a bot needs but does not output go in variables.
@@ -142,7 +145,9 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
 - **ROW-4 (M1)** `each` with `"into": "variants"` adds one object per iteration to that list field instead. In such a loop
   the row is that new object: it starts empty, and its fields are those declared for the list's items.
 - **ROW-5 (M1)** `emit` converts values to their declared types. A missing required field or a failed conversion is an
-  error on the `emit` step that names the field and value.
+  error on the `emit` step that names the field and value. A row has every declared field, in the declared order, with null
+  for those not set. Texts that hold a number or `true`/`false` convert to one; numbers become text. A `datetime` is written
+  in ISO 8601, and a `url` is absolute. `emit` inside a loop with `into` is a validation error. Inputs convert the same way.
 - **ROW-6 (M1)** Relative URLs extracted into a `url` field become absolute.
 
 ## 3. Selectors
@@ -176,8 +181,13 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
 
 `skip` outside a loop is a validation error.
 
+An error in a nested step that nothing absorbs fails the step that holds it, whose own `retry` and `onError` then apply. The
+error still names the innermost step. Each attempt starts with the row and variables as they were before the first. A
+`fail` step and a lost browser always end the run.
+
 **STP-2 (M1)** Steps wait for what they need: the element exists and, for actions, is visible, enabled, still and
-uncovered. There is no general "wait until the page is idle".
+uncovered. There is no general "wait until the page is idle": `goto` is done when the document is parsed, and fails with
+`http_error` on a status of 400 or more. An `each` that finds no elements in time fails with `not_found`.
 
 ### Milestone 1
 
@@ -279,7 +289,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 ### Errors
 
 - **ERR-1 (M1)** Errors have a stable `code`, step `id`, loop position, message, and facts. Codes: `not_found`, `not_actionable`,
-  `timeout`, `navigation_failed`, `http_error`, `invalid_value`, `loop_changed`, `script_error`, `browser_lost`, `bot_failed`, and for exit code 2 `invalid_bot`, `invalid_arguments`.
+  `timeout`, `navigation_failed`, `http_error`, `invalid_value`, `loop_changed`, `script_error`, `browser_lost`, `browser_error`, `bot_failed`, and for exit code 2 `invalid_bot`, `invalid_arguments`.
 - **ERR-2 (M2)** `not_found` says how far each selector got: for `div.list > a.item`, that `div.list` matched 1 and
   `a.item` matched 0, and whether it matches elsewhere on the page.
 

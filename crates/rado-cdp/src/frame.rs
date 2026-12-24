@@ -12,7 +12,9 @@ use crate::handles::{
     ElementHandle, Selected, call_function, decode_value, evaluation_error, to_arg,
 };
 use crate::locator::Locator;
-use crate::page::{NavigateOptions, Page, PageEvent, Response, UrlMatcher, WaitUntil};
+use crate::page::{
+    NavigateOptions, Page, PageEvent, Response, UrlMatcher, WaitUntil, navigation_timeout,
+};
 use crate::transport::Session;
 
 /// How long to wait for a frame's script context before giving up.
@@ -342,16 +344,22 @@ impl Frame {
         }
         let url = self.page.resolve_url(url);
         let timeout = self.page.navigation_timeout(&options);
+        let started = Instant::now();
         let mut events = self.page.inner.events.subscribe();
-        let result = self
-            .session()
-            .send(&cdp_page::NavigateParams {
-                url: url.clone(),
-                referrer: options.referer.clone(),
-                frame_id: Some(self.id.clone()),
-                ..Default::default()
-            })
-            .await?;
+        let session = self.session();
+        let params = cdp_page::NavigateParams {
+            url: url.clone(),
+            referrer: options.referer.clone(),
+            frame_id: Some(self.id.clone()),
+            ..Default::default()
+        };
+        // Chrome answers once the server has, which may be never.
+        let Ok(result) = tokio::time::timeout(timeout, session.send(&params)).await else {
+            // Otherwise the page could still change under what is done next.
+            let _ = session.send(&cdp_page::StopLoadingParams {}).await;
+            return Err(navigation_timeout(&url, timeout));
+        };
+        let result = result?;
         if let Some(error) = result.error_text.filter(|e| !e.is_empty()) {
             return Err(ErrorKind::Navigation {
                 url: url.clone(),
@@ -366,9 +374,16 @@ impl Frame {
             None => None,
             Some(loader_id) => {
                 if let Some(name) = options.wait_until.lifecycle_name() {
+                    let left = timeout.saturating_sub(started.elapsed());
                     self.page
-                        .wait_for_lifecycle(&mut events, &loader_id, name, &url, timeout)
-                        .await?;
+                        .wait_for_lifecycle(&mut events, &loader_id, name, &url, left)
+                        .await
+                        .map_err(|e| match e.kind() {
+                            ErrorKind::NavigationTimeout { .. } => {
+                                navigation_timeout(&url, timeout)
+                            }
+                            _ => e,
+                        })?;
                 }
                 self.page
                     .inner

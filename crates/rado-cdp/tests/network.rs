@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use common::expect;
 use common::serve;
-use rado_cdp::{ContinueOptions, FulfillOptions};
+use rado_cdp::{ContinueOptions, ErrorKind, FulfillOptions, NavigateOptions};
 use serde_json::{Value, json};
 
 const APP: &str = r#"<button id="load" onclick="
@@ -339,5 +339,35 @@ async fn routes_reach_out_of_process_iframes() -> rado_cdp::Result<()> {
         .to_have_text("mocked in iframe")
         .await?;
     assert!(frame.frame().await?.is_out_of_process());
+    Ok(())
+}
+
+/// ARC-7: the timeout covers the time until the server answers.
+#[tokio::test(flavor = "multi_thread")]
+async fn arc_7_navigation_times_out_when_the_server_does_not_answer() -> rado_cdp::Result<()> {
+    let page = common::page().await?;
+    let base = serve(&[("/", 200, "<h1>home</h1>"), ("/slow", 200, "<h1>late</h1>")]).await;
+    page.goto(&base).await?;
+    // The server takes 400 ms.
+    let options = NavigateOptions {
+        timeout: Some(Duration::from_millis(50)),
+        ..Default::default()
+    };
+    let started = Instant::now();
+    let error = page
+        .goto_with(&format!("{base}/slow"), options)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error.kind(), ErrorKind::NavigationTimeout { .. }),
+        "{error}"
+    );
+    assert!(started.elapsed() < Duration::from_millis(350), "{error}");
+    // The page that came too late does not replace the one that is open.
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(
+        page.evaluate::<String>("document.body.innerText").await?,
+        "home"
+    );
     Ok(())
 }

@@ -120,6 +120,9 @@ impl Step {
                 });
             }
         }
+        if def.name == "emit" {
+            reader.uses(Use::Emits);
+        }
         if def.name == "set" {
             for name in names("vars") {
                 reader.key("vars", |r| {

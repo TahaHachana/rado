@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T14:11:11.599463842Z",
+    "saved_at": "2026-12-24T14:16:53.003638265Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -78,34 +78,11 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 7,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.581002364Z",
-        "description": "Spec: SEL-1, SEL-2, SEL-3, SEL-4, SEL-5\nAfter: Copy and trim the browser driver from agito\n\nCSS with the move, pick and text extensions, XPath, fallback lists, scoping with :self and :page, and >> into iframes and shadow roots. Reports which selector matched and how many elements it found.\n\nDone when: every extension has a test alone and chained, including `span:text_contains(\"RAM\"):parent:next > span` and a cross-origin iframe.",
-        "due_date": null,
-        "id": "bf1f8605-7664-49e6-8497-cdb73acbbf01",
-        "labels": [
-          "M1",
-          "runner"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Build the selector engine",
-        "updated_at": "2026-12-24T14:04:27.197374342Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 8,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
         "created_at": "2026-12-24T13:11:28.589984083Z",
-        "description": "Spec: STP-1, VAL-1, VAL-3, ROW-1, ROW-5, ERR-1, SAF-3\nAfter: Define the bot format and step definitions; Copy and trim the browser driver from agito\n\nRuns steps in order with onError, retry and timeout. Resolves ${...} values, holds the row, and converts types on emit. Steps: goto, set, emit, stop, fail.\n\nDone when: each onError mode and retry is tested, errors carry code, step id and loop position, and file:// URLs are refused by default.",
+        "description": "Spec: STP-1, VAL-1, VAL-3, ROW-1, ROW-5, ERR-1, SAF-3, ARC-7\nAfter: Define the bot format and step definitions; Copy and trim the browser driver from agito\n\nRuns steps in order with onError, retry and timeout. Resolves ${...} values, holds the row, and converts types on emit. Steps: goto, set, emit, stop, fail, and the basic each loop, which skip needs.\n\nDone when: each onError mode and retry is tested, errors carry code, step id and loop position, and file:// URLs are refused by default.",
         "due_date": null,
         "id": "4c28f845-10f2-4533-a085-77a38e96a671",
         "labels": [
@@ -120,7 +97,7 @@
         "sprint_logs": [],
         "status": "InProgress",
         "title": "Build the runner core",
-        "updated_at": "2026-12-24T14:11:11.599335973Z"
+        "updated_at": "2026-12-24T14:16:53.003581053Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -218,6 +195,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 7,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T14:16:48.770438480Z",
+        "created_at": "2026-12-24T13:11:28.581002364Z",
+        "description": "Spec: SEL-1, SEL-2, SEL-3, SEL-4, SEL-5\nAfter: Copy and trim the browser driver from agito\n\nCSS with the move, pick and text extensions, XPath, fallback lists, scoping with :self and :page, and >> into iframes and shadow roots. Reports which selector matched and how many elements it found.\n\nDone when: every extension has a test alone and chained, including `span:text_contains(\"RAM\"):parent:next > span` and a cross-origin iframe.",
+        "due_date": null,
+        "id": "bf1f8605-7664-49e6-8497-cdb73acbbf01",
+        "labels": [
+          "M1",
+          "runner"
+        ],
+        "points": null,
+        "position": 6,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Build the selector engine",
+        "updated_at": "2026-12-24T14:16:48.770438427Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 9,
         "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
         "completed_at": null,
@@ -292,7 +292,7 @@
         "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
         "completed_at": null,
         "created_at": "2026-12-24T13:11:28.617786621Z",
-        "description": "Spec: ROW-2, ROW-3, ROW-4, SEL-3, NAV-2, NAV-3, NAV-4\nAfter: Add the extract step\n\nLoop options skip, skipLast, every, max and into. Goes back and finds elements again if an iteration left the page.\n\nDone when: values never leak between iterations, `into` builds nested lists, a click that navigates away recovers, and a changed list fails with loop_changed.",
+        "description": "Spec: ROW-2, ROW-3, ROW-4, SEL-3, NAV-2, NAV-3, NAV-4\nAfter: Add the extract step\n\nAlready done with the runner core: `each` with skip, skipLast, every, max and into, and the row rules (ROW-2, ROW-4).\n\nLeft: `within`, and going back to find the elements again if an iteration left the page (`restore`, which is ignored until then).\n\nDone when: values never leak between iterations, `into` builds nested lists, a click that navigates away recovers, and a changed list fails with loop_changed.",
         "due_date": null,
         "id": "4bbd102c-40c2-4283-bb90-b4d235816d34",
         "labels": [
@@ -307,7 +307,7 @@
         "sprint_logs": [],
         "status": "Todo",
         "title": "Add each and within",
-        "updated_at": "2026-12-24T13:11:28.617786621Z"
+        "updated_at": "2026-12-24T14:16:52.993626176Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

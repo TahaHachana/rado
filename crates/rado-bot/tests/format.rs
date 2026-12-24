@@ -314,6 +314,13 @@ fn row_4_fields_in_a_loop_with_into_are_those_of_its_items() {
         problems(each("sizes", "x")),
         ["steps[0].steps[0].fields.x: unknown output field \"x\"; expected size"]
     );
+    let emit = json!([{ "id": "a", "do": "each", "at": "li", "into": "sizes", "steps": [
+        { "id": "b", "do": "emit" },
+    ] }]);
+    assert_eq!(
+        problems(emit),
+        ["steps[0].steps[0]: the row here is an item of \"sizes\"; emit after the loop instead"]
+    );
     assert_eq!(
         problems(each("x", "size")),
         ["steps[0].into: \"x\" must be declared as a list whose items are objects"]

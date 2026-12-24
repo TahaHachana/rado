@@ -1,0 +1,482 @@
+//! Runs the steps of a bot.
+
+use std::hash::{BuildHasher, Hasher, RandomState};
+use std::pin::Pin;
+use std::time::Duration;
+
+use indexmap::IndexMap;
+use rado_bot as bot;
+use rado_bot::selector::Query;
+use rado_bot::{Action, Bot, Data, OnError, Reference, Selector, Step, Templated, Text};
+use rado_cdp::{NavigateOptions, Page, WaitUntil};
+use serde_json::{Map, Value};
+use tokio::time::Instant;
+
+use crate::convert;
+use crate::error::{Code, Error};
+use crate::select::{self, Found, Scope};
+
+type Result<T> = std::result::Result<T, Error>;
+
+/// A bot that is ready to run.
+#[derive(Debug)]
+pub struct Plan<'b> {
+    bot: &'b Bot,
+    inputs: Map<String, Value>,
+}
+
+/// How to run a bot.
+#[derive(Debug, Clone, Default)]
+pub struct Options {
+    /// Lets the bot open `file:` URLs (SAF-3).
+    pub allow_file: bool,
+}
+
+/// Something that happened in a run.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum Event<'e> {
+    /// A row was output.
+    Row(&'e Map<String, Value>),
+    /// A step failed, and its `onError` let the run go on.
+    Absorbed(&'e Error),
+}
+
+/// How a run went.
+#[derive(Debug)]
+pub struct Summary {
+    /// The run's id.
+    pub id: String,
+    /// Why the run failed, if it did.
+    pub error: Option<Error>,
+    /// The message of the `stop` step that ended the run.
+    pub message: Option<String>,
+    /// How many rows were output.
+    pub rows: usize,
+    /// How many errors `onError` absorbed.
+    pub absorbed: usize,
+}
+
+impl<'b> Plan<'b> {
+    /// Checks `inputs` against what the bot declares, and reports everything wrong with them.
+    pub fn new(bot: &'b Bot, inputs: &Map<String, Value>) -> std::result::Result<Self, Vec<Error>> {
+        let mut errors = Vec::new();
+        unsupported(&bot.steps, &mut errors);
+        let inputs = match convert::inputs(bot, inputs) {
+            Ok(inputs) if errors.is_empty() => return Ok(Self { bot, inputs }),
+            Ok(_) => Vec::new(),
+            Err(inputs) => inputs,
+        };
+        errors.extend(inputs);
+        Err(errors)
+    }
+
+    /// Runs the bot in `page`, reporting to `on_event` as it goes.
+    pub async fn run(
+        &self,
+        page: &Page,
+        options: &Options,
+        on_event: &mut (dyn FnMut(Event<'_>) + Send),
+    ) -> Summary {
+        let now = jiff::Timestamp::now();
+        // Runs may start in the same second.
+        let random = RandomState::new().build_hasher().finish() as u16;
+        let mut run = Run {
+            plan: self,
+            options,
+            page,
+            on_event,
+            id: format!("{}-{random:04x}", now.strftime("%Y%m%d-%H%M%S")),
+            time: format!("{now:.0}"),
+            row: Map::new(),
+            vars: Map::new(),
+            loops: Vec::new(),
+            scope: Scope::page(page),
+            message: None,
+            rows: 0,
+            absorbed: 0,
+        };
+        let result = run.steps(&self.bot.steps).await;
+        Summary {
+            id: run.id,
+            error: result.err(),
+            message: run.message,
+            rows: run.rows,
+            absorbed: run.absorbed,
+        }
+    }
+}
+
+/// Reports the steps this version cannot run yet, so a run does not stop halfway.
+fn unsupported(steps: &[Step], errors: &mut Vec<Error>) {
+    for step in steps {
+        match &step.action {
+            Action::Goto(_)
+            | Action::Set(_)
+            | Action::Emit(_)
+            | Action::Stop(_)
+            | Action::Fail(_) => {}
+            Action::Each(each) => unsupported(&each.steps, errors),
+            other => {
+                let message = format!("{:?} steps cannot be run yet", other.name());
+                let error = Error::new(Code::InvalidBot, message);
+                errors.push(error.at(&step.common.id.0, String::new));
+            }
+        }
+    }
+}
+
+/// What to do after a step that did not fail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Flow {
+    /// Go to the next step.
+    Next,
+    /// End this iteration of the loop.
+    Skip,
+    /// End the run.
+    Stop,
+}
+
+/// A run under way.
+struct Run<'r> {
+    plan: &'r Plan<'r>,
+    options: &'r Options,
+    page: &'r Page,
+    on_event: &'r mut (dyn FnMut(Event<'_>) + Send),
+    id: String,
+    time: String,
+    row: Map<String, Value>,
+    vars: Map<String, Value>,
+    /// The loops around the current step, outermost first: their ids and positions.
+    loops: Vec<(&'r str, usize)>,
+    /// Where selectors search.
+    scope: Scope,
+    message: Option<String>,
+    rows: usize,
+    absorbed: usize,
+}
+
+impl<'r> Run<'r> {
+    /// Runs steps in order. Boxed, since steps hold steps.
+    fn steps<'f>(
+        &'f mut self,
+        steps: &'r [Step],
+    ) -> Pin<Box<dyn Future<Output = Result<Flow>> + Send + 'f>>
+    where
+        'r: 'f,
+    {
+        Box::pin(async move {
+            for step in steps {
+                match self.step(step).await? {
+                    Flow::Next => {}
+                    flow => return Ok(flow),
+                }
+            }
+            Ok(Flow::Next)
+        })
+    }
+
+    /// Runs a step, with the keys that every step has (STP-1).
+    async fn step(&mut self, step: &'r Step) -> Result<Flow> {
+        let common = &step.common;
+        let depth = self.loops.len();
+        let scope = self.scope.clone();
+        let before = (common.retry > 0).then(|| (self.row.clone(), self.vars.clone()));
+        let mut attempt = 1;
+        let error = loop {
+            let error = match self.act(step).await {
+                Ok(flow) => return Ok(flow),
+                Err(error) => error.at(&common.id.0, || self.position()),
+            };
+            self.loops.truncate(depth);
+            self.scope = scope.clone();
+            if error.is_final() || attempt > common.retry {
+                break error;
+            }
+            if let Some((row, vars)) = &before {
+                self.row.clone_from(row);
+                self.vars.clone_from(vars);
+            }
+            attempt += 1;
+        };
+        let error = match attempt {
+            1 => error,
+            attempts => error.fact("attempts", attempts),
+        };
+        let flow = match common.on_error {
+            _ if error.is_final() => return Err(error),
+            OnError::Fail => return Err(error),
+            OnError::Continue => Flow::Next,
+            OnError::Skip => Flow::Skip,
+        };
+        self.absorbed += 1;
+        (self.on_event)(Event::Absorbed(&error));
+        Ok(flow)
+    }
+
+    async fn act(&mut self, step: &'r Step) -> Result<Flow> {
+        let settings = &self.plan.bot.settings;
+        let timeout =
+            |default: u32| Duration::from_millis(step.common.timeout.unwrap_or(default).into());
+        match &step.action {
+            Action::Goto(bot::Goto { url }) => {
+                let url = self.text(url)?;
+                self.goto(&url, timeout(settings.navigation_timeout))
+                    .await?;
+            }
+            Action::Set(bot::Set { fields, vars }) => {
+                // All are worked out first, so `set` can swap two.
+                let fields = self.data_map(fields)?;
+                let vars = self.data_map(vars)?;
+                self.row.extend(fields);
+                self.vars.extend(vars);
+            }
+            Action::Emit(_) => self.emit()?,
+            Action::Each(bot::Each {
+                at,
+                skip,
+                skip_last,
+                every,
+                max,
+                into,
+                restore: _,
+                steps,
+            }) => {
+                let skip = self.setting(skip)? as usize;
+                let skip_last = self.setting(skip_last)? as usize;
+                let every = self.setting(every)?.get() as usize;
+                let max = match max {
+                    Some(max) => self.setting(max)?.get() as usize,
+                    None => usize::MAX,
+                };
+                let found = self.find(at, usize::MAX, timeout(settings.timeout)).await?;
+                let end = found.elements.len().saturating_sub(skip_last);
+                let elements = found.elements.into_iter().take(end).skip(skip);
+                let scopes = elements.step_by(every).take(max).map(|e| e.scope());
+                let id = &step.common.id.0;
+                return self.each(id, scopes, into.as_deref(), steps).await;
+            }
+            Action::Stop(bot::Stop { message }) => {
+                self.message = message.as_ref().map(|m| self.text(m)).transpose()?;
+                return Ok(Flow::Stop);
+            }
+            Action::Fail(bot::Fail { message }) => {
+                let message = match message {
+                    Some(message) => self.text(message)?,
+                    None => "the bot ended the run as failed".into(),
+                };
+                return Err(Error::new(Code::BotFailed, message));
+            }
+            other => {
+                let message = format!("{:?} steps cannot be run yet", other.name());
+                return Err(Error::new(Code::InvalidBot, message));
+            }
+        }
+        Ok(Flow::Next)
+    }
+
+    /// Runs `steps` in each of `scopes`, with the row rules of ROW-2 and ROW-4.
+    async fn each(
+        &mut self,
+        id: &'r str,
+        scopes: impl Iterator<Item = Scope> + Send,
+        into: Option<&str>,
+        steps: &'r [Step],
+    ) -> Result<Flow> {
+        let outer_scope = self.scope.clone();
+        let outer_row = std::mem::take(&mut self.row);
+        let mut items = Vec::new();
+        let mut result = Ok(Flow::Next);
+        for (index, scope) in scopes.enumerate() {
+            self.scope = scope;
+            self.row = match into {
+                Some(_) => Map::new(),
+                None => outer_row.clone(),
+            };
+            self.loops.push((id, index));
+            result = self.steps(steps).await;
+            self.loops.pop();
+            match result {
+                Ok(Flow::Next) => items.push(Value::Object(std::mem::take(&mut self.row))),
+                Ok(Flow::Skip) => result = Ok(Flow::Next),
+                _ => break,
+            }
+        }
+        self.scope = outer_scope;
+        self.row = outer_row;
+        if let Some(list) = into
+            && result.is_ok()
+        {
+            // A second loop into the same field adds to it.
+            match self.row.get_mut(list) {
+                Some(Value::Array(list)) => list.extend(items),
+                _ => {
+                    self.row.insert(list.to_owned(), items.into());
+                }
+            }
+        }
+        result
+    }
+
+    async fn goto(&mut self, url: &str, timeout: Duration) -> Result<()> {
+        let from = self.page.url();
+        // Links are often relative to the page they are on.
+        let url = url::Url::parse(url)
+            .or_else(|_| url::Url::parse(&from)?.join(url))
+            .map_err(|_| Error::invalid_value(format!("{url:?} is not a URL")).fact("url", url))?;
+        let error = |code, message: String| Error::new(code, message).fact("url", url.as_str());
+        match url.scheme() {
+            "http" | "https" => {}
+            "file" if self.options.allow_file => {}
+            "file" => {
+                let message = "file: URLs are not opened unless --allow-file is given";
+                return Err(error(Code::InvalidValue, message.into()));
+            }
+            scheme => {
+                let message = format!("only http and https URLs are opened, not {scheme}:");
+                return Err(error(Code::InvalidValue, message));
+            }
+        }
+        let options = NavigateOptions {
+            wait_until: WaitUntil::DomContentLoaded,
+            timeout: Some(timeout),
+            ..Default::default()
+        };
+        let response = self
+            .page
+            .goto_with(url.as_str(), options)
+            .await
+            .map_err(|e| Error::from(e).fact("url", url.as_str()))?;
+        // The current element went away with its page.
+        self.scope = Scope::page(self.page);
+        if let Some(status) = response.map(|r| r.status()).filter(|status| *status >= 400) {
+            let message = format!("{url} answered with status {status}");
+            return Err(error(Code::HttpError, message).fact("status", status));
+        }
+        Ok(())
+    }
+
+    fn emit(&mut self) -> Result<()> {
+        let row = convert::row(&self.row, &self.plan.bot.output).map_err(|e| {
+            Error::invalid_value(format!("{}: {}", e.path, e.message))
+                .fact("field", e.path)
+                .fact("value", e.value)
+        })?;
+        self.rows += 1;
+        (self.on_event)(Event::Row(&row));
+        Ok(())
+    }
+
+    /// Waits until `selector` matches something (STP-2).
+    async fn find(
+        &mut self,
+        selector: &Selector,
+        limit: usize,
+        timeout: Duration,
+    ) -> Result<Found> {
+        let queries = selector
+            .0
+            .iter()
+            .map(|s| Query::fill(s, |r| self.value_text(r)))
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(Error::invalid_value)?;
+        let deadline = Instant::now() + timeout;
+        let mut pause = Duration::from_millis(10);
+        loop {
+            let found = select::find(&self.scope, &queries, limit).await;
+            let error = match found {
+                Ok(found) if found.total > 0 => return Ok(found),
+                Ok(_) => None,
+                Err(e @ select::Error::Invalid { .. }) => return Err(e.into()),
+                Err(select::Error::Browser(e)) => {
+                    let error = Error::from(e);
+                    // An element does not come back, but a page that is loading does.
+                    if error.is_final() || self.scope.element.is_some() {
+                        return Err(error);
+                    }
+                    Some(error)
+                }
+            };
+            if Instant::now() + pause > deadline {
+                let written: Vec<_> = selector.0.iter().map(Text::to_string).collect();
+                let message = format!(
+                    "nothing matched {} within {} ms",
+                    written.join(" or "),
+                    timeout.as_millis()
+                );
+                let error = error.unwrap_or_else(|| Error::new(Code::NotFound, message));
+                return Err(error
+                    .fact("selector", written)
+                    .fact("url", self.scope.frame.url()));
+            }
+            tokio::time::sleep(pause).await;
+            pause = (pause * 2).min(Duration::from_millis(100));
+        }
+    }
+
+    /// Where the loops are, such as `pages[1].books[4]`.
+    fn position(&self) -> String {
+        let loops: Vec<_> = self
+            .loops
+            .iter()
+            .map(|(id, i)| format!("{id}[{i}]"))
+            .collect();
+        loops.join(".")
+    }
+
+    /// The value of a reference; null when it has none.
+    fn value(&self, reference: &Reference) -> Value {
+        let named = |values: &Map<String, Value>, name: &str| values.get(name).cloned();
+        match reference {
+            Reference::Input(name) => named(&self.plan.inputs, name),
+            Reference::Row(name) => named(&self.row, name),
+            Reference::Var(name) => named(&self.vars, name),
+            Reference::LoopIndex => self.loops.last().map(|(_, index)| (*index).into()),
+            Reference::RunId => Some(self.id.as_str().into()),
+            Reference::RunTime => Some(self.time.as_str().into()),
+        }
+        .unwrap_or_default()
+    }
+
+    /// The value of a reference, inside a text.
+    fn value_text(&self, reference: &Reference) -> std::result::Result<String, String> {
+        match self.value(reference) {
+            Value::Null => Err(format!("{reference} has no value")),
+            Value::String(text) => Ok(text),
+            other => Ok(other.to_string()),
+        }
+    }
+
+    fn text(&self, text: &Text) -> Result<String> {
+        text.fill(|r| self.value_text(r))
+            .map_err(Error::invalid_value)
+    }
+
+    fn setting<T: rado_bot::Format + Clone>(&self, setting: &Templated<T>) -> Result<T> {
+        setting
+            .fill(|r| Ok(self.value(r)))
+            .map_err(Error::invalid_value)
+    }
+
+    fn data(&self, data: &Data) -> Result<Value> {
+        Ok(match data {
+            Data::Plain(value) => value.clone(),
+            Data::Text(text) => match text.as_reference() {
+                Some(reference) => self.value(reference),
+                None => self.text(text)?.into(),
+            },
+            Data::List(items) => {
+                let items = items.iter().map(|item| self.data(item));
+                Value::Array(items.collect::<Result<_>>()?)
+            }
+            Data::Object(entries) => self.data_map(entries)?.into(),
+        })
+    }
+
+    fn data_map(&self, entries: &IndexMap<String, Data>) -> Result<Map<String, Value>> {
+        let entries = entries.iter();
+        entries
+            .map(|(name, data)| Ok((name.clone(), self.data(data)?)))
+            .collect()
+    }
+}

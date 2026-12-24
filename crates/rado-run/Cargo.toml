@@ -11,14 +11,17 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+indexmap = { workspace = true }
+jiff = { workspace = true }
 rado-bot = { workspace = true }
 rado-cdp = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+tokio = { workspace = true }
+url = { workspace = true }
 
 [dev-dependencies]
 regex = { workspace = true }
-tokio = { workspace = true }
 
 [features]
 # Enables the tests that drive a real Chrome.

@@ -16,6 +16,7 @@ bitflags = "2"
 clap = { version = "4", features = ["derive"] }
 futures = "0.3"
 indexmap = "2"
+jiff = { version = "1", default-features = false, features = ["std"] }
 rado-bot = { path = "crates/rado-bot" }
 rado-cdp = { path = "crates/rado-cdp" }
 regex = "1"

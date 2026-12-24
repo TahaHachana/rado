@@ -126,6 +126,21 @@ impl Text {
         }
     }
 
+    /// The text with each reference replaced by what `value` gives for it.
+    pub fn fill<E>(
+        &self,
+        mut value: impl FnMut(&Reference) -> Result<String, E>,
+    ) -> Result<String, E> {
+        let mut filled = String::new();
+        for part in &self.parts {
+            match part {
+                Part::Literal(text) => filled.push_str(text),
+                Part::Reference(reference) => filled.push_str(&value(reference)?),
+            }
+        }
+        Ok(filled)
+    }
+
     /// The references in the text.
     pub fn references(&self) -> impl Iterator<Item = &Reference> {
         self.parts.iter().filter_map(|part| match part {
@@ -172,6 +187,26 @@ pub enum Templated<T> {
     Is(T),
     /// Where to find the value when the step runs.
     From(Reference),
+}
+
+impl<T: Format + Clone> Templated<T> {
+    /// The value, asking `value` for what a reference refers to.
+    pub fn fill(
+        &self,
+        value: impl FnOnce(&Reference) -> Result<Value, String>,
+    ) -> Result<T, String> {
+        let reference = match self {
+            Self::Is(value) => return Ok(value.clone()),
+            Self::From(reference) => reference,
+        };
+        let mut reader = Reader::new("null");
+        let read = T::read(&value(reference)?, &mut reader);
+        read.ok_or_else(|| {
+            let problems = reader.finish();
+            let problem = problems.first().map_or("invalid", |p| &p.message);
+            format!("${{{reference}}}: {problem}")
+        })
+    }
 }
 
 impl<T: Format> Format for Templated<T> {
