@@ -1,0 +1,15 @@
+[package]
+name = "rado-cdp"
+description = "Drives Chrome over the DevTools Protocol for rado"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Enables the tests that drive a real Chrome.
+integration = []
