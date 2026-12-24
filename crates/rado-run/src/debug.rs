@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::{Notify, oneshot};
 use tokio::time::{Instant, timeout};
 
-use crate::edit::{Draft, Versions, all_steps, step_of};
+use crate::edit::{Draft, Versions, all_steps, list_in, step_of};
 use crate::error::{Code, Error};
 use crate::event::{Event, is_at};
 use crate::look::Tree;
@@ -101,6 +101,18 @@ pub enum Reason {
     Pause,
     /// The step failed. The page is as it left it.
     Error,
+    /// The step was the last. See [`Control::pause_at_end`].
+    End,
+}
+
+/// What became of a new version of the bot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[must_use]
+pub enum Replaced {
+    /// The run goes on with it.
+    GoesOn,
+    /// It does not fit where the run is, for this reason, and the run still has the old one.
+    StartAgain(String),
 }
 
 impl Reason {
@@ -112,6 +124,7 @@ impl Reason {
             Self::Breakpoint => "breakpoint",
             Self::Pause => "pause",
             Self::Error => "error",
+            Self::End => "end",
         }
     }
 }
@@ -121,7 +134,7 @@ impl Reason {
 #[non_exhaustive]
 pub struct Pause<'e> {
     pub reason: Reason,
-    /// The id of the next step, or of the one that failed.
+    /// The id of the next step, or of the one that failed or was the last.
     pub step: &'e str,
     /// Its type, such as `click`.
     pub action: &'static str,
@@ -151,6 +164,9 @@ struct State {
     stop: bool,
     breakpoints: BTreeSet<Breakpoint>,
     at_errors: bool,
+    at_end: bool,
+    /// The step it is paused at, and the lists of steps around that.
+    place: (String, Vec<(String, &'static str, usize)>),
     /// Whether it is paused at an error.
     failed: bool,
     redo: Option<Redo>,
@@ -161,6 +177,8 @@ struct State {
     loops: BTreeSet<String>,
     /// Which version of the bot has all edits, if there are any.
     latest: Option<usize>,
+    /// Which version says what steps there are, if the bot was replaced.
+    layout: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -209,6 +227,8 @@ impl Debugger {
             stop: false,
             breakpoints: BTreeSet::new(),
             at_errors: false,
+            at_end: false,
+            place: Default::default(),
             failed: false,
             redo: None,
             asked: VecDeque::new(),
@@ -216,6 +236,7 @@ impl Debugger {
             steps: BTreeSet::new(),
             loops: BTreeSet::new(),
             latest: None,
+            layout: None,
         };
         state.learn(bot);
         let shared = Arc::new(Shared {
@@ -242,6 +263,15 @@ impl Debugger {
         // A loop goes on with the steps it had when it started.
         bot.and_then(|bot| step_of(bot, &step.common.id.0))
             .unwrap_or(step)
+    }
+
+    /// A version of the bot.
+    pub(crate) fn version(&self, number: usize) -> Option<&Bot> {
+        self.0.versions.get(number)
+    }
+
+    pub(crate) fn pauses_at_end(&self) -> bool {
+        self.0.state().at_end
     }
 }
 
@@ -384,6 +414,12 @@ impl Control {
         self.0.0.state().at_errors
     }
 
+    /// Whether to pause also after the last step, where more can be added with
+    /// [`Control::replace`].
+    pub fn pause_at_end(&self, yes: bool) {
+        self.0.0.state().at_end = yes;
+    }
+
     /// The fields of the row so far.
     pub async fn row(&self) -> Result<Value, Error> {
         self.ask(Ask::Row).await
@@ -437,6 +473,41 @@ impl Control {
         state.learn(&bot);
         state.latest = Some(self.0.0.versions.add(bot));
         Ok(())
+    }
+
+    /// Gives the paused run a new version of its bot, which is taken to be in its file already. The
+    /// run stays at the same step, and goes on with what follows that in the new version. Loops
+    /// around it keep their elements.
+    pub fn replace(&self, bot: &Bot) -> Result<Replaced, Error> {
+        let mut state = self.0.0.state();
+        state.check_paused()?;
+        for key in ["inputs", "settings"] {
+            if !state.draft.has_same(bot, key) {
+                let why = format!("the bot's {key} changed");
+                return Ok(Replaced::StartAgain(why));
+            }
+        }
+        let (id, around) = &state.place;
+        let around = around.iter().map(|(id, name, list)| (&**id, *name, *list));
+        let is_there =
+            list_in(bot, around).is_some_and(|steps| steps.iter().any(|s| s.common.id.0 == *id));
+        if !is_there {
+            let why = match step_of(bot, id) {
+                Some(_) => format!("the step {id:?}, where the run is, is in other steps now"),
+                None => format!("the step {id:?}, where the run is, is gone"),
+            };
+            return Ok(Replaced::StartAgain(why));
+        }
+        state.draft.replace(bot);
+        state.learn(bot);
+        let State {
+            breakpoints, steps, ..
+        } = &mut *state;
+        breakpoints.retain(|breakpoint| steps.contains(&breakpoint.step));
+        let number = self.0.0.versions.add(bot.clone());
+        state.latest = Some(number);
+        state.layout = Some(number);
+        Ok(Replaced::GoesOn)
     }
 
     /// The step `id` as JSON, with its edits.
@@ -528,7 +599,12 @@ impl<'r> Run<'r> {
     }
 
     /// Waits to be told how to go on. Returns whether the run does.
-    async fn pause(&mut self, step: &Step, reason: Reason, error: Option<&Error>) -> bool {
+    pub(crate) async fn pause(
+        &mut self,
+        step: &Step,
+        reason: Reason,
+        error: Option<&Error>,
+    ) -> bool {
         let Some(Debugger(shared)) = self.options.debugger.clone() else {
             return true;
         };
@@ -543,6 +619,9 @@ impl<'r> Run<'r> {
             }
             state.status = Status::Paused;
             state.failed = error.is_some();
+            let around = self.around.iter();
+            let around = around.map(|(id, name, list)| ((*id).to_owned(), *name, *list));
+            state.place = (step.common.id.0.clone(), around.collect());
         }
         let url = self.plan.secrets.mask(&self.page.url());
         let position = self.position();
@@ -558,7 +637,11 @@ impl<'r> Run<'r> {
             shared.stop();
         }
         let goes_on = loop {
-            let asked = shared.state().asked.pop_front();
+            let (asked, layout) = {
+                let mut state = shared.state();
+                (state.asked.pop_front(), state.layout)
+            };
+            self.adopt(layout);
             if let Some((ask, answer)) = asked {
                 let mut said = self.answer(ask, step, reason, error).await;
                 if let Ok(said) = &mut said {
@@ -582,6 +665,7 @@ impl<'r> Run<'r> {
                         state.until = depth.map_or(Until::Never, Until::Depth);
                     }
                     self.redo = state.redo.take();
+                    self.adopt(state.layout);
                     break true;
                 }
             }

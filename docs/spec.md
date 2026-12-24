@@ -429,8 +429,9 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 
 - **DBG-8 (M4)** A paused run can be given a whole new version of its bot, in which steps were added, moved or removed. It stays paused at
   the step with the same id, and goes on with what follows that in the new version. Loops around it keep their
-  elements and position. If the step is gone, or is in other loops now, the run says that it must start again. Starting again keeps the
-  browser window, with its cookies.
+  elements and position. If the step is gone or is in other steps now, or the bot's inputs or settings changed, the run goes on
+  unchanged and says that it must start again. Starting again keeps the browser window, with its cookies. A run can also be told
+  to pause after its last step, so that more can be added there. The trace keeps the bot that the run started with.
 
 ## 7. Agents
 

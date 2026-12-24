@@ -28,7 +28,7 @@ mod trace;
 pub use browser::{Session, SessionOptions};
 pub use capture::{Capture, PageFiles};
 pub use command::{COMMANDS, Command, CommandError};
-pub use debug::{Breakpoint, Control, Debugger, Pause, Reason, Resume};
+pub use debug::{Breakpoint, Control, Debugger, Pause, Reason, Replaced, Resume};
 pub use error::{Code, Error};
 pub use event::{Event, Outcome, StepEnd, StepStart, is_at};
 pub use pages::LoopEnd;

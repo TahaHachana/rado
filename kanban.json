@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T18:52:18.982992859Z",
+    "saved_at": "2026-12-24T18:57:24.217231035Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -102,7 +102,7 @@
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 37,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
         "created_at": "2026-12-24T18:47:02.844997934Z",
         "description": "Spec: DBG-8\n\nIn rado-run: steps can be added, moved and removed while the run is paused, and it can start again in the same browser window.\n\nDone when: tests add a step after the current one, inside and outside of loops, move and remove steps, remove the current step, and start again with the cookies kept.",
@@ -119,9 +119,9 @@
         "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "Todo",
+        "status": "InProgress",
         "title": "Give a paused run a new version of its bot",
-        "updated_at": "2026-12-24T18:47:02.844997934Z"
+        "updated_at": "2026-12-24T18:57:24.217004200Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

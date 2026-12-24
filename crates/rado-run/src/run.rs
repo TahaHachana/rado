@@ -20,7 +20,8 @@ use crate::action::OnElement;
 use crate::browser::prepare;
 use crate::capture::{Capture, Log, PageFiles};
 use crate::convert;
-use crate::debug::{Debugger, Ends, Redo};
+use crate::debug::{Debugger, Ends, Reason, Redo};
+use crate::edit::{Around, list_in, step_of};
 use crate::error::{Code, Error};
 use crate::event::{Event, Outcome, Row, StepEnd, StepStart};
 use crate::extract::Ahead;
@@ -179,6 +180,10 @@ impl<'b> Plan<'b> {
             vars: Map::new(),
             last_navigation: None,
             loops: Vec::new(),
+            around: Vec::new(),
+            lists: Vec::new(),
+            layout: None,
+            begun: None,
             scope: Scope::page(page),
             trail: Trail {
                 frame: page.main_frame(),
@@ -248,7 +253,6 @@ const AHEAD: usize = 100;
 
 /// What an `each` step does.
 struct Loop<'r> {
-    id: &'r str,
     list: List,
     /// The positions in the list to go through.
     picked: Vec<usize>,
@@ -256,7 +260,7 @@ struct Loop<'r> {
     /// Whether to go back to a page that an iteration left.
     back: bool,
     timeout: Duration,
-    steps: &'r [Step],
+    step: &'r Step,
 }
 
 /// A run under way.
@@ -273,6 +277,14 @@ pub(crate) struct Run<'r> {
     last_navigation: Option<Instant>,
     /// The loops around the current step, outermost first: their ids and positions.
     pub(crate) loops: Vec<(&'r str, usize)>,
+    /// The lists of steps around the current step, outermost first.
+    pub(crate) around: Vec<Around<'r>>,
+    /// The list fields that the loops around the current step fill.
+    lists: Vec<&'r str>,
+    /// Which version of the bot says what steps there are, if a debugger replaced it.
+    layout: Option<usize>,
+    /// The same when the current step began.
+    begun: Option<usize>,
     /// Where selectors search.
     pub(crate) scope: Scope,
     /// How the current element was found.
@@ -331,14 +343,98 @@ impl<'r> Run<'r> {
         'r: 'f,
     {
         Box::pin(async move {
-            for step in steps {
-                match self.step(step).await? {
-                    Flow::Next => {}
-                    flow => return Ok(flow),
+            let (mut steps, mut next) = (steps, 0);
+            let mut layout = self.layout;
+            loop {
+                let last = match steps.get(next) {
+                    Some(step) => {
+                        match self.step(step).await? {
+                            Flow::Next => {}
+                            flow => return Ok(flow),
+                        }
+                        step
+                    }
+                    None => {
+                        let pauses = self.around.is_empty() && !self.asked;
+                        let debugger = self.options.debugger.as_ref();
+                        let pauses = pauses && debugger.is_some_and(Debugger::pauses_at_end);
+                        let Some(last) = steps.last().filter(|_| pauses) else {
+                            return Ok(Flow::Next);
+                        };
+                        if !self.pause(last, Reason::End, None).await {
+                            return Ok(Flow::Stop);
+                        }
+                        if self.layout == layout {
+                            return Ok(Flow::Next);
+                        }
+                        // It was counted already.
+                        next -= 1;
+                        last
+                    }
+                };
+                next += 1;
+                if self.layout != layout {
+                    layout = self.layout;
+                    // Go on after the same step in the new version.
+                    let now = list_in(self.bot(), self.around.iter().copied());
+                    let at = |steps: &&[Step]| {
+                        let mut ids = steps.iter().map(|step| &step.common.id);
+                        ids.position(|id| *id == last.common.id)
+                    };
+                    if let Some((now, at)) = now.and_then(|now| Some((now, at(&now)?))) {
+                        (steps, next) = (now, at + 1);
+                    }
                 }
             }
-            Ok(Flow::Next)
         })
+    }
+
+    /// Runs one of the lists of steps that `step` holds, as the newest version of the bot has it.
+    pub(crate) async fn inside(&mut self, step: &'r Step, list: usize) -> Result<Flow> {
+        let Some(steps) = self.list_of(step, list) else {
+            return Ok(Flow::Next);
+        };
+        let around = (&*step.common.id.0, step.action.name(), list);
+        self.around.push(around);
+        let result = self.steps(steps).await;
+        self.around.pop();
+        result
+    }
+
+    fn list_of(&self, step: &'r Step, list: usize) -> Option<&'r [Step]> {
+        let newer = match self.begun == self.layout {
+            true => None,
+            false => step_of(self.bot(), &step.common.id.0),
+        };
+        let step = newer.unwrap_or(step);
+        step.action.children().get(list).copied()
+    }
+
+    /// The bot, as a debugger last replaced it.
+    fn bot(&self) -> &'r Bot {
+        let debugger = self.options.debugger.as_ref();
+        let version = debugger.zip(self.layout);
+        version
+            .and_then(|(debugger, number)| debugger.version(number))
+            .unwrap_or(self.plan.bot)
+    }
+
+    /// Goes on with this version of the bot.
+    pub(crate) fn adopt(&mut self, layout: Option<usize>) {
+        if self.layout != layout {
+            self.layout = layout;
+            self.fields = self.fields_here();
+        }
+    }
+
+    /// The declared fields of the row that the current step works on.
+    fn fields_here(&self) -> &'r IndexMap<String, Field> {
+        let mut fields = &self.bot().output;
+        for list in &self.lists {
+            let items = fields.get(*list).and_then(|field| field.items.as_ref());
+            fields = items.map_or(fields, |items| &items.fields);
+        }
+        fields
     }
 
     /// Runs a step, and reports it (TRC-2).
@@ -347,6 +443,7 @@ impl<'r> Run<'r> {
             return Ok(Flow::Stop);
         }
         let mut step = self.latest(step);
+        let begun = std::mem::replace(&mut self.begun, self.layout);
         self.started += 1;
         let start = StepStart {
             n: self.started,
@@ -375,6 +472,7 @@ impl<'r> Run<'r> {
         };
         self.depth -= 1;
         self.current = outer;
+        self.begun = begun;
         let facts = std::mem::replace(&mut self.facts, outer_facts);
 
         let absorbed = match (&result, step.common.on_error) {
@@ -489,6 +587,7 @@ impl<'r> Run<'r> {
             if again {
                 step = self.latest(step);
                 *current = step;
+                self.begun = self.layout;
                 common = &step.common;
                 self.failed_at = 0;
                 self.files = None;
@@ -533,7 +632,7 @@ impl<'r> Run<'r> {
                 max,
                 into,
                 restore,
-                steps,
+                ..
             }) => {
                 let skip = self.setting(skip)? as usize;
                 let skip_last = self.setting(skip_last)? as usize;
@@ -544,17 +643,16 @@ impl<'r> Run<'r> {
                 let end = found.elements.len().saturating_sub(skip_last);
                 let picked = (skip..end).step_by(every).take(max).collect();
                 let each = Loop {
-                    id: &step.common.id.0,
                     list: self.list(at, &found)?,
                     picked,
                     into: into.as_deref(),
                     back: *restore == bot::Restore::Back,
                     timeout: limit,
-                    steps,
+                    step,
                 };
                 return self.each(each, found.elements).await;
             }
-            Action::Visit(bot::Visit { url, at, steps }) => {
+            Action::Visit(bot::Visit { url, at, .. }) => {
                 let url = match (url, at) {
                     (Some(url), _) => self.text(url)?,
                     (None, Some(at)) => self.link(at, timeout(settings.timeout)).await?,
@@ -562,16 +660,16 @@ impl<'r> Run<'r> {
                 };
                 let url = self.address(&url)?;
                 return self
-                    .visit(url, timeout(settings.navigation_timeout), step, steps)
+                    .visit(url, timeout(settings.navigation_timeout), step)
                     .await;
             }
-            Action::Within(bot::Within { at, steps }) => {
+            Action::Within(bot::Within { at, .. }) => {
                 let found = self.find(at, 1, timeout(settings.timeout)).await?;
                 let here = self.here();
                 let list = self.list(at, &found)?;
                 self.trail.places.push(Place { list, index: 0 });
                 self.scope = found.elements[0].scope();
-                let result = self.steps(steps).await;
+                let result = self.inside(step, 0).await;
                 self.put_back(&here);
                 return result;
             }
@@ -628,21 +726,16 @@ impl<'r> Run<'r> {
                 let pause = Duration::from_millis(self.setting(pause)?.into());
                 return self.load_more(step, at, max, pause).await;
             }
-            Action::Paginate(bot::Paginate { next, max, steps }) => {
+            Action::Paginate(bot::Paginate { next, max, .. }) => {
                 let max = self.max(max)?;
-                return self.paginate(step, next, max, steps).await;
+                return self.paginate(step, next, max).await;
             }
-            Action::If(bot::If {
-                when,
-                steps,
-                r#else,
-            }) => {
+            Action::If(bot::If { when, .. }) => {
                 let holds = self.holds(when).await?;
                 self.note("holds", holds);
-                let steps = if holds { steps } else { r#else };
-                return self.steps(steps).await;
+                return self.inside(step, usize::from(!holds)).await;
             }
-            Action::Try(bot::Try { any }) => return self.first_of(any).await,
+            Action::Try(_) => return self.first_of(step).await,
             Action::Js(bot::Js { code, at, to }) => {
                 let limit = timeout(settings.timeout);
                 let value = self.js(&code.0, at.as_ref(), to.is_some(), limit, step);
@@ -689,14 +782,15 @@ impl<'r> Run<'r> {
     }
 
     /// Runs the alternatives of `try` until one succeeds (STP-9).
-    async fn first_of(&mut self, any: &'r [Vec<Step>]) -> Result<Flow> {
+    async fn first_of(&mut self, step: &'r Step) -> Result<Flow> {
         let here = self.here();
         let before = (self.row.clone(), self.vars.clone());
         let depth = self.loops.len();
         let mut errors = Vec::new();
-        for (i, steps) in any.iter().enumerate() {
+        let mut i = 0;
+        while self.list_of(step, i).is_some() {
             self.absorbers += 1;
-            let result = self.steps(steps).await;
+            let result = self.inside(step, i).await;
             self.absorbers -= 1;
             let error = match result {
                 Ok(flow) => {
@@ -707,6 +801,7 @@ impl<'r> Run<'r> {
                 Err(error) => error,
             };
             errors.push(error);
+            i += 1;
             self.loops.truncate(depth);
             self.put_back(&here);
             self.row.clone_from(&before.0);
@@ -733,20 +828,18 @@ impl<'r> Run<'r> {
         let mut start = self.start(&elements, each.back).await?;
         let mut here = self.here();
         let outer_row = std::mem::take(&mut self.row);
-        let outer_fields = self.fields;
         if let Some(list) = into {
-            let items = self
-                .fields
-                .get(*list)
-                .and_then(|field| field.items.as_ref());
-            self.fields = items.map_or(outer_fields, |items| &items.fields);
+            self.lists.push(list);
+            self.fields = self.fields_here();
         }
         let mut items = Vec::new();
         let mut result = Ok(Flow::Next);
         let mut plan = match elements.first() {
-            Some(element) if !self.options.one_by_one && self.options.debugger.is_none() => {
-                self.read_ahead(each.steps, &element.frame)
-            }
+            Some(element) if !self.options.one_by_one && self.options.debugger.is_none() => self
+                .read_ahead(
+                    self.list_of(each.step, 0).unwrap_or_default(),
+                    &element.frame,
+                ),
             _ => None,
         };
         let mut read = VecDeque::new();
@@ -776,9 +869,9 @@ impl<'r> Run<'r> {
                 Some(_) => Row::default(),
                 None => outer_row.clone(),
             };
-            self.loops.push((each.id, n));
+            self.loops.push((&each.step.common.id.0, n));
             self.note("times", n + 1);
-            result = self.steps(each.steps).await;
+            result = self.inside(each.step, 0).await;
             self.loops.pop();
             self.ahead = None;
             if std::mem::take(&mut self.missed) {
@@ -804,7 +897,10 @@ impl<'r> Run<'r> {
         }
         self.put_back(&here);
         self.row = outer_row;
-        self.fields = outer_fields;
+        if into.is_some() {
+            self.lists.pop();
+            self.fields = self.fields_here();
+        }
         if let Some(list) = *into
             && result.is_ok()
         {
@@ -829,13 +925,7 @@ impl<'r> Run<'r> {
     }
 
     /// Runs `steps` with `url` open in a tab of its own (NAV-1).
-    async fn visit(
-        &mut self,
-        url: Url,
-        timeout: Duration,
-        step: &Step,
-        steps: &'r [Step],
-    ) -> Result<Flow> {
+    async fn visit(&mut self, url: Url, timeout: Duration, step: &'r Step) -> Result<Flow> {
         let from = Url::parse(&self.page.url()).ok();
         let referer = from.filter(|from| from.scheme().starts_with("http"));
         let page = self.page.context().new_page().await?;
@@ -854,7 +944,7 @@ impl<'r> Run<'r> {
                 self.failed(step, &error).await;
                 return Err(error);
             }
-            self.steps(steps).await
+            self.inside(step, 0).await
         };
         let result = result.await;
         let _ = page.close().await;
@@ -917,7 +1007,7 @@ impl<'r> Run<'r> {
     }
 
     fn emit(&mut self) -> Result<Flow> {
-        let mut row = convert::row(&self.row, &self.plan.bot.output).map_err(|e| {
+        let mut row = convert::row(&self.row, &self.bot().output).map_err(|e| {
             Error::invalid_value(format!("{}: {}", e.path, e.message))
                 .fact("field", e.path)
                 .fact("value", e.value)

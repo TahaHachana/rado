@@ -102,13 +102,12 @@ impl<'r> Run<'r> {
         step: &'r Step,
         next: &'r Selector,
         max: usize,
-        steps: &'r [Step],
     ) -> Result<Flow> {
         let outer = self.here();
         let outer_row = self.row.clone();
         let mut page = 0;
         let result = loop {
-            match self.one_page(step, page, steps).await {
+            match self.one_page(step, page).await {
                 Ok(Flow::Next) => {}
                 other => break other,
             }
@@ -129,11 +128,11 @@ impl<'r> Run<'r> {
     }
 
     /// Runs the steps of `paginate` for one page, and returns to it if they left it.
-    async fn one_page(&mut self, step: &'r Step, page: usize, steps: &'r [Step]) -> Result<Flow> {
+    async fn one_page(&mut self, step: &'r Step, page: usize) -> Result<Flow> {
         let mut start = self.start(&[], true).await?;
         let mut here = self.here();
         self.loops.push((&step.common.id.0, page));
-        let result = self.steps(steps).await;
+        let result = self.inside(step, 0).await;
         self.loops.pop();
         if let Flow::Stop = result? {
             return Ok(Flow::Stop);

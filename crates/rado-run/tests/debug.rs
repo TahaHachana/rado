@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use rado_bot::Bot;
 use rado_run::{
-    Breakpoint, Capture, Control, Debugger, Error, Event, Next, Options, Plan, Reason, Resume,
+    Breakpoint, Capture, Control, Debugger, Error, Event, Next, Options, Plan, Reason, Replaced,
+    Resume,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -57,6 +58,9 @@ enum Told {
 
 struct Session {
     control: Control,
+    /// The bot, but for its steps.
+    bot: Value,
+    base: String,
     told: mpsc::UnboundedReceiver<Told>,
     /// The milliseconds that steps took, by id.
     times: mpsc::UnboundedReceiver<(String, f64)>,
@@ -86,11 +90,11 @@ impl Session {
         ];
         let base = common::serve(&pages).await;
         let text = json!({ "type": "string" });
-        let bot = json!({
+        let json = json!({
             "rado": 1, "name": "test", "output": { "name": text, "title": text }, "steps": steps,
             "inputs": { "key": { "type": "string", "secret": true }, "tag": { "type": "string", "default": "b" } },
         });
-        let source = bot.to_string().replace("BASE", &base);
+        let source = json.to_string().replace("BASE", &base);
         let bot = Bot::parse(&source).unwrap();
         let (control, debugger) = match file {
             Some(file) => {
@@ -132,6 +136,8 @@ impl Session {
         });
         Self {
             control,
+            bot: json,
+            base,
             told,
             times,
         }
@@ -154,6 +160,18 @@ impl Session {
 
     fn go(&self, how: Resume) {
         self.control.resume(how).unwrap();
+    }
+
+    /// Gives the run new steps.
+    fn replace(&self, steps: Value) -> Replaced {
+        let mut bot = self.bot.clone();
+        bot["steps"] = steps;
+        self.replace_bot(&bot)
+    }
+
+    fn replace_bot(&self, bot: &Value) -> Replaced {
+        let source = bot.to_string().replace("BASE", &self.base);
+        self.control.replace(&Bot::parse(&source).unwrap()).unwrap()
     }
 
     fn to(&self, id: &str) {
@@ -586,4 +604,219 @@ async fn agt_5_long_pages_are_shown_in_parts() {
     assert_eq!(texts, 1000);
     assert!(lines.last().unwrap().contains("Text 999 "));
     assert!(parts > 5, "{parts}");
+}
+
+fn start_again(why: &str) -> Replaced {
+    Replaced::StartAgain(why.into())
+}
+
+fn set(id: &str, value: &str) -> Value {
+    json!({ "id": id, "do": "set", "fields": { "title": value } })
+}
+
+/// A loop over the shop's items, with these steps in it.
+fn items(steps: Value) -> Value {
+    json!([
+        { "id": "open", "do": "goto", "url": "BASE/shop" },
+        { "id": "items", "do": "each", "at": "li", "steps": steps },
+        { "id": "last", "do": "stop" },
+    ])
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dbg_8_steps_are_added_moved_and_removed() {
+    use Reason::{Start, Step};
+
+    let name = json!({ "id": "name", "do": "extract", "fields": { "name": { "at": "b" } } });
+    let save = json!({ "id": "save", "do": "emit" });
+    let mut run = Session::start(items(json!([name, save]))).await;
+    run.paused(Start, "open").await;
+    run.to("name");
+    run.paused(Step, "name items[0]").await;
+
+    // After the current step, in the loop and after the loop.
+    let mut steps = items(json!([name, set("new", "1"), save]));
+    steps.as_array_mut().unwrap().insert(2, set("after", "x"));
+    assert_eq!(run.replace(steps), Replaced::GoesOn);
+    run.go(Resume::Over);
+    run.paused(Step, "new items[0]").await;
+
+    // What was after it is before it now, and has run already or not at all.
+    let mut steps = items(json!([save, name, set("new", "2"), set("more", "3")]));
+    steps.as_array_mut().unwrap().insert(2, set("after", "x"));
+    assert_eq!(run.replace(steps.clone()), Replaced::GoesOn);
+    run.go(Resume::Over);
+    run.paused(Step, "more items[0]").await;
+    assert_eq!(run.control.row().await.unwrap()["title"], "2");
+    // The next iteration has the new steps from its start, and the same list of elements.
+    run.go(Resume::Over);
+    run.paused(Step, "save items[1]").await;
+    run.go(Resume::Over);
+    run.paused(Step, "name items[1]").await;
+
+    // Others are removed. What does not fit changes nothing.
+    let gone = r#"the step "name", where the run is, is gone"#;
+    assert_eq!(run.replace(items(json!([save]))), start_again(gone));
+    let moved = r#"the step "name", where the run is, is in other steps now"#;
+    let within = json!({ "id": "in", "do": "within", "at": "b", "steps": [name] });
+    assert_eq!(run.replace(items(json!([within]))), start_again(moved));
+    let mut other = steps.clone();
+    other[1] = json!({ "id": "items", "do": "within", "at": "ul", "steps": [name] });
+    assert_eq!(run.replace(other), start_again(moved));
+    let mut bot = run.bot.clone();
+    bot["steps"] = steps.clone();
+    bot["settings"] = json!({ "timeout": 1 });
+    let changed = start_again("the bot's settings changed");
+    assert_eq!(run.replace_bot(&bot), changed);
+    assert!(run.control.step("more").is_ok());
+
+    run.break_at("more", None).unwrap();
+    run.break_at("after", None).unwrap();
+    steps[1]["steps"] = json!([name]);
+    assert_eq!(run.replace(steps), Replaced::GoesOn);
+    assert_eq!(run.control.breakpoints(), [breakpoint("after", None)]);
+    run.go(Resume::Over);
+    run.paused(Reason::Breakpoint, "after").await;
+    let error = run.control.step("more").unwrap_err();
+    assert!(error.message.contains("more"), "{}", error.message);
+    run.go(Resume::Continue);
+    run.ended(1, None).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dbg_8_new_steps_in_every_kind_of_step() {
+    use Reason::{Start, Step};
+
+    let run_in = |kind: &str, steps: Value| match kind {
+        "within" => json!({ "do": "within", "at": "ul", "steps": steps }),
+        "visit" => json!({ "do": "visit", "url": "BASE/more", "steps": steps }),
+        "paginate" => json!({ "do": "paginate", "next": "#no", "max": 1, "steps": steps }),
+        "if" => json!({ "do": "if", "when": { "exists": "h1" }, "steps": steps }),
+        "else" => {
+            json!({ "do": "if", "when": { "exists": "h6" }, "steps": [], "else": steps })
+        }
+        _ => {
+            json!({ "do": "try", "any": [[{ "id": "no", "do": "click", "at": "#no", "timeout": 50 }], steps] })
+        }
+    };
+    let kinds = ["within", "visit", "paginate", "if", "else", "try"];
+    let runs = kinds.map(|kind| {
+        tokio::spawn(async move {
+            let bot = |steps: Value, last: Value| {
+                let mut holder = run_in(kind, steps);
+                holder["id"] = "in".into();
+                let open = json!({ "id": "open", "do": "goto", "url": "BASE/shop" });
+                json!([open, holder, last])
+            };
+            let last = json!({ "id": "last", "do": "emit" });
+            let mut run = Session::start(bot(json!([set("a", "a")]), last.clone())).await;
+            run.paused(Start, "open").await;
+            run.to("a");
+            let Told::Paused(Step, at) = run.told().await else {
+                panic!("{kind}");
+            };
+            assert!(at.starts_with('a'), "{kind} {at}");
+            let steps = bot(json!([set("a", "a"), set("b", "b")]), set("c", "c"));
+            assert_eq!(run.replace(steps), Replaced::GoesOn, "{kind}");
+            for next in ["b", "c"] {
+                run.go(Resume::Over);
+                let Told::Paused(Step, at) = run.told().await else {
+                    panic!("{kind}");
+                };
+                assert!(at.starts_with(next), "{kind} {at}");
+            }
+            run.go(Resume::Continue);
+            run.ended(0, None).await;
+        })
+    });
+    for run in runs {
+        run.await.unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dbg_8_a_bot_grows_at_its_end() {
+    use Reason::{End, Error, Start, Step};
+
+    let open = json!({ "id": "open", "do": "goto", "url": "BASE/shop" });
+    let mut run = Session::start(json!([open])).await;
+    run.control.pause_at_end(true);
+    run.paused(Start, "open").await;
+    run.go(Resume::Over);
+    run.paused(End, "open").await;
+    // The page is there to try things.
+    let found = run.control.find(json!("li")).await.unwrap();
+    assert_eq!(found["matched"], 2);
+
+    // With a field that the bot did not have.
+    let mut bot = run.bot.clone();
+    bot["output"] = json!({ "price": { "type": "integer" } });
+    let price = |at: &str| json!({ "id": "price", "do": "extract", "timeout": 50, "fields": { "price": { "at": at } } });
+    bot["steps"] = json!([open, price("u")]);
+    assert_eq!(run.replace_bot(&bot), Replaced::GoesOn);
+    run.go(Resume::Continue);
+    run.paused(Error, "price").await;
+    let save = json!({ "id": "save", "do": "emit" });
+    bot["steps"] = json!([open, price("i"), save]);
+    assert_eq!(run.replace_bot(&bot), Replaced::GoesOn);
+    run.go(Resume::Retry);
+    run.paused(Step, "save").await;
+    run.go(Resume::Over);
+    run.paused(End, "save").await;
+    assert_eq!(run.control.row().await.unwrap(), json!({ "price": "5" }));
+    // Nothing was added.
+    run.go(Resume::Continue);
+    run.ended(1, None).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dbg_8_starting_again_keeps_the_cookies() {
+    let base = common::serve(&[("/", 200, "<h1>Shop</h1>")]).await;
+    let bot = |code: &str, settings: Value| {
+        let bot = json!({
+            "rado": 1, "name": "test", "output": { "cookie": { "type": "string" } },
+            "settings": settings,
+            "steps": [
+                { "id": "open", "do": "goto", "url": base },
+                { "id": "js", "do": "js", "code": code, "to": "row.cookie" },
+                { "id": "save", "do": "emit" },
+            ],
+        });
+        Bot::parse(&bot.to_string()).unwrap()
+    };
+    let none = serde_json::Map::new();
+    let first = bot(
+        "window.open('/'); return document.cookie = 'a=1'",
+        json!({}),
+    );
+    let second = bot(
+        "return document.cookie + window.set",
+        json!({ "initScript": "window.set = 'once'", "locale": "fr-FR" }),
+    );
+    let (first, second) = (
+        Plan::new(&first, &none).unwrap(),
+        Plan::new(&second, &none).unwrap(),
+    );
+    let mut session = rado_run::Session::open(&first, &Default::default())
+        .await
+        .unwrap();
+    let mut rows = Vec::new();
+    let mut on_event = |event: Event<'_>| {
+        if let Event::Row { row, .. } = event {
+            rows.push(row["cookie"].clone());
+        }
+        Next::Continue(())
+    };
+    let options = Options::default();
+    let summary = first.run(session.page(), &options, &mut on_event).await;
+    assert!(summary.error.is_none(), "{:?}", summary.error);
+    let old = session.page().clone();
+    session.start_again(&second).await.unwrap();
+    assert!(old.is_closed());
+    assert_eq!(session.page().context().pages().len(), 1);
+    assert_eq!(session.ignored_settings, ["locale"]);
+    let summary = second.run(session.page(), &options, &mut on_event).await;
+    assert!(summary.error.is_none(), "{:?}", summary.error);
+    assert_eq!(rows, ["a=1", "a=1once"]);
+    session.close().await;
 }

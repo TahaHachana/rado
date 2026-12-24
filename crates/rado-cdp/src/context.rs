@@ -843,7 +843,15 @@ impl BrowserContext {
     /// Closes the pages that [`BrowserContext::new_page`] opened and the popups of those, even
     /// if nothing holds them any more. Tabs that were open before stay.
     pub async fn close_opened(&self) {
-        let opened = std::mem::take(&mut *self.inner.opened.lock().unwrap());
+        self.close_opened_but(None).await;
+    }
+
+    /// The same, but leaves `kept` open.
+    pub async fn close_opened_but(&self, kept: Option<&Page>) {
+        let mut opened = std::mem::take(&mut *self.inner.opened.lock().unwrap());
+        if let Some(kept) = kept.and_then(|kept| opened.take(kept.target_id())) {
+            self.inner.opened.lock().unwrap().insert(kept);
+        }
         for page in self.pages() {
             if opened.contains(page.target_id()) {
                 page.inner.mark_closed();

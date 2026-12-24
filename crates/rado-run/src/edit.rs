@@ -64,6 +64,20 @@ impl Draft {
         }
     }
 
+    /// Takes a new version of the whole bot, which its file has already.
+    pub fn replace(&mut self, bot: &Bot) {
+        self.json = bot.to_json();
+        self.changed.clear();
+        if let Some((_, source)) = &mut self.file {
+            *source = bot.to_text();
+        }
+    }
+
+    /// Whether `bot` has the same value for a key.
+    pub fn has_same(&self, bot: &Bot, key: &str) -> bool {
+        bot.to_json().get(key) == self.json.get(key)
+    }
+
     /// Replaces the step `id`, and returns the new bot if it is valid.
     pub fn edit(&mut self, id: &str, step: &Value) -> Result<Bot, Error> {
         let mut step = object(step)?;
@@ -191,6 +205,26 @@ pub(crate) fn step_of<'b>(bot: &'b Bot, id: &str) -> Option<&'b Step> {
     all_steps(bot)
         .into_iter()
         .find(|step| step.common.id.0 == id)
+}
+
+/// A list of steps around the current one: the id and type of the step that holds it, and which
+/// of its lists it is.
+pub(crate) type Around<'a> = (&'a str, &'static str, usize);
+
+/// The list of steps that is in all of `around`, outermost first.
+pub(crate) fn list_in<'b, 'a>(
+    bot: &'b Bot,
+    around: impl IntoIterator<Item = Around<'a>>,
+) -> Option<&'b [Step]> {
+    let mut steps = &bot.steps[..];
+    for (id, action, list) in around {
+        let holder = steps.iter().find(|step| step.common.id.0 == id)?;
+        if holder.action.name() != action {
+            return None;
+        }
+        steps = holder.action.children().get(list).copied()?;
+    }
+    Some(steps)
 }
 
 /// The steps of a bot, those in other steps too.

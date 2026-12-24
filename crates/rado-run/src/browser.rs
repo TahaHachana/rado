@@ -10,6 +10,8 @@ use rado_cdp::{
     Browser, BrowserContext, ConnectOptions, ContextOptions, LaunchOptions, Page, Route, Viewport,
 };
 
+use serde_json::{Value, json};
+
 use crate::error::Error;
 use crate::run::Plan;
 
@@ -31,6 +33,10 @@ pub struct Session {
     // Its pages go when it is dropped.
     context: BrowserContext,
     page: Page,
+    /// Whether a person's browser was joined.
+    joined: bool,
+    /// The settings that it was opened with.
+    applied: Vec<(&'static str, Value)>,
     /// The bot's settings that do not apply in this browser.
     pub ignored_settings: Vec<&'static str>,
 }
@@ -97,6 +103,8 @@ impl Session {
                 browser,
                 context,
                 page,
+                joined: options.connect.is_some(),
+                applied: for_the_browser(plan),
                 ignored_settings,
             }),
             Err(e) => {
@@ -109,6 +117,35 @@ impl Session {
     /// The page to run in.
     pub fn page(&self) -> &Page {
         &self.page
+    }
+
+    /// Opens a new page for the next run, in the same window with the same cookies, and closes
+    /// those of the run before, which must have ended. Updates
+    /// [`ignored_settings`](Self::ignored_settings), since some settings only apply to a new
+    /// browser.
+    pub async fn start_again(&mut self, plan: &Plan<'_>) -> Result<(), Error> {
+        let opened = self.open_page(plan).await;
+        self.page = opened.map_err(|e| plan.secrets.mask_error(e.into()))?;
+        // Only now, since a window closes with its last tab.
+        self.context.close_opened_but(Some(&self.page)).await;
+        self.ignored_settings = match self.joined {
+            true => not_for_joined(plan),
+            false => {
+                let settings = for_the_browser(plan).into_iter();
+                let changed = settings.filter(|setting| !self.applied.contains(setting));
+                changed.map(|(name, _)| name).collect()
+            }
+        };
+        Ok(())
+    }
+
+    async fn open_page(&self, plan: &Plan<'_>) -> rado_cdp::Result<Page> {
+        let page = self.context.new_page().await?;
+        if let Err(e) = prepare(plan, &page).await {
+            let _ = page.close().await;
+            return Err(e);
+        }
+        Ok(page)
     }
 
     /// Closes the browser, or only the tabs that rado opened in one that was joined (RUN-5).
@@ -160,6 +197,22 @@ fn name(kind: ResourceType) -> &'static str {
         ResourceType::Stylesheet => "Stylesheet",
         ResourceType::Script => "Script",
     }
+}
+
+/// The settings that apply to a browser as a whole, with their values.
+fn for_the_browser(plan: &Plan<'_>) -> Vec<(&'static str, Value)> {
+    let viewport = &plan.bot.settings.viewport;
+    let settings = &plan.settings;
+    vec![
+        (
+            "viewport",
+            json!([viewport.width.get(), viewport.height.get()]),
+        ),
+        ("userAgent", json!(settings.user_agent)),
+        ("locale", json!(settings.locale)),
+        ("headers", json!(settings.headers)),
+        ("proxy", json!(settings.proxy)),
+    ]
 }
 
 /// The settings given that would change a person's own tabs in a browser that was joined.
