@@ -239,8 +239,8 @@ When an action such as `click` or `press` makes the page open another, the step 
   the text is not there. `strip_html` also decodes entities such as `&amp;`.
 - **STP-10 (M4)** `clean` also has `{ "number": mark }`, where the mark is what stands before the decimals: `{ "number": "," }` reads
   `1.136,75 €` as 1136.75, and `{ "number": "." }` reads `$1,136.75` as the same. It takes the first number in the text, with its
-  minus sign. Points, commas, spaces and apostrophes between digits that are not the mark only group them. A text without
-  a number is an error, or null if the field is `optional`.
+  minus sign. Points, commas, spaces and apostrophes that are not the mark only group digits, and the last group must have three: `51.77` is
+  an error with the mark `,`, not 5177. A text without a number is an error, or null if the field is `optional`.
 - **STP-5 (M1)** Conditions, for `if` and `wait`: `exists`, `missing`, `equals`, `matches`, `js`, combined with `all`, `any`, `not`.
   A condition is an object with one key: `{ "exists": selector }`, `{ "missing": selector }`, `{ "equals": [a, b] }`,
   `{ "matches": [text, regex] }`, `{ "js": code }`, `{ "all": [conditions] }`, `{ "any": [conditions] }`, `{ "not": condition }`.

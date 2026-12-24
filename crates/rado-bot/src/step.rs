@@ -394,6 +394,16 @@ object! {
     }
 }
 
+words! {
+    /// What stands before the decimals of a number.
+    pub enum DecimalMark {
+        /// As in `1,136.75`.
+        Point = ".",
+        /// As in `1.136,75`.
+        Comma = ",",
+    }
+}
+
 tagged! {
     /// A change to an extracted value.
     pub enum Clean {
@@ -417,6 +427,8 @@ tagged! {
         CutBefore(Text) = "cut_before",
         /// Remove the first occurrence of a text and everything after it.
         CutAfter(Text) = "cut_after",
+        /// Read the first number in a text, given what stands before its decimals: `","` reads `1.136,75 €` as 1136.75. An error when there is none, or null in an `optional` field.
+        Number(DecimalMark) = "number",
         /// Round to a number of decimals.
         Round(u32) = "round",
         /// Round down.

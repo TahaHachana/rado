@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T18:47:02.911904403Z",
+    "saved_at": "2026-12-24T18:52:18.982992859Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -56,7 +56,7 @@
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 36,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
         "created_at": "2026-12-24T18:47:02.829021072Z",
         "description": "Spec: STP-10\n\nThe change `number` for `clean`, with the decimal mark as its argument. Both agents that accepted milestone 3 asked for it.\n\nDone when: tests cover both marks, groups by point, comma, space and apostrophe, minus signs, several numbers in a text, and none; `rado steps extract` and the schema show it.",
@@ -72,9 +72,9 @@
         "priority": "Medium",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "Todo",
+        "status": "InProgress",
         "title": "Read numbers in one step",
-        "updated_at": "2026-12-24T18:47:02.829021072Z"
+        "updated_at": "2026-12-24T18:52:18.982874921Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

@@ -2,7 +2,7 @@
 
 use std::sync::LazyLock;
 
-use rado_bot::{Clean, Text};
+use rado_bot::{Clean, DecimalMark, Text};
 use regex::{Captures, Regex};
 use serde_json::{Number, Value};
 
@@ -62,6 +62,20 @@ pub fn apply(
                 Some((before, _)) => before.into(),
                 None => text.into(),
             },
+            Clean::Number(mark) => match first_number(&text, *mark) {
+                Ok(Some(number)) => number.into(),
+                Ok(None) if optional => Value::Null,
+                Ok(None) => return failed(format!("there is no number in {}", short(&value))),
+                Err(digits) => {
+                    let mark = match mark {
+                        DecimalMark::Point => ".",
+                        DecimalMark::Comma => ",",
+                    };
+                    let message =
+                        format!("{digits:?} is not a number with the decimal mark {mark:?}");
+                    return failed(message);
+                }
+            },
             Clean::Round(_) | Clean::Floor | Clean::Ceil => {
                 let number = text.trim().parse::<f64>().ok().filter(|n| n.is_finite());
                 let Some(number) = number else {
@@ -83,6 +97,58 @@ pub fn apply(
         };
     }
     Ok(value)
+}
+
+/// The first number in `text`, or the digits that should be one but are not grouped as such.
+fn first_number(text: &str, mark: DecimalMark) -> std::result::Result<Option<Number>, String> {
+    // A hyphen after a letter or digit is no minus, as in `AB-12`. Spaces only group when three
+    // digits follow, since they stand between numbers too.
+    static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?x) (?: (?:^|[^\w)]) (?P<minus>[-\u{2212}]) \s? \p{Sc}? \s? )?
+            (?P<digits> [0-9]+ (?: [.,'\u{2019}][0-9]+ | [\ \u{a0}\u{2009}\u{202f}][0-9]{3}\b )* | [.,][0-9]+ )",
+        )
+        .unwrap()
+    });
+    let Some(found) = NUMBER.captures(text) else {
+        return Ok(None);
+    };
+    let digits = &found["digits"];
+    let mark = match mark {
+        DecimalMark::Point => '.',
+        DecimalMark::Comma => ',',
+    };
+    let (whole, decimals) = digits.split_once(mark).unwrap_or((digits, ""));
+    let groups: Vec<_> = whole.split(|c: char| !c.is_ascii_digit()).collect();
+    let is_grouped = match &groups[..] {
+        [_] => true,
+        [first, between @ .., last] => {
+            (1..=3).contains(&first.len())
+                // Two in India.
+                && between.iter().all(|group| (2..=3).contains(&group.len()))
+                && last.len() == 3
+        }
+        [] => false,
+    };
+    // After the decimals, another number may follow, as in `1.2.3`.
+    let decimals = decimals.split(|c: char| !c.is_ascii_digit()).next();
+    if !is_grouped {
+        return Err(digits.to_owned());
+    }
+    let minus = if found.name("minus").is_some() {
+        "-"
+    } else {
+        ""
+    };
+    let number = match decimals.unwrap_or_default() {
+        "" => format!("{minus}{}", groups.concat()),
+        decimals => format!("{minus}{}.{decimals}", groups.concat()),
+    };
+    if let Ok(whole) = number.parse::<i64>() {
+        return Ok(Some(whole.into()));
+    }
+    let number = number.parse().ok().and_then(Number::from_f64);
+    number.map(Some).ok_or_else(|| digits.to_owned())
 }
 
 /// `$1x` means group `1x` to the regex crate, but the first group and an x to everyone else.
@@ -266,5 +332,60 @@ mod tests {
         }
         let changes = json!([{ "match": r"\d" }, "trim"]);
         assert_eq!(clean(json!("abc"), changes, true).unwrap(), json!(null));
+    }
+
+    #[test]
+    fn stp_10_numbers_are_read_as_they_are_written() {
+        for (text, mark, expected) in [
+            ("1.136,75 €", ",", json!(1136.75)),
+            ("$1,136.75", ".", json!(1136.75)),
+            ("1 136,75", ",", json!(1136.75)),
+            ("1\u{a0}136\u{202f}200,5", ",", json!(1136200.5)),
+            ("1'136.75", ".", json!(1136.75)),
+            ("1\u{2019}136\u{2019}000", ".", json!(1136000)),
+            ("Rs 1,00,000.50", ".", json!(100000.5)),
+            ("11 in stock", ".", json!(11)),
+            ("4,3 kg", ",", json!(4.3)),
+            ("Now 5,- (was 7,-)", ",", json!(5)),
+            ("2.50.", ".", json!(2.5)),
+            ("$.99", ".", json!(0.99)),
+            ("1.2.3", ".", json!(1.2)),
+            ("-3.5 °C", ".", json!(-3.5)),
+            ("\u{2212}£5.00", ".", json!(-5.0)),
+            ("(- 5)", ".", json!(-5)),
+            ("HX-4999", ".", json!(4999)),
+            ("10-20", ".", json!(10)),
+            ("2 for 5", ".", json!(2)),
+            ("Size 5 20", ".", json!(5)),
+            ("0", ",", json!(0)),
+        ] {
+            let read = clean(json!(text), json!([{ "number": mark }]), false);
+            assert_eq!(read.unwrap(), expected, "{text}");
+        }
+        assert_eq!(
+            clean(json!(4.5), json!([{ "number": "." }]), false).unwrap(),
+            4.5
+        );
+        for (text, mark, message) in [
+            (
+                "51.77",
+                ",",
+                r#""51.77" is not a number with the decimal mark ",""#,
+            ),
+            (
+                "1,5",
+                ".",
+                r#""1,5" is not a number with the decimal mark ".""#,
+            ),
+            ("Sold out", ".", r#"there is no number in "Sold out""#),
+            ("", ".", r#"there is no number in """#),
+        ] {
+            let error = clean(json!(text), json!([{ "number": mark }]), false).unwrap_err();
+            assert_eq!(error.message, message);
+        }
+        // What is written wrongly is not the same as nothing.
+        let optional = |text: &str| clean(json!(text), json!([{ "number": "," }]), true);
+        assert_eq!(optional("Sold out").unwrap(), json!(null));
+        assert!(optional("51.77").is_err());
     }
 }
