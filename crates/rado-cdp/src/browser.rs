@@ -175,10 +175,10 @@ impl Browser {
 
     /// The browser's own default context, with the tabs already open in it: what a person
     /// using a browser started with a debugging port is looking at, signed-in sessions and
-    /// all. For a browser rado [connected](crate::connect) to; a launched browser's default
-    /// context is not one rado uses.
+    /// all. For a browser rado [connected](crate::connect) to, or launched with a profile directory
+    /// whose logins should be used and kept.
     ///
-    /// The context is adopted, not created: nothing is emulated on its pages (`options`'
+    /// The context is adopted, not created: in a connected browser nothing is emulated on its pages (`options`'
     /// viewport, user agent, locale, time zone, colour scheme, certificate errors and extra
     /// headers are left out), its downloads are not redirected, and closing it lets go of it, leaving its windows open. Timeouts and the
     /// rest of `options`, HTTP credentials included, apply. Asking again returns the same
@@ -207,15 +207,19 @@ impl Browser {
                 .target_infos,
         );
         // The person's browser is driven as it is: nothing it shows is emulated.
-        let options = ContextOptions {
-            viewport: None,
-            user_agent: None,
-            locale: None,
-            timezone_id: None,
-            color_scheme: None,
-            ignore_https_errors: false,
-            extra_http_headers: Default::default(),
-            ..options
+        let options = if self.inner.owns_process {
+            options
+        } else {
+            ContextOptions {
+                viewport: None,
+                user_agent: None,
+                locale: None,
+                timezone_id: None,
+                color_scheme: None,
+                ignore_https_errors: false,
+                extra_http_headers: Default::default(),
+                ..options
+            }
         };
         let context = BrowserContext::create_with(self.clone(), id.clone(), options, true).await?;
         self.inner

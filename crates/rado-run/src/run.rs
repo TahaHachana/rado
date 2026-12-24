@@ -1,6 +1,8 @@
 //! Runs the steps of a bot.
 
+use std::collections::HashMap;
 use std::hash::{BuildHasher, Hasher, RandomState};
+use std::ops::ControlFlow;
 use std::pin::Pin;
 use std::time::Duration;
 
@@ -18,11 +20,23 @@ use crate::select::{self, Found, Scope};
 
 type Result<T> = std::result::Result<T, Error>;
 
-/// A bot that is ready to run.
+/// One run of a bot, ready to start.
 #[derive(Debug)]
 pub struct Plan<'b> {
-    bot: &'b Bot,
+    pub(crate) bot: &'b Bot,
+    pub(crate) settings: Settings,
     inputs: Map<String, Value>,
+    id: String,
+    time: String,
+}
+
+/// The settings of a bot that can refer to inputs, worked out.
+#[derive(Debug, Default)]
+pub(crate) struct Settings {
+    pub user_agent: Option<String>,
+    pub locale: Option<String>,
+    pub headers: HashMap<String, String>,
+    pub proxy: Option<String>,
 }
 
 /// How to run a bot.
@@ -57,18 +71,73 @@ pub struct Summary {
     pub absorbed: usize,
 }
 
+/// What to do after an event: `Break` ends the run, as a `stop` step does.
+pub type Next = ControlFlow<()>;
+
 impl<'b> Plan<'b> {
     /// Checks `inputs` against what the bot declares, and reports everything wrong with them.
     pub fn new(bot: &'b Bot, inputs: &Map<String, Value>) -> std::result::Result<Self, Vec<Error>> {
         let mut errors = Vec::new();
         unsupported(&bot.steps, &mut errors);
-        let inputs = match convert::inputs(bot, inputs) {
-            Ok(inputs) if errors.is_empty() => return Ok(Self { bot, inputs }),
-            Ok(_) => Vec::new(),
-            Err(inputs) => inputs,
+        let now = jiff::Timestamp::now();
+        // Runs may start in the same second.
+        let random = RandomState::new().build_hasher().finish() as u16;
+        let mut plan = Self {
+            bot,
+            settings: Settings::default(),
+            inputs: Map::new(),
+            id: format!("{}-{random:04x}", now.strftime("%Y%m%d-%H%M%S")),
+            time: format!("{now:.0}"),
         };
-        errors.extend(inputs);
-        Err(errors)
+        match convert::inputs(bot, inputs) {
+            Ok(inputs) => {
+                plan.inputs = inputs;
+                match plan.settings() {
+                    Ok(settings) => plan.settings = settings,
+                    Err(e) => errors.push(Error::new(Code::InvalidArguments, e)),
+                }
+            }
+            Err(inputs) => errors.extend(inputs),
+        }
+        if errors.is_empty() {
+            Ok(plan)
+        } else {
+            Err(errors)
+        }
+    }
+
+    /// The run's id.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn settings(&self) -> std::result::Result<Settings, String> {
+        let settings = &self.bot.settings;
+        let text = |name: &str, text: &Text| {
+            let filled = text.fill(|r| in_text(r, self.value(r).unwrap_or_default()));
+            filled.map_err(|e| format!("settings.{name}: {e}"))
+        };
+        let optional =
+            |name, value: &Option<Text>| value.as_ref().map(|t| text(name, t)).transpose();
+        let headers = settings.headers.iter();
+        Ok(Settings {
+            user_agent: optional("userAgent", &settings.user_agent)?,
+            locale: optional("locale", &settings.locale)?,
+            headers: headers
+                .map(|(name, value)| Ok((name.clone(), text("headers", value)?)))
+                .collect::<std::result::Result<_, String>>()?,
+            proxy: optional("proxy", &settings.proxy)?,
+        })
+    }
+
+    /// The value of a reference that is the same all through the run.
+    fn value(&self, reference: &Reference) -> Option<Value> {
+        match reference {
+            Reference::Input(name) => self.inputs.get(name).cloned(),
+            Reference::RunId => Some(self.id.as_str().into()),
+            Reference::RunTime => Some(self.time.as_str().into()),
+            Reference::Row(_) | Reference::Var(_) | Reference::LoopIndex => None,
+        }
     }
 
     /// Runs the bot in `page`, reporting to `on_event` as it goes.
@@ -76,20 +145,16 @@ impl<'b> Plan<'b> {
         &self,
         page: &Page,
         options: &Options,
-        on_event: &mut (dyn FnMut(Event<'_>) + Send),
+        on_event: &mut (dyn FnMut(Event<'_>) -> Next + Send),
     ) -> Summary {
-        let now = jiff::Timestamp::now();
-        // Runs may start in the same second.
-        let random = RandomState::new().build_hasher().finish() as u16;
         let mut run = Run {
             plan: self,
             options,
             page,
             on_event,
-            id: format!("{}-{random:04x}", now.strftime("%Y%m%d-%H%M%S")),
-            time: format!("{now:.0}"),
             row: Map::new(),
             vars: Map::new(),
+            last_navigation: None,
             loops: Vec::new(),
             scope: Scope::page(page),
             message: None,
@@ -98,12 +163,21 @@ impl<'b> Plan<'b> {
         };
         let result = run.steps(&self.bot.steps).await;
         Summary {
-            id: run.id,
+            id: self.id.clone(),
             error: result.err(),
             message: run.message,
             rows: run.rows,
             absorbed: run.absorbed,
         }
+    }
+}
+
+/// The value of `reference` inside a text.
+fn in_text(reference: &Reference, value: Value) -> std::result::Result<String, String> {
+    match value {
+        Value::Null => Err(format!("{reference} has no value")),
+        Value::String(text) => Ok(text),
+        other => Ok(other.to_string()),
     }
 }
 
@@ -142,11 +216,10 @@ struct Run<'r> {
     plan: &'r Plan<'r>,
     options: &'r Options,
     page: &'r Page,
-    on_event: &'r mut (dyn FnMut(Event<'_>) + Send),
-    id: String,
-    time: String,
+    on_event: &'r mut (dyn FnMut(Event<'_>) -> Next + Send),
     row: Map<String, Value>,
     vars: Map<String, Value>,
+    last_navigation: Option<Instant>,
     /// The loops around the current step, outermost first: their ids and positions.
     loops: Vec<(&'r str, usize)>,
     /// Where selectors search.
@@ -210,8 +283,10 @@ impl<'r> Run<'r> {
             OnError::Skip => Flow::Skip,
         };
         self.absorbed += 1;
-        (self.on_event)(Event::Absorbed(&error));
-        Ok(flow)
+        Ok(match (self.on_event)(Event::Absorbed(&error)) {
+            Next::Continue(()) => flow,
+            Next::Break(()) => Flow::Stop,
+        })
     }
 
     async fn act(&mut self, step: &'r Step) -> Result<Flow> {
@@ -231,7 +306,7 @@ impl<'r> Run<'r> {
                 self.row.extend(fields);
                 self.vars.extend(vars);
             }
-            Action::Emit(_) => self.emit()?,
+            Action::Emit(_) => return self.emit(),
             Action::Each(bot::Each {
                 at,
                 skip,
@@ -342,6 +417,11 @@ impl<'r> Run<'r> {
             timeout: Some(timeout),
             ..Default::default()
         };
+        let delay = Duration::from_millis(self.plan.bot.settings.delay.into());
+        if let Some(last) = self.last_navigation {
+            tokio::time::sleep_until(last + delay).await;
+        }
+        self.last_navigation = Some(Instant::now());
         let response = self
             .page
             .goto_with(url.as_str(), options)
@@ -356,15 +436,17 @@ impl<'r> Run<'r> {
         Ok(())
     }
 
-    fn emit(&mut self) -> Result<()> {
+    fn emit(&mut self) -> Result<Flow> {
         let row = convert::row(&self.row, &self.plan.bot.output).map_err(|e| {
             Error::invalid_value(format!("{}: {}", e.path, e.message))
                 .fact("field", e.path)
                 .fact("value", e.value)
         })?;
         self.rows += 1;
-        (self.on_event)(Event::Row(&row));
-        Ok(())
+        Ok(match (self.on_event)(Event::Row(&row)) {
+            Next::Continue(()) => Flow::Next,
+            Next::Break(()) => Flow::Stop,
+        })
     }
 
     /// Waits until `selector` matches something (STP-2).
@@ -428,23 +510,17 @@ impl<'r> Run<'r> {
     fn value(&self, reference: &Reference) -> Value {
         let named = |values: &Map<String, Value>, name: &str| values.get(name).cloned();
         match reference {
-            Reference::Input(name) => named(&self.plan.inputs, name),
             Reference::Row(name) => named(&self.row, name),
             Reference::Var(name) => named(&self.vars, name),
             Reference::LoopIndex => self.loops.last().map(|(_, index)| (*index).into()),
-            Reference::RunId => Some(self.id.as_str().into()),
-            Reference::RunTime => Some(self.time.as_str().into()),
+            other => self.plan.value(other),
         }
         .unwrap_or_default()
     }
 
     /// The value of a reference, inside a text.
     fn value_text(&self, reference: &Reference) -> std::result::Result<String, String> {
-        match self.value(reference) {
-            Value::Null => Err(format!("{reference} has no value")),
-            Value::String(text) => Ok(text),
-            other => Ok(other.to_string()),
-        }
+        in_text(reference, self.value(reference))
     }
 
     fn text(&self, text: &Text) -> Result<String> {

@@ -10,12 +10,16 @@ use crate::INVALID;
 
 /// Which bot, and how to print the result.
 #[derive(clap::Args)]
+#[group(id = "bot")]
 pub struct Args {
     /// The bot's file, or `-` for standard input.
     pub file: String,
     /// Print the result as JSON.
     #[arg(long)]
     pub json: bool,
+    /// Whether standard output is for something else, so errors in JSON go to standard error.
+    #[arg(skip)]
+    pub errors_to_stderr: bool,
 }
 
 impl Args {
@@ -48,21 +52,32 @@ impl Args {
 
     /// Prints an error that is not in the bot, and returns the exit code.
     pub fn fail(&self, code: &str, message: &str) -> ExitCode {
-        fail(self.json, code, message)
+        self.print_errors(&[json!({ "code": code, "message": message })], || {
+            eprintln!("error: {message}");
+        });
+        ExitCode::from(INVALID)
     }
 
     fn report(&self, problems: &[Problem]) {
-        if self.json {
-            let errors: Vec<_> = problems.iter().map(to_json).collect();
-            println!("{}", json!({ "ok": false, "errors": errors }));
-            return;
+        let errors: Vec<_> = problems.iter().map(to_json).collect();
+        self.print_errors(&errors, || {
+            for problem in problems {
+                let (line, column) = problem.position.unwrap_or((1, 1));
+                eprintln!("{}:{line}:{column}: {problem}", self.file);
+            }
+            let s = if problems.len() == 1 { "" } else { "s" };
+            eprintln!("{} problem{s}", problems.len());
+        });
+    }
+
+    /// Prints `errors` as JSON if asked for, and calls `for_people` otherwise.
+    pub fn print_errors(&self, errors: &[Value], for_people: impl FnOnce()) {
+        let json = json!({ "ok": false, "errors": errors });
+        match (self.json, self.errors_to_stderr) {
+            (false, _) => for_people(),
+            (true, false) => println!("{json}"),
+            (true, true) => eprintln!("{json}"),
         }
-        for problem in problems {
-            let (line, column) = problem.position.unwrap_or((1, 1));
-            eprintln!("{}:{line}:{column}: {problem}", self.file);
-        }
-        let s = if problems.len() == 1 { "" } else { "s" };
-        eprintln!("{} problem{s}", problems.len());
     }
 }
 

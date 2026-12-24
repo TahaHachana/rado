@@ -2,10 +2,12 @@
 //!
 //! [`Plan::new`] checks a bot's inputs before a browser is needed, and [`Plan::run`] runs it.
 
+mod browser;
 mod convert;
 mod error;
 mod run;
 pub mod select;
 
+pub use browser::{Session, SessionOptions};
 pub use error::{Code, Error};
-pub use run::{Event, Options, Plan, Summary};
+pub use run::{Event, Next, Options, Plan, Summary};

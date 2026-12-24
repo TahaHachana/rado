@@ -185,6 +185,9 @@ async fn launch_chromium(
         command.stdin(Stdio::null()).stdout(Stdio::piped());
     }
     command.stderr(Stdio::piped()).kill_on_drop(true);
+    // Ctrl-C in a terminal goes to a whole process group. The browser is for its owner to close.
+    #[cfg(unix)]
+    command.process_group(0);
 
     let mut child = command
         .spawn()

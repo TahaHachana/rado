@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T14:19:33.423264467Z",
+    "saved_at": "2026-12-24T14:27:14.794807707Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -75,29 +75,6 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 8,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.589984083Z",
-        "description": "Spec: STP-1, VAL-1, VAL-3, ROW-1, ROW-5, ERR-1, SAF-3, ARC-7\nAfter: Define the bot format and step definitions; Copy and trim the browser driver from agito\n\nRuns steps in order with onError, retry and timeout. Resolves ${...} values, holds the row, and converts types on emit. Steps: goto, set, emit, stop, fail, and the basic each loop, which skip needs.\n\nDone when: each onError mode and retry is tested, errors carry code, step id and loop position, and file:// URLs are refused by default.",
-        "due_date": null,
-        "id": "4c28f845-10f2-4533-a085-77a38e96a671",
-        "labels": [
-          "M1",
-          "runner"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Build the runner core",
-        "updated_at": "2026-12-24T14:16:53.003581053Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -239,6 +216,29 @@
         "status": "Done",
         "title": "Build the selector engine",
         "updated_at": "2026-12-24T14:16:48.770438427Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 8,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T14:27:14.794650739Z",
+        "created_at": "2026-12-24T13:11:28.589984083Z",
+        "description": "Spec: STP-1, VAL-1, VAL-3, ROW-1, ROW-5, ERR-1, SAF-3, ARC-7\nAfter: Define the bot format and step definitions; Copy and trim the browser driver from agito\n\nRuns steps in order with onError, retry and timeout. Resolves ${...} values, holds the row, and converts types on emit. Steps: goto, set, emit, stop, fail, and the basic each loop, which skip needs.\n\nDone when: each onError mode and retry is tested, errors carry code, step id and loop position, and file:// URLs are refused by default.",
+        "due_date": null,
+        "id": "4c28f845-10f2-4533-a085-77a38e96a671",
+        "labels": [
+          "M1",
+          "runner"
+        ],
+        "points": null,
+        "position": 7,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Build the runner core",
+        "updated_at": "2026-12-24T14:27:14.794650632Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

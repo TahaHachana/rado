@@ -156,6 +156,12 @@ impl From<rado_cdp::Error> for Error {
             }
             ErrorKind::ActionTimeout { .. } => Code::NotActionable,
             ErrorKind::ElementNotFound { .. } => Code::NotFound,
+            // What Chrome says of an error status without a page to show.
+            ErrorKind::Navigation { error_code, .. }
+                if error_code == "net::ERR_HTTP_RESPONSE_CODE_FAILURE" =>
+            {
+                Code::HttpError
+            }
             ErrorKind::Navigation { .. } => Code::NavigationFailed,
             ErrorKind::TargetClosed { .. } => Code::BrowserLost,
             ErrorKind::Evaluation { .. } => Code::ScriptError,

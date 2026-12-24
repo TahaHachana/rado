@@ -255,12 +255,20 @@ Appendix A maps every dexi step to its rado equivalent.
 ## 5. Running
 
 - **RUN-1 (M1)** `rado run bot.json` runs headless, writes rows to standard output as JSON Lines, and progress to standard error.
+  With `--json`, standard error has one JSON object per line instead: `{ "event": "error", "error": {...} }` for each absorbed
+  error, and at the end `{ "event": "summary", "ok", "run", "rows", "absorbed", "error" }`. An invalid bot or argument gives
+  `{ "ok": false, "errors": [...] }`, there too.
 - **RUN-2 (M1)** Options: `--input name=value`, `--inputs file.json`, `--out file` (`.jsonl`, `.json`, `.csv`), `--headed`,
-  `--connect url`, `--profile dir`, `--max-rows n`, and from M2 `--trace level`.
-- **RUN-3 (M1)** Rows are written as they are emitted. An interrupted run keeps every row so far.
-- **RUN-4 (M1)** Exit codes: 0 finished, 1 failed, 2 invalid bot or arguments. Errors absorbed by `continue` or `skip` are counted
+  `--connect url`, `--profile dir`, `--max-rows n`, `--strict`, `--allow-file`, and from M2 `--trace level`. With `--out`, rows go to the file, which is
+  replaced, and not to standard output. CSV columns are the declared fields; lists and objects in them are JSON. `--input` takes
+  lists and objects as JSON, and wins over `--inputs`.
+- **RUN-3 (M1)** Rows are written as they are emitted. An interrupted run keeps every row so far, and a `.json` file is valid
+  after every row.
+- **RUN-4 (M1)** Exit codes: 0 finished, 1 failed, 2 invalid bot or arguments, 130 interrupted. Errors absorbed by `continue` or `skip` are counted
   in the summary; `--strict` makes them exit 1.
 - **RUN-5 (M1)** Ctrl-C ends the run cleanly, closing any Chrome that rado started. A browser joined with `--connect` stays open.
+  The bot gets a new tab in it, closed at the end, and shares its logins. `viewport`, `userAgent`, `locale`, `headers` and
+  `proxy` do not apply there, since they would change the person's own tabs; the run says so.
 - **RUN-6 (M5)** An inputs file with a list of objects runs the bot once per entry, `--parallel n` at a time, sharing one Chrome
   with isolated contexts.
 - **RUN-7 (M5)** `each` can run its `visit` steps in parallel with `"parallel": n`. Rows keep list order.
@@ -291,7 +299,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 ### Errors
 
 - **ERR-1 (M1)** Errors have a stable `code`, step `id`, loop position, message, and facts. Codes: `not_found`, `not_actionable`,
-  `timeout`, `navigation_failed`, `http_error`, `invalid_value`, `loop_changed`, `script_error`, `browser_lost`, `browser_error`, `bot_failed`, and for exit code 2 `invalid_bot`, `invalid_arguments`.
+  `timeout`, `navigation_failed`, `http_error`, `invalid_value`, `loop_changed`, `script_error`, `browser_lost`, `browser_error`, `bot_failed`, `output_failed` (rows cannot be written), and for exit code 2 `invalid_bot`, `invalid_arguments`.
 - **ERR-2 (M2)** `not_found` says how far each selector got: for `div.list > a.item`, that `div.list` matched 1 and
   `a.item` matched 0, and whether it matches elsewhere on the page.
 

@@ -5,7 +5,7 @@
 mod common;
 
 use rado_bot::Bot;
-use rado_run::{Code, Error, Event, Options, Plan, Summary};
+use rado_run::{Code, Error, Event, Next, Options, Plan, Session, SessionOptions, Summary};
 use serde_json::{Value, json};
 
 /// What a run gave.
@@ -60,9 +60,15 @@ async fn run_with(steps: Value, base: &str, options: Options) -> Ran {
     let page = common::page().await.unwrap();
     let (mut rows, mut absorbed) = (Vec::new(), Vec::new());
     let mut on_event = |event: Event<'_>| match event {
-        Event::Row(row) => rows.push(Value::Object(row.clone())),
-        Event::Absorbed(error) => absorbed.push(error.clone()),
-        _ => {}
+        Event::Row(row) => {
+            rows.push(Value::Object(row.clone()));
+            Next::Continue(())
+        }
+        Event::Absorbed(error) => {
+            absorbed.push(error.clone());
+            Next::Continue(())
+        }
+        _ => Next::Continue(()),
     };
     let summary = plan.run(&page, &options, &mut on_event).await;
     assert_eq!(summary.rows, rows.len());
@@ -269,13 +275,23 @@ async fn row_2_each_iteration_starts_from_the_row_before_the_loop() {
 
 #[tokio::test]
 async fn err_1_errors_have_stable_codes() {
-    let base = common::serve(&[("/", 200, LIST), ("/gone", 410, "gone")]).await;
+    let base = common::serve(&[
+        ("/", 200, LIST),
+        ("/gone", 410, "gone"),
+        ("/empty", 500, ""),
+    ])
+    .await;
     let open = json!({ "id": "open", "do": "goto", "url": "${input.base}/" });
     for (step, code, fact) in [
         (
             json!({ "do": "goto", "url": "gone" }),
             Code::HttpError,
             "status",
+        ),
+        (
+            json!({ "do": "goto", "url": "empty" }),
+            Code::HttpError,
+            "url",
         ),
         (
             json!({ "do": "goto", "url": "http://127.0.0.1:1/" }),
@@ -332,4 +348,112 @@ async fn saf_3_only_web_pages_are_opened() {
     let ran = run_with(steps("data:text/html,x"), "", options).await;
     assert_eq!(ran.error().code, Code::InvalidValue);
     std::fs::remove_file(&file).unwrap();
+}
+
+#[tokio::test]
+async fn bot_8_settings_apply() {
+    let html = "<img src=/a.png><script src=/lib/a.js></script><script src=/b.js></script>";
+    let base = common::serve(&[
+        ("/", 200, html),
+        ("/a.png", 200, "x"),
+        ("/lib/a.js", 200, "window.a = 1"),
+        ("/b.js", 200, "window.b = 1"),
+        ("/list", 200, LIST),
+    ])
+    .await;
+    let mut json = bot(json!([
+        { "id": "a", "do": "goto", "url": "${input.base}/" },
+        { "id": "b", "do": "goto", "url": "/list" },
+        { "id": "c", "do": "goto", "url": "/" },
+    ]))
+    .to_json();
+    json["settings"] = json!({
+        "viewport": { "width": 700, "height": 500 },
+        "userAgent": "rado ${input.n}",
+        "locale": "fr-FR",
+        "headers": { "X-Run": "${run.id}" },
+        "delay": 300,
+        "block": { "types": ["image"], "urls": ["**/lib/*"] },
+        "initScript": "window.early = document.readyState",
+    });
+    let bot = Bot::parse(&json.to_string()).unwrap();
+    let plan = Plan::new(&bot, json!({ "base": base }).as_object().unwrap()).unwrap();
+    let session = Session::open(&plan, &SessionOptions::default())
+        .await
+        .unwrap();
+    assert!(session.ignored_settings.is_empty());
+
+    let page = session.page().clone();
+    let requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = requests.clone();
+    page.on_response(move |response| seen.lock().unwrap().push(response.url().to_owned()));
+    let headers = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sent = headers.clone();
+    page.on_request(move |request| {
+        let header = request.header("X-Run").map(str::to_owned);
+        sent.lock().unwrap().push(header);
+    });
+    let started = std::time::Instant::now();
+    let summary = plan
+        .run(&page, &Options::default(), &mut |_| Next::Continue(()))
+        .await;
+    assert!(summary.error.is_none(), "{:?}", summary.error);
+    assert!(started.elapsed().as_millis() >= 600, "two delays");
+
+    page.wait_for_load_state(rado_cdp::WaitUntil::Load, None)
+        .await
+        .unwrap();
+    let found: Value = page
+        .evaluate(
+            "({ size: [innerWidth, innerHeight], agent: navigator.userAgent, \
+             language: navigator.language, a: window.a ?? null, b: window.b, early: window.early })",
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        found,
+        json!({ "size": [700, 500], "agent": "rado 2", "language": "fr-FR",
+                "a": null, "b": 1, "early": "loading" })
+    );
+    let requests = requests.lock().unwrap().join(" ");
+    assert!(
+        requests.contains("/b.js") && !requests.contains("a.png"),
+        "{requests}"
+    );
+
+    let headers = headers.lock().unwrap().clone();
+    assert!(
+        headers
+            .iter()
+            .all(|sent| sent.as_deref() == Some(plan.id())),
+        "{headers:?}"
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn saf_5_a_profile_keeps_its_logins_and_runs_do_not_share_any() {
+    let base = common::serve(&[("/", 200, LIST)]).await;
+    let bot = bot(json!([{ "id": "a", "do": "goto", "url": "${input.base}/" }]));
+    let plan = Plan::new(&bot, json!({ "base": base }).as_object().unwrap()).unwrap();
+    let visits = async |options: &SessionOptions| -> i64 {
+        let session = Session::open(&plan, options).await.unwrap();
+        let page = session.page().clone();
+        plan.run(&page, &Options::default(), &mut |_| Next::Continue(()))
+            .await;
+        let script = "localStorage.n = Number(localStorage.n || 0) + 1, Number(localStorage.n)";
+        let visits = page.evaluate(script).await.unwrap();
+        session.close().await;
+        visits
+    };
+    let fresh = SessionOptions::default();
+    assert_eq!((visits(&fresh).await, visits(&fresh).await), (1, 1));
+
+    let dir = std::env::temp_dir().join(format!("rado-test-profile-{}", std::process::id()));
+    let kept = SessionOptions {
+        profile: Some(dir.clone()),
+        ..Default::default()
+    };
+    assert_eq!((visits(&kept).await, visits(&kept).await), (1, 2));
+    std::fs::remove_dir_all(dir).unwrap();
 }

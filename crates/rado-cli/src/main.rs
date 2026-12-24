@@ -1,6 +1,8 @@
 //! The `rado` command.
 
 mod file;
+mod output;
+mod run;
 mod steps;
 
 use std::process::ExitCode;
@@ -18,6 +20,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Run a bot.
+    Run(run::Args),
     /// Report everything wrong with a bot, without running it.
     Check(file::Args),
     /// Write a bot in canonical form.
@@ -39,6 +43,7 @@ const INVALID: u8 = 2;
 
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
+        Command::Run(args) => run::run(args),
         Command::Check(bot) => check(&bot),
         Command::Fmt { bot, check } => fmt(&bot, check),
         Command::Schema => {

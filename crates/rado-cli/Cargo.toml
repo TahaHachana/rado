@@ -17,4 +17,14 @@ path = "src/main.rs"
 [dependencies]
 clap = { workspace = true }
 rado-bot = { workspace = true }
+rado-run = { workspace = true }
 serde_json = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+rado-cdp = { workspace = true }
+regex = { workspace = true }
+
+[features]
+# Enables the tests that drive a real Chrome.
+integration = []
