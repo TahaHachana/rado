@@ -309,11 +309,14 @@ Appendix A maps every dexi step to its rado equivalent.
 
 ### Speed
 
-Targets are proposals until measured. Benchmarks use local pages, so the network does not count.
+Targets are proposals until measured. Benchmarks use local pages, so the network does not count:
+`cargo bench -p rado-run --features integration`. On a Linux desktop in December 2026, PERF-1 took 0.3 s, with one
+`extract` step or five (0.8 s and 1.9 s one by one), and PERF-3 0.3 s.
 
 - **PERF-1 (M1)** Extracting 1,000 rows of 5 fields from a loaded page takes under 1 second.
-- **PERF-2 (M1)** To reach that, neighbouring steps that only read the page run as one call into it. Results, errors and the
-  trace are the same as running them one by one.
+- **PERF-2 (M1)** To reach that, an `each` whose steps only read the page (`extract`, `set` and `emit`) reads 100 elements
+  in one call into it. Results, errors and the trace are the same as running the steps one by one: what is missing is
+  looked for again, and waited for, when its step runs.
 - **PERF-3 (M1)** From command to first navigation takes under 1 second.
 - **PERF-4 (M2)** The default trace adds under 10% to run time.
 

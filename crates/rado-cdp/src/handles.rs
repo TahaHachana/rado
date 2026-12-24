@@ -66,6 +66,35 @@ impl ElementHandle {
         decode_value(result)
     }
 
+    /// As [`ElementHandle::evaluate`], with more elements after the other arguments. They must be
+    /// in the same frame.
+    pub async fn evaluate_with<T: DeserializeOwned>(
+        &self,
+        function: &str,
+        args: &[Value],
+        elements: &[&ElementHandle],
+    ) -> Result<T> {
+        let values = args.iter().map(|v| runtime::CallArgument {
+            value: Some(v.clone()),
+            ..Default::default()
+        });
+        let elements = elements.iter().map(|e| runtime::CallArgument {
+            object_id: Some(e.object_id.clone()),
+            ..Default::default()
+        });
+        let arguments = values.chain(elements).collect();
+        let result = call(
+            &self.session,
+            &self.object_id,
+            function,
+            arguments,
+            true,
+            true,
+        )
+        .await?;
+        decode_value(result)
+    }
+
     /// Calls a JavaScript function that selects elements, with this one as `this`. See
     /// [`Selected`] for what it returns.
     pub async fn select(&self, function: &str, args: &[Value]) -> Result<Selected> {
@@ -206,6 +235,25 @@ pub(crate) async fn call_function(
             ..Default::default()
         })
         .collect();
+    call(
+        session,
+        object_id,
+        function,
+        arguments,
+        return_by_value,
+        await_promise,
+    )
+    .await
+}
+
+async fn call(
+    session: &Arc<dyn Session>,
+    object_id: &str,
+    function: &str,
+    arguments: Vec<runtime::CallArgument>,
+    return_by_value: bool,
+    await_promise: bool,
+) -> Result<runtime::RemoteObject> {
     let result = session
         .send(&runtime::CallFunctionOnParams {
             function_declaration: function.to_owned(),

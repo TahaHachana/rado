@@ -24,3 +24,8 @@ url = { workspace = true }
 [features]
 # Enables the tests that drive a real Chrome.
 integration = []
+
+[[bench]]
+name = "speed"
+harness = false
+required-features = ["integration"]

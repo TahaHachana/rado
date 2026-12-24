@@ -1,6 +1,6 @@
 //! Runs the steps of a bot.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::num::NonZeroU32;
 use std::ops::ControlFlow;
@@ -20,6 +20,7 @@ use crate::action::OnElement;
 use crate::browser::prepare;
 use crate::convert;
 use crate::error::{Code, Error};
+use crate::extract::Ahead;
 use crate::pages::LoopEnd;
 use crate::place::{List, Place, Trail};
 use crate::secret::Secrets;
@@ -52,6 +53,8 @@ pub(crate) struct Settings {
 pub struct Options {
     /// Lets the bot open `file:` URLs (SAF-3).
     pub allow_file: bool,
+    /// Runs every step on its own, instead of reading ahead (PERF-2). The results are the same.
+    pub one_by_one: bool,
 }
 
 /// Something that happened in a run.
@@ -191,6 +194,8 @@ impl<'b> Plan<'b> {
                 places: Vec::new(),
             },
             drawn: false,
+            ahead: None,
+            missed: false,
             scripts: HashMap::new(),
             message: None,
             rows: 0,
@@ -227,6 +232,9 @@ pub(crate) enum Flow {
     Stop,
 }
 
+/// How many elements are read in one call.
+const AHEAD: usize = 100;
+
 /// What an `each` step does.
 struct Loop<'r> {
     id: &'r str,
@@ -260,6 +268,10 @@ pub(crate) struct Run<'r> {
     pub(crate) trail: Trail,
     /// Whether a step changed the page in place, so that going back may not bring it back.
     pub(crate) drawn: bool,
+    /// What was read ahead from the current element of a loop.
+    pub(crate) ahead: Option<Ahead>,
+    /// Whether a step had to read for itself after all.
+    pub(crate) missed: bool,
     /// The scripts that ran, by their code: whether they are expressions.
     pub(crate) scripts: HashMap<String, bool>,
     message: Option<String>,
@@ -348,7 +360,8 @@ impl<'r> Run<'r> {
             }
             Action::Emit(_) => return self.emit(),
             Action::Extract(bot::Extract { fields }) => {
-                self.extract(fields, timeout(settings.timeout)).await?;
+                let id = &step.common.id.0;
+                self.extract(id, fields, timeout(settings.timeout)).await?;
             }
             Action::Each(bot::Each {
                 at,
@@ -548,7 +561,29 @@ impl<'r> Run<'r> {
         }
         let mut items = Vec::new();
         let mut result = Ok(Flow::Next);
+        let mut plan = match elements.first() {
+            Some(element) if !self.options.one_by_one => {
+                self.read_ahead(each.steps, &element.frame)
+            }
+            _ => None,
+        };
+        let mut read = VecDeque::new();
+        let mut document = None;
         for (n, &index) in each.picked.iter().enumerate() {
+            if let Some(reads) = &plan {
+                let frame = &elements[index].frame;
+                if read.is_empty() || frame.document_id() != document {
+                    document = frame.document_id();
+                    let next = each.picked[n..].iter().map(|&index| &elements[index]);
+                    let next = next.take_while(|element| element.frame == *frame);
+                    match reads.read(&next.take(AHEAD).collect::<Vec<_>>()).await {
+                        Ok(some) => read = some,
+                        // The steps meet the same error, if it is still there.
+                        Err(_) => plan = None,
+                    }
+                }
+                self.ahead = read.pop_front();
+            }
             self.scope = elements[index].scope();
             self.trail = here.trail.clone();
             self.trail.places.push(Place {
@@ -562,6 +597,11 @@ impl<'r> Run<'r> {
             self.loops.push((each.id, n));
             result = self.steps(each.steps).await;
             self.loops.pop();
+            self.ahead = None;
+            if std::mem::take(&mut self.missed) {
+                // It may have waited, and the page changed meanwhile.
+                read.clear();
+            }
             match result {
                 Ok(Flow::Next) => items.push(Value::Object(std::mem::take(&mut self.row))),
                 Ok(Flow::Skip) => result = Ok(Flow::Next),
@@ -758,7 +798,7 @@ impl<'r> Run<'r> {
     }
 
     /// The value of a reference, inside a text.
-    fn value_text(&self, reference: &Reference) -> std::result::Result<String, String> {
+    pub(crate) fn value_text(&self, reference: &Reference) -> std::result::Result<String, String> {
         in_text(reference, self.value(reference))
     }
 

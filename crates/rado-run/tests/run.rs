@@ -343,7 +343,10 @@ async fn saf_3_only_web_pages_are_opened() {
         let ran = run(steps(url)).await;
         assert_eq!(ran.error().code, Code::InvalidValue, "{url}");
     }
-    let options = Options { allow_file: true };
+    let options = Options {
+        allow_file: true,
+        ..Default::default()
+    };
     run_with(steps(&url), "", options.clone()).await.ok();
     let ran = run_with(steps("data:text/html,x"), "", options).await;
     assert_eq!(ran.error().code, Code::InvalidValue);

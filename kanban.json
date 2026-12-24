@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T15:10:06.503065587Z",
+    "saved_at": "2026-12-24T15:18:53.200774484Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,29 +55,6 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 15,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.632605066Z",
-        "description": "Spec: STP-5, ROW-3\nAfter: Add page action steps and wait\n\nDone when: if and else both run correctly for every condition type, try uses the first alternative that succeeds, and it reports all errors when none does.",
-        "due_date": null,
-        "id": "40248675-ebf5-471f-a9b0-e846c7ed842e",
-        "labels": [
-          "M1",
-          "steps"
-        ],
-        "points": null,
-        "position": 0,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Add if and try",
-        "updated_at": "2026-12-24T15:10:06.494493761Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 2,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.459147838Z",
@@ -101,16 +78,16 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 16,
+        "card_number": 18,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.636814973Z",
-        "description": "Spec: STP-6, SAF-2, VAL-3\nAfter: Build the selector engine; Build the runner core\n\nDone when: scripts can read input, row, vars and el, the return value reaches the field or variable in `to`, promises are awaited, and script errors show the message and line.",
+        "created_at": "2026-12-24T13:11:28.652378758Z",
+        "description": "Spec: PERF-1, PERF-2, PERF-3\nAfter: Add each and within; Add rado run\n\nMeasure first, then run neighbouring read-only steps as one call into the page.\n\nDone when: benchmarks run on local pages, the results are compared with the targets in the spec, and batched and unbatched runs give the same rows and errors. If a target is wrong, change the spec.",
         "due_date": null,
-        "id": "4872e271-fb10-4012-b3e6-9fcf2d3c1452",
+        "id": "891a7860-3974-414e-b7a5-91e9a6992ca0",
         "labels": [
           "M1",
-          "steps"
+          "runner"
         ],
         "points": null,
         "position": 1,
@@ -119,8 +96,8 @@
         "sprint_id": null,
         "sprint_logs": [],
         "status": "InProgress",
-        "title": "Add the js step",
-        "updated_at": "2026-12-24T15:10:06.503011902Z"
+        "title": "Batch page reads and add benchmarks",
+        "updated_at": "2026-12-24T15:14:35.554395240Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -403,9 +380,55 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 15,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T15:14:35.535622641Z",
+        "created_at": "2026-12-24T13:11:28.632605066Z",
+        "description": "Spec: STP-5, ROW-3\nAfter: Add page action steps and wait\n\nDone when: if and else both run correctly for every condition type, try uses the first alternative that succeeds, and it reports all errors when none does.",
+        "due_date": null,
+        "id": "40248675-ebf5-471f-a9b0-e846c7ed842e",
+        "labels": [
+          "M1",
+          "steps"
+        ],
+        "points": null,
+        "position": 14,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Add if and try",
+        "updated_at": "2026-12-24T15:14:35.535622594Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 16,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T15:14:35.544716271Z",
+        "created_at": "2026-12-24T13:11:28.636814973Z",
+        "description": "Spec: STP-6, SAF-2, VAL-3\nAfter: Build the selector engine; Build the runner core\n\nDone when: scripts can read input, row, vars and el, the return value reaches the field or variable in `to`, promises are awaited, and script errors show the message and line.",
+        "due_date": null,
+        "id": "4872e271-fb10-4012-b3e6-9fcf2d3c1452",
+        "labels": [
+          "M1",
+          "steps"
+        ],
+        "points": null,
+        "position": 15,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Add the js step",
+        "updated_at": "2026-12-24T15:14:35.544716225Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 17,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T15:18:53.200716366Z",
         "created_at": "2026-12-24T13:11:28.645263141Z",
         "description": "Spec: SAF-1\nAfter: Add rado run; Add page action steps and wait\n\nRead secrets from environment variables or a file, and mask them in output and errors. Masking in traces, saved HTML and screenshots is part of M2, when those exist.\n\nDone when: a login bot's password appears nowhere in standard output, standard error or error JSON, including when a step fails.",
         "due_date": null,
@@ -420,32 +443,9 @@
         "priority": "Medium",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "Todo",
+        "status": "Done",
         "title": "Handle secret inputs",
-        "updated_at": "2026-12-24T13:11:28.645263141Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 18,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.652378758Z",
-        "description": "Spec: PERF-1, PERF-2, PERF-3\nAfter: Add each and within; Add rado run\n\nMeasure first, then run neighbouring read-only steps as one call into the page.\n\nDone when: benchmarks run on local pages, the results are compared with the targets in the spec, and batched and unbatched runs give the same rows and errors. If a target is wrong, change the spec.",
-        "due_date": null,
-        "id": "891a7860-3974-414e-b7a5-91e9a6992ca0",
-        "labels": [
-          "M1",
-          "runner"
-        ],
-        "points": null,
-        "position": 17,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Batch page reads and add benchmarks",
-        "updated_at": "2026-12-24T13:11:28.652378758Z"
+        "updated_at": "2026-12-24T15:18:53.200716318Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

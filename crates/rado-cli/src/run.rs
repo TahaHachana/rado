@@ -178,6 +178,7 @@ async fn execute(args: &Args, plan: &Plan<'_>, output: &mut Output) -> u8 {
     let mut write_error = None;
     let options = Options {
         allow_file: args.allow_file,
+        ..Default::default()
     };
     let mut on_event = |event: Event<'_>| {
         match event {

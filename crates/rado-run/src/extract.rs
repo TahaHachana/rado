@@ -1,23 +1,36 @@
 //! The `extract` step: reads values from the page into the row (STP-3).
 
+use std::collections::{HashMap, VecDeque};
 use std::sync::LazyLock;
 use std::time::Duration;
 
 use indexmap::IndexMap;
 use rado_bot::selector::Query;
-use rado_bot::{Field, Get, Read, Type};
+use rado_bot::{Action, Field, Get, Read, Reference, Selector, Step, Type};
+use rado_cdp::Frame;
 use serde_json::{Map, Value, json};
 
 use crate::clean;
 use crate::error::{Code, Error};
 use crate::run::{Result, Run, Wait, written};
-use crate::select::{self, Scope, to_json, with_query};
+use crate::select::{self, Element, Scope, to_json, with_query};
 
 static READ: LazyLock<String> = LazyLock::new(|| with_query(include_str!("read.js")));
 
+/// Reads the fields of several steps from several elements: a list per element of lists per step.
+static READ_MANY: LazyLock<String> = LazyLock::new(|| {
+    let read = &*READ;
+    format!(
+        "function(steps, ...elements) {{
+            const read = {read};
+            return elements.map((el) => steps.map((fields) => read.call(el, fields)));
+        }}"
+    )
+});
+
 /// What the page gave for a field.
 #[derive(Debug, Default)]
-struct Reading {
+pub(crate) struct Reading {
     /// How many elements match.
     total: usize,
     /// What was read; null where an element has no such thing.
@@ -29,9 +42,13 @@ struct Reading {
 impl Run<'_> {
     pub(crate) async fn extract(
         &mut self,
+        id: &str,
         fields: &IndexMap<String, Read>,
         timeout: Duration,
     ) -> Result<()> {
+        if let Some(readings) = self.take_read(id, fields) {
+            return self.keep(fields, readings);
+        }
         let mut selectors = Vec::new();
         for read in fields.values() {
             selectors.push(read.at.as_ref().map(|at| self.queries(at)).transpose()?);
@@ -39,16 +56,10 @@ impl Run<'_> {
         let mut wait = Wait::new(timeout);
         let readings = loop {
             let error = match read_all(&self.scope, fields, &selectors).await {
-                Ok(readings) => {
-                    let mut missing = fields
-                        .iter()
-                        .zip(&readings)
-                        .filter(|((_, read), reading)| !read.optional && is_missing(read, reading));
-                    match missing.next() {
-                        None => break readings,
-                        Some(((name, read), reading)) => not_found(name, read, reading, timeout),
-                    }
-                }
+                Ok(readings) => match missing(fields, &readings) {
+                    None => break readings,
+                    Some(((name, read), reading)) => not_found(name, read, reading, timeout),
+                },
                 Err(e) => self.passing(e)?,
             };
             if !wait.again().await {
@@ -56,6 +67,11 @@ impl Run<'_> {
             }
         };
 
+        self.keep(fields, readings)
+    }
+
+    /// Puts what was read in the row.
+    fn keep(&mut self, fields: &IndexMap<String, Read>, readings: Vec<Reading>) -> Result<()> {
         let mut row = Map::new();
         for ((name, read), reading) in fields.iter().zip(readings) {
             let value = self
@@ -65,6 +81,56 @@ impl Run<'_> {
         }
         self.row.extend(row);
         Ok(())
+    }
+
+    /// What was read ahead for a step, unless something was missing: that is looked for again,
+    /// and waited for.
+    fn take_read(&mut self, id: &str, fields: &IndexMap<String, Read>) -> Option<Vec<Reading>> {
+        let ahead = self.ahead.as_mut()?;
+        let readings = ahead.remove(id);
+        let readings = readings.filter(|readings| missing(fields, readings).is_none());
+        if readings.is_none() {
+            self.missed = true;
+        }
+        readings
+    }
+
+    /// How to read many elements in one call for the `steps` of a loop (PERF-2). `None` if they do
+    /// anything that could change the page, or that depends on what they did before.
+    pub(crate) fn read_ahead<'s>(&self, steps: &'s [Step], frame: &Frame) -> Option<ReadAhead<'s>> {
+        let mut ahead = ReadAhead::default();
+        for step in steps {
+            let fields = match &step.action {
+                Action::Extract(extract) => &extract.fields,
+                Action::Set(_) | Action::Emit(_) | Action::Stop(_) | Action::Fail(_) => continue,
+                _ => return None,
+            };
+            let mut calls = Vec::new();
+            for read in fields.values() {
+                let queries = match &read.at {
+                    Some(at) => Some(self.constant_queries(at)?),
+                    None => None,
+                };
+                let stays = |query: &Query| stays(query, frame);
+                if !queries.iter().flatten().all(stays) {
+                    return None;
+                }
+                calls.push(call(read, queries.as_deref()));
+            }
+            ahead.steps.push(&step.common.id.0);
+            ahead.calls.push(calls.into());
+        }
+        (!ahead.steps.is_empty()).then_some(ahead)
+    }
+
+    /// The selectors, if they stay the same all through a loop.
+    fn constant_queries(&self, selector: &Selector) -> Option<Vec<Query>> {
+        let value = |reference: &Reference| match reference {
+            Reference::Row(_) | Reference::Var(_) | Reference::LoopIndex => Err(String::new()),
+            _ => self.value_text(reference),
+        };
+        let selectors = selector.0.iter();
+        selectors.map(|s| Query::fill(s, value).ok()).collect()
     }
 
     /// The value of a field, given what was read.
@@ -97,6 +163,55 @@ fn value_list(read: &Read, reading: Reading) -> Vec<Value> {
         Get::Count => vec![reading.total.into()],
         Get::Exists => vec![(reading.total > 0).into()],
         _ => reading.values,
+    }
+}
+
+/// The first field that has no value where it should have one.
+fn missing<'f, 'g>(
+    fields: &'f IndexMap<String, Read>,
+    readings: &'g [Reading],
+) -> Option<((&'f String, &'f Read), &'g Reading)> {
+    let mut fields = fields.iter().zip(readings);
+    fields.find(|((_, read), reading)| !read.optional && is_missing(read, reading))
+}
+
+/// Whether a selector finds elements only in the document it starts from.
+fn stays(query: &Query, frame: &Frame) -> bool {
+    query.segments.len() == 1 && (!query.page || frame.is_main())
+}
+
+/// What the `extract` steps of a loop read from each element.
+#[derive(Debug, Default)]
+pub(crate) struct ReadAhead<'s> {
+    /// The ids of the steps.
+    steps: Vec<&'s str>,
+    /// For each step, its fields as `read.js` takes them.
+    calls: Vec<Value>,
+}
+
+/// What was read from one element, by the id of the step.
+pub(crate) type Ahead = HashMap<String, Vec<Reading>>;
+
+impl ReadAhead<'_> {
+    /// Reads `elements`, which are in one frame, in one call.
+    pub async fn read(&self, elements: &[&Element]) -> Result<VecDeque<Ahead>> {
+        let Some(first) = elements.first() else {
+            return Ok(VecDeque::new());
+        };
+        let handles: Vec<_> = elements.iter().map(|e| &e.handle).collect();
+        let calls = [Value::from(self.calls.clone())];
+        let results = first.handle.evaluate_with(&READ_MANY, &calls, &handles);
+        let results: Vec<Vec<Vec<Value>>> = results.await?;
+        let element = |steps: Vec<Vec<Value>>| {
+            let steps = self.steps.iter().zip(steps);
+            steps
+                .map(|(id, fields)| {
+                    let readings = fields.into_iter().map(reading).collect::<Result<_>>()?;
+                    Ok(((*id).to_owned(), readings))
+                })
+                .collect()
+        };
+        results.into_iter().map(element).collect()
     }
 }
 
@@ -152,8 +267,7 @@ async fn read_all(
     let mut together = Vec::new();
     let mut calls = Vec::new();
     for (i, (read, selectors)) in fields.values().zip(selectors).enumerate() {
-        let stays =
-            |query: &Query| query.segments.len() == 1 && (!query.page || scope.frame.is_main());
+        let stays = |query: &Query| stays(query, &scope.frame);
         match selectors {
             Some(queries) if !queries.iter().all(stays) => {
                 readings[i] = read_across(scope, read, queries).await?;
@@ -199,21 +313,23 @@ async fn read_here(scope: &Scope, calls: Vec<Value>) -> Result<Vec<Reading>> {
         Some(element) => element.evaluate(&READ, &args).await?,
         None => scope.frame.call(&READ, &args).await?,
     };
-    let reading = |mut result: Value| {
-        if let Some(problem) = result["problem"].as_str() {
-            return Err(Error::invalid_value(format!("invalid selector: {problem}")));
-        }
-        let values = match result["values"].take() {
-            Value::Array(values) => values,
-            _ => Vec::new(),
-        };
-        Ok(Reading {
-            total: result["total"].as_u64().unwrap_or_default() as usize,
-            values,
-            base: result["base"].as_str().unwrap_or_default().to_owned(),
-        })
-    };
     results.into_iter().map(reading).collect()
+}
+
+/// What `read.js` returned for a field.
+fn reading(mut result: Value) -> Result<Reading> {
+    if let Some(problem) = result["problem"].as_str() {
+        return Err(Error::invalid_value(format!("invalid selector: {problem}")));
+    }
+    let values = match result["values"].take() {
+        Value::Array(values) => values,
+        _ => Vec::new(),
+    };
+    Ok(Reading {
+        total: result["total"].as_u64().unwrap_or_default() as usize,
+        values,
+        base: result["base"].as_str().unwrap_or_default().to_owned(),
+    })
 }
 
 /// Reads a field whose selectors enter iframes or shadow roots, or leave one.
