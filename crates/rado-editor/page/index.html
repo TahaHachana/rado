@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>rado</title>
+<link rel="stylesheet" href="/editor.css">
+<script type="module" src="/editor.js"></script>
+</head>
+<body>
+<header>
+  <h1 id="name">rado</h1>
+  <span id="file"></span>
+  <span id="window" role="status"></span>
+  <button id="open-window" type="button" hidden>Open Chrome</button>
+</header>
+<p id="problem" role="alert" hidden></p>
+<main>
+  <form id="create" hidden>
+    <h2>A new bot</h2>
+    <label>Name <input name="name" required autocomplete="off"></label>
+    <label>First page <input name="url" required autocomplete="off" spellcheck="false" placeholder="https://example.com/"></label>
+    <button>Create</button>
+  </form>
+  <section id="bot" hidden aria-labelledby="steps-title">
+    <h2 id="steps-title">Steps</h2>
+    <div id="steps"></div>
+  </section>
+</main>
+</body>
+</html>

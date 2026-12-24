@@ -1,0 +1,102 @@
+//! `rado edit`: the editor (EDT-1).
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::Duration;
+
+use rado_editor::Editor;
+use rado_run::SessionOptions;
+
+use crate::output::print;
+use crate::run::interruptions;
+use crate::{INVALID, file};
+
+#[derive(clap::Args)]
+pub struct Args {
+    /// The bot's file. A new bot is started if there is none.
+    file: String,
+    /// Only print the editor's address, and do not open it.
+    #[arg(long)]
+    no_open: bool,
+    /// Hide the browser with the site.
+    #[arg(long, conflicts_with = "connect")]
+    headless: bool,
+    /// Join a running browser, such as http://127.0.0.1:9222, and share its logins.
+    #[arg(long, value_name = "URL", conflicts_with = "profile")]
+    connect: Option<String>,
+    /// Use this Chrome profile directory, and keep its logins.
+    #[arg(long, value_name = "DIR")]
+    profile: Option<PathBuf>,
+    /// How many seconds after its last tab was closed the editor ends.
+    #[arg(long, value_name = "SECONDS", default_value_t = 60, value_parser = clap::value_parser!(u64).range(1..))]
+    idle: u64,
+}
+
+pub fn run(args: Args) -> Result<ExitCode, ExitCode> {
+    let fail = |message: &str| file::fail(false, "invalid_arguments", message);
+    let path = PathBuf::from(&args.file);
+    if args.file == "-" {
+        return Err(fail("the editor needs a file that it can write"));
+    }
+    let bot = match path.try_exists() {
+        Ok(false) => None,
+        _ => {
+            let file = file::Args {
+                file: args.file.clone(),
+                json: false,
+                errors_to_stderr: true,
+            };
+            Some(file.read()?.0)
+        }
+    };
+    let runtime = tokio::runtime::Runtime::new()
+        .map_err(|e| fail(&format!("cannot start the runtime: {e}")))?;
+    let served = runtime.block_on(async {
+        // From the start, so that no browser is left behind.
+        let mut interruptions = interruptions();
+        let editor = Editor::new(path, bot).await?;
+        let address = editor.address();
+        print(format_args!(
+            "The editor is at {address}\nIt ends with Ctrl-C, or {} seconds after its last tab was closed.\n",
+            args.idle
+        ));
+        if !args.no_open && !open(&address) {
+            eprintln!("There is no browser to open it with. Open the address yourself.");
+        }
+        let browser = SessionOptions {
+            headed: !args.headless && args.connect.is_none(),
+            connect: args.connect,
+            profile: args.profile,
+        };
+        let stop = async move {
+            interruptions.recv().await;
+        };
+        editor
+            .serve(&browser, Duration::from_secs(args.idle), stop)
+            .await
+    });
+    runtime.shutdown_background();
+    match served {
+        Ok(()) => Ok(ExitCode::SUCCESS),
+        Err(message) => {
+            eprintln!("error: {message}");
+            Err(ExitCode::from(INVALID))
+        }
+    }
+}
+
+/// Opens an address in the default browser. Returns whether there is a way to.
+fn open(address: &str) -> bool {
+    let (program, args): (_, &[&str]) = if cfg!(target_os = "macos") {
+        ("open", &[])
+    } else if cfg!(windows) {
+        ("rundll32", &["url.dll,FileProtocolHandler"])
+    } else {
+        ("xdg-open", &[])
+    };
+    let mut command = std::process::Command::new(program);
+    command.args(args).arg(address);
+    let quiet = std::process::Stdio::null;
+    command.stdin(quiet()).stdout(quiet()).stderr(quiet());
+    command.spawn().is_ok()
+}

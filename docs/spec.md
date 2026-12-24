@@ -474,8 +474,8 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 The editor is two windows: a web page with the bot, in the person's own browser, and the Chrome window that the bot runs in.
 
 - **EDT-1 (M4)** `rado edit bot.json` serves the editor on this computer, opens it in the default browser, and opens a visible Chrome window
-  for the site being scraped. It prints the editor's address too; `--no-open` does only that. A file that does not exist is started as a new bot, after
-  asking for its name and first URL. The command ends with Ctrl-C, or a minute after the editor's last tab is closed.
+  for the site being scraped. It prints the editor's address too; `--no-open` does only that, and `--headless`, `--profile` and `--connect` are as for `rado debug`. A file that does not exist is started as a new bot, after
+  asking for its name and first URL. The command ends with Ctrl-C, or a minute (`--idle`) after the editor's last tab is closed. If the window needs values that the bot has no defaults for, or was closed, the editor says so.
 - **EDT-2 (M4)** The JSON file is the only source of truth, so a person and an agent can work on one bot.
   - Each change that leaves the bot valid is saved at once, in `rado fmt` form. One that does not is kept in the form and marked, and
     nothing is written until it is mended. Changes can be undone and redone.
@@ -519,7 +519,8 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 - **SAF-3 (M1)** `goto` and `visit` open only `http` and `https`, unless `--allow-file` is given.
 - **SAF-4 (M4)** The editor listens on the local machine only, and requires a per-session token. In full:
   - It listens on 127.0.0.1 at a free port. The token is random, and is in the address that is opened, after the `#`, which browsers send to nobody.
-  - Every request must have the token, and one with another `Host` or `Origin` than the editor's is refused. So neither the site being
+  - Everything about the bot goes through one WebSocket, which opens only with the token. Without it, there are only the files of the editor's page, which
+    are the same for every bot. A request with another `Host` or `Origin` than the editor's is refused. So neither the site being
     scraped nor another one can use the editor.
   - Text from web pages is only ever shown as text. A content security policy forbids scripts that are not the editor's own.
   - It reads and writes only the bot it was started with, and the runs of that folder.

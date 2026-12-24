@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T18:57:24.217231035Z",
+    "saved_at": "2026-12-24T19:04:12.040511586Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,29 +55,6 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 36,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T18:47:02.829021072Z",
-        "description": "Spec: STP-10\n\nThe change `number` for `clean`, with the decimal mark as its argument. Both agents that accepted milestone 3 asked for it.\n\nDone when: tests cover both marks, groups by point, comma, space and apostrophe, minus signs, several numbers in a text, and none; `rado steps extract` and the schema show it.",
-        "due_date": null,
-        "id": "8beee827-156e-4d12-911d-41779c886976",
-        "labels": [
-          "M4",
-          "runner"
-        ],
-        "points": null,
-        "position": 0,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Read numbers in one step",
-        "updated_at": "2026-12-24T18:52:18.982874921Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 2,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.459147838Z",
@@ -125,6 +102,30 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 38,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T18:47:02.855216715Z",
+        "description": "Spec: EDT-1, EDT-10, SAF-4\n\nNew crate rado-editor and the command `rado edit`: the local server with its token, the page, the messages between the two, and the Chrome window for the site.\n\nDone when: a test opens the editor in Chrome and sees the bot; requests without the token, or with another host or origin, are refused; and the command ends when it should, leaving no Chrome behind.",
+        "due_date": null,
+        "id": "206b4940-f8df-44d4-9fdf-4eece5aa557c",
+        "labels": [
+          "M4",
+          "editor",
+          "security"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Serve the editor page safely",
+        "updated_at": "2026-12-24T19:04:12.040398310Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.464560785Z",
@@ -145,30 +146,6 @@
         "status": "Done",
         "title": "Copy and trim the browser driver from agito",
         "updated_at": "2026-12-24T13:55:26.464560672Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 38,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T18:47:02.855216715Z",
-        "description": "Spec: EDT-1, EDT-10, SAF-4\n\nNew crate rado-editor and the command `rado edit`: the local server with its token, the page, the messages between the two, and the Chrome window for the site.\n\nDone when: a test opens the editor in Chrome and sees the bot; requests without the token, or with another host or origin, are refused; and the command ends when it should, leaving no Chrome behind.",
-        "due_date": null,
-        "id": "206b4940-f8df-44d4-9fdf-4eece5aa557c",
-        "labels": [
-          "M4",
-          "editor",
-          "security"
-        ],
-        "points": null,
-        "position": 2,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Serve the editor page safely",
-        "updated_at": "2026-12-24T18:47:02.855216715Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1075,6 +1052,29 @@
         "status": "Done",
         "title": "Accept milestone 3 with an agent",
         "updated_at": "2026-12-24T18:31:35.432475345Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 36,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T19:04:12.030445587Z",
+        "created_at": "2026-12-24T18:47:02.829021072Z",
+        "description": "Spec: STP-10\n\nThe change `number` for `clean`, with the decimal mark as its argument. Both agents that accepted milestone 3 asked for it.\n\nDone when: tests cover both marks, groups by point, comma, space and apostrophe, minus signs, several numbers in a text, and none; `rado steps extract` and the schema show it.",
+        "due_date": null,
+        "id": "8beee827-156e-4d12-911d-41779c886976",
+        "labels": [
+          "M4",
+          "runner"
+        ],
+        "points": null,
+        "position": 35,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Read numbers in one step",
+        "updated_at": "2026-12-24T19:04:12.030445536Z"
       }
     ],
     "columns": [

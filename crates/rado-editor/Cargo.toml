@@ -1,0 +1,32 @@
+[package]
+name = "rado-editor"
+description = "The editor of rado: build and debug web scraping bots beside the site in Chrome"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+keywords = ["scraping", "crawler", "chrome", "editor", "bot"]
+categories = ["web-programming"]
+# These need files from the rest of the repository.
+exclude = ["/tests"]
+
+[lints]
+workspace = true
+
+[dependencies]
+axum = { workspace = true }
+getrandom = { workspace = true }
+rado-bot = { workspace = true }
+rado-run = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+rado-cdp = { workspace = true }
+regex = { workspace = true }
+
+[features]
+# Enables the tests that drive a real Chrome.
+integration = []

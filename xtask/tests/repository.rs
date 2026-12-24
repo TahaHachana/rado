@@ -97,11 +97,24 @@ fn arc_10_the_crates_can_be_published_together() {
     let workspace = read("Cargo.toml");
     let version = workspace.split("version = \"").nth(1).unwrap();
     let version = version.split('"').next().unwrap();
-    for name in ["rado-cdp", "rado-bot", "rado-run", "rado-mcp"] {
+    for name in [
+        "rado-cdp",
+        "rado-bot",
+        "rado-run",
+        "rado-mcp",
+        "rado-editor",
+    ] {
         let line = format!("{name} = {{ version = \"{version}\", path = \"crates/{name}\" }}");
         assert!(workspace.contains(&line), "{line}");
     }
-    for name in ["rado", "rado-cdp", "rado-bot", "rado-run", "rado-mcp"] {
+    for name in [
+        "rado",
+        "rado-cdp",
+        "rado-bot",
+        "rado-run",
+        "rado-mcp",
+        "rado-editor",
+    ] {
         let manifest = read(&format!("crates/{name}/Cargo.toml"));
         for line in [
             &format!("name = \"{name}\"")[..],

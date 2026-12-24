@@ -11,14 +11,17 @@ license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 async-trait = "0.1"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
 base64 = "0.23"
 bitflags = "2"
 clap = { version = "4", features = ["derive"] }
 futures = "0.3"
+getrandom = "0.4"
 indexmap = "2"
 jiff = { version = "1", default-features = false, features = ["std"] }
 rado-bot = { version = "0.4.0", path = "crates/rado-bot" }
 rado-cdp = { version = "0.4.0", path = "crates/rado-cdp" }
+rado-editor = { version = "0.4.0", path = "crates/rado-editor" }
 rado-mcp = { version = "0.4.0", path = "crates/rado-mcp" }
 rado-run = { version = "0.4.0", path = "crates/rado-run" }
 regex = "1"

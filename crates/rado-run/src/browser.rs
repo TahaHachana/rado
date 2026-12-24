@@ -11,6 +11,7 @@ use rado_cdp::{
 };
 
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 
 use crate::error::Error;
 use crate::run::Plan;
@@ -117,6 +118,20 @@ impl Session {
     /// The page to run in.
     pub fn page(&self) -> &Page {
         &self.page
+    }
+
+    /// Returns once the page or the browser is closed.
+    pub async fn closed(&self) {
+        let closed = Arc::new(Notify::new());
+        let tell = closed.clone();
+        self.page.on_close(move || tell.notify_one());
+        if self.page.is_closed() {
+            return;
+        }
+        tokio::select! {
+            () = closed.notified() => {}
+            () = self.browser.disconnected() => {}
+        }
     }
 
     /// Opens a new page for the next run, in the same window with the same cookies, and closes

@@ -1,6 +1,7 @@
 //! The `rado` command.
 
 mod debug;
+mod edit;
 mod file;
 mod output;
 mod run;
@@ -26,6 +27,8 @@ enum Command {
     Run(run::Args),
     /// Run a bot step by step, look around in it and mend it.
     Debug(debug::Args),
+    /// Build and debug a bot in an editor, beside the site in Chrome.
+    Edit(edit::Args),
     /// Show what happened in a run.
     Trace(trace::Args),
     /// Let AI agents build, run and debug bots: an MCP server on standard input and output.
@@ -63,6 +66,7 @@ fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Run(args) => run::run(args),
         Command::Debug(args) => debug::run(args),
+        Command::Edit(args) => edit::run(args),
         Command::Mcp { dir, wait, idle } => Ok(mcp(&dir, wait, idle)),
         Command::Trace(args) => Ok(trace::run(&args)),
         Command::Check(bot) => check(&bot),
