@@ -297,6 +297,15 @@ pub(crate) enum PageEvent {
     Closed,
 }
 
+/// How far a navigation is that has no document yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Navigation {
+    /// The page asked for it.
+    Requested,
+    /// The browser is loading it.
+    Started,
+}
+
 /// What the page knows about one frame.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct FrameData {
@@ -304,6 +313,8 @@ pub(crate) struct FrameData {
     pub name: String,
     pub url: String,
     pub loader_id: Option<String>,
+    /// The navigation under way.
+    pub navigation: Option<Navigation>,
     /// The session that owns the frame: `None` for the page's own session, or the session of
     /// the out-of-process iframe target it lives in.
     pub session_id: Option<String>,
@@ -510,6 +521,10 @@ impl Drop for PageInner {
 }
 
 const PAGE_EVENTS: &[&str] = &[
+    "Page.frameRequestedNavigation",
+    "Page.frameScheduledNavigation",
+    "Page.frameStartedNavigating",
+    "Page.frameStoppedLoading",
     "Page.lifecycleEvent",
     "Page.frameAttached",
     "Page.frameDetached",
@@ -886,6 +901,11 @@ impl Page {
 
     /// Reloads the page.
     pub async fn reload(&self) -> Result<Option<Response>> {
+        self.reload_with(NavigateOptions::default()).await
+    }
+
+    /// Reloads with a timeout or load state of its own.
+    pub async fn reload_with(&self, options: NavigateOptions) -> Result<Option<Response>> {
         self.ensure_open()?;
         let url = self.url();
         let mut events = self.inner.events.subscribe();
@@ -893,21 +913,26 @@ impl Page {
             .session
             .send(&cdp_page::ReloadParams::default())
             .await?;
-        self.finish_history_navigation(&mut events, &url, NavigateOptions::default())
+        self.finish_history_navigation(&mut events, &url, options)
             .await
     }
 
     /// Goes back in history; `None` when there is nothing to go back to.
     pub async fn go_back(&self) -> Result<Option<Response>> {
-        self.go_history(-1).await
+        self.go_back_with(NavigateOptions::default()).await
+    }
+
+    /// Goes back with a timeout or load state of its own.
+    pub async fn go_back_with(&self, options: NavigateOptions) -> Result<Option<Response>> {
+        self.go_history(-1, options).await
     }
 
     /// Goes forward in history; `None` when there is nothing to go forward to.
     pub async fn go_forward(&self) -> Result<Option<Response>> {
-        self.go_history(1).await
+        self.go_history(1, NavigateOptions::default()).await
     }
 
-    async fn go_history(&self, delta: i64) -> Result<Option<Response>> {
+    async fn go_history(&self, delta: i64, options: NavigateOptions) -> Result<Option<Response>> {
         self.ensure_open()?;
         let history = self
             .inner
@@ -924,7 +949,7 @@ impl Page {
             .session
             .send(&cdp_page::NavigateToHistoryEntryParams { entry_id: entry.id })
             .await?;
-        self.finish_history_navigation(&mut events, &entry.url.clone(), NavigateOptions::default())
+        self.finish_history_navigation(&mut events, &entry.url.clone(), options)
             .await
     }
 
@@ -2033,6 +2058,7 @@ async fn event_pump(
                     data.name = f.name.clone().unwrap_or_default();
                     data.url = f.url.clone();
                     data.loader_id = Some(f.loader_id.clone());
+                    data.navigation = None;
                     // The session that commits a frame's document is the one that owns it.
                     data.session_id = child.clone();
                 }
@@ -2049,12 +2075,49 @@ async fn event_pump(
                     loader_id: Some(f.loader_id),
                 });
             }
+            "Page.frameRequestedNavigation" | "Page.frameScheduledNavigation" => {
+                // A new tab, or a refresh due later, is not a navigation of this frame now.
+                let here = params["disposition"]
+                    .as_str()
+                    .is_none_or(|d| d == "currentTab");
+                let now = params["delay"].as_f64().is_none_or(|delay| delay < 1.0);
+                if let (Some(id), true) = (params["frameId"].as_str(), here && now) {
+                    let mut state = inner.state.lock().unwrap();
+                    if let Some(frame) = state.frames.get_mut(id) {
+                        frame.navigation = frame.navigation.or(Some(Navigation::Requested));
+                    }
+                }
+            }
+            "Page.frameStartedNavigating" => {
+                let kind = params["navigationType"].as_str().unwrap_or_default();
+                let same_document = kind.to_ascii_lowercase().contains("samedocument");
+                if let (Some(id), false) = (params["frameId"].as_str(), same_document) {
+                    let mut state = inner.state.lock().unwrap();
+                    if let Some(frame) = state.frames.get_mut(id) {
+                        frame.navigation = Some(Navigation::Started);
+                    }
+                }
+            }
+            "Page.frameStoppedLoading" => {
+                if let Some(id) = params["frameId"].as_str() {
+                    let mut state = inner.state.lock().unwrap();
+                    if let Some(frame) = state.frames.get_mut(id) {
+                        // One that has not started is not what stopped.
+                        frame.navigation = frame.navigation.filter(|n| *n == Navigation::Requested);
+                    }
+                }
+            }
             "Page.navigatedWithinDocument" => {
                 let (Some(id), Some(url)) = (params["frameId"].as_str(), params["url"].as_str())
                 else {
                     continue;
                 };
-                inner.state.lock().unwrap().frame_mut(id).url = url.to_owned();
+                {
+                    let mut state = inner.state.lock().unwrap();
+                    let data = state.frame_mut(id);
+                    data.url = url.to_owned();
+                    data.navigation = None;
+                }
                 let _ = inner.events.send(PageEvent::Navigated {
                     frame_id: id.to_owned(),
                     url: url.to_owned(),

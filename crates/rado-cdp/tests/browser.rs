@@ -314,6 +314,39 @@ async fn covered_elements_are_not_clicked() -> rado_cdp::Result<()> {
     Ok(())
 }
 
+/// ARC-9: an element beside the target covers it as well as any other.
+#[tokio::test(flavor = "multi_thread")]
+async fn arc_9_clicks_reach_the_element() -> rado_cdp::Result<()> {
+    let page = common::page().await?;
+    page.set_content(
+        r#"<button id="b">Under</button>
+           <div id="cover" style="position:fixed;inset:0"></div>"#,
+    )
+    .await?;
+    let button = page.locator("#b").with_timeout(Duration::from_millis(500));
+    let err = button.click().await.unwrap_err();
+    assert!(err.to_string().contains("div#cover"), "{err}");
+
+    // The center of the wrapped link is in the text between its two parts.
+    page.set_content(
+        r##"<p style="width:300px;font:20px/30px monospace"><span
+           style="display:inline-block;width:240px">x</span> <a href="#hit">aa
+           <br>bb</a> some text that goes on</p>
+           <label style="position:relative;display:block;width:90px;height:30px">
+           <input type="checkbox"><i style="position:absolute;inset:0"></i></label>"##,
+    )
+    .await?;
+    let link = page.locator("a").with_timeout(Duration::from_millis(500));
+    link.click().await?;
+    assert!(page.url().ends_with("#hit"), "{}", page.url());
+    let input = page
+        .locator("input")
+        .with_timeout(Duration::from_millis(500));
+    input.check().await?;
+    assert!(input.is_checked().await?);
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn evaluate_and_content() -> rado_cdp::Result<()> {
     let page = common::page().await?;

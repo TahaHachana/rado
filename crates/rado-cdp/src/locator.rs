@@ -21,12 +21,20 @@ const IS_ENABLED: &str = include_str!("../js/is_enabled.js");
 const IS_EDITABLE: &str = include_str!("../js/is_editable.js");
 const SCROLL_INTO_VIEW: &str = include_str!("../js/scroll_into_view_if_needed.js");
 const MEASURE_DRIFT: &str = include_str!("../js/measure_drift.js");
-const RECEIVES_EVENTS: &str = include_str!("../js/receives_events.js");
-const COVERING_ELEMENT: &str = include_str!("../js/covering_element.js");
+const CLICK_POINT: &str = include_str!("../js/click_point.js");
 const READ_CHECKED: &str = include_str!("../js/read_checked_state.js");
 const FILL: &str = include_str!("../js/fill.js");
 const SELECT_OPTIONS: &str = include_str!("../js/select_options.js");
 const QUERY_SHADOW: &str = include_str!("../js/query_shadow.js");
+
+/// Where the mouse can reach an element, in its frame.
+#[derive(serde::Deserialize)]
+struct ClickPoint {
+    x: f64,
+    y: f64,
+    /// What is in the way.
+    covering: Option<String>,
+}
 
 /// Which actionability checks an action waits for.
 #[derive(Debug, Clone, Copy, Default)]
@@ -127,6 +135,8 @@ pub struct Locator {
     steps: Vec<Step>,
     pierce_shadow: bool,
     timeout: Option<Duration>,
+    /// The element itself, when it was found some other way.
+    element: Option<ElementHandle>,
 }
 
 /// Where a locator's base selector is resolved.
@@ -155,6 +165,14 @@ impl Locator {
         Self::rooted(page, Root::Frame(frame_id), selector)
     }
 
+    pub(crate) fn of_element(frame: &Frame, element: ElementHandle, description: &str) -> Self {
+        let root = Root::Frame(frame.id().to_owned());
+        Self {
+            element: Some(element),
+            ..Self::rooted(frame.page().clone(), root, description)
+        }
+    }
+
     pub(crate) fn in_frame_owner(owner: Locator, selector: &str) -> Self {
         Self::rooted(owner.page.clone(), Root::Owner(Box::new(owner)), selector)
     }
@@ -167,6 +185,7 @@ impl Locator {
             steps: Vec::new(),
             pierce_shadow: true,
             timeout: None,
+            element: None,
         }
     }
 
@@ -478,6 +497,15 @@ impl Locator {
 
     /// The element this locator points at right now: the first match.
     pub(crate) async fn resolve_now(&self) -> Result<ElementHandle> {
+        if let Some(element) = &self.element {
+            let attached = "function() { return this.isConnected; }";
+            return match self.eval::<bool>(element, attached, &[]).await {
+                Err(e) if e.is_browser_lost() => Err(e),
+                Ok(true) => Ok(element.clone()),
+                // Its document may be gone too.
+                _ => Err(self.gone()),
+            };
+        }
         let (handles, note) = self.resolve_all().await?;
         handles.into_iter().next().ok_or_else(|| {
             ErrorKind::ElementNotFound {
@@ -487,6 +515,15 @@ impl Locator {
             }
             .into()
         })
+    }
+
+    fn gone(&self) -> Error {
+        ErrorKind::ElementNotFound {
+            selector: self.description(),
+            page_url: self.page.url(),
+            dom_snapshot: None,
+        }
+        .into()
     }
 
     async fn eval<T: serde::de::DeserializeOwned>(
@@ -519,6 +556,8 @@ impl Locator {
                     last_check = check;
                     last_detail = detail;
                 }
+                // The same element does not come back. Its owner can look for another.
+                Err(e) if is_retryable(&e) && self.element.is_some() => return Err(self.gone()),
                 Err(e) if is_retryable(&e) => {
                     last_check = "resolve";
                     last_detail = None;
@@ -602,17 +641,16 @@ impl Locator {
                 )));
             }
         }
-        if checks.receives_events && !self.eval::<bool>(&handle, RECEIVES_EVENTS, &[]).await? {
-            let covering: String = self
-                .eval(&handle, COVERING_ELEMENT, &[])
-                .await
-                .unwrap_or_else(|_| "unknown".into());
-            return Ok(Err((
-                "receivesEvents",
-                Some(format!(
-                    "element was found but is covered at its center point by <{covering}> which intercepts pointer events"
-                )),
-            )));
+        if checks.receives_events {
+            let point: ClickPoint = self.eval(&handle, CLICK_POINT, &[]).await?;
+            if let Some(covering) = point.covering {
+                return Ok(Err((
+                    "receivesEvents",
+                    Some(format!(
+                        "element was found but is covered at its center point by <{covering}> which intercepts pointer events"
+                    )),
+                )));
+            }
         }
         Ok(Ok(handle))
     }
@@ -626,13 +664,7 @@ impl Locator {
     }
 
     async fn center(&self, handle: &ElementHandle) -> Result<(f64, f64)> {
-        let bbox = handle
-            .bounding_box()
-            .await?
-            .ok_or_else(|| ErrorKind::Evaluation {
-                message: "Element has zero size bounding box.".into(),
-            })?;
-        let (x, y) = bbox.center();
+        let ClickPoint { x, y, .. } = self.eval(handle, CLICK_POINT, &[]).await?;
         let (ox, oy) = self.resolve_frame().await?.origin().await?;
         Ok((x + ox, y + oy))
     }
@@ -673,6 +705,11 @@ impl Locator {
             self.page.mouse().move_to(x, y, 1).await
         })
         .await
+    }
+
+    /// Waits until the element is visible and enabled, and returns it.
+    pub async fn wait_enabled(&self) -> Result<ElementHandle> {
+        self.wait_actionable(FOCUS, self.action_timeout()).await
     }
 
     /// Focuses the element.

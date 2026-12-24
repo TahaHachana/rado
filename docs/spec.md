@@ -69,6 +69,8 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
   answered, so a server that never does could hold a run for a minute.
 - **ARC-8 (M1)** A click or key press that makes its page close itself succeeds. In agito's version it sometimes failed,
   when the page was gone before Chrome confirmed it.
+- **ARC-9 (M1)** The mouse acts on an element only where it reaches the element, something inside it, or its label or
+  control. agito's version also accepted anything beside the element, so a click could go to an overlay.
 
 ## 2. Bot format
 
@@ -190,6 +192,8 @@ error still names the innermost step. Each attempt starts with the row and varia
 **STP-2 (M1)** Steps wait for what they need: the element exists and, for actions, is visible, enabled, still and
 uncovered. There is no general "wait until the page is idle": `goto` is done when the document is parsed, and fails with
 `http_error` on a status of 400 or more. An `each` that finds no elements in time fails with `not_found`.
+When an action such as `click` or `press` makes the page open another, the step waits for it in the same way, with
+`navigationTimeout`. A page that only navigates later, after a request of its own, needs a `wait`.
 
 ### Milestone 1
 
@@ -233,10 +237,14 @@ uncovered. There is no general "wait until the page is idle": `goto` is done whe
 - **STP-5 (M1)** Conditions, for `if` and `wait`: `exists`, `missing`, `equals`, `matches`, `js`, combined with `all`, `any`, `not`.
   A condition is an object with one key: `{ "exists": selector }`, `{ "missing": selector }`, `{ "equals": [a, b] }`,
   `{ "matches": [text, regex] }`, `{ "js": code }`, `{ "all": [conditions] }`, `{ "any": [conditions] }`, `{ "not": condition }`.
+  `exists` does not need the element to be visible: use `:visible`. `equals` compares a text with a number or `true`/`false` by how
+  they are written, so `"5"` equals `5`. `js` is an expression, or a function body with `return`.
 - **STP-6 (M1)** `js` sees `input`, `row` and `vars` as read-only copies, and `el` when `at` is given. Its return value goes to the
   field or variable named in `to`, written `row.NAME` or `var.NAME`.
 - **STP-7 (M1)** `paginate` stops when `next` is missing, hidden or disabled, at `max`, or when the click changes neither URL nor
   content. The trace records which.
+- **STP-8 (M1)** `select` waits for the option too. With `closest` it takes the most similar one, ignoring case. `click` with
+  `js` works on hidden and covered elements. `back` without a page to go back to is an error.
 
 ### Returning to a list
 

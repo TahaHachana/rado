@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T14:32:11.376930376Z",
+    "saved_at": "2026-12-24T14:37:41.324921715Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,6 +55,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 11,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.610676989Z",
+        "description": "Spec: STP-2, STP-5\nAfter: Build the selector engine; Build the runner core\n\nSteps: click, fill, select, check, press, scroll to an element, back, reload, wait. Includes the shared conditions: exists, missing, equals, matches, js, all, any, not.\n\nDone when: a form like dexi's complex form demo can be filled and submitted, and actions wait for elements that appear late, move or are covered.",
+        "due_date": null,
+        "id": "efe720c7-f138-4979-b4c4-13d05e3bfe34",
+        "labels": [
+          "M1",
+          "steps"
+        ],
+        "points": null,
+        "position": 0,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Add page action steps and wait",
+        "updated_at": "2026-12-24T14:37:41.324801856Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 2,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.459147838Z",
@@ -75,29 +98,6 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 10,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.604125633Z",
-        "description": "Spec: STP-3, STP-4, ROW-6\nAfter: Build the selector engine; Build the runner core\n\nAll `get` modes in M1, `all`, `optional`, and the `clean` operations.\n\nDone when: every get mode and clean operation is tested, a missing element fails unless optional, and relative links become absolute.",
-        "due_date": null,
-        "id": "f0c1a416-5fb3-45ec-99d0-77bd33ed5d41",
-        "labels": [
-          "M1",
-          "steps"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Add the extract step",
-        "updated_at": "2026-12-24T14:30:01.730780762Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -265,26 +265,26 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 11,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.610676989Z",
-        "description": "Spec: STP-2, STP-5\nAfter: Build the selector engine; Build the runner core\n\nSteps: click, fill, select, check, press, scroll to an element, back, reload, wait. Includes the shared conditions: exists, missing, equals, matches, js, all, any, not.\n\nDone when: a form like dexi's complex form demo can be filled and submitted, and actions wait for elements that appear late, move or are covered.",
+        "card_number": 10,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T14:37:41.316015019Z",
+        "created_at": "2026-12-24T13:11:28.604125633Z",
+        "description": "Spec: STP-3, STP-4, ROW-6\nAfter: Build the selector engine; Build the runner core\n\nAll `get` modes in M1, `all`, `optional`, and the `clean` operations.\n\nDone when: every get mode and clean operation is tested, a missing element fails unless optional, and relative links become absolute.",
         "due_date": null,
-        "id": "efe720c7-f138-4979-b4c4-13d05e3bfe34",
+        "id": "f0c1a416-5fb3-45ec-99d0-77bd33ed5d41",
         "labels": [
           "M1",
           "steps"
         ],
         "points": null,
-        "position": 10,
+        "position": 9,
         "prefix": "task",
         "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "Todo",
-        "title": "Add page action steps and wait",
-        "updated_at": "2026-12-24T13:11:28.610676989Z"
+        "status": "Done",
+        "title": "Add the extract step",
+        "updated_at": "2026-12-24T14:37:41.316014930Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

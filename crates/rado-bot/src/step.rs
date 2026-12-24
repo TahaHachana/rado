@@ -439,7 +439,7 @@ tagged! {
         Equals((Data, Data)) = "equals",
         /// A text matches a regular expression.
         Matches((Text, Pattern)) = "matches",
-        /// JavaScript returns something true.
+        /// JavaScript gives something true: an expression, or a function body with `return`.
         Js(JavaScript) = "js",
         /// All of these hold.
         All(Vec<Condition>) = "all",

@@ -164,6 +164,7 @@ impl From<rado_cdp::Error> for Error {
             }
             ErrorKind::Navigation { .. } => Code::NavigationFailed,
             ErrorKind::TargetClosed { .. } => Code::BrowserLost,
+            ErrorKind::InvalidArgument(_) => Code::InvalidValue,
             ErrorKind::Evaluation { .. } => Code::ScriptError,
             _ => Code::BrowserError,
         };

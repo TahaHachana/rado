@@ -13,7 +13,8 @@ use crate::handles::{
 };
 use crate::locator::Locator;
 use crate::page::{
-    NavigateOptions, Page, PageEvent, Response, UrlMatcher, WaitUntil, navigation_timeout,
+    NavigateOptions, Navigation, Page, PageEvent, Response, UrlMatcher, WaitUntil,
+    navigation_timeout,
 };
 use crate::transport::Session;
 
@@ -504,6 +505,72 @@ impl Frame {
     /// document.
     pub fn locator_by_backend_node_id(&self, backend_node_id: i64) -> Locator {
         self.locator(&format!("backend-node-id={backend_node_id}"))
+    }
+
+    /// A locator for one element found some other way. Its actions fail with
+    /// [`ErrorKind::ElementNotFound`] as soon as the element is gone. `description` is for
+    /// messages.
+    pub fn locator_of(&self, element: ElementHandle, description: &str) -> Locator {
+        Locator::of_element(self, element, description)
+    }
+
+    /// Names the document in this frame. It changes when the frame navigates to another.
+    pub fn document_id(&self) -> Option<String> {
+        self.data(|f| f.loader_id.clone()).flatten()
+    }
+
+    fn navigation(&self) -> Option<Navigation> {
+        self.data(|f| f.navigation).flatten()
+    }
+
+    /// Waits for a navigation of this frame that something just done in the page has started,
+    /// until its document is parsed. Returns at once when there is none, and when it ends
+    /// without a new document, as a download does. Returns the response of a new document.
+    ///
+    /// A navigation that a page starts later, such as after a request, is not seen.
+    pub async fn finish_navigation(&self, timeout: Duration) -> Result<Option<Response>> {
+        let before = self.document_id();
+        self.finish_navigation_from(before, timeout).await
+    }
+
+    /// As [`Frame::finish_navigation`], given the [`Frame::document_id`] from before the action.
+    pub async fn finish_navigation_from(
+        &self,
+        before: Option<String>,
+        timeout: Duration,
+    ) -> Result<Option<Response>> {
+        let started = Instant::now();
+        // Chrome announces a navigation before it answers what is sent after the action. The
+        // timer lets a page's own zero timers, a common way to navigate, run first.
+        let ping = runtime::EvaluateParams {
+            expression: "new Promise(resolve => setTimeout(resolve))".into(),
+            await_promise: Some(true),
+            ..Default::default()
+        };
+        // It gets no answer when its document goes away, or when timers are held back.
+        let session = self.session();
+        let _ = tokio::time::timeout(Duration::from_millis(200), session.send(&ping)).await;
+        self.page.sync_events().await;
+
+        while let Some(navigation) = self.navigation() {
+            // One that was asked for but does not start was cancelled.
+            if navigation == Navigation::Requested && started.elapsed() > Duration::from_secs(1) {
+                break;
+            }
+            if started.elapsed() > timeout {
+                return Err(navigation_timeout(&self.url(), timeout));
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let document = self.document_id();
+        if document == before || self.is_detached() || self.page.is_closed() {
+            return Ok(None);
+        }
+        let left = timeout.saturating_sub(started.elapsed());
+        self.wait_for_load_state(WaitUntil::DomContentLoaded, Some(left))
+            .await?;
+        let mut state = self.page.inner.state.lock().unwrap();
+        Ok(document.and_then(|id| state.take_response(&id)))
     }
 
     /// Locates elements inside an iframe within this frame.

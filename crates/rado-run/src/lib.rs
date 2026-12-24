@@ -2,8 +2,10 @@
 //!
 //! [`Plan::new`] checks a bot's inputs before a browser is needed, and [`Plan::run`] runs it.
 
+mod action;
 mod browser;
 mod clean;
+mod condition;
 mod convert;
 mod error;
 mod extract;

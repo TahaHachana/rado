@@ -10,7 +10,11 @@ function(value) {
         selection.addRange(range);
         return 'editable';
     }
-    this.value = value;
+    // A framework such as React puts a setter of its own on the element, to tell its changes from
+    // a person's. The one of the element's class is what typing goes through.
+    var own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(this), 'value');
+    if (own && own.set) own.set.call(this, value);
+    else this.value = value;
     this.dispatchEvent(new Event('input', { bubbles: true }));
     this.dispatchEvent(new Event('change', { bubbles: true }));
     return 'value';

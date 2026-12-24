@@ -10,10 +10,11 @@ use indexmap::IndexMap;
 use rado_bot as bot;
 use rado_bot::selector::Query;
 use rado_bot::{Action, Bot, Data, Field, OnError, Reference, Selector, Step, Templated, Text};
-use rado_cdp::{NavigateOptions, Page, WaitUntil};
+use rado_cdp::{NavigateOptions, Page, Response, WaitUntil};
 use serde_json::{Map, Value};
 use tokio::time::Instant;
 
+use crate::action::OnElement;
 use crate::convert;
 use crate::error::{Code, Error};
 use crate::select::{self, Found, Scope};
@@ -106,6 +107,10 @@ impl<'b> Plan<'b> {
         }
     }
 
+    pub(crate) fn inputs(&self) -> &Map<String, Value> {
+        &self.inputs
+    }
+
     /// The run's id.
     pub fn id(&self) -> &str {
         &self.id
@@ -190,6 +195,15 @@ fn unsupported(steps: &[Step], errors: &mut Vec<Error>) {
             | Action::Set(_)
             | Action::Emit(_)
             | Action::Extract(_)
+            | Action::Click(_)
+            | Action::Fill(_)
+            | Action::Select(_)
+            | Action::Check(_)
+            | Action::Press(_)
+            | Action::Back(_)
+            | Action::Reload(_)
+            | Action::Wait(_)
+            | Action::Scroll(bot::Scroll { until: None, .. })
             | Action::Stop(_)
             | Action::Fail(_) => {}
             Action::Each(each) => unsupported(&each.steps, errors),
@@ -215,14 +229,14 @@ enum Flow {
 
 /// A run under way.
 pub(crate) struct Run<'r> {
-    plan: &'r Plan<'r>,
+    pub(crate) plan: &'r Plan<'r>,
     options: &'r Options,
-    page: &'r Page,
+    pub(crate) page: &'r Page,
     on_event: &'r mut (dyn FnMut(Event<'_>) -> Next + Send),
     pub(crate) row: Map<String, Value>,
     /// The declared fields of the row.
     pub(crate) fields: &'r IndexMap<String, Field>,
-    vars: Map<String, Value>,
+    pub(crate) vars: Map<String, Value>,
     last_navigation: Option<Instant>,
     /// The loops around the current step, outermost first: their ids and positions.
     loops: Vec<(&'r str, usize)>,
@@ -338,6 +352,53 @@ impl<'r> Run<'r> {
                 let id = &step.common.id.0;
                 return self.each(id, scopes, into.as_deref(), steps).await;
             }
+            Action::Click(bot::Click { at, button, js }) => {
+                let act = OnElement::Click {
+                    button: *button,
+                    js: *js,
+                };
+                self.on_element(at, act, step).await?;
+            }
+            Action::Fill(bot::Fill { at, value }) => {
+                let act = OnElement::Fill(self.text(value)?);
+                self.on_element(at, act, step).await?;
+            }
+            Action::Select(bot::Select {
+                at,
+                option,
+                closest,
+            }) => {
+                let act = OnElement::Select {
+                    option: self.text(option)?,
+                    closest: *closest,
+                };
+                self.on_element(at, act, step).await?;
+            }
+            Action::Check(bot::Check { at, checked }) => {
+                let act = OnElement::Check(self.setting(checked)?);
+                self.on_element(at, act, step).await?;
+            }
+            Action::Press(bot::Press { key, at }) => {
+                let key = self.text(key)?;
+                match at {
+                    Some(at) => self.on_element(at, OnElement::Press(key), step).await?,
+                    None => self.press(&key, step).await?,
+                }
+            }
+            Action::Scroll(bot::Scroll { at: Some(at), .. }) => {
+                self.on_element(at, OnElement::Scroll, step).await?;
+            }
+            Action::Back(_) => self.back(timeout(settings.navigation_timeout)).await?,
+            Action::Reload(_) => self.reload(timeout(settings.navigation_timeout)).await?,
+            Action::Wait(bot::Wait { r#for, ms }) => {
+                if let Some(condition) = r#for {
+                    self.wait_for(condition, timeout(settings.timeout)).await?;
+                }
+                if let Some(ms) = ms {
+                    let ms = self.setting(ms)?.into();
+                    tokio::time::sleep(Duration::from_millis(ms)).await;
+                }
+            }
             Action::Stop(bot::Stop { message }) => {
                 self.message = message.as_ref().map(|m| self.text(m)).transpose()?;
                 return Ok(Flow::Stop);
@@ -440,13 +501,14 @@ impl<'r> Run<'r> {
             .goto_with(url.as_str(), options)
             .await
             .map_err(|e| Error::from(e).fact("url", url.as_str()))?;
+        self.opened(response)
+    }
+
+    /// Goes on in a page that was just opened, unless its server answered with an error.
+    pub(crate) fn opened(&mut self, response: Option<Response>) -> Result<()> {
         // The current element went away with its page.
         self.scope = Scope::page(self.page);
-        if let Some(status) = response.map(|r| r.status()).filter(|status| *status >= 400) {
-            let message = format!("{url} answered with status {status}");
-            return Err(error(Code::HttpError, message).fact("status", status));
-        }
-        Ok(())
+        check_status(response)
     }
 
     fn emit(&mut self) -> Result<Flow> {
@@ -463,7 +525,7 @@ impl<'r> Run<'r> {
     }
 
     /// Waits until `selector` matches something (STP-2).
-    async fn find(
+    pub(crate) async fn find(
         &mut self,
         selector: &Selector,
         limit: usize,
@@ -549,7 +611,7 @@ impl<'r> Run<'r> {
             .map_err(Error::invalid_value)
     }
 
-    fn data(&self, data: &Data) -> Result<Value> {
+    pub(crate) fn data(&self, data: &Data) -> Result<Value> {
         Ok(match data {
             Data::Plain(value) => value.clone(),
             Data::Text(text) => match text.as_reference() {
@@ -572,6 +634,20 @@ impl<'r> Run<'r> {
     }
 }
 
+/// An error if the server answered with one.
+pub(crate) fn check_status(response: Option<Response>) -> Result<()> {
+    match response {
+        Some(response) if response.status() >= 400 => {
+            let (url, status) = (response.url(), response.status());
+            let message = format!("{url} answered with status {status}");
+            Err(Error::new(Code::HttpError, message)
+                .fact("url", url)
+                .fact("status", status))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// The selectors as they are written in the bot.
 pub(crate) fn written(selector: &Selector) -> Vec<String> {
     selector.0.iter().map(Text::to_string).collect()
@@ -579,7 +655,7 @@ pub(crate) fn written(selector: &Selector) -> Vec<String> {
 
 /// Spaces out attempts until a time has passed.
 pub(crate) struct Wait {
-    deadline: Instant,
+    pub(crate) deadline: Instant,
     pause: Duration,
 }
 
