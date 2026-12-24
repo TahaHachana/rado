@@ -54,13 +54,13 @@ async fn run(url: &str, steps: &Value, one_by_one: bool) -> (Vec<Value>, Vec<Val
             Event::Row { row, .. } => events.push(Value::Object(row.clone())),
             Event::Started(start) => steps_seen.push(without_times(start.to_json())),
             Event::Ended(end) => steps_seen.push(without_times(end.to_json())),
-            Event::Absorbed(error) => events.push(error.to_json()),
+            Event::Absorbed(error) => events.push(unexplained(error.to_json())),
             _ => {}
         }
         Next::Continue(())
     };
     let summary = plan.run(&page, &options, &mut on_event).await;
-    events.extend(summary.error.map(|error| error.to_json()));
+    events.extend(summary.error.map(|error| unexplained(error.to_json())));
     (events, steps_seen)
 }
 
@@ -68,7 +68,23 @@ fn without_times(mut event: Value) -> Value {
     let keys = event.as_object_mut().unwrap();
     keys.remove("at");
     keys.remove("ms");
+    if let Some(error) = keys.get_mut("error") {
+        *error = unexplained(error.take());
+    }
     event
+}
+
+/// An error without how far its selectors got. That is only looked for as long as there is time, so
+/// on a slow machine one of two runs may not say it.
+fn unexplained(mut error: Value) -> Value {
+    if let Some(facts) = error["facts"].as_object_mut() {
+        facts.remove("tried");
+    }
+    let message = error["message"].as_str().unwrap();
+    if let Some((what, _)) = message.split_once(" ms: ") {
+        error["message"] = format!("{what} ms").into();
+    }
+    error
 }
 
 #[tokio::test]
