@@ -48,3 +48,6 @@ jobs:
       - run: cargo test --workspace --all-features --locked
         env:
           RADO_CHROME: ${{ steps.chrome.outputs.chrome-path }}
+          # Ubuntu lets only a Chrome in its packaged path use the sandbox. The tests open
+          # only their own pages.
+          RADO_CHROMIUM_SANDBOX: 0

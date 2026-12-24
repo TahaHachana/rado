@@ -238,8 +238,7 @@ fn emit_domain(ctx: &Ctx<'_>, domain: &Domain) -> String {
     )
     .unwrap();
     writeln!(e.out).unwrap();
-    writeln!(e.out, "use serde::{{Deserialize, Serialize}};").unwrap();
-    writeln!(e.out).unwrap();
+    let imports_at = e.out.len();
 
     for def in &domain.types {
         e.emit_type(def);
@@ -305,6 +304,11 @@ fn emit_domain(ctx: &Ctx<'_>, domain: &Domain) -> String {
     let enums = std::mem::take(&mut e.inline_enums);
     for (name, values) in enums {
         e.emit_enum(&name, None, false, false, &values);
+    }
+    // A domain kept only for a type alias or two derives nothing.
+    if e.out[imports_at..].contains("#[derive(") {
+        e.out
+            .insert_str(imports_at, "use serde::{Deserialize, Serialize};\n\n");
     }
     e.out
 }

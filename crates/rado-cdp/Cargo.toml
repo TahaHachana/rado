@@ -11,9 +11,25 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+async-trait = { workspace = true }
+base64 = { workspace = true }
+bitflags = { workspace = true }
+futures = { workspace = true }
+regex = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-tungstenite = { workspace = true }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 
 [features]
+# A fake browser connection, for testing code built on this crate without Chrome.
+testing = []
 # Enables the tests that drive a real Chrome.
 integration = []

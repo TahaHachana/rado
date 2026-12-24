@@ -24,8 +24,6 @@ pub mod emulation;
 /// A domain for letting clients substitute browser's network layer with client code.
 pub mod fetch;
 pub mod input;
-/// **Experimental.**
-pub mod inspector;
 /// Input/Output operations for streams produced by DevTools.
 pub mod io;
 /// Network domain allows tracking network activities of the page. It exposes information about http,

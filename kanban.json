@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T13:27:03.097640578Z",
+    "saved_at": "2026-12-24T13:40:58.682387618Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -79,10 +79,10 @@
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
         "created_at": "2026-12-24T13:11:28.555053788Z",
-        "description": "Spec: ARC-4, ARC-5, ARC-6, SAF-5\nAfter: Copy the CDP types and their generator from agito\n\nTake the modules listed in spec section 1, with their page scripts and tests. Cut the links from page, context and locator to coverage, accessibility, video, plugin and tracing.\n\nFix the endpoint bug: `get` in launch/endpoint.rs reads to end of stream, but Chrome 159 keeps the connection open. Stop after Content-Length.\n\nDone when: the copied tests pass on real Chrome, connecting to an http:// debugging address works, and launching uses a temporary profile that is removed afterwards.",
+        "description": "Spec: ARC-4, ARC-5, ARC-6, SAF-5, SAF-6\nAfter: Copy the CDP types and their generator from agito\n\nTake the modules listed in spec section 1, with their page scripts and tests. Cut the links from page, context and locator to coverage, accessibility, video, plugin and tracing.\n\nFix the endpoint bug: `get` in launch/endpoint.rs reads to end of stream, but Chrome 159 keeps the connection open. Stop after Content-Length.\n\nDone when: the copied tests pass on real Chrome, connecting to an http:// debugging address works, launching uses a temporary profile that is removed afterwards, and Chrome runs with its sandbox on unless RADO_CHROMIUM_SANDBOX=0.",
         "due_date": null,
         "id": "fe2bb68c-2250-4a0f-a71e-73a2c3ada3e8",
         "labels": [
@@ -95,9 +95,9 @@
         "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "Todo",
+        "status": "InProgress",
         "title": "Copy and trim the browser driver from agito",
-        "updated_at": "2026-12-24T13:11:28.555053788Z"
+        "updated_at": "2026-12-24T13:40:58.682243414Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

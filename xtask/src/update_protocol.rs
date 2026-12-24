@@ -218,9 +218,9 @@ impl Diff {
     }
 }
 
-/// Compares two protocol documents domain by domain. Unlike Motus, which listed only added and
-/// removed commands and events, this also reports types, and items whose definition changed,
-/// since those are what change the generated code.
+/// Compares two protocol documents domain by domain. Besides added and
+/// removed commands and events, this reports types, and items whose definition changed, since
+/// those are what change the generated code.
 pub fn diff(old: &Value, new: &Value) -> Diff {
     let (old, new) = (domains(old), domains(new));
     let mut diff = Diff {

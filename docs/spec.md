@@ -303,6 +303,8 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 - **SAF-3 (M1)** `goto` and `visit` open only `http` and `https`, unless `--allow-file` is given.
 - **SAF-4 (M4)** The editor listens on the local machine only, and requires a per-session token.
 - **SAF-5 (M1)** Each run uses a fresh, temporary browser profile unless `--profile` or `--connect` is given.
+- **SAF-6 (M1)** Chrome runs with its sandbox on, since bots open arbitrary websites. `RADO_CHROMIUM_SANDBOX=0` turns it
+  off for machines that cannot start it, such as some containers and CI. (agito has it off by default.)
 
 ## 10. Milestones
 
