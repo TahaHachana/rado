@@ -360,11 +360,15 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   is of what the window shows; the HTML has no iframes or shadow roots. A page that does not answer is given up after 3
   seconds for each file, and keeping a page does not count in the step's `ms`.
 - **TRC-4 (M2)** `rado trace [run]` shows a run as a tree. The run is an id, the start of one, or a folder, and by default the
-  latest. Of a long loop it shows the first 3 iterations and those with errors, and says how many it left out.
-  - `--step id`, `--at position`, `--failed` and `--row n` show only what they name, with the steps around it. `--row` shows
-    the steps that filled that row.
+  latest. Of a long loop it shows the first 3 iterations and the first 10 more with errors, and says how many it left out.
+  - `--step id`, `--at position`, `--failed` and `--row n` show only the steps they name, all of them, inside the steps
+    around them. `--at` can leave out outer loops: `books[4]`. `--row` shows the steps that filled that row, and for each field the
+    step and selector it came from. Together, they show the steps that fit all.
   - `--event n` shows all about one event, and where its files are. `--list` lists the runs.
-  - `--json` prints the events, one per line.
+  - `--json` prints the events, one per line; with the options above, only those of the steps they name.
+
+  Control characters in texts from pages are never printed, here or by `rado run`, since they could change what a
+  terminal shows.
 - **TRC-5 (M2)** When a run ends, older runs of the same bot file are deleted, but for the last 20 (`--keep n`). Only folders
   that rado made are deleted, and never one of a run that may still be going: one without an end
   in its summary, that wrote something in the last day. Bots from standard input go by their name.

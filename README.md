@@ -9,6 +9,7 @@ rado run books.json
 
 Rows go to standard output, one JSON object per line, or to a file with `--out rows.csv`. Other commands:
 
+- `rado trace` shows what happened in the last run, and `rado trace --row 5` where a row came from
 - `rado check bot.json` finds mistakes in a bot without running it
 - `rado fmt bot.json` formats it
 - `rado steps` lists the steps, and `rado steps click` explains one

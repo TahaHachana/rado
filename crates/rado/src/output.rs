@@ -19,6 +19,12 @@ pub fn print(text: std::fmt::Arguments<'_>) {
     }
 }
 
+/// A text without control characters. Those of a web page could otherwise reach the terminal, and
+/// change what it shows.
+pub fn clean(text: &str) -> String {
+    text.replace(char::is_control, " ")
+}
+
 /// Where rows go, and in which format.
 pub enum Output {
     /// JSON Lines.

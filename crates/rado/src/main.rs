@@ -4,6 +4,7 @@ mod file;
 mod output;
 mod run;
 mod steps;
+mod trace;
 
 use std::process::ExitCode;
 
@@ -22,6 +23,8 @@ struct Cli {
 enum Command {
     /// Run a bot.
     Run(run::Args),
+    /// Show what happened in a run.
+    Trace(trace::Args),
     /// Report everything wrong with a bot, without running it.
     Check(file::Args),
     /// Write a bot in canonical form.
@@ -44,6 +47,7 @@ const INVALID: u8 = 2;
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Run(args) => run::run(args),
+        Command::Trace(args) => Ok(trace::run(&args)),
         Command::Check(bot) => check(&bot),
         Command::Fmt { bot, check } => fmt(&bot, check),
         Command::Schema => {

@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T16:38:56.175556529Z",
+    "saved_at": "2026-12-24T16:44:29.999421433Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -101,6 +101,30 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 25,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T15:55:41.639935145Z",
+        "description": "Spec: TRC-4, AGT-1\nAfter: Write the trace of a run; Keep the page at errors\n\nShow a run as a tree, with --step, --at, --failed, --row, --event, --list and --json. Long loops are shortened. Unfinished runs can be read too.\n\nDone when: tests cover each filter, a row is traced back to the steps that filled it, and the tree of a run with 1,000 rows fits on a screen or two.",
+        "due_date": null,
+        "id": "cba26161-80fa-44ab-8273-47aa43b4c12c",
+        "labels": [
+          "M2",
+          "trace",
+          "cli"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Add rado trace",
+        "updated_at": "2026-12-24T16:44:29.999347137Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.464560785Z",
@@ -168,30 +192,6 @@
         "status": "Done",
         "title": "Validate bots: rado check",
         "updated_at": "2026-12-24T14:04:27.190069912Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 25,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T15:55:41.639935145Z",
-        "description": "Spec: TRC-4, AGT-1\nAfter: Write the trace of a run; Keep the page at errors\n\nShow a run as a tree, with --step, --at, --failed, --row, --event, --list and --json. Long loops are shortened. Unfinished runs can be read too.\n\nDone when: tests cover each filter, a row is traced back to the steps that filled it, and the tree of a run with 1,000 rows fits on a screen or two.",
-        "due_date": null,
-        "id": "cba26161-80fa-44ab-8273-47aa43b4c12c",
-        "labels": [
-          "M2",
-          "trace",
-          "cli"
-        ],
-        "points": null,
-        "position": 4,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Add rado trace",
-        "updated_at": "2026-12-24T15:55:41.639935145Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

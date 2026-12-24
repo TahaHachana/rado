@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::file;
-use crate::output::Output;
+use crate::output::{Output, clean};
 
 /// The exit code for a run that failed.
 const FAILED: u8 = 1;
@@ -346,7 +346,7 @@ impl Report {
         } else {
             ""
         };
-        eprintln!("{clear}{line}");
+        eprintln!("{clear}{}", clean(line));
     }
 
     fn warn(&mut self, message: &str) {

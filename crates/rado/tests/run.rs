@@ -256,21 +256,18 @@ async fn run_5_an_interrupted_run_ends_cleanly() {
     let base = common::serve(&[("/", 200, LIST), ("/slow", 200, LIST)]).await;
     let mut steps = emit_all();
     // The server never answers in time, so the run would take long.
-    let slow = json!({ "id": "slow", "do": "goto", "url": "/slow", "retry": 1000 });
+    let slow = json!({ "id": "slow", "do": "goto", "url": "/slow", "timeout": 200, "retry": 1000 });
     steps.as_array_mut().unwrap().push(slow);
-    let mut bot = bot(&base, steps);
-    bot["settings"] = json!({ "navigationTimeout": 200 });
-    let file = folder.write("bot.json", &bot);
+    let file = folder.write("bot.json", &bot(&base, steps));
 
     for signal in ["-INT", "-TERM"] {
         let mut child = start(&[&file, "--json"]);
         let pid = child.id().unwrap();
         let mut rows = BufReader::new(child.stdout.take().unwrap()).lines();
-        let row = rows
-            .next_line()
-            .await
-            .unwrap()
-            .expect("rows are not held back");
+        let Some(row) = rows.next_line().await.unwrap() else {
+            let out = child.wait_with_output().await.unwrap();
+            panic!("no row: {}", String::from_utf8_lossy(&out.stderr));
+        };
         assert!(row.starts_with("{\"i\":0"), "{row}");
         let profiles = || {
             let prefix = format!("rado-profile-{pid}-");
@@ -569,6 +566,9 @@ async fn trc_1_a_killed_run_can_be_read() {
     assert_eq!(lines(&read("rows.jsonl")).len(), 1);
     let summary: Value = serde_json::from_str(&read("summary.json")).unwrap();
     assert_eq!(summary.get("ok"), None);
+    let (_, tree) = trace(&folder, &[]).await;
+    assert!(tree.contains("test: did not end\n"), "{tree}");
+    assert!(tree.contains("items (each) #2  did not end"), "{tree}");
 
     // It could not remove its profile.
     let profile = format!("rado-profile-{pid}-");
@@ -729,4 +729,130 @@ async fn saf_1_no_screenshot_while_a_secret_is_on_the_page() {
         assert_eq!(event["files"]["screenshot"].is_string(), shown, "{event}");
         assert_eq!(event["noScreenshot"].is_string(), !shown, "{event}");
     }
+}
+
+/// Runs `rado trace` in `folder`. Returns the exit code and what it printed.
+async fn trace(folder: &Folder, args: &[&str]) -> (i32, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_rado"))
+        .current_dir(&folder.0)
+        .arg("trace")
+        .args(args)
+        .output()
+        .await
+        .unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    (
+        out.status.code().unwrap(),
+        text(out.stdout) + &text(out.stderr),
+    )
+}
+
+/// The steps in a tree, with their indents and without what they did.
+fn outline(tree: &str) -> Vec<String> {
+    let lines = tree
+        .lines()
+        .filter(|l| l.contains(") #") || l.trim().starts_with(['[', '.']));
+    lines
+        .map(|l| l.split(" (").next().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trc_4_a_run_is_shown_as_a_tree() {
+    let folder = Folder::new("tree");
+    // Two of 1,000 items have no price, and one tries to change the terminal.
+    let items = (0..1000).map(|i| match i {
+        500 | 700 => format!("<li><i>{i}</i>"),
+        _ => format!("<li><i>{i}\u{1b}]0;x\u{7}</i><b>{i}.5</b>"),
+    });
+    let base = common::serve(&[("/", 200, &items.collect::<String>())]).await;
+    let mut bot = bot(&base, json!([]));
+    bot["output"] = json!({ "name": { "type": "string" }, "price": { "type": "number" } });
+    bot["settings"] = json!({ "timeout": 50 });
+    bot["steps"][1]["steps"] = json!([
+        { "id": "name", "do": "extract", "fields": { "name": { "at": "i" } } },
+        { "id": "price", "do": "extract", "onError": "skip", "fields": { "price": { "at": "b" } } },
+        { "id": "save", "do": "emit" },
+    ]);
+    let file = folder.write("bot.json", &bot);
+    let (code, _, err) = rado(&[&file, "--trace", "basic"]).await;
+    assert_eq!(code, 0, "{err}");
+
+    let (code, tree) = trace(&folder, &[]).await;
+    assert_eq!(code, 0, "{tree}");
+    assert!(
+        tree.lines()
+            .next()
+            .unwrap()
+            .contains("test: ok, 998 rows, 2 errors passed over")
+    );
+    assert!(
+        !tree.contains('\u{1b}') && !tree.contains('\u{7}'),
+        "{tree}"
+    );
+    let iteration = |i: usize, steps: &[&str]| {
+        let mut lines = vec![format!("  [{i}]")];
+        lines.extend(steps.iter().map(|id| format!("    {id}")));
+        lines
+    };
+    let all = ["name", "price", "save"];
+    let expected = [
+        vec!["open".into(), "items".into()],
+        iteration(0, &all),
+        iteration(1, &all),
+        iteration(2, &all),
+        vec!["  ... 497 more".into()],
+        iteration(500, &all[..2]),
+        vec!["  ... 199 more".into()],
+        iteration(700, &all[..2]),
+        vec!["  ... 299 more".into()],
+    ];
+    assert_eq!(outline(&tree), expected.concat(), "{tree}");
+    assert!(
+        tree.contains("ABSORBED: price: nothing matched b within 50 ms"),
+        "{tree}"
+    );
+
+    let (_, failed) = trace(&folder, &["--failed"]).await;
+    let expected = ["items", "  [500]", "    price", "  [700]", "    price"];
+    assert_eq!(outline(&failed), expected, "{failed}");
+    let (_, at) = trace(&folder, &["--at", "items[40]", "--step", "price"]).await;
+    assert_eq!(outline(&at), ["items", "  [40]", "    price"], "{at}");
+    // The 501st item gave no row.
+    let (_, row) = trace(&folder, &["--row", "501"]).await;
+    let expected = ["items", "  [501]", "    name", "    price", "    save"];
+    assert_eq!(outline(&row), expected, "{row}");
+    assert!(row.contains("\n  price: 501.5  from price #"), "{row}");
+    let (_, none) = trace(&folder, &["--step", "nothing"]).await;
+    assert!(none.ends_with("no step is like that\n"), "{none}");
+
+    // For programs.
+    let (_, json) = trace(&folder, &["--row", "501", "--json"]).await;
+    let kinds: Vec<_> = lines(&json).iter().map(|e| e["event"].clone()).collect();
+    assert_eq!(Value::from(kinds), json!(["step", "step", "row", "step"]));
+    let (_, json) = trace(&folder, &["--failed", "--json"]).await;
+    let n = lines(&json)[0]["n"].to_string();
+    let (_, event) = trace(&folder, &["--event", &n]).await;
+    assert!(event.contains("\"code\": \"not_found\""), "{event}");
+    let picture = event.lines().find(|line| line.ends_with(".png")).unwrap();
+    assert!(folder.0.join(picture.trim()).is_file(), "{event}");
+    let (_, json) = trace(&folder, &["--list", "--json"]).await;
+    let id = lines(&json)[0]["run"].as_str().unwrap().to_owned();
+
+    // A run by the start of its id, or its folder.
+    for run in [&id[..10], &format!(".rado/runs/{id}")] {
+        assert_eq!(trace(&folder, &[run]).await, (0, tree.clone()));
+    }
+    let (_, list) = trace(&folder, &["--list"]).await;
+    assert!(
+        list.starts_with(&format!("{id}  test: ok, 998 rows")),
+        "{list}"
+    );
+    for wrong in [&["x"][..], &["--row", "999"], &["--event", "99999"]] {
+        let (code, message) = trace(&folder, wrong).await;
+        assert_eq!(code, 2, "{message}");
+        assert!(message.starts_with("error: "), "{message}");
+    }
+    let (code, message) = trace(&folder, &["x", "--json"]).await;
+    assert_eq!((code, &lines(&message)[0]["ok"]), (2, &json!(false)));
 }
