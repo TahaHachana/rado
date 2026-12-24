@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T17:31:41.514744804Z",
+    "saved_at": "2026-12-24T17:43:56.098504490Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,26 +55,26 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 29,
+        "card_number": 30,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
-        "created_at": "2026-12-24T15:55:41.673626284Z",
-        "description": "Spec: section 10, M2 \"Done when\"\nAfter: all other M2 cards\n\nBreak a selector in one of the example bots. Find the cause from the trace alone, then fix it in a debug session without a restart, and save it. Keep this as a test and as a short guide in the examples. Extend the test that every requirement is named by a test to M2.\n\nDone when: that test passes in CI, and every M2 requirement ID is named by a test.",
+        "created_at": "2026-12-24T17:38:40.714362632Z",
+        "description": "Spec: AGT-3, AGT-7\nAfter: Accept milestone 2 with a broken bot\n\nNew crate rado-mcp and the command `rado mcp`, over standard input and output. The tools steps and check, and the rule that bot files are only read and written in one folder.\n\nDone when: a test client lists the tools and calls both, and paths outside the folder are refused, also through links.",
         "due_date": null,
-        "id": "652007ca-965c-4152-b8c4-da858fe4163a",
+        "id": "ccb6e000-d443-4579-8228-5da0ad17edc0",
         "labels": [
-          "M2",
-          "acceptance"
+          "M3",
+          "mcp"
         ],
         "points": null,
         "position": 0,
         "prefix": "task",
-        "priority": "Medium",
+        "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
         "status": "InProgress",
-        "title": "Accept milestone 2 with a broken bot",
-        "updated_at": "2026-12-24T17:31:41.514599482Z"
+        "title": "Start the MCP server with steps and check",
+        "updated_at": "2026-12-24T17:43:56.098415868Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -101,6 +101,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 31,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T17:38:40.728925823Z",
+        "description": "Spec: AGT-3, AGT-5, AGT-7, AGT-8\nAfter: Start the MCP server with steps and check\n\nThe tools run and results. Rows and events are paged, secret inputs come from the environment only, long runs are answered within 30 seconds, and cancelling a call ends the run.\n\nDone when: tests cover a run of 1,000 rows read page by page, a refused secret, a run longer than 30 seconds and a cancelled one that leaves no Chrome behind.",
+        "due_date": null,
+        "id": "c4b7fee5-0cb6-47bc-a470-7d4fbe8a18ee",
+        "labels": [
+          "M3",
+          "mcp"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Run bots and page through results over MCP",
+        "updated_at": "2026-12-24T17:38:40.728925823Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.464560785Z",
@@ -124,6 +147,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 32,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T17:38:40.738373896Z",
+        "description": "Spec: AGT-4, AGT-5\n\nIn rado-run, for a paused run: headings, text, links, buttons, fields and lists, each with a selector that matches only it. Elements that repeat become one group with a selector for all.\n\nDone when: on every example page and several awkward ones, each suggested selector matches exactly what it was suggested for, and the tree of a page with 1,000 items stays within the limit.",
+        "due_date": null,
+        "id": "a833db1c-2059-4b66-b3ad-4030a5be90d3",
+        "labels": [
+          "M3",
+          "runner"
+        ],
+        "points": null,
+        "position": 2,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Show a page as a compact tree",
+        "updated_at": "2026-12-24T17:38:40.738373896Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 4,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:00:25.064088347Z",
@@ -144,6 +190,30 @@
         "status": "Done",
         "title": "Define the bot format and step definitions",
         "updated_at": "2026-12-24T14:00:25.064088302Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 33,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T17:38:40.744427298Z",
+        "description": "Spec: AGT-3, AGT-8, AGT-9\nAfter: Run bots and page through results over MCP; Show a page as a compact tree\n\nThe tools open, debug, look and close. A session starts with a bot file or only a URL. All debug commands use the names and parameters of `rado debug --json`.\n\nDone when: a test client mends a broken bot and saves it, explores a page from a URL, and idle, extra and abandoned sessions leave no Chrome behind.",
+        "due_date": null,
+        "id": "71fa6508-36c6-4b6d-bdb8-d32be6777ffa",
+        "labels": [
+          "M3",
+          "mcp",
+          "debug"
+        ],
+        "points": null,
+        "position": 3,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Debug sessions over MCP",
+        "updated_at": "2026-12-24T17:38:40.744427298Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -171,6 +241,30 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 34,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T17:38:40.753523490Z",
+        "description": "Spec: AGT-6\nAfter: Debug sessions over MCP\n\nText from pages is kept apart from what rado says itself, in the results of all tools and in errors.\n\nDone when: a page with instructions for agents in its text, attributes, URL, title and console is run, looked at and debugged, and all of it is only ever inside the marked parts, also when it contains the marks.",
+        "due_date": null,
+        "id": "049676f1-b394-41cb-acdf-4221ee1dd673",
+        "labels": [
+          "M3",
+          "mcp",
+          "security"
+        ],
+        "points": null,
+        "position": 4,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Mark page text as untrusted",
+        "updated_at": "2026-12-24T17:38:40.753523490Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 6,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:11:11.588444260Z",
@@ -192,6 +286,29 @@
         "status": "Done",
         "title": "Add rado fmt, rado schema and rado steps",
         "updated_at": "2026-12-24T14:11:11.588444097Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 35,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T17:38:40.762306001Z",
+        "description": "Spec: section 10, M3 \"Done when\"\nAfter: all other M3 cards\n\nAn agent that has only rado's tools builds a list/detail bot for a site it has not seen. Write down where it got stuck and mend that. Add a guide for connecting an agent. Extend the test that every requirement is named by a test to M3.\n\nDone when: the bot gives the right rows, and every M3 requirement ID is named by a test.",
+        "due_date": null,
+        "id": "1bbe6a23-1ed7-48ea-859c-08a9d8b08749",
+        "labels": [
+          "M3",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 5,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Accept milestone 3 with an agent",
+        "updated_at": "2026-12-24T17:38:40.762306001Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -701,6 +818,29 @@
         "status": "Done",
         "title": "Add rado debug",
         "updated_at": "2026-12-24T17:31:41.506223308Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 29,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T17:38:25.106186044Z",
+        "created_at": "2026-12-24T15:55:41.673626284Z",
+        "description": "Spec: section 10, M2 \"Done when\"\nAfter: all other M2 cards\n\nBreak a selector in one of the example bots. Find the cause from the trace alone, then fix it in a debug session without a restart, and save it. Keep this as a test and as a short guide in the examples. Extend the test that every requirement is named by a test to M2.\n\nDone when: that test passes in CI, and every M2 requirement ID is named by a test.",
+        "due_date": null,
+        "id": "652007ca-965c-4152-b8c4-da858fe4163a",
+        "labels": [
+          "M2",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 28,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Accept milestone 2 with a broken bot",
+        "updated_at": "2026-12-24T17:38:25.106185885Z"
       }
     ],
     "columns": [
@@ -749,7 +889,7 @@
     "labels": [],
     "prefixes": [
       {
-        "card_counter": 29,
+        "card_counter": 35,
         "name": "task",
         "sprint_counter": 0
       }

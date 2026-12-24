@@ -427,11 +427,33 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 
 - **AGT-1 (M1)** Every command that prints for people also accepts `--json`, with errors in the ERR-1 form.
 - **AGT-2 (M1)** `rado steps` and `rado steps <name>` document the step types, so an agent can write a bot without other sources.
-- **AGT-3 (M3)** `rado mcp` provides tools to: list step types, validate, run, control a debug session, inspect the page, test a
-  selector, and query traces.
-- **AGT-4 (M3)** Page inspection returns a compact tree with a suggested selector per element, not raw HTML.
-- **AGT-5 (M3)** Tool results are small by default and say how to get more. Rows and events are paged.
-- **AGT-6 (M3)** Text from web pages is marked as untrusted content in tool results.
+- **AGT-3 (M3)** `rado mcp` is an MCP server on standard input and output. It has few tools, since each one costs an agent
+  attention:
+
+  | Tool | Does |
+  |---|---|
+  | `steps` | Documents the step types, as AGT-2 |
+  | `check` | Reports everything wrong with a bot, given as a file or as JSON |
+  | `run` | Runs a bot file, and returns how it went, the first rows and the run's id |
+  | `results` | Pages through the rows of a run, or its events with the filters of `rado trace` (TRC-4) |
+  | `open` | Starts a debug session with a bot file, or with only a URL to explore a site. Returns where it is paused |
+  | `debug` | Gives a session one command of section 6, with the same names and parameters, and returns where it pauses next |
+  | `look` | Shows the page of a paused session (AGT-4) |
+  | `close` | Ends a session and its browser |
+
+- **AGT-4 (M3)** `look` returns a compact tree, not raw HTML: headings, text, links, buttons, fields, and lists.
+  - Each element has a selector that matches only it, and is likely to last: by id, name, role or class, rather than by position.
+  - Elements that repeat are shown as one group, with a selector for all, how many there are, and the first in full. That is what `each` needs.
+  - `selector` shows one part of the page in more depth. Hidden elements are left out, and counted.
+- **AGT-5 (M3)** Tool results are small by default and say how to get more. Rows, events and `look` stop at about 8,000 characters, with
+  what to ask for next.
+- **AGT-6 (M3)** Text from web pages is marked as untrusted content in tool results. It is kept apart from what rado says itself, also in errors.
+- **AGT-7 (M3)** The server reads and writes bot files only in the folder it was started in, or the one of `--dir`. `file:` URLs are never
+  opened. Secret inputs come from the environment only (SAF-1): a tool that is given one refuses, and names the variable.
+- **AGT-8 (M3)** A tool answers within 30 seconds. If a bot still runs then, the answer says so, and `debug` with `wait` goes on waiting. Cancelling a call to
+  `run` ends the run.
+- **AGT-9 (M3)** At most 4 sessions are open at a time. One that is not used for 10 minutes is closed, and all are when the client goes away. Edits that
+  were not saved are given in the answer to `close`.
 
 ## 8. Editor
 
