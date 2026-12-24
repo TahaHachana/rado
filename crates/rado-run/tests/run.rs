@@ -60,7 +60,7 @@ async fn run_with(steps: Value, base: &str, options: Options) -> Ran {
     let page = common::page().await.unwrap();
     let (mut rows, mut absorbed) = (Vec::new(), Vec::new());
     let mut on_event = |event: Event<'_>| match event {
-        Event::Row(row) => {
+        Event::Row { row, .. } => {
             rows.push(Value::Object(row.clone()));
             Next::Continue(())
         }

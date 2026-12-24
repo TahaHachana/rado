@@ -66,7 +66,11 @@ impl Run<'_> {
         let function = format!(
             "async function(input, row, vars) {{ const el = this === document ? null : this; const code = {inner}; {end};\n//# sourceURL={NAME}\n}}"
         );
-        let args = [json!(self.plan.inputs()), json!(self.row), json!(self.vars)];
+        let args = [
+            json!(self.plan.inputs()),
+            json!(*self.row),
+            json!(self.vars),
+        ];
         scope.call(&function, &args).await.map_err(with_line)
     }
 

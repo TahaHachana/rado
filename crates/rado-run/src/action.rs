@@ -98,8 +98,9 @@ impl Run<'_> {
                 .await?;
             if !frame.is_detached() && frame.document_id() != document {
                 if self.scope.frame == frame {
-                    self.start_in(frame);
+                    self.start_in(frame.clone());
                 }
+                self.note("url", frame.url());
                 check_status(response)?;
             }
         }

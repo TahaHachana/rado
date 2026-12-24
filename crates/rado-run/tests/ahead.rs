@@ -21,8 +21,8 @@ fn page() -> String {
     format!("<h1>Shop</h1><ul>{}</ul>", rows.collect::<String>())
 }
 
-/// Everything a run reports.
-async fn run(url: &str, steps: &Value, one_by_one: bool) -> Vec<Value> {
+/// Everything a run reports: its rows and errors, and its steps.
+async fn run(url: &str, steps: &Value, one_by_one: bool) -> (Vec<Value>, Vec<Value>) {
     let bot = json!({
         "rado": 1,
         "name": "test",
@@ -48,9 +48,12 @@ async fn run(url: &str, steps: &Value, one_by_one: bool) -> Vec<Value> {
         ..Default::default()
     };
     let mut events = Vec::new();
+    let mut steps_seen = Vec::new();
     let mut on_event = |event: Event<'_>| {
         match event {
-            Event::Row(row) => events.push(Value::Object(row.clone())),
+            Event::Row { row, .. } => events.push(Value::Object(row.clone())),
+            Event::Started(start) => steps_seen.push(without_times(start.to_json())),
+            Event::Ended(end) => steps_seen.push(without_times(end.to_json())),
             Event::Absorbed(error) => events.push(error.to_json()),
             _ => {}
         }
@@ -58,7 +61,14 @@ async fn run(url: &str, steps: &Value, one_by_one: bool) -> Vec<Value> {
     };
     let summary = plan.run(&page, &options, &mut on_event).await;
     events.extend(summary.error.map(|error| error.to_json()));
-    events
+    (events, steps_seen)
+}
+
+fn without_times(mut event: Value) -> Value {
+    let keys = event.as_object_mut().unwrap();
+    keys.remove("at");
+    keys.remove("ms");
+    event
 }
 
 #[tokio::test]
@@ -146,7 +156,8 @@ async fn perf_2_reading_ahead_changes_nothing() {
         })
         .collect();
     for task in runs {
-        let (path, steps, count, ahead, one_by_one) = task.await.unwrap();
+        let (path, steps, count, (ahead, steps_ahead), (one_by_one, steps_one_by_one)) =
+            task.await.unwrap();
         if path == "/late" {
             assert_eq!(ahead[57]["price"], "late");
             assert_eq!(ahead[58]["name"], "changed");
@@ -156,5 +167,7 @@ async fn perf_2_reading_ahead_changes_nothing() {
             assert_eq!(a, b, "{steps}");
         }
         assert_eq!(ahead.len(), one_by_one.len(), "{steps}");
+        assert!(steps_ahead.len() > count, "{steps}");
+        assert!(steps_ahead == steps_one_by_one, "{steps}");
     }
 }

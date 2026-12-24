@@ -41,7 +41,7 @@ async fn run(routes: &[(&str, u16, &str)], steps: Value) -> Result<Vec<Value>, E
     let page = common::page().await.unwrap();
     let mut rows = Vec::new();
     let mut on_event = |event: Event<'_>| {
-        if let Event::Row(row) = event {
+        if let Event::Row { row, .. } = event {
             rows.push(Value::Object(row.clone()));
         }
         Next::Continue(())

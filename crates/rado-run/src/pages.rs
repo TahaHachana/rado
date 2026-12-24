@@ -10,7 +10,8 @@ use tokio::time::Instant;
 
 use crate::action::OnElement;
 use crate::error::Error;
-use crate::run::{Event, Flow, Next, Result, Run};
+use crate::event::Event;
+use crate::run::{Flow, Next, Result, Run};
 use crate::select::{self, Scope};
 
 /// How often a page is looked at.
@@ -193,6 +194,8 @@ impl<'r> Run<'r> {
     }
 
     fn ended(&mut self, step: &Step, reason: LoopEnd, times: usize) -> Flow {
+        self.note("end", reason.name());
+        self.note("times", times);
         let event = Event::LoopEnded {
             step: &step.common.id.0,
             position: &self.position(),

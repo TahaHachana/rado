@@ -36,7 +36,7 @@ async fn run(routes: &[(&str, u16, &str)], steps: Value) -> Ran {
     let (mut rows, mut ends) = (Vec::new(), Vec::new());
     let mut on_event = |event: Event<'_>| {
         match event {
-            Event::Row(row) => rows.push(row["a"].clone()),
+            Event::Row { row, .. } => rows.push(row["a"].clone()),
             Event::LoopEnded { reason, times, .. } => ends.push((reason, times)),
             _ => {}
         }

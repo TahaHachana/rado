@@ -339,16 +339,20 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 
   `.rado` ignores itself in git. Events are on disk within a second, so a killed run can still be read. If the trace
   cannot be written, the run goes on and a warning says so.
-- **TRC-2 (M2)** Each step that runs is one event, written when it ends, with:
+- **TRC-2 (M2)** Each step that runs is one event, written when it ends:
   - `n`, its number in the order steps started, `parent`, the number of the step it is in, `step`, `do` and `position`
     (`pages[1].books[4]`)
-  - `at`, in milliseconds from the start of the run, `ms`, `outcome` (`ok`, `failed`, `absorbed`, `stopped`, `skipped`) and `attempts`
-    if there were several
-  - `facts`: the selector that matched and how many elements it found, the page's URL, the values read or written,
-    why a loop ended, and for a failure the error in the ERR-1 form
+  - `at`, in milliseconds from the start of the run, `ms`, and `attempts` if there were several
+  - `outcome`: `ok`; `failed`; `absorbed`, if its `onError` let the run go on; `skipped`, if a step in it ended the
+    iteration; `stopped`, if the run ended there without failing
+  - `facts`, what it did: `selector`, the one that matched, and how many elements it `matched`, for `extract` in `fields`; the `url`
+    of a page that the step opened; the values read, written or set; `times` and the `end` reason of a loop; whether an
+    `if` `holds`; which `alternative` of `try` worked, from 0; the `number` of a row
+  - `error`, in the ERR-1 form
 
   A step that holds others also has a line when it starts (`"event": "start"`), so that an unfinished run shows where it was.
-  A row has a line with its number and, for each field, the event that set it. Texts in events are cut at 200 characters.
+  A row has a line with its number and, for each field, the events that set it. Values in events are cut: texts at 200
+  characters, and lists at 20 items.
 - **TRC-3 (M2)** Levels, with `--trace`: `off`, `basic` (default: all events, and files at errors) and `full` (files after
   every step). The files are a screenshot, the page's HTML, and its last 50 requests and console messages. They are taken
   when a step has no attempts left, before anything else changes the page. A step that keeps failing gets files for its first 10

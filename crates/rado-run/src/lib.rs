@@ -8,6 +8,7 @@ mod clean;
 mod condition;
 mod convert;
 mod error;
+mod event;
 mod extract;
 mod pages;
 mod place;
@@ -18,6 +19,7 @@ pub mod select;
 
 pub use browser::{Session, SessionOptions};
 pub use error::{Code, Error};
+pub use event::{Event, Outcome, StepEnd, StepStart};
 pub use pages::LoopEnd;
-pub use run::{Event, Next, Options, Plan, Summary};
+pub use run::{Next, Options, Plan, Summary};
 pub use secret::{read_secrets, variable as secret_variable};

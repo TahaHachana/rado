@@ -182,7 +182,7 @@ async fn execute(args: &Args, plan: &Plan<'_>, output: &mut Output) -> u8 {
     };
     let mut on_event = |event: Event<'_>| {
         match event {
-            Event::Row(row) => {
+            Event::Row { row, .. } => {
                 if let Err(e) = output.row(row) {
                     write_error = Some(e);
                     return Next::Break(());

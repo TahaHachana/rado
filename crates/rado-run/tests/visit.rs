@@ -51,7 +51,7 @@ async fn run(settings: Value, steps: Value) -> Ran {
     let (mut rows, mut absorbed) = (Vec::new(), Vec::new());
     let mut on_event = |event: Event<'_>| {
         match event {
-            Event::Row(row) => rows.push(Value::Object(row.clone())),
+            Event::Row { row, .. } => rows.push(Value::Object(row.clone())),
             Event::Absorbed(error) => absorbed.push(error.code),
             _ => {}
         }

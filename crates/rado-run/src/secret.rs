@@ -83,6 +83,10 @@ impl Secrets {
         Self(forms)
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub fn mask(&self, text: &str) -> String {
         let mut text = Cow::from(text);
         for secret in &self.0 {

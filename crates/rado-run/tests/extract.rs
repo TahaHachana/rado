@@ -48,7 +48,7 @@ async fn run(steps: Value) -> (Vec<Value>, Option<Error>, String) {
     let page = common::page().await.unwrap();
     let mut rows = Vec::new();
     let mut on_event = |event: Event<'_>| {
-        if let Event::Row(row) = event {
+        if let Event::Row { row, .. } = event {
             let given = row.iter().filter(|(_, value)| !value.is_null());
             rows.push(given.map(|(k, v)| (k.clone(), v.clone())).collect());
         }

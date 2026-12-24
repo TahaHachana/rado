@@ -31,6 +31,8 @@ static READ_MANY: LazyLock<String> = LazyLock::new(|| {
 /// What the page gave for a field.
 #[derive(Debug, Default)]
 pub(crate) struct Reading {
+    /// Which of the selectors matched.
+    selector: usize,
     /// How many elements match.
     total: usize,
     /// What was read; null where an element has no such thing.
@@ -72,15 +74,35 @@ impl Run<'_> {
 
     /// Puts what was read in the row.
     fn keep(&mut self, fields: &IndexMap<String, Read>, readings: Vec<Reading>) -> Result<()> {
-        let mut row = Map::new();
+        let mut row = Vec::new();
+        let mut facts = Map::new();
+        let mut result = Ok(());
         for ((name, read), reading) in fields.iter().zip(readings) {
-            let value = self
-                .cleaned(name, read, reading)
-                .map_err(|e| e.fact("field", name.as_str()))?;
-            row.insert(name.clone(), value);
+            let mut fact = Map::new();
+            if let Some(selector) = read.at.as_ref().and_then(|at| at.0.get(reading.selector)) {
+                fact.insert("selector".into(), selector.to_string().into());
+                fact.insert("matched".into(), reading.total.into());
+            }
+            let value = self.cleaned(name, read, reading);
+            if let Ok(value) = &value {
+                fact.insert("value".into(), self.short(value));
+            }
+            facts.insert(name.clone(), fact.into());
+            match value {
+                Ok(value) => row.push((name, value)),
+                Err(e) => {
+                    result = Err(e.fact("field", name.as_str()));
+                    break;
+                }
+            }
         }
-        self.row.extend(row);
-        Ok(())
+        self.facts.insert("fields".into(), facts.into());
+        if result.is_ok() {
+            for (name, value) in row {
+                self.row.set(name, value, self.current);
+            }
+        }
+        result
     }
 
     /// What was read ahead for a step, unless something was missing: that is looked for again,
@@ -326,6 +348,7 @@ fn reading(mut result: Value) -> Result<Reading> {
         _ => Vec::new(),
     };
     Ok(Reading {
+        selector: result["selector"].as_u64().unwrap_or_default() as usize,
         total: result["total"].as_u64().unwrap_or_default() as usize,
         values,
         base: result["base"].as_str().unwrap_or_default().to_owned(),
@@ -341,6 +364,7 @@ async fn read_across(scope: &Scope, read: &Read, queries: &[Query]) -> Result<Re
     };
     let found = select::find(scope, queries, limit).await?;
     let mut reading = Reading {
+        selector: found.selector,
         total: found.total,
         ..Default::default()
     };

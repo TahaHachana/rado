@@ -12,7 +12,7 @@ use rado_bot as bot;
 use rado_bot::selector::Query;
 use rado_bot::{Action, Bot, Data, Field, OnError, Reference, Selector, Step, Templated, Text};
 use rado_cdp::{NavigateOptions, Page, Response, WaitUntil};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use tokio::time::Instant;
 use url::Url;
 
@@ -20,8 +20,8 @@ use crate::action::OnElement;
 use crate::browser::prepare;
 use crate::convert;
 use crate::error::{Code, Error};
+use crate::event::{Event, Outcome, Row, StepEnd, StepStart};
 use crate::extract::Ahead;
-use crate::pages::LoopEnd;
 use crate::place::{List, Place, Trail};
 use crate::secret::Secrets;
 use crate::select::{self, Element, Found, Scope};
@@ -55,26 +55,6 @@ pub struct Options {
     pub allow_file: bool,
     /// Runs every step on its own, instead of reading ahead (PERF-2). The results are the same.
     pub one_by_one: bool,
-}
-
-/// Something that happened in a run.
-#[derive(Debug)]
-#[non_exhaustive]
-pub enum Event<'e> {
-    /// A row was output.
-    Row(&'e Map<String, Value>),
-    /// A step failed, and its `onError` let the run go on.
-    Absorbed(&'e Error),
-    /// A `paginate`, `load_more` or `scroll` step came to its end.
-    LoopEnded {
-        /// The step's id.
-        step: &'e str,
-        /// Where the loops around it are.
-        position: &'e str,
-        reason: LoopEnd,
-        /// How many pages, clicks or scrolls it took.
-        times: usize,
-    },
 }
 
 /// How a run went.
@@ -183,7 +163,7 @@ impl<'b> Plan<'b> {
             options,
             page: page.clone(),
             on_event,
-            row: Map::new(),
+            row: Row::default(),
             fields: &self.bot.output,
             vars: Map::new(),
             last_navigation: None,
@@ -198,6 +178,10 @@ impl<'b> Plan<'b> {
             missed: false,
             scripts: HashMap::new(),
             message: None,
+            since: Instant::now(),
+            started: 0,
+            current: 0,
+            facts: Map::new(),
             rows: 0,
             absorbed: 0,
         };
@@ -255,7 +239,7 @@ pub(crate) struct Run<'r> {
     /// The tab that steps act in.
     pub(crate) page: Page,
     pub(crate) on_event: &'r mut (dyn FnMut(Event<'_>) -> Next + Send),
-    pub(crate) row: Map<String, Value>,
+    pub(crate) row: Row,
     /// The declared fields of the row.
     pub(crate) fields: &'r IndexMap<String, Field>,
     pub(crate) vars: Map<String, Value>,
@@ -275,6 +259,13 @@ pub(crate) struct Run<'r> {
     /// The scripts that ran, by their code: whether they are expressions.
     pub(crate) scripts: HashMap<String, bool>,
     message: Option<String>,
+    since: Instant,
+    /// How many steps started.
+    started: usize,
+    /// The number of the current step; 0 outside of all.
+    pub(crate) current: usize,
+    /// What the event of the current step will say.
+    pub(crate) facts: Map<String, Value>,
     rows: usize,
     absorbed: usize,
 }
@@ -299,45 +290,102 @@ impl<'r> Run<'r> {
         })
     }
 
-    /// Runs a step, with the keys that every step has (STP-1).
+    /// Runs a step, and reports it (TRC-2).
     async fn step(&mut self, step: &'r Step) -> Result<Flow> {
+        self.started += 1;
+        let start = StepStart {
+            n: self.started,
+            parent: (self.current > 0).then_some(self.current),
+            step: &step.common.id.0,
+            action: step.action.name(),
+            position: self.position(),
+            at: self.since.elapsed(),
+        };
+        let outer = std::mem::replace(&mut self.current, start.n);
+        let outer_facts = std::mem::take(&mut self.facts);
+        let go_on = match step.action {
+            Action::Each(_)
+            | Action::Visit(_)
+            | Action::Within(_)
+            | Action::Paginate(_)
+            | Action::If(_)
+            | Action::Try(_) => (self.on_event)(Event::Started(&start)),
+            _ => Next::Continue(()),
+        };
+        let (result, attempts) = match go_on {
+            Next::Continue(()) => self.attempts(step).await,
+            Next::Break(()) => (Ok(Flow::Stop), 1),
+        };
+        self.current = outer;
+        let facts = std::mem::replace(&mut self.facts, outer_facts);
+
+        let absorbed = match (&result, step.common.on_error) {
+            (Err(error), _) if error.is_final() => None,
+            (Ok(_), _) | (_, OnError::Fail) => None,
+            (_, OnError::Continue) => Some(Flow::Next),
+            (_, OnError::Skip) => Some(Flow::Skip),
+        };
+        let error = result.as_ref().err();
+        let error = error.map(|error| self.plan.secrets.mask_error(error.clone()));
+        let end = StepEnd {
+            time: self.since.elapsed().saturating_sub(start.at),
+            start: &start,
+            outcome: match (&result, absorbed) {
+                (_, Some(_)) => Outcome::Absorbed,
+                (Err(_), None) => Outcome::Failed,
+                (Ok(Flow::Next), None) => Outcome::Ok,
+                (Ok(Flow::Skip), None) => Outcome::Skipped,
+                (Ok(Flow::Stop), None) => Outcome::Stopped,
+            },
+            attempts,
+            facts: &facts,
+            error: error.as_ref(),
+        };
+        let mut go_on = (self.on_event)(Event::Ended(&end));
+        let flow = match absorbed {
+            Some(flow) => flow,
+            None => result?,
+        };
+        if let (Some(_), Some(error)) = (absorbed, &error) {
+            self.absorbed += 1;
+            if go_on.is_continue() {
+                go_on = (self.on_event)(Event::Absorbed(error));
+            }
+        }
+        Ok(match go_on {
+            Next::Continue(()) => flow,
+            Next::Break(()) => Flow::Stop,
+        })
+    }
+
+    /// Runs a step until it succeeds or has no attempts left (STP-1). Says how many it took.
+    async fn attempts(&mut self, step: &'r Step) -> (Result<Flow>, u32) {
         let common = &step.common;
         let depth = self.loops.len();
         let here = self.here();
         let before = (common.retry > 0).then(|| (self.row.clone(), self.vars.clone()));
         let mut attempt = 1;
-        let error = loop {
+        loop {
             let error = match self.act(step).await {
-                Ok(flow) => return Ok(flow),
+                Ok(flow) => return (Ok(flow), attempt),
                 Err(error) => error.at(&common.id.0, || self.position()),
             };
             self.loops.truncate(depth);
             self.put_back(&here);
             if error.is_final() || attempt > common.retry {
-                break error;
+                let error = match attempt {
+                    1 => error,
+                    attempts => error.fact("attempts", attempts),
+                };
+                return (Err(error), attempt);
             }
             if let Some((row, vars)) = &before {
                 self.row.clone_from(row);
                 self.vars.clone_from(vars);
             }
+            self.facts.clear();
             attempt += 1;
-        };
-        let error = match attempt {
-            1 => error,
-            attempts => error.fact("attempts", attempts),
-        };
-        let flow = match common.on_error {
-            _ if error.is_final() => return Err(error),
-            OnError::Fail => return Err(error),
-            OnError::Continue => Flow::Next,
-            OnError::Skip => Flow::Skip,
-        };
-        let error = self.plan.secrets.mask_error(error);
-        self.absorbed += 1;
-        Ok(match (self.on_event)(Event::Absorbed(&error)) {
-            Next::Continue(()) => flow,
-            Next::Break(()) => Flow::Stop,
-        })
+        }
     }
 
     async fn act(&mut self, step: &'r Step) -> Result<Flow> {
@@ -355,7 +403,11 @@ impl<'r> Run<'r> {
                 // All are worked out first, so `set` can swap two.
                 let fields = self.data_map(fields)?;
                 let vars = self.data_map(vars)?;
-                self.row.extend(fields);
+                self.note_values("row", &fields);
+                self.note_values("vars", &vars);
+                for (name, value) in fields {
+                    self.row.set(&name, value, self.current);
+                }
                 self.vars.extend(vars);
             }
             Action::Emit(_) => return self.emit(),
@@ -421,7 +473,9 @@ impl<'r> Run<'r> {
                 self.on_element(at, act, step).await?;
             }
             Action::Fill(bot::Fill { at, value }) => {
-                let act = OnElement::Fill(self.text(value)?);
+                let value = self.text(value)?;
+                self.note("value", self.short(&value.as_str().into()));
+                let act = OnElement::Fill(value);
                 self.on_element(at, act, step).await?;
             }
             Action::Select(bot::Select {
@@ -429,18 +483,23 @@ impl<'r> Run<'r> {
                 option,
                 closest,
             }) => {
+                let option = self.text(option)?;
+                self.note("option", option.as_str());
                 let act = OnElement::Select {
-                    option: self.text(option)?,
+                    option,
                     closest: *closest,
                 };
                 self.on_element(at, act, step).await?;
             }
             Action::Check(bot::Check { at, checked }) => {
-                let act = OnElement::Check(self.setting(checked)?);
+                let checked = self.setting(checked)?;
+                self.note("checked", checked);
+                let act = OnElement::Check(checked);
                 self.on_element(at, act, step).await?;
             }
             Action::Press(bot::Press { key, at }) => {
                 let key = self.text(key)?;
+                self.note("key", key.as_str());
                 match at {
                     Some(at) => self.on_element(at, OnElement::Press(key), step).await?,
                     None => self.press(&key, step).await?,
@@ -468,11 +527,9 @@ impl<'r> Run<'r> {
                 steps,
                 r#else,
             }) => {
-                let steps = if self.holds(when).await? {
-                    steps
-                } else {
-                    r#else
-                };
+                let holds = self.holds(when).await?;
+                self.note("holds", holds);
+                let steps = if holds { steps } else { r#else };
                 return self.steps(steps).await;
             }
             Action::Try(bot::Try { any }) => return self.first_of(any).await,
@@ -481,10 +538,16 @@ impl<'r> Run<'r> {
                 let value = self.js(&code.0, at.as_ref(), to.is_some(), limit, step);
                 let value = value.await?;
                 match to {
-                    Some(bot::Target::Row(name)) => self.row.insert(name.clone(), value),
-                    Some(bot::Target::Var(name)) => self.vars.insert(name.clone(), value),
-                    None => None,
-                };
+                    Some(bot::Target::Row(name)) => {
+                        self.note("row", json!({ name: self.short(&value) }));
+                        self.row.set(name, value, self.current);
+                    }
+                    Some(bot::Target::Var(name)) => {
+                        self.note("vars", json!({ name: self.short(&value) }));
+                        self.vars.insert(name.clone(), value);
+                    }
+                    None => {}
+                }
             }
             Action::Back(_) => self.back(timeout(settings.navigation_timeout)).await?,
             Action::Reload(_) => self.reload(timeout(settings.navigation_timeout)).await?,
@@ -499,6 +562,9 @@ impl<'r> Run<'r> {
             }
             Action::Stop(bot::Stop { message }) => {
                 self.message = message.as_ref().map(|m| self.text(m)).transpose()?;
+                if let Some(message) = self.message.clone() {
+                    self.note("message", message);
+                }
                 return Ok(Flow::Stop);
             }
             Action::Fail(bot::Fail { message }) => {
@@ -518,9 +584,12 @@ impl<'r> Run<'r> {
         let before = (self.row.clone(), self.vars.clone());
         let depth = self.loops.len();
         let mut errors = Vec::new();
-        for steps in any {
+        for (i, steps) in any.iter().enumerate() {
             let error = match self.steps(steps).await {
-                Ok(flow) => return Ok(flow),
+                Ok(flow) => {
+                    self.note("alternative", i);
+                    return Ok(flow);
+                }
                 Err(error) if error.is_final() => return Err(error),
                 Err(error) => error,
             };
@@ -591,10 +660,11 @@ impl<'r> Run<'r> {
                 index,
             });
             self.row = match into {
-                Some(_) => Map::new(),
+                Some(_) => Row::default(),
                 None => outer_row.clone(),
             };
             self.loops.push((each.id, n));
+            self.note("times", n + 1);
             result = self.steps(each.steps).await;
             self.loops.pop();
             self.ahead = None;
@@ -603,7 +673,7 @@ impl<'r> Run<'r> {
                 read.clear();
             }
             match result {
-                Ok(Flow::Next) => items.push(Value::Object(std::mem::take(&mut self.row))),
+                Ok(Flow::Next) => items.push(std::mem::take(&mut self.row).into_value()),
                 Ok(Flow::Skip) => result = Ok(Flow::Next),
                 _ => break,
             }
@@ -626,12 +696,7 @@ impl<'r> Run<'r> {
             && result.is_ok()
         {
             // A second loop into the same field adds to it.
-            match self.row.get_mut(list) {
-                Some(Value::Array(list)) => list.extend(items),
-                _ => {
-                    self.row.insert(list.to_owned(), items.into());
-                }
-            }
+            self.row.add(list, items, self.current);
         }
         result
     }
@@ -718,6 +783,7 @@ impl<'r> Run<'r> {
         // The current element went away with its page.
         self.drawn = false;
         self.start_in(self.page.main_frame());
+        self.note("url", self.page.url());
         check_status(response)
     }
 
@@ -729,7 +795,14 @@ impl<'r> Run<'r> {
         })?;
         self.plan.secrets.mask_all(&mut row);
         self.rows += 1;
-        Ok(match (self.on_event)(Event::Row(&row)) {
+        self.note("number", self.rows);
+        let event = Event::Row {
+            row: &row,
+            number: self.rows,
+            step: self.current,
+            from: self.row.from(),
+        };
+        Ok(match (self.on_event)(event) {
             Next::Continue(()) => Flow::Next,
             Next::Break(()) => Flow::Stop,
         })
@@ -746,7 +819,11 @@ impl<'r> Run<'r> {
         let mut wait = Wait::new(timeout);
         loop {
             let error = match select::find(&self.scope, &queries, limit).await {
-                Ok(found) if found.total > 0 => return Ok(found),
+                Ok(found) if found.total > 0 => {
+                    self.note("selector", written(selector).swap_remove(found.selector));
+                    self.note("matched", found.total);
+                    return Ok(found);
+                }
                 Ok(_) => None,
                 Err(e) => Some(self.passing(e.into())?),
             };

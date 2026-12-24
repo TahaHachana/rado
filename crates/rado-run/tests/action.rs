@@ -30,7 +30,7 @@ async fn run_at(base: &str, mut steps: Vec<Value>) -> (Vec<Value>, Summary) {
     let page = common::page().await.unwrap();
     let mut rows = Vec::new();
     let mut on_event = |event: Event<'_>| {
-        if let Event::Row(row) = event {
+        if let Event::Row { row, .. } = event {
             rows.push(Value::Object(row.clone()));
         }
         Next::Continue(())

@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T15:55:41.673709461Z",
+    "saved_at": "2026-12-24T16:02:27.789542714Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -56,7 +56,7 @@
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 21,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
         "created_at": "2026-12-24T15:55:41.606873527Z",
         "description": "Spec: TRC-2, SEL-1, SEL-5\nAfter: Accept milestone 1 with example bots\n\nAdd events to rado-run for the start and end of each step: number, parent, position, time, outcome, attempts and facts, and for each row the events that set its fields. Steps that were read ahead report the same as those run one by one.\n\nDone when: tests check the events of every step type, and reading ahead and one by one give the same events apart from times.",
@@ -72,9 +72,9 @@
         "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "Todo",
+        "status": "InProgress",
         "title": "Report every step from the runner",
-        "updated_at": "2026-12-24T15:55:41.606873527Z"
+        "updated_at": "2026-12-24T16:02:27.789449252Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
