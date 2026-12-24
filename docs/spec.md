@@ -296,7 +296,7 @@ Appendix A maps every dexi step to its rado equivalent.
   `hidden`, `disabled`, `max` or `unchanged`), and at the end `{ "event": "summary", "ok", "run", "rows", "absorbed", "error" }`. An invalid bot or argument gives
   `{ "ok": false, "errors": [...] }`, there too.
 - **RUN-2 (M1)** Options: `--input name=value`, `--inputs file.json`, `--out file` (`.jsonl`, `.json`, `.csv`), `--headed`,
-  `--connect url`, `--profile dir`, `--max-rows n`, `--strict`, `--allow-file`, and from M2 `--trace level`. With `--out`, rows go to the file, which is
+  `--connect url`, `--profile dir`, `--max-rows n`, `--strict`, `--allow-file`, and from M2 `--trace level` and `--keep n`. With `--out`, rows go to the file, which is
   replaced, and not to standard output. CSV columns are the declared fields; lists and objects in them are JSON. `--input` takes
   lists and objects as JSON, and wins over `--inputs`.
 - **RUN-3 (M1)** Rows are written as they are emitted. An interrupted run keeps every row so far, and a `.json` file is valid
@@ -321,37 +321,87 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   in one call into it. Results, errors and the trace are the same as running the steps one by one: what is missing is
   looked for again, and waited for, when its step runs.
 - **PERF-3 (M1)** From command to first navigation takes under 1 second.
-- **PERF-4 (M2)** The default trace adds under 10% to run time.
+- **PERF-4 (M2)** The default trace adds under 10% to run time, measured with the 1,000 rows of PERF-1.
 
 ## 6. Debugging
 
 ### Trace
 
-- **TRC-1 (M2)** Every run writes `.rado/runs/<run id>/`: a copy of the bot, `events.jsonl`, `rows.jsonl`, `summary.json`, `files/`.
-- **TRC-2 (M2)** An event has the step `id`, the loop position (`pages[1].books[4]`), start time, duration, outcome, and what
-  happened: selector and match count, URL, values read, attempts.
-- **TRC-3 (M2)** Levels: `off`, `basic` (default: all events, plus screenshot, HTML, console and recent requests at each error), and
-  `full` (screenshot and HTML at every step).
-- **TRC-4 (M2)** `rado trace <run>` shows a run as a tree, and filters by step, loop position, outcome or row. A row can be traced
-  back to the steps that filled it.
-- **TRC-5 (M2)** Old runs are deleted automatically; the last 20 per bot are kept by default.
+- **TRC-1 (M2)** Every run writes `.rado/runs/<run id>/` in the current directory:
+
+  | File | Holds |
+  |---|---|
+  | `bot.json` | The bot as it ran, byte for byte |
+  | `events.jsonl` | One line per event |
+  | `rows.jsonl` | The rows, whatever `--out` says |
+  | `summary.json` | The bot's path and name, the inputs, when it started, and once it ends what RUN-1's summary has |
+  | `files/` | Screenshots, HTML and page logs, named after the event: `17.png`, `17.html`, `17.json` |
+
+  `.rado` ignores itself in git. Events are on disk within a second, so a killed run can still be read. If the trace
+  cannot be written, the run goes on and a warning says so.
+- **TRC-2 (M2)** Each step that runs is one event, written when it ends, with:
+  - `n`, its number in the order steps started, `parent`, the number of the step it is in, `step`, `do` and `position`
+    (`pages[1].books[4]`)
+  - `at`, in milliseconds from the start of the run, `ms`, `outcome` (`ok`, `failed`, `absorbed`, `stopped`, `skipped`) and `attempts`
+    if there were several
+  - `facts`: the selector that matched and how many elements it found, the page's URL, the values read or written,
+    why a loop ended, and for a failure the error in the ERR-1 form
+
+  A step that holds others also has a line when it starts (`"event": "start"`), so that an unfinished run shows where it was.
+  A row has a line with its number and, for each field, the event that set it. Texts in events are cut at 200 characters.
+- **TRC-3 (M2)** Levels, with `--trace`: `off`, `basic` (default: all events, and files at errors) and `full` (files after
+  every step). The files are a screenshot, the page's HTML, and its last 50 requests and console messages. They are taken
+  when a step has no attempts left, before anything else changes the page. A step that keeps failing gets files for its first 10
+  errors; the error that ends the run always does.
+- **TRC-4 (M2)** `rado trace [run]` shows a run as a tree. The run is an id, the start of one, or a folder, and by default the
+  latest. Of a long loop it shows the first 3 iterations and those with errors, and says how many it left out.
+  - `--step id`, `--at position`, `--failed` and `--row n` show only what they name, with the steps around it. `--row` shows
+    the steps that filled that row.
+  - `--event n` shows all about one event, and where its files are. `--list` lists the runs.
+  - `--json` prints the events, one per line.
+- **TRC-5 (M2)** When a run ends, older runs of the same bot file are deleted, but for the last 20 (`--keep n`). Only folders
+  that rado made are deleted, and never one of a run that may still be going.
 
 ### Errors
 
 - **ERR-1 (M1)** Errors have a stable `code`, step `id`, loop position, message, and facts. Codes: `not_found`, `not_actionable`,
   `timeout`, `navigation_failed`, `http_error`, `invalid_value`, `loop_changed`, `all_failed`, `script_error`, `browser_lost`, `browser_error`, `bot_failed`, `output_failed` (rows cannot be written), and for exit code 2 `invalid_bot`, `invalid_arguments`.
 - **ERR-2 (M2)** `not_found` says how far each selector got: for `div.list > a.item`, that `div.list` matched 1 and
-  `a.item` matched 0, and whether it matches elsewhere on the page.
+  `a.item` matched 0. If a selector relative to an element would match elsewhere on the page, it says how many times. The facts have it
+  as `tried`: `[{ "selector", "parts": [{ "selector", "matched" }], "elsewhere" }]`. This looks at the page once, after
+  the time is up, so it never makes a step succeed.
 
 ### Debug sessions
 
-- **DBG-1 (M2)** `rado debug bot.json` opens a visible Chrome, pauses before the first step, and accepts: continue, step, step over,
-  step out, run to step, pause, stop.
-- **DBG-2 (M2)** Breakpoints are set on a step, optionally at a loop index or on error. They are never saved in the bot.
-- **DBG-3 (M2)** While paused: view the row, variables and scope, test a selector on the live page, and run a single step.
-- **DBG-4 (M2)** After an error, the step can be edited and tried again on the live page without restarting.
+- **DBG-1 (M2)** `rado debug bot.json` opens a visible Chrome (`--headless` hides it) and pauses before the first step. It takes the
+  options of `rado run` for inputs and the browser, and these commands. Any start of a command that fits no other works too, and `s`, `o` and `c` are
+  `step`, `over` and `continue`:
+
+  | Command | Does |
+  |---|---|
+  | `continue` | Runs to the next breakpoint, error or the end |
+  | `step` | Runs to the next step, going into loops and conditions |
+  | `over` | Runs this step with everything in it |
+  | `out` | Runs to the end of the steps this one is in |
+  | `to <step>` | Runs until that step is next |
+  | `pause` | Pauses a running bot before its next step; Ctrl-C does the same |
+  | `stop` | Ends the run |
+
+  Time spent paused does not count towards any timeout. The run is traced like any other, and never reads ahead (PERF-2).
+- **DBG-2 (M2)** Breakpoints are set on a step with `break <step>`, optionally at a loop position (`break title books[4]`, counting as
+  positions do). `break errors` also pauses at errors that `onError` or `try` would absorb; one that would end the run always pauses it. They are
+  never saved in the bot.
+- **DBG-3 (M2)** While paused: `row`, `vars` and `where` show the row, the variables and inputs (secrets masked), and the step, position, URL and
+  current element. `find <selector>` tests a selector from the current element: which one matched, how many, and the
+  first few elements, which it also outlines in a visible page. `run <json>` runs a step that is not in the bot, here.
+- **DBG-4 (M2)** Paused at an error, the page is as the step left it. `edit <step> <json>` replaces a step with one of the same id, once
+  it is valid; `retry` runs the failed step again, with the row and variables as they were before it, and `skip` goes on after it. `continue` lets its `onError` decide.
+  An edited loop applies from its next start; the steps in it from their next run. `save` writes the edited bot to its
+  file in `rado fmt` form, and refuses if the file has changed since it was read.
 - **DBG-5 (M2)** There is no "step back" in a live page. Looking back means browsing the trace.
-- **DBG-6 (M2)** All of this is available as JSON-RPC, which the editor and MCP server use.
+- **DBG-6 (M2)** With `--json`, `rado debug` speaks JSON-RPC 2.0 on standard input and output, one message per line. Every command
+  above is a method, and `paused`, `resumed`, `row`, `error` and `ended` are notifications. The editor and MCP server use the same interface,
+  as a library.
 
 ## 7. Agents
 
@@ -387,7 +437,8 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
     such as a part of it, is not recognized.
   - The protocol log (`RADO_PROTOCOL_LOG`) is for work on rado itself, and may hold secrets.
 
-  Screenshots cannot be masked reliably, so they are not taken while a filled secret is on the page.
+  Screenshots cannot be masked reliably, so they are not taken while a filled secret is on the page: in a field, or in
+  its text. The trace says that one was left out. The copy of the bot needs no masking, since it cannot hold a secret.
 - **SAF-2 (M1)** Bot JavaScript runs only in the page. Bots cannot run programs, or read or write files outside the run's folder.
 - **SAF-3 (M1)** `goto` and `visit` open only `http` and `https`, unless `--allow-file` is given.
 - **SAF-4 (M4)** The editor listens on the local machine only, and requires a per-session token.

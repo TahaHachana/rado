@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T15:39:17.781233346Z",
+    "saved_at": "2026-12-24T15:55:41.673709461Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,26 +55,26 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 20,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "card_number": 21,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
         "completed_at": null,
-        "created_at": "2026-12-24T15:39:17.781052361Z",
-        "description": "Spec: ARC-10\nAfter: Accept milestone 1 with example bots\n\nLicense the project under MIT or Apache-2.0, rename the crate rado-cli to rado, and publish rado-cdp, rado-bot, rado-run and rado.\n\nDone when: `cargo install rado` from crates.io gives a command that runs the books example.",
+        "created_at": "2026-12-24T15:55:41.606873527Z",
+        "description": "Spec: TRC-2, SEL-1, SEL-5\nAfter: Accept milestone 1 with example bots\n\nAdd events to rado-run for the start and end of each step: number, parent, position, time, outcome, attempts and facts, and for each row the events that set its fields. Steps that were read ahead report the same as those run one by one.\n\nDone when: tests check the events of every step type, and reading ahead and one by one give the same events apart from times.",
         "due_date": null,
-        "id": "c49ba4a3-614d-4d32-a4e8-31476a269279",
+        "id": "5d103653-1ab6-4161-b5fe-e5376fa2f302",
         "labels": [
-          "M1",
-          "release"
+          "M2",
+          "runner"
         ],
         "points": null,
         "position": 0,
         "prefix": "task",
-        "priority": "Medium",
+        "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
         "status": "Todo",
-        "title": "Publish 0.1.0 on crates.io",
-        "updated_at": "2026-12-24T15:39:17.781052361Z"
+        "title": "Report every step from the runner",
+        "updated_at": "2026-12-24T15:55:41.606873527Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -101,6 +101,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 22,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T15:55:41.615334268Z",
+        "description": "Spec: TRC-1, TRC-3 (levels), TRC-5, RUN-2, SAF-1, PERF-4\nAfter: Report every step from the runner\n\nWrite .rado/runs/<run id>/ with bot.json, events.jsonl, rows.jsonl and summary.json, add --trace and --keep, and delete old runs. Secrets are masked. Add the cost of the trace to the benchmark.\n\nDone when: a killed run leaves a readable trace, no secret is in any file, only finished runs of the same bot are deleted, and the benchmark meets PERF-4 or the spec is changed.",
+        "due_date": null,
+        "id": "76944d4d-d624-4eb8-ae8e-b5aacbd960b2",
+        "labels": [
+          "M2",
+          "trace"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Write the trace of a run",
+        "updated_at": "2026-12-24T15:55:41.615334268Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.464560785Z",
@@ -124,6 +147,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 23,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T15:55:41.623885636Z",
+        "description": "Spec: TRC-3, SAF-1\nAfter: Write the trace of a run\n\nSave a screenshot, the HTML, and the last requests and console messages when a step fails for good, and after every step at level full. Limit it to 10 errors per step, plus the one that ends the run. Mask secrets in the HTML and logs, and take no screenshot while a filled secret is on the page.\n\nDone when: a failing bot leaves the page as it was at the error, also in a visited tab, and a login bot's password is in none of the files.",
+        "due_date": null,
+        "id": "57d0484e-e7ad-4767-9662-8938fb895152",
+        "labels": [
+          "M2",
+          "trace"
+        ],
+        "points": null,
+        "position": 2,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Keep the page at errors",
+        "updated_at": "2026-12-24T15:55:41.623885636Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 4,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:00:25.064088347Z",
@@ -144,6 +190,29 @@
         "status": "Done",
         "title": "Define the bot format and step definitions",
         "updated_at": "2026-12-24T14:00:25.064088302Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 24,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T15:55:41.633644361Z",
+        "description": "Spec: ERR-2\nAfter: Accept milestone 1 with example bots\n\nWhen nothing matched, count the matches of each part of each selector, and whether it matches elsewhere on the page. Covers CSS with rado's extensions, XPath, lists of selectors, iframes and shadow roots.\n\nDone when: the message and the `tried` facts of not_found name the part that failed for each of those.",
+        "due_date": null,
+        "id": "c6a44314-f4c2-448d-a805-72c7e6d20a0f",
+        "labels": [
+          "M2",
+          "runner"
+        ],
+        "points": null,
+        "position": 3,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Say how far a selector got",
+        "updated_at": "2026-12-24T15:55:41.633644361Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -171,6 +240,30 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 25,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T15:55:41.639935145Z",
+        "description": "Spec: TRC-4, AGT-1\nAfter: Write the trace of a run; Keep the page at errors\n\nShow a run as a tree, with --step, --at, --failed, --row, --event, --list and --json. Long loops are shortened. Unfinished runs can be read too.\n\nDone when: tests cover each filter, a row is traced back to the steps that filled it, and the tree of a run with 1,000 rows fits on a screen or two.",
+        "due_date": null,
+        "id": "cba26161-80fa-44ab-8273-47aa43b4c12c",
+        "labels": [
+          "M2",
+          "trace",
+          "cli"
+        ],
+        "points": null,
+        "position": 4,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add rado trace",
+        "updated_at": "2026-12-24T15:55:41.639935145Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 6,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:11:11.588444260Z",
@@ -192,6 +285,29 @@
         "status": "Done",
         "title": "Add rado fmt, rado schema and rado steps",
         "updated_at": "2026-12-24T14:11:11.588444097Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 26,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T15:55:41.646335287Z",
+        "description": "Spec: ARC-3, DBG-1, DBG-2\nAfter: Report every step from the runner\n\nThe debug interface as a library in rado-run: pause before a step, continue, step, over, out, to, pause, stop, breakpoints by step and position, and pausing at errors. Time spent paused counts towards no timeout.\n\nDone when: tests drive a bot with nested loops, visit and try through every command, and a run without a debugger is no slower.",
+        "due_date": null,
+        "id": "9ac0435d-36ec-4e7d-b538-6d15a4b9af71",
+        "labels": [
+          "M2",
+          "debug"
+        ],
+        "points": null,
+        "position": 5,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Pause, step and break in the runner",
+        "updated_at": "2026-12-24T15:55:41.646335287Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -218,6 +334,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 27,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T15:55:41.656322281Z",
+        "description": "Spec: DBG-3, DBG-4, SAF-1\nAfter: Pause, step and break in the runner\n\nrow, vars, where, find and run; edit, retry, skip and save. The plan must own its steps so that they can be replaced during a run.\n\nDone when: a step with a broken selector is edited and tried again on the live page, the row and variables are as before the first try, save keeps changes made elsewhere from being overwritten, and secrets are masked in all answers.",
+        "due_date": null,
+        "id": "39b80b78-aa5f-4474-967a-6096db35735c",
+        "labels": [
+          "M2",
+          "debug"
+        ],
+        "points": null,
+        "position": 6,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Inspect and edit a paused bot",
+        "updated_at": "2026-12-24T15:55:41.656322281Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 8,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:27:14.794650739Z",
@@ -238,6 +377,30 @@
         "status": "Done",
         "title": "Build the runner core",
         "updated_at": "2026-12-24T14:27:14.794650632Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 28,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T15:55:41.663184708Z",
+        "description": "Spec: DBG-1 to DBG-6, AGT-1\nAfter: Inspect and edit a paused bot; Write the trace of a run\n\nThe command for people, with short commands and Ctrl-C to pause, and JSON-RPC 2.0 over standard input and output with --json. Sessions are traced.\n\nDone when: tests drive both forms through a whole session, every command is a JSON-RPC method, and closing standard input ends the run and the browser.",
+        "due_date": null,
+        "id": "12084927-3f73-4d60-8d83-75c635240a34",
+        "labels": [
+          "M2",
+          "debug",
+          "cli"
+        ],
+        "points": null,
+        "position": 7,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add rado debug",
+        "updated_at": "2026-12-24T15:55:41.663184708Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -262,6 +425,29 @@
         "status": "Done",
         "title": "Add rado run",
         "updated_at": "2026-12-24T14:32:11.376797518Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 29,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T15:55:41.673626284Z",
+        "description": "Spec: section 10, M2 \"Done when\"\nAfter: all other M2 cards\n\nBreak a selector in one of the example bots. Find the cause from the trace alone, then fix it in a debug session without a restart, and save it. Keep this as a test and as a short guide in the examples. Extend the test that every requirement is named by a test to M2.\n\nDone when: that test passes in CI, and every M2 requirement ID is named by a test.",
+        "due_date": null,
+        "id": "652007ca-965c-4152-b8c4-da858fe4163a",
+        "labels": [
+          "M2",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 8,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Accept milestone 2 with a broken bot",
+        "updated_at": "2026-12-24T15:55:41.673626284Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -492,6 +678,29 @@
         "status": "Done",
         "title": "Accept milestone 1 with example bots",
         "updated_at": "2026-12-24T15:30:49.193383266Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 20,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T15:47:14.748538698Z",
+        "created_at": "2026-12-24T15:39:17.781052361Z",
+        "description": "Spec: ARC-10\nAfter: Accept milestone 1 with example bots\n\nLicense the project under MIT or Apache-2.0, rename the crate rado-cli to rado, and publish rado-cdp, rado-bot, rado-run and rado.\n\nDone when: `cargo install rado` from crates.io gives a command that runs the books example.",
+        "due_date": null,
+        "id": "c49ba4a3-614d-4d32-a4e8-31476a269279",
+        "labels": [
+          "M1",
+          "release"
+        ],
+        "points": null,
+        "position": 19,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Publish 0.1.0 on crates.io",
+        "updated_at": "2026-12-24T15:47:14.748538635Z"
       }
     ],
     "columns": [
@@ -540,7 +749,7 @@
     "labels": [],
     "prefixes": [
       {
-        "card_counter": 20,
+        "card_counter": 29,
         "name": "task",
         "sprint_counter": 0
       }
