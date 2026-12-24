@@ -105,6 +105,8 @@ pub enum Reason {
     Error,
     /// The step was the last. See [`Control::pause_at_end`].
     End,
+    /// It is in this step, which holds none yet. See [`Control::pause_at_end`].
+    Inside,
 }
 
 /// What became of a new version of the bot.
@@ -127,6 +129,7 @@ impl Reason {
             Self::Pause => "pause",
             Self::Error => "error",
             Self::End => "end",
+            Self::Inside => "inside",
         }
     }
 }
@@ -136,8 +139,10 @@ impl Reason {
 #[non_exhaustive]
 pub struct Pause<'e> {
     pub reason: Reason,
-    /// The id of the next step, or of the one that failed or was the last.
+    /// The id of the next step, or of the one that failed, was the last or holds none.
     pub step: &'e str,
+    /// Which of the lists of steps in it is the one it is in, if that is the reason.
+    pub list: Option<usize>,
     /// Its type, such as `click`.
     pub action: &'static str,
     /// Where the loops around it are.
@@ -173,6 +178,10 @@ struct State {
     failed: bool,
     /// Whether it is paused after the last step.
     is_over: bool,
+    /// The empty list of steps it is paused in, as those around the place.
+    inside: Option<(String, &'static str, usize)>,
+    /// The last step that was run there already. See [`Control::passed`].
+    tried: Option<String>,
     redo: Option<Redo>,
     asked: VecDeque<(Ask, oneshot::Sender<Answer>)>,
     draft: Draft,
@@ -235,6 +244,8 @@ impl Debugger {
             place: Default::default(),
             failed: false,
             is_over: false,
+            inside: None,
+            tried: None,
             redo: None,
             asked: VecDeque::new(),
             draft: Draft::new(bot, file),
@@ -278,6 +289,22 @@ impl Debugger {
     /// The step that it is paused at.
     pub(crate) fn place(&self) -> String {
         self.0.state().place.0.clone()
+    }
+
+    /// The last step that was run already in the list it is paused in.
+    pub(crate) fn tried(&self) -> Option<String> {
+        self.0.state().tried.clone()
+    }
+
+    /// Whether to pause in a step without steps, where they would be in `depth` others.
+    pub(crate) fn pauses_inside(&self, depth: usize) -> bool {
+        let state = self.0.state();
+        let is_next = match &state.until {
+            Until::Any(_) => true,
+            Until::Depth(most) => depth <= *most,
+            Until::Id(_) | Until::Never => false,
+        };
+        state.stop || (state.at_end && is_next)
     }
 
     pub(crate) fn pauses_at_end(&self) -> bool {
@@ -424,8 +451,8 @@ impl Control {
         self.0.0.state().at_errors
     }
 
-    /// Whether to pause also after the last step, where more can be added with
-    /// [`Control::replace`].
+    /// Whether to pause also after the last step, and when stepping into one that holds none, where
+    /// more can be added with [`Control::replace`].
     pub fn pause_at_end(&self, yes: bool) {
         self.0.0.state().at_end = yes;
     }
@@ -527,22 +554,33 @@ impl Control {
     }
 
     /// Says that the step `id` was run already, with [`Control::run`]: a run that is paused after its
-    /// last step goes on after that one. Returns whether it is there and next.
+    /// last step, or in one that held none, goes on after that one. Returns whether it is there and next.
     pub fn passed(&self, id: &str) -> Result<bool, Error> {
         let mut state = self.0.0.state();
         state.check_paused()?;
-        if !state.is_over {
+        if !state.is_over && state.inside.is_none() {
             return Ok(false);
         }
         let bot = state.layout.and_then(|n| self.0.0.versions.get(n));
-        let steps = bot.map(|bot| &bot.steps[..]).unwrap_or_default();
-        let last = &state.place.0;
-        let at = steps.iter().position(|step| step.common.id.0 == *last);
-        let next = at.and_then(|at| steps.get(at + 1));
+        let around = state.place.1.iter().chain(&state.inside);
+        let around = around.map(|(id, name, list)| (&**id, *name, *list));
+        let steps = bot.and_then(|bot| list_in(bot, around)).unwrap_or_default();
+        let last = match state.inside {
+            Some(_) => state.tried.as_ref(),
+            None => Some(&state.place.0),
+        };
+        let at = |last: &String| steps.iter().position(|step| step.common.id.0 == *last);
+        let next = match last {
+            Some(last) => at(last).and_then(|at| steps.get(at + 1)),
+            None => steps.first(),
+        };
         if next.is_none_or(|step| step.common.id.0 != id) {
             return Ok(false);
         }
-        state.place.0 = id.to_owned();
+        match state.inside {
+            Some(_) => state.tried = Some(id.to_owned()),
+            None => state.place.0 = id.to_owned(),
+        }
         Ok(true)
     }
 
@@ -666,13 +704,22 @@ impl<'r> Run<'r> {
             state.is_over = reason == Reason::End;
             let around = self.around.iter();
             let around = around.map(|(id, name, list)| ((*id).to_owned(), *name, *list));
-            state.place = (step.common.id.0.clone(), around.collect());
+            let mut around: Vec<_> = around.collect();
+            // The place is the step that it is in then.
+            state.inside = (reason == Reason::Inside).then(|| around.pop()).flatten();
+            state.tried = None;
+            state.place = (step.common.id.0.clone(), around);
         }
         let url = self.plan.secrets.mask(&self.page.url());
         let position = self.position();
         let paused = (self.on_event)(Event::Paused(&Pause {
             reason,
             step: &step.common.id.0,
+            list: self
+                .around
+                .last()
+                .filter(|_| reason == Reason::Inside)
+                .map(|(_, _, list)| *list),
             action: step.action.name(),
             position: &position,
             url: &url,

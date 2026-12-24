@@ -114,6 +114,7 @@ export class Run {
   }
 
   async start(how) {
+    this.entering = undefined;
     try {
       const id = this.selected()?.id;
       if (how === "to" && !id) throw new Error("Select a step first");
@@ -121,6 +122,19 @@ export class Run {
       await this.ask("run", { ...(how === "to" ? { to: id } : { paused: how === "paused" }), full: $("keep-pages").checked });
       this.complain("");
     } catch (error) {
+      this.complain(error.message);
+    }
+  }
+
+  /** Runs the bot anew until it is in the step `id`. */
+  async enter(id) {
+    // Noted first, since the run can be there before the answer is.
+    this.entering = { id, isStarted: false };
+    try {
+      await this.ask("run", { to: id, full: $("keep-pages").checked });
+      this.complain("");
+    } catch (error) {
+      this.entering = undefined;
       this.complain(error.message);
     }
   }
@@ -214,6 +228,7 @@ export class Run {
       paused: () => {
         const where = `${place.step}${place.position ? ` in ${place.position}` : ""}`;
         if (place.error) return `Failed at ${where}: ${place.error.message}`;
+        if (place.reason === "inside") return `Paused in ${where}, which has no steps yet`;
         return place.reason === "end" ? `At the end, after ${where}` : `Paused before ${where}`;
       },
       ended: () => {
@@ -230,6 +245,13 @@ export class Run {
     if (state === "failed" && was.state !== "failed" && $("values").children.length) this.view("values");
     if (state === "starting") $("log").replaceChildren();
     this.tree.mark({ current: isPaused ? place.step : undefined });
+    // The run before may still tell something.
+    if (this.entering && state === "starting") this.entering.isStarted = true;
+    if (this.entering?.isStarted && isPaused) {
+      const { id } = this.entering;
+      this.entering = undefined;
+      if (id === place.step && place.reason === "step") this.command("step");
+    }
     if (isPaused) {
       const isNew = was.state !== "paused" || was.place.step !== place.step || was.place.position !== place.position;
       if (isNew && !$("form").contains(document.activeElement)) this.select(place.step);

@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T20:13:47.702623247Z",
+    "saved_at": "2026-12-24T20:25:41.002906070Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -78,29 +78,6 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 43,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T18:47:02.896326919Z",
-        "description": "Spec: EDT-5\nAfter: Pick elements in Chrome\n\nFrom one picked item: the loop, the proposed fields with names, types and first values, `extract` and `emit`.\n\nDone when: on the example pages for tables, products and quotes, one click and the proposed fields give the right rows.",
-        "due_date": null,
-        "id": "27342e75-e567-4931-bf93-d0c67b96c393",
-        "labels": [
-          "M4",
-          "editor"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Extract a table or list from one example",
-        "updated_at": "2026-12-24T20:03:51.056168248Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.464560785Z",
@@ -124,17 +101,16 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 44,
+        "card_number": 45,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
-        "created_at": "2026-12-24T18:47:02.906234454Z",
-        "description": "Spec: EDT-7, EDT-9\nAfter: Run and debug from the editor\n\nThe runs of the bot, each as a timeline of its steps with errors, facts and the page as it was, and where each value of a row came from.\n\nDone when: a test finds the cause of a failed run in the editor alone, and a run with 10,000 steps opens within a second.",
+        "created_at": "2026-12-24T18:47:02.911808112Z",
+        "description": "Spec: section 10, M4 \"Done when\"\nAfter: all other M4 cards\n\nA test builds the list/detail bot through the editor's page alone. Then a person does the same without help, and what stopped them is mended. Add a guide. Extend the test that every requirement is named by a test to M4.\n\nDone when: both bots give the right rows, no JSON was written by hand, and every M4 requirement ID is named by a test.",
         "due_date": null,
-        "id": "6fe8c126-c820-4f3c-8daa-a47d76737288",
+        "id": "98a3ab38-3582-4073-a57b-ff5fa3636371",
         "labels": [
           "M4",
-          "editor",
-          "debug"
+          "acceptance"
         ],
         "points": null,
         "position": 2,
@@ -143,8 +119,8 @@
         "sprint_id": null,
         "sprint_logs": [],
         "status": "InProgress",
-        "title": "Browse a finished run in the editor",
-        "updated_at": "2026-12-24T20:09:54.948420026Z"
+        "title": "Accept milestone 4 with a person",
+        "updated_at": "2026-12-24T20:16:23.354295731Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -309,29 +285,6 @@
         "status": "Done",
         "title": "Add the extract step",
         "updated_at": "2026-12-24T14:37:41.316014930Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 45,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T18:47:02.911808112Z",
-        "description": "Spec: section 10, M4 \"Done when\"\nAfter: all other M4 cards\n\nA test builds the list/detail bot through the editor's page alone. Then a person does the same without help, and what stopped them is mended. Add a guide. Extend the test that every requirement is named by a test to M4.\n\nDone when: both bots give the right rows, no JSON was written by hand, and every M4 requirement ID is named by a test.",
-        "due_date": null,
-        "id": "98a3ab38-3582-4073-a57b-ff5fa3636371",
-        "labels": [
-          "M4",
-          "acceptance"
-        ],
-        "points": null,
-        "position": 9,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Accept milestone 4 with a person",
-        "updated_at": "2026-12-24T18:47:02.911808112Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1075,6 +1028,53 @@
         "status": "Done",
         "title": "Pick elements in Chrome",
         "updated_at": "2026-12-24T20:13:47.702234966Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 43,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T20:18:19.317633136Z",
+        "created_at": "2026-12-24T18:47:02.896326919Z",
+        "description": "Spec: EDT-5\nAfter: Pick elements in Chrome\n\nFrom one picked item: the loop, the proposed fields with names, types and first values, `extract` and `emit`.\n\nDone when: on the example pages for tables, products and quotes, one click and the proposed fields give the right rows.",
+        "due_date": null,
+        "id": "27342e75-e567-4931-bf93-d0c67b96c393",
+        "labels": [
+          "M4",
+          "editor"
+        ],
+        "points": null,
+        "position": 42,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Extract a table or list from one example",
+        "updated_at": "2026-12-24T20:18:19.317632984Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 44,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T20:25:41.002795090Z",
+        "created_at": "2026-12-24T18:47:02.906234454Z",
+        "description": "Spec: EDT-7, EDT-9\nAfter: Run and debug from the editor\n\nThe runs of the bot, each as a timeline of its steps with errors, facts and the page as it was, and where each value of a row came from.\n\nDone when: a test finds the cause of a failed run in the editor alone, and a run with 10,000 steps opens within a second.",
+        "due_date": null,
+        "id": "6fe8c126-c820-4f3c-8daa-a47d76737288",
+        "labels": [
+          "M4",
+          "editor",
+          "debug"
+        ],
+        "points": null,
+        "position": 43,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Browse a finished run in the editor",
+        "updated_at": "2026-12-24T20:25:41.002795043Z"
       }
     ],
     "columns": [

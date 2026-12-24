@@ -344,6 +344,12 @@ impl<'r> Run<'r> {
     {
         Box::pin(async move {
             let (mut steps, mut next) = (steps, 0);
+            if steps.is_empty() {
+                match self.pause_inside().await {
+                    Some(added) => (steps, next) = added,
+                    None => return Ok(Flow::Stop),
+                }
+            }
             let mut layout = self.layout;
             loop {
                 let mut passed = None;
@@ -395,6 +401,32 @@ impl<'r> Run<'r> {
                 }
             }
         })
+    }
+
+    /// Pauses in a step that holds none, if that was asked for. Returns the steps that were added
+    /// meanwhile and which is next, or nothing if the run is to stop.
+    async fn pause_inside(&mut self) -> Option<(&'r [Step], usize)> {
+        let none = Some((&[][..], 0));
+        let Some(debugger) = self.options.debugger.as_ref() else {
+            return none;
+        };
+        if self.asked || !debugger.pauses_inside(self.depth) {
+            return none;
+        }
+        // An `if` seldom needs an `else`, so that is no place to stop at.
+        let holder = self.around.last().filter(|(_, _, list)| *list == 0);
+        let Some(holder) = holder.and_then(|(id, ..)| step_of(self.bot(), id)) else {
+            return none;
+        };
+        if !self.pause(holder, Reason::Inside, None).await {
+            return None;
+        }
+        let steps = list_in(self.bot(), self.around.iter().copied()).unwrap_or_default();
+        let tried = debugger.tried();
+        let at = steps
+            .iter()
+            .position(|step| Some(&step.common.id.0) == tried.as_ref());
+        Some((steps, at.map_or(0, |at| at + 1)))
     }
 
     /// Runs one of the lists of steps that `step` holds, as the newest version of the bot has it.

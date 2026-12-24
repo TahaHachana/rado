@@ -9,6 +9,7 @@ rado run books.json
 
 Rows go to standard output, one JSON object per line, or to a file with `--out rows.csv`. Other commands:
 
+- `rado edit bot.json` opens the editor, where you make a bot by clicking on the site: see [making a bot in the editor](https://github.com/TahaHachana/rado/blob/main/examples/editor.md)
 - `rado debug bot.json` runs a bot step by step, and lets you try selectors and mend steps on the live page
 - `rado trace` shows what happened in the last run, and `rado trace --row 5` where a row came from
 - `rado check bot.json` finds mistakes in a bot without running it

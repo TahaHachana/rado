@@ -39,6 +39,13 @@ struct Site {
     profile: std::path::PathBuf,
 }
 
+async fn join_all(address: &str) -> (Browser, BrowserContext) {
+    let browser = rado_cdp::connect(address, Default::default());
+    let browser = browser.await.unwrap();
+    let context = browser.default_context(Default::default()).await.unwrap();
+    (browser, context)
+}
+
 /// The site's page in the browser at `address`. Tabs that others opened since are only found anew.
 async fn join(address: &str, base: &str) -> ((Browser, BrowserContext), Page) {
     let browser = rado_cdp::connect(address, Default::default())
@@ -58,6 +65,16 @@ impl Site {
 
     /// Opens `path` of a site.
     async fn at(name: &str, pages: &[(&str, u16, &str)], path: &str, steps: Value) -> Self {
+        Self::with(name, pages, path, Some(steps)).await
+    }
+
+    /// Makes a new bot with the page's form if there are no `steps`.
+    async fn with(
+        name: &str,
+        pages: &[(&str, u16, &str)],
+        path: &str,
+        steps: Option<Value>,
+    ) -> Self {
         let base = serve(pages).await;
         let options = rado_cdp::LaunchOptions::default();
         let chrome =
@@ -85,6 +102,8 @@ impl Site {
         };
         tokio::spawn(async move { while let Ok(Some(_)) = log.next_line().await {} });
         let mut all = vec![json!({ "id": "open", "do": "goto", "url": format!("{base}{path}") })];
+        let is_new = steps.is_none();
+        let steps = steps.unwrap_or_else(|| json!([]));
         all.extend(steps.as_array().unwrap().iter().cloned());
         let mut bot = json!({ "rado": 1, "name": "shop", "steps": all });
         if bot.to_string().contains("extract") {
@@ -94,7 +113,13 @@ impl Site {
             connect: Some(address.clone()),
             ..Default::default()
         };
-        let open = Open::with(name, Some(bot), IDLE, options).await;
+        let open = Open::with(name, (!is_new).then_some(bot), IDLE, options).await;
+        if is_new {
+            let field = |name: &str| open.tab.locator(&format!("#create [name={name}]"));
+            field("name").fill("shop").await.unwrap();
+            field("url").fill(&format!("{base}{path}")).await.unwrap();
+            open.tab.locator("#create button").click().await.unwrap();
+        }
         open.tab.locator("[data-start='']").click().await.unwrap();
         open.is("At the end").await;
         let (browser, page) = join(&address, &base).await;
@@ -114,6 +139,39 @@ impl Site {
     /// Finds the site's page again, since each run has one of its own.
     async fn again(&mut self) {
         (self._browser, self.page) = join(&self.address, &self.base).await;
+    }
+
+    /// Finds the site's tab whose address contains `part`, once it is there.
+    async fn tab(&mut self, part: &str) {
+        for _ in 0..100 {
+            let (browser, context) = &self._browser;
+            let _ = browser;
+            let page = context
+                .pages()
+                .into_iter()
+                .find(|page| page.url().contains(part));
+            if let Some(page) = page {
+                self.page = page;
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            self._browser = join_all(&self.address).await;
+        }
+        panic!("no tab with {part}");
+    }
+
+    async fn click(&self, selector: &str) {
+        let button = self.open.tab.locator(selector).first();
+        button.click().await.unwrap();
+    }
+
+    /// Clicks on an element of the site, whatever its selector.
+    async fn point(&self, css: &str) {
+        let element = self.page.locator(css).first();
+        expect(&element).to_be_visible().await.unwrap();
+        let (x, y) = element.bounding_box().await.unwrap().unwrap().center();
+        let mouse = self.page.mouse();
+        mouse.click(x, y, Default::default()).await.unwrap();
     }
 
     /// Turns picking on.
@@ -449,4 +507,109 @@ async fn edt_5_one_click_extracts_the_example_pages() {
         site.end().await;
     };
     futures::future::join_all(cases.map(run)).await;
+}
+
+/// The aim of milestone 4: the list/detail bot, from nothing, with what the page offers and no
+/// JSON (EDT-3, EDT-4, EDT-5, DBG-8).
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_3_the_list_detail_bot_is_made_without_json() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/pages");
+    let read = |name: &str| std::fs::read_to_string(format!("{folder}/{name}.html")).unwrap();
+    let names = ["products", "product-1", "product-2", "product-3"];
+    let files = names.map(|name| (format!("/{name}.html"), read(name)));
+    let pages: Vec<_> = files
+        .iter()
+        .map(|(path, body)| (&**path, 200, &**body))
+        .collect();
+    let mut site = Site::with("accept", &pages, "/products.html", None).await;
+
+    // The list, with one field of it.
+    site.point(".product h2").await;
+    site.click("[data-list]").await;
+    let name = site
+        .open
+        .tab
+        .locator("#pick-fields [aria-label=Name]")
+        .first();
+    expect(&name).to_have_value("title").await.unwrap();
+    name.fill("name").await.unwrap();
+    site.click("[aria-label='Keep link']").await;
+    site.click("#pick-build").await;
+    site.open
+        .has("#pick-said", "Added each, and it worked")
+        .await;
+
+    // Into the page of the first.
+    site.open.select("emit").await;
+    site.click("[data-start=to]").await;
+    site.open.is("Paused before emit in each[0]").await;
+    site.tab("products.html").await;
+    site.start().await;
+    site.point(".product a").await;
+    site.click("[data-step=visit]").await;
+    site.open
+        .is("Paused in visit in each[0], which has no steps yet")
+        .await;
+    site.tab("product-1.html").await;
+    site.start().await;
+    site.point(".price").await;
+    site.click("[data-step=extract]:nth-of-type(2)").await;
+    site.open
+        .has("#pick-said", "Added extract-2, and it worked")
+        .await;
+    site.point(".description").await;
+    site.click("[data-step=extract]").await;
+    expect(&site.open.tab.locator("#pick-selectors code").first())
+        .to_have_text("p.description")
+        .await
+        .unwrap();
+    site.open
+        .has("#pick-said", "Added extract-2, and it worked")
+        .await;
+    site.point(".variants li").await;
+    site.click("[data-list]").await;
+    let into = site.open.tab.locator("#pick-into");
+    expect(&into).to_have_value("variants").await.unwrap();
+    site.click("#pick-build").await;
+    site.open
+        .has("#pick-said", "Added each-2, and it worked")
+        .await;
+
+    // It goes on where it is, until a product lacks something. That is mended on the spot.
+    site.click("[data-command=continue]").await;
+    site.open.is("Failed at extract-2 in each[2]").await;
+    site.click("[id$='fields.description.optional']").await;
+    site.click("[data-command=retry]").await;
+    site.open.is("Paused before each-2 in each[2]").await;
+    let each = "in:steps[1].steps[1].steps[1]";
+    site.open.set(&format!("{each}.timeout"), "200").await;
+    site.open.set(&format!("{each}.onError"), "continue").await;
+    site.click("[data-command=continue]").await;
+    site.open.is("At the end").await;
+
+    // The whole bot, from the start.
+    site.click("[data-command=stop]").await;
+    site.open.is("Ended (3 rows").await;
+    site.click("[data-start='']").await;
+    site.open.is("At the end").await;
+    site.click("[data-command=continue]").await;
+    site.open.is("Ended (3 rows").await;
+    site.open.saved().await;
+    let runs = std::fs::read_dir(site.open.folder.join(".rado/runs")).unwrap();
+    let mut runs: Vec<_> = runs.map(|run| run.unwrap().path()).collect();
+    runs.sort();
+    let rows = std::fs::read_to_string(runs.last().unwrap().join("rows.jsonl")).unwrap();
+    let rows: Vec<Value> = rows
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(
+        Value::from(rows),
+        json!([
+            { "name": "Lamp", "price": 49.0, "description": "A lamp for the desk.", "variants": [{ "text": "White" }, { "text": "Black" }] },
+            { "name": "Chair", "price": 120.5, "description": "Sits four hours without a creak.", "variants": [{ "text": "Oak" }] },
+            { "name": "Clock", "price": 18.0, "description": null, "variants": null },
+        ])
+    );
+    site.end().await;
 }

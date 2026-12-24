@@ -18,7 +18,7 @@ rado run examples/table.json
 | `infinite-scroll.json` | Scrolling until nothing new loads |
 | `form.json` | Filling in a form; try `--input from=Basel` |
 
-[Mending a broken bot](debugging.md) shows what to do when one fails, and [connecting an agent](agents.md) how to let an AI
+[Making a bot in the editor](editor.md) builds one like `list-detail.json` without writing JSON. [Mending a broken bot](debugging.md) shows what to do when one fails, and [connecting an agent](agents.md) how to let an AI
 agent do all this.
 
 `cargo test` checks that all of them are valid, and with `--all-features` that they give the right rows.

@@ -67,6 +67,7 @@ function(root) {
     shown: squeeze((this.innerText ?? '').slice(0, 500)),
     selectors: waysTo(this, context).map((way) => prefix + way),
     lists,
+    number: numberIn(readText(this)),
     isInside,
     isNext: isNext(this),
     // What it may be called, best first.

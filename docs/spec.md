@@ -431,7 +431,8 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   the step with the same id, and goes on with what follows that in the new version. Loops around it keep their
   elements and position. If the step is gone or is in other steps now, or the bot's inputs or settings changed, the run goes on
   unchanged and says that it must start again. Starting again keeps the browser window, with its cookies. A run can also be told
-  to pause after its last step, so that more can be added there; one that was tried there with `run` need not run again. The trace keeps the bot that the run started with.
+  to pause after its last step, so that more can be added there; one that was tried there with `run` need not run again. It then pauses inside a step
+  without steps too, such as a new `visit`, when it is stepped into. The trace keeps the bot that the run started with.
 
 ## 7. Agents
 
@@ -489,10 +490,12 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 - **EDT-4 (M4)** While the run is paused, picking can be turned on: moving over the page in Chrome outlines elements, and clicking one does nothing on the site. The editor
   shows it, and offers fitting actions: extract, click, fill, loop over similar elements, paginate. The new step goes where the run is: before the
   step it is paused at, or after the last one at the end. It runs at once if the person wants, a loop only for its first 3 elements or 2 pages.
+  "Go to its page" adds a `visit` for a link, and runs the bot again until it is in there, so that what is on that page can be picked. A number in a text can be extracted as one (STP-10).
   Iframes and open shadow roots work too. Outlines never change the document. Picking ends when the run goes on.
 - **EDT-5 (M4)** "Extract table or list" builds the loop, `extract` and `emit` from one example element. It proposes a field for each text, link and image
   in the element, with a name, type and the first values, to keep, rename or drop. What only some of the elements have becomes optional, what can be
   there several times a list, and prices and counts numbers (STP-10). What is the same in all, such as "Read more", is proposed as dropped. Header rows of tables name the fields, and are no rows.
+  Inside another loop, a list goes into a field of its row instead (`into`).
 - **EDT-6 (M4)** Suggested selectors favour stable attributes and text over position, and are those of `look` (AGT-4). Several are offered, best first, for a new step
   or in place of that of the selected one. While the run is paused, a selector shows live, as it is typed, how many elements it matches from the current one, and outlines the first.
 - **EDT-7 (M4)** Everything in DBG-1 to DBG-4 has a control, and breakpoints are set in the list of steps. A finished run can be browsed as a timeline:

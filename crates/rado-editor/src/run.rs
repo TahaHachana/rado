@@ -292,6 +292,7 @@ impl State {
                 now.run.state = Status::Paused;
                 now.run.place = json!({
                     "step": pause.step,
+                    "list": pause.list,
                     "do": pause.action,
                     "reason": pause.reason.name(),
                     "position": pause.position,
@@ -407,7 +408,8 @@ impl State {
                 Some(control) => control.passed(id).map_err(CommandError::from)?,
                 None => false,
             };
-            if passed {
+            // In a step that held none, that stays the place.
+            if passed && now.run.place["list"].is_null() {
                 now.run.place["step"] = id.into();
                 self.tell_run(&now);
             }

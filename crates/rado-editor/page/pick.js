@@ -16,22 +16,22 @@ export function nameOf(about, taken) {
 const isButton = /^(button|submit|reset|image|file|hidden|checkbox|radio)$/;
 
 /** How a value is read from it: what people call that, `get`, and the type of the field. */
-function readings({ tag, kind, options }) {
+function readings({ tag, kind, options, number }) {
   const text = { of: "text", type: "string" };
   if (kind === "link") return [text, { of: "address", get: "attr:href", type: "url" }];
   if (tag === "img") return [{ of: "address", get: "attr:src", type: "url" }];
   if (options || tag === "textarea" || (tag === "input" && !isButton.test(kind))) return [{ of: "value", get: "value", type: "string" }];
-  return [text];
+  return number ? [text, { of: "number", ...number }] : [text];
 }
 
 /**
- * The steps that fit what was picked: `{ title, step, output, trial }`. `trial` is what is run at once, if that is
- * another step. `value` is what the person typed for a field.
+ * The steps that fit what was picked: `{ title, step, output, trial, isEntered }`. `trial` is what is run at once, if that is
+ * another step; `isEntered` says to go into it instead. `value` is what the person typed for a field.
  */
 export function stepsFor(about, at, value, taken) {
   const { tag, kind, options, checked, lists } = about;
   const name = nameOf(about, taken);
-  const read = (from, { get }) => ({ ...(from !== ":self" && { at: from }), ...(get && { get }) });
+  const read = (from, { get, clean }) => ({ ...(from !== ":self" && { at: from }), ...(get && { get }), ...(clean && { clean }) });
   const steps = readings(about).map((reading) => ({
     title: `Extract its ${reading.of}`,
     step: { do: "extract", fields: { [name]: read(at, reading) } },
@@ -46,6 +46,7 @@ export function stepsFor(about, at, value, taken) {
     const step = { do: "each", at: list.selector, steps: [{ do: "extract", fields: { [name]: read(list.inner, reading) } }] };
     steps.push({ title: `Loop over the ${list.count} like its ${list.tag}`, step, output: { [name]: { type: reading.type } }, trial: { ...step, max: 3 } });
   }
+  if (kind === "link") steps.unshift({ title: "Go to its page", step: { do: "visit", at, steps: [] }, isEntered: true });
   if (kind === "link" || kind === "button") {
     const step = { do: "paginate", next: at, steps: [] };
     const paginate = { title: "Go through the pages with it", step, trial: { ...step, max: 2 } };
@@ -57,9 +58,9 @@ export function stepsFor(about, at, value, taken) {
 
 /**
  * Shows what was picked in `panel`. `add` adds a step, and runs it if its second argument says so; `use` puts a selector in the
- * selected step; `outline` shows a selector in the page and says what it matches.
+ * selected step; `isInLoop` says whether a new step would be in one; `outline` shows a selector in the page and says what it matches.
  */
-export function showPicked(panel, about, { taken, add, use, outline }) {
+export function showPicked(panel, about, { taken, add, use, isInLoop, outline }) {
   const said = make("p", { role: "status", id: "pick-said" });
   let [selector] = about.selectors;
   const offered = about.selectors.map((one, i) => {
@@ -74,7 +75,11 @@ export function showPicked(panel, about, { taken, add, use, outline }) {
   // The fields that are proposed for a list, to choose from.
   const table = make("div", { id: "pick-fields" });
   const propose = (list) => {
-    const names = taken();
+    // In a loop, the rows are of that. The list goes into a field of them.
+    const isInto = isInLoop();
+    const from = [...list.selector.matchAll(/[.#]([A-Za-z][\w-]*)/g)].map(([, name]) => name);
+    const into = make("input", { id: "pick-into", value: isInto ? nameOf({ names: from, text: "", kind: "items" }, taken()) : "", autocomplete: "off", spellcheck: "false" });
+    const names = isInto ? new Set() : taken();
     const lines = list.fields.map((field) => {
       const name = nameOf({ names: field.names, text: "", kind: "text" }, names);
       if (field.keep) names.add(name);
@@ -89,7 +94,7 @@ export function showPicked(panel, about, { taken, add, use, outline }) {
     const build = async () => {
       const chosen = lines.filter(({ kept }) => kept.checked);
       const all = chosen.map(({ input }) => input.value.trim());
-      const twice = all.find((name, i) => !name || all.indexOf(name) !== i || taken().has(name));
+      const twice = all.find((name, i) => !name || all.indexOf(name) !== i || (!isInto && taken().has(name)));
       if (!chosen.length) return (said.textContent = "Keep at least one field");
       if (twice !== undefined) return (said.textContent = twice ? `There is a field ${twice} already` : "Each field needs a name");
       const fields = {};
@@ -102,12 +107,17 @@ export function showPicked(panel, about, { taken, add, use, outline }) {
         fields[input.value.trim()] = { ...(at !== ":self" && { at }), ...(get && { get }), ...(all && { all }), ...cleaned, ...(optional && { optional }) };
         output[input.value.trim()] = type === "list" ? { type, items: { type: "string" } } : { type };
       }
-      const step = { do: "each", at: list.selector, steps: [{ do: "extract", fields }, { do: "emit" }] };
+      const name = into.value.trim();
+      if (isInto && (!name || taken().has(name))) return (said.textContent = name ? `There is a field ${name} already` : "The list needs a name");
+      const step = isInto
+        ? { do: "each", at: list.selector, into: name, steps: [{ do: "extract", fields }] }
+        : { do: "each", at: list.selector, steps: [{ do: "extract", fields }, { do: "emit" }] };
       said.textContent = now.checked ? "Running it" : "";
-      said.textContent = await add({ step, output }, now.checked);
+      said.textContent = await add({ step, output: isInto ? { [name]: { type: "list", items: { type: "object", fields: output } } } : output }, now.checked);
     };
     const head = ["Keep", "Name", "Type", "First values", "From"].map((text) => make("th", { scope: "col" }, text));
     table.replaceChildren(
+      ...(isInto ? [make("div", { class: "line" }, make("label", { for: "pick-into" }, "A list in each row, named"), into)] : []),
       make("table", {}, make("thead", {}, make("tr", {}, ...head)), make("tbody", {}, ...lines.map(({ row }) => row))),
       make("button", { type: "button", id: "pick-build", onclick: build }, `Extract these from all ${list.count}`),
     );

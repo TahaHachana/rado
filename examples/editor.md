@@ -1,0 +1,49 @@
+# Making a bot in the editor
+
+This makes a bot that reads a list of products, and more about each from its own page. You need not write any JSON.
+
+Serve the example pages, and open the editor with a bot that is not there yet:
+
+```
+python3 -m http.server -d examples/pages
+rado edit shop.json
+```
+
+The editor opens in your browser. Give the bot a name and the first page, `http://localhost:8000/products.html`, and choose
+**Create**. A second window, Chrome, is the one that the bot works in. Put the two side by side.
+
+Every change is saved at once, and Ctrl+Z takes it back.
+
+## The list
+
+1. Choose **Run**. The bot opens the page and pauses at its end, ready for more steps.
+2. Choose **Pick**, and click the name of the first product in Chrome. While picking, clicks do nothing on the site.
+3. Choose **Extract the list of 3 div**. The editor proposes a field for each text and link in the products, with the first values.
+   Rename `title` to `name`, and untick `link`.
+4. Choose **Extract these from all 3**. The steps are added and run, and the rows appear under **Rows**.
+
+## The page of each product
+
+The rest is on another page, which has to be opened before the row is given out.
+
+1. Select the step `emit` in the list of steps, and choose **Run to selected**. The bot starts again, and pauses in the first product.
+2. **Pick** the link "Details", and choose **Go to its page**. This adds a `visit` step, and the bot runs until it is on that page.
+3. **Pick** the price, and choose **Extract its number**. **Pick** the description, and choose **Extract its text**.
+4. **Pick** the first variant, and choose **Extract the list of 2 li**. Inside a loop, a list goes into a field of the row, here
+   `variants`. Choose **Extract these from all 2**.
+
+## What only some have
+
+Choose **Continue**. The bot goes on with the other products, and pauses at the last with an error: it has no description. The page
+is still there to look at.
+
+1. Tick **optional** for `description` in the form of the step, and choose **Retry**.
+2. This product has no variants either. Before going on, set `onError` of the step `each-2` to `continue`, and its `timeout` to
+   1000, so that it does not wait long for them.
+3. Choose **Continue**, and then **Run** to see the whole bot run from the start.
+
+`rado run shop.json` now gives the same rows without the editor.
+
+## When it fails later
+
+**Runs** shows the last runs of the bot, step by step. One that failed opens at the error, with a picture of the page as it was then.

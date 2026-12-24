@@ -30,6 +30,15 @@
     return { type: isWhole ? 'integer' : 'number', mark: isPlain ? null : mark, isMoney: around.some((text) => /\p{Sc}|^[A-Z]{3}$/u.test(text)) };
   };
 
+  // The number in a text that has only one, such as `Price: 49.00 EUR`.
+  const numberIn = (text) => {
+    const found = text.match(/[+-]?\d(?:[\d.,']*\d)?/g) ?? [];
+    const number = found.length === 1 && text.length < 80 ? numbers(found) : null;
+    if (!number) return undefined;
+    const isMoney = /\p{Sc}|\b[A-Z]{3}\b/u.test(text);
+    return { type: isMoney ? 'number' : number.type, clean: [{ number: number.mark ?? '.' }] };
+  };
+
   const headerOf = (node, item) => {
     const cell = node.closest('td');
     const table = cell && item.contains(cell) ? cell.closest('table') : null;

@@ -243,6 +243,7 @@ function showPick(about) {
     taken: () => new Set(Object.keys(draft.output ?? {})),
     outline: (selector) => run.matches(selector),
     add: addPicked,
+    isInLoop: () => placeOf().isInLoop,
     use(selector) {
       const step = selectedRow()?.step;
       const key = step && ["at", "next"].find((key) => model.definition(step)?.keys.some(({ name }) => name === key));
@@ -254,14 +255,27 @@ function showPick(about) {
   });
 }
 
-/** Adds a step where the run is, and runs it if `isRun`. Says how that went. */
-async function addPicked({ step, output, trial = step }, isRun) {
+/** Where new steps go: at which row, whether after it, and whether the run goes on after them. */
+function placeOf() {
   const { place } = run.now;
   const all = model.rows(draft);
-  const isAfter = !place || place.reason === "end";
-  // At the end, after those that were added there before.
-  const here = !isAfter && all.find((row) => row.step?.id === place.step);
-  const row = here || all.filter((row) => row.depth === 0).at(-1);
+  const at = place && place.reason !== "end" && all.find((row) => row.step?.id === place.step);
+  const isIn = (row) => Boolean(row) && (row.step?.do === "each" || isIn(row.holder));
+  if (at && place.reason === "inside") {
+    // After those that were added there before.
+    const list = model.listsOf(at.step)[place.list];
+    const keys = [...at.keys, at.index, ...list.keys];
+    const last = model.listAt(draft, keys).length - 1;
+    return { row: { keys, index: Math.max(last, 0), step: model.listAt(draft, keys)[last] }, isAfter: true, isInLoop: isIn(at) };
+  }
+  if (at) return { row: at, isAfter: false, isInLoop: isIn(at.holder) };
+  return { row: all.filter((row) => row.depth === 0).at(-1), isAfter: true, isInLoop: false };
+}
+
+/** Adds a step where the run is, and runs it if `isRun`. Says how that went. */
+async function addPicked({ step, output, trial = step, isEntered }, isRun) {
+  const { place } = run.now;
+  const { row, isAfter } = placeOf();
   const before = row.step && model.stepBefore(draft, row, isAfter);
   if (output) Object.assign((draft.output ??= {}), output);
   if (step.do === "extract" && before && extracts.has(before.id) && before.do === "extract") {
@@ -273,9 +287,13 @@ async function addPicked({ step, output, trial = step }, isRun) {
   }
   const { id } = selectedRow().step;
   changed(undefined, true);
-  if (!isRun) return `Added ${id}${here ? ". This run goes on after it" : ""}`;
+  if (!isRun) return `Added ${id}${isAfter ? "" : ". This run goes on after it"}`;
   if (!place) return `Added ${id}. It was not run, since the run is not paused`;
   await ready();
+  if (isEntered) {
+    run.enter(id);
+    return `Added ${id}. The bot runs again to get there. Turn on Pick when it is paused in ${id}`;
+  }
   try {
     const done = await ask("command", { name: "run", params: { step: trial } });
     if (!done.error && isAfter) await ask("command", { name: "passed", params: { id } });

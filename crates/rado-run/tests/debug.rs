@@ -820,3 +820,56 @@ async fn dbg_8_starting_again_keeps_the_cookies() {
     assert_eq!(rows, ["a=1", "a=1once"]);
     session.close().await;
 }
+
+/// A step that was just added holds no steps, and those to come are tried in it.
+#[tokio::test(flavor = "multi_thread")]
+async fn dbg_8_a_bot_grows_inside_an_empty_step() {
+    use Reason::{End, Inside, Start, Step};
+
+    let steps = |inner: Value| {
+        json!([
+            { "id": "open", "do": "goto", "url": "BASE/" },
+            { "id": "items", "do": "each", "at": "ul:first-of-type li", "steps": [
+                { "id": "more", "do": "visit", "url": "BASE/more", "steps": inner },
+                { "id": "save", "do": "emit" } ] },
+        ])
+    };
+    let mut run = Session::start(steps(json!([]))).await;
+    run.control.pause_at_end(true);
+    run.paused(Start, "open").await;
+    run.go(Resume::To("more".into()));
+    run.paused(Step, "more items[0]").await;
+    run.go(Resume::Step);
+    run.paused(Inside, "more items[0]").await;
+    let title = json!({ "id": "title", "do": "extract", "fields": { "title": { "at": "h1" } } });
+    let wait = json!({ "id": "wait", "do": "wait", "for": { "exists": "h1" } });
+    let mut bot = run.bot.clone();
+    bot["steps"] = steps(json!([title, wait]));
+    assert!(!run.control.passed("title").unwrap(), "it is not there yet");
+    assert_eq!(run.replace_bot(&bot), Replaced::GoesOn);
+    // It is on the page that was opened.
+    run.control.run(title).await.unwrap();
+    assert!(!run.control.passed("wait").unwrap(), "another is next");
+    assert!(run.control.passed("title").unwrap());
+    run.go(Resume::Step);
+    run.paused(Step, "wait items[0]").await;
+    run.go(Resume::Over);
+    run.paused(Step, "save items[0]").await;
+    let row = run.control.row().await.unwrap();
+    assert!(row["title"].is_string(), "{row}");
+    run.go(Resume::Continue);
+    run.paused(End, "items").await;
+    run.go(Resume::Continue);
+    run.ended(2, None).await;
+
+    // It is not stepped into by going over it, and not at all without being asked to.
+    for at_end in [true, false] {
+        let mut run = Session::start(steps(json!([]))).await;
+        run.control.pause_at_end(at_end);
+        run.paused(Start, "open").await;
+        run.go(Resume::To("more".into()));
+        run.paused(Step, "more items[0]").await;
+        run.go(if at_end { Resume::Over } else { Resume::Step });
+        run.paused(Step, "save items[0]").await;
+    }
+}
