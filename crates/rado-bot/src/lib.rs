@@ -13,10 +13,14 @@ mod define;
 
 mod bot;
 mod format;
+mod position;
+mod reader;
+mod scope;
 mod step;
 mod value;
 
 pub use bot::*;
-pub use format::{Format, KeyDef, ObjectDef, Problem, Reader, Shape, VariantDef, WordDef};
+pub use format::{Format, KeyDef, ObjectDef, Shape, StringKind, VariantDef, WordDef};
+pub use reader::{Problem, Reader};
 pub use step::*;
 pub use value::*;

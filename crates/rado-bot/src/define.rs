@@ -2,7 +2,7 @@
 
 /// Defines an object: a struct whose fields are its keys. A field with `= value` can be left out
 /// and then has that value; one without is required. `one_of [a, b]` after the struct says that
-/// exactly one of those keys must be given.
+/// exactly one of those keys must be given; `check f` calls `f(&object, reader)` once it is read.
 macro_rules! object {
     (
         $(#[doc = $help:literal])*
@@ -10,6 +10,7 @@ macro_rules! object {
             $( $(#[doc = $key_help:literal])* $key:ident : $ty:ty $(= $default:expr)? , )*
         }
         $(one_of [$($one_of:ident),*])?
+        $(check $check:path)?
     ) => {
         $(#[doc = $help])*
         #[derive(Debug, Clone, PartialEq)]
@@ -37,7 +38,7 @@ macro_rules! object {
             #[allow(unused_variables)]
             pub(crate) fn read_keys(
                 object: &serde_json::Map<String, serde_json::Value>,
-                reader: &mut $crate::format::Reader,
+                reader: &mut $crate::reader::Reader,
             ) -> Option<Self> {
                 $( let $key: Option<$ty> = {
                     let name = $crate::format::key_name(stringify!($key));
@@ -49,7 +50,9 @@ macro_rules! object {
                     }
                 }; )*
                 reader.one_of(object, &[$($($crate::format::key_name(stringify!($one_of))),*)?]);
-                Some(Self { $( $key: $key?, )* })
+                let read = Self { $( $key: $key?, )* };
+                $( $check(&read, reader); )?
+                Some(read)
             }
         }
 
@@ -60,7 +63,7 @@ macro_rules! object {
 
             fn read(
                 json: &serde_json::Value,
-                reader: &mut $crate::format::Reader,
+                reader: &mut $crate::reader::Reader,
             ) -> Option<Self> {
                 let object = reader.object(json)?;
                 let known = [$($crate::format::key_name(stringify!($key))),*];
@@ -138,12 +141,12 @@ macro_rules! words {
 
             fn read(
                 json: &serde_json::Value,
-                reader: &mut $crate::format::Reader,
+                reader: &mut $crate::reader::Reader,
             ) -> Option<Self> {
                 match json.as_str() {
                     $( Some($word) => Some(Self::$Word), )*
                     _ => {
-                        reader.wrong_type(&["one of", $(concat!(" ", $word)),*].join(""), json);
+                        reader.unknown("", json, &[$($word),*]);
                         None
                     }
                 }
@@ -188,7 +191,7 @@ macro_rules! tagged {
 
             fn read(
                 json: &serde_json::Value,
-                reader: &mut $crate::format::Reader,
+                reader: &mut $crate::reader::Reader,
             ) -> Option<Self> {
                 let (tag, value) = match json {
                     serde_json::Value::String(word) => (word.as_str(), None),
@@ -197,16 +200,14 @@ macro_rules! tagged {
                         (key.as_str(), Some(value))
                     }
                     _ => {
-                        let expected = ["one of", $(concat!(" ", $tag)),*].join("");
-                        reader.wrong_type(&expected, json);
+                        reader.unknown("", json, &[$($tag),*]);
                         return None;
                     }
                 };
                 match tag {
                     $( $tag => tagged!(@read reader, value, $Variant, $tag $(, $ty)?), )*
                     _ => {
-                        let expected = ["one of", $(concat!(" ", $tag)),*].join("");
-                        reader.problem(format!("unknown {tag:?}; expected {expected}"));
+                        reader.unknown("", &serde_json::Value::from(tag), &[$($tag),*]);
                         None
                     }
                 }
@@ -289,7 +290,7 @@ macro_rules! steps {
             fn read_keys(
                 name: &str,
                 step: &serde_json::Map<String, serde_json::Value>,
-                reader: &mut $crate::format::Reader,
+                reader: &mut $crate::reader::Reader,
             ) -> Option<Self> {
                 match name {
                     $( $name => $Name::read_keys(step, reader).map(Self::$Name), )*

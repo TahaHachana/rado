@@ -14,8 +14,20 @@ fn example() -> Value {
     serde_json::from_str(rest.split_once("```").unwrap().0).unwrap()
 }
 
+/// A bot with these steps, and the inputs and fields that tests refer to.
 fn bot(steps: Value) -> Value {
-    json!({ "rado": 1, "name": "test", "steps": steps })
+    json!({
+        "rado": 1,
+        "name": "test",
+        "inputs": { "x": { "type": "string" }, "n": { "type": "integer" } },
+        "output": {
+            "x": { "type": "string" },
+            "n": { "type": "number" },
+            "sizes": { "type": "list", "items": {
+                "type": "object", "fields": { "size": { "type": "string" } } } },
+        },
+        "steps": steps,
+    })
 }
 
 fn parse(json: &Value) -> Result<Bot, Vec<Problem>> {
@@ -120,14 +132,36 @@ fn bot_7_fields_have_types() {
     assert_eq!(bot.inputs["sizes"].default, Some(json!(["S", "M"])));
     assert_eq!(bot.output["all"].fields.len(), types.len());
 
-    json["output"] = json!({ "x": { "type": "text" } });
-    let error = parse(&json).unwrap_err();
-    assert_eq!(error[0].path, "output.x.type");
+    json["inputs"] = json!({
+        "a": { "type": "list" },
+        "b": { "type": "string", "fields": { "x": { "type": "file" } } },
+        "c": { "type": "integer", "default": 1.5 },
+        "d": { "type": "list", "items": { "type": "number" }, "default": [1, "2"] },
+        "e": { "type": "object", "fields": { "size": { "type": "url" } }, "default": { "sise": "" } },
+    });
+    json["output"] = json!({ "x": { "type": "strng" } });
+    let found: Vec<_> = parse(&json)
+        .unwrap_err()
+        .iter()
+        .map(Problem::to_string)
+        .collect();
+    assert_eq!(
+        found,
+        [
+            "inputs.a: type \"list\" needs \"items\"",
+            "inputs.b.fields: only for type \"object\"",
+            "inputs.c.default: expected a whole number, found 1.5",
+            "inputs.d.default[1]: expected a number, found \"2\"",
+            "inputs.e.default.sise: unknown field \"sise\"; did you mean \"size\"?",
+            "output.x.type: unknown \"strng\"; did you mean \"string\"?",
+        ]
+    );
 }
 
 #[test]
 fn bot_8_settings_have_defaults() {
     let mut json = bot(json!([]));
+    json["inputs"]["token"] = json!({ "type": "string" });
     let defaults = parse(&json).unwrap().settings;
     assert_eq!(defaults.timeout, 10_000);
     assert_eq!(defaults.navigation_timeout, 30_000);
@@ -155,38 +189,134 @@ fn bot_9_any_step_may_have_a_note() {
         let found = problems(json!([{ "id": "a", "do": def.name, "note": "why", "bad": 1 }]));
         let unknown = found.iter().find(|p| p.contains("unknown key")).unwrap();
         assert!(unknown.starts_with("steps[0].bad"), "{unknown}");
-        assert!(unknown.contains("note"), "{unknown}");
     }
 }
 
 #[test]
-fn every_problem_is_reported() {
+fn bot_4_every_problem_is_reported_in_order() {
     assert_eq!(
         problems(json!([
-            { "id": "a", "do": "goto", "link": "x" },
+            { "id": "a", "do": "goto", "ulr": "x" },
             { "id": "b", "do": "visit", "url": "u", "at": "a", "steps": [
                 { "id": "c", "do": "clik", "at": "a" },
-                { "id": "d", "do": "extract", "fields": { "my field": { "get": "attr:" } } },
+                { "id": "d", "do": "extract", "fields": { "x": { "get": "attr:" } } },
             ] },
             { "id": "e", "do": "each", "at": [], "every": 0, "steps": {} },
             7,
-        ]))
-        .iter()
-        .map(|p| p.split(';').next().unwrap())
-        .map(|p| p.split(" a step type").next().unwrap())
-        .collect::<Vec<_>>(),
+        ])),
         [
-            "steps[0].link: unknown key",
             "steps[0]: missing key \"url\"",
-            "steps[1].steps[0].do: expected",
-            "steps[1].steps[1].fields[\"my field\"].get: expected text, html, value, count, \
-             exists, attr:NAME or css:NAME, found \"attr:\"",
+            "steps[0].ulr: unknown key \"ulr\"; did you mean \"url\"?",
             "steps[1]: needs exactly one of url, at",
+            "steps[1].steps[0].do: unknown step type \"clik\"; did you mean \"click\"?",
+            "steps[1].steps[1].fields.x.get: expected text, html, value, count, exists, \
+             attr:NAME or css:NAME, found \"attr:\"",
             "steps[2].at: a selector cannot be empty",
             "steps[2].every: expected a whole number, 1 or more, found 0",
             "steps[2].steps: expected a list, found an object",
             "steps[3]: expected an object, found 7",
         ]
+    );
+}
+
+#[test]
+fn bot_4_problems_have_a_line_and_column() {
+    let source = r#"{
+  "rado": 1, "name": "a",
+  "steps": [
+    { "id": "a", "do": "emit", "nam": 1 },
+    { "id": "b", "do": "emit",
+      "id": "c" }
+  ]
+}"#;
+    let found = Bot::parse(source).unwrap_err();
+    let found: Vec<_> = found
+        .iter()
+        .map(|p| (p.path.as_str(), p.position.unwrap()))
+        .collect();
+    assert_eq!(found, [("steps[0].nam", (4, 32)), ("steps[1].id", (6, 7))]);
+}
+
+#[test]
+fn stp_1_skip_is_only_for_loops() {
+    let skip = |id: &str| json!({ "id": id, "do": "back", "onError": "skip" });
+    let nested = json!([
+        { "id": "a", "do": "each", "at": "li", "steps": [
+            skip("b"),
+            { "id": "c", "do": "if", "when": { "exists": "a" }, "steps": [skip("d")] },
+        ] },
+        { "id": "e", "do": "paginate", "next": "a", "steps": [skip("f")] },
+    ]);
+    assert!(parse(&bot(nested)).is_ok());
+    // A loop is not in itself.
+    assert_eq!(
+        problems(json!([
+            { "id": "a", "do": "each", "at": "li", "onError": "skip", "steps": [] },
+            { "id": "b", "do": "within", "at": "li", "steps": [skip("c")] },
+        ])),
+        [
+            "steps[0].onError: \"skip\" is only for steps in a loop",
+            "steps[1].steps[0].onError: \"skip\" is only for steps in a loop",
+        ]
+    );
+}
+
+#[test]
+fn val_2_references_must_be_declared() {
+    assert_eq!(
+        problems(json!([
+            { "id": "a", "do": "goto", "url": "${input.y}${row.sizs}${var.tokn}${loop.index}" },
+            { "id": "b", "do": "extract", "fields": { "xx": {} } },
+            { "id": "c", "do": "set", "fields": { "n": { "a": ["${row.m}"] } }, "vars": { "token": 1 } },
+            { "id": "d", "do": "js", "code": "1", "to": "row.sizs" },
+            { "id": "e", "do": "load_more", "at": "a", "max": "${input.max}" },
+        ])),
+        [
+            "steps[0].url: unknown input \"y\"; expected x, n",
+            "steps[0].url: unknown output field \"sizs\"; did you mean \"sizes\"?",
+            "steps[0].url: unknown variable \"tokn\"; did you mean \"token\"?",
+            "steps[0].url: ${loop.index} is only for steps in a loop",
+            "steps[1].fields.xx: unknown output field \"xx\"; expected x, n, sizes",
+            "steps[2].fields.n.a[0]: unknown output field \"m\"; expected x, n, sizes",
+            "steps[3].to: unknown output field \"sizs\"; did you mean \"sizes\"?",
+            "steps[4].max: unknown input \"max\"; expected x, n",
+        ]
+    );
+    // Declared ones are found even when something else is wrong with them.
+    let mut json = bot(json!([{ "id": "a", "do": "goto", "url": "${input.x}" }]));
+    json["inputs"]["x"] = json!({ "type": 1 });
+    assert_eq!(parse(&json).unwrap_err().len(), 1);
+}
+
+#[test]
+fn val_2_settings_can_use_inputs_and_the_run() {
+    let mut json = bot(json!([]));
+    json["settings"] = json!({ "userAgent": "${input.x} ${run.id}" });
+    assert!(parse(&json).is_ok());
+    json["settings"] = json!({ "headers": { "a": "${row.x}" } });
+    let found = parse(&json).unwrap_err()[0].to_string();
+    assert!(
+        found.starts_with("settings.headers.a: ${row.x} has no value here"),
+        "{found}"
+    );
+}
+
+/// ROW-4: in a loop with `into`, the row is the new object.
+#[test]
+fn row_4_fields_in_a_loop_with_into_are_those_of_its_items() {
+    let each = |into: &str, field: &str| {
+        json!([{ "id": "a", "do": "each", "at": "li", "into": into, "steps": [
+            { "id": "b", "do": "extract", "fields": { (field): {} } },
+        ] }])
+    };
+    assert!(parse(&bot(each("sizes", "size"))).is_ok());
+    assert_eq!(
+        problems(each("sizes", "x")),
+        ["steps[0].steps[0].fields.x: unknown output field \"x\"; expected size"]
+    );
+    assert_eq!(
+        problems(each("x", "size")),
+        ["steps[0].into: \"x\" must be declared as a list whose items are objects"]
     );
 }
 
@@ -258,7 +388,7 @@ fn clean_operations_and_conditions_say_how_they_are_written() {
     };
     assert!(clean(json!("round")).contains("needs a value; write { \"round\": ... }"));
     assert!(clean(json!({ "trim": true })).contains("takes no value; write \"trim\""));
-    assert!(clean(json!("shout")).contains("unknown \"shout\"; expected one of trim strip_html"));
+    assert!(clean(json!("shout")).contains("unknown \"shout\"; expected trim, strip_html"));
     assert!(clean(json!({ "match": "(" })).contains("not a regular expression"));
 
     let Action::Wait(wait) = action(json!({ "id": "a", "do": "wait", "for": { "any": [

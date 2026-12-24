@@ -5,7 +5,9 @@ use std::num::NonZeroU32;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
-use crate::format::{Format, Reader, Shape};
+use crate::format::{Format, Shape};
+use crate::reader::Reader;
+use crate::scope::Use;
 use crate::value::{Data, Get, JavaScript, Pattern, Selector, StepId, Target, Templated, Text};
 
 /// One, for loops that take every element unless told otherwise.
@@ -55,32 +57,7 @@ impl Format for Step {
 
     fn read(json: &Value, reader: &mut Reader) -> Option<Self> {
         let step = reader.object(json)?;
-        let common = StepCommon::read_keys(step, reader);
-        if let Some(common) = &common {
-            reader.step_id(&common.id.0);
-        }
-        let Some(name) = step.get("do") else {
-            reader.problem("missing key \"do\"");
-            return None;
-        };
-        let Some(def) = Action::defs()
-            .into_iter()
-            .find(|def| name.as_str() == Some(def.name))
-        else {
-            let known: Vec<_> = Action::defs().iter().map(|d| d.name).collect();
-            let known = format!("a step type: {}", known.join(", "));
-            reader.key("do", |r| r.wrong_type(&known, name));
-            return None;
-        };
-        let mut known = vec!["do".to_owned()];
-        known.extend(def.keys.into_iter().map(|k| k.name));
-        known.extend(StepCommon::def().keys.into_iter().map(|k| k.name));
-        reader.unknown_keys(step, &known);
-        let action = Action::read_keys(def.name, step, reader);
-        Some(Self {
-            common: common?,
-            action: action?,
-        })
+        reader.step(step, |reader| Self::read_in_scope(step, reader))
     }
 
     /// `id` and `do` come first and nested steps last, so the outline of a bot stays readable.
@@ -104,6 +81,60 @@ impl Format for Step {
         step.extend(common);
         step.extend(last);
         Value::Object(step)
+    }
+}
+
+impl Step {
+    fn read_in_scope(step: &Map<String, Value>, reader: &mut Reader) -> Option<Self> {
+        let common = StepCommon::read_keys(step, reader);
+        if let Some(common) = &common {
+            reader.step_id(&common.id.0);
+        }
+        let Some(name) = step.get("do") else {
+            reader.problem("missing key \"do\"");
+            return None;
+        };
+        let Some(def) = Action::defs()
+            .into_iter()
+            .find(|def| name.as_str() == Some(def.name))
+        else {
+            let known: Vec<_> = Action::defs().iter().map(|d| d.name).collect();
+            reader.key("do", |r| r.unknown("step type", name, &known));
+            return None;
+        };
+        let mut known = vec!["do".to_owned()];
+        known.extend(def.keys.into_iter().map(|k| k.name));
+        known.extend(StepCommon::def().keys.into_iter().map(|k| k.name));
+        reader.unknown_keys(step, &known);
+        if step.get("onError").and_then(Value::as_str) == Some("skip") {
+            reader.key("onError", |r| r.uses(Use::Skips));
+        }
+        let names = |key: &str| {
+            let object = step.get(key).and_then(Value::as_object);
+            object.into_iter().flat_map(Map::keys).cloned()
+        };
+        if matches!(def.name, "extract" | "set") {
+            for name in names("fields") {
+                reader.key("fields", |r| {
+                    r.key(&name, |r| r.uses(Use::FillsField(name.clone())))
+                });
+            }
+        }
+        if def.name == "set" {
+            for name in names("vars") {
+                reader.key("vars", |r| {
+                    r.key(&name, |r| r.uses(Use::SetsVariable(name.clone())))
+                });
+            }
+        }
+        if let Some(name) = step.get("into").and_then(Value::as_str) {
+            reader.key("into", |r| r.uses(Use::FillsList(name.to_owned())));
+        }
+        let action = Action::read_keys(def.name, step, reader);
+        Some(Self {
+            common: common?,
+            action: action?,
+        })
     }
 }
 

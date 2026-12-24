@@ -5,7 +5,8 @@ use std::num::NonZeroU32;
 use indexmap::IndexMap;
 use serde_json::Value;
 
-use crate::format::{Format, Problem, Reader};
+use crate::format::Format;
+use crate::reader::{Problem, Reader};
 use crate::step::Step;
 use crate::value::{JavaScript, Text};
 
@@ -31,29 +32,35 @@ object! {
 }
 
 impl Bot {
-    /// Reads a bot, or reports everything wrong with it.
+    /// Reads a bot, or reports everything wrong with it, in the order of the file.
     pub fn parse(source: &str) -> Result<Self, Vec<Problem>> {
-        let problem = |path: &str, message: String| Problem {
-            path: path.to_owned(),
-            message,
-        };
-        let json: Value = serde_json::from_str(source)
-            .map_err(|e| vec![problem("", format!("not valid JSON: {e}"))])?;
+        let json: Value = serde_json::from_str(source).map_err(|e| {
+            vec![Problem {
+                path: String::new(),
+                message: format!("not valid JSON: {e}"),
+                suggestion: None,
+                position: Some((e.line(), e.column())),
+            }]
+        })?;
+        let mut reader = Reader::new(source);
         // Another version may differ in any way, so nothing else in the file is judged by the
         // rules of this one.
         if let Some(version) = json.get("rado")
             && version.as_u64() != Some(FORMAT_VERSION.into())
         {
-            return Err(vec![problem(
-                "rado",
-                format!("format version {version} is not supported; expected {FORMAT_VERSION}"),
-            )]);
+            reader.key("rado", |r| {
+                r.problem(format!(
+                    "format version {version} is not supported; expected {FORMAT_VERSION}"
+                ))
+            });
+            return Err(reader.finish());
         }
-        let mut reader = Reader::default();
         let bot = Self::read(&json, &mut reader);
-        match (bot, reader.into_problems()) {
-            (Some(bot), problems) if problems.is_empty() => Ok(bot),
-            (_, problems) => Err(problems),
+        reader.check_uses(&json);
+        let problems = reader.finish();
+        match bot {
+            Some(bot) if problems.is_empty() => Ok(bot),
+            _ => Err(problems),
         }
     }
 
@@ -103,6 +110,22 @@ object! {
         /// Hide the value in output, errors and traces.
         secret: bool = false,
     }
+    check Input::check
+}
+
+impl Input {
+    fn check(&self, reader: &mut Reader) {
+        check_type(self.r#type, self.items.as_deref(), &self.fields, reader);
+        if let Some(default) = &self.default {
+            let field = Field {
+                r#type: self.r#type,
+                items: self.items.clone(),
+                fields: self.fields.clone(),
+                required: false,
+            };
+            reader.key("default", |r| field.check_value(default, r));
+        }
+    }
 }
 
 object! {
@@ -116,6 +139,66 @@ object! {
         fields: IndexMap<String, Field> = IndexMap::new(),
         /// Refuse to output a row without it.
         required: bool = false,
+    }
+    check Field::check
+}
+
+impl Field {
+    fn check(&self, reader: &mut Reader) {
+        check_type(self.r#type, self.items.as_deref(), &self.fields, reader);
+    }
+
+    /// Reports unless `value`, written in the bot, has this type.
+    fn check_value(&self, value: &Value, reader: &mut Reader) {
+        let (fits, expected) = match self.r#type {
+            Type::String => (value.is_string(), "a string"),
+            Type::Integer => (value.is_i64() || value.is_u64(), "a whole number"),
+            Type::Number => (value.is_number(), "a number"),
+            Type::Boolean => (value.is_boolean(), "true or false"),
+            Type::Datetime => (value.is_string(), "a date and time, as a string"),
+            Type::Url => (value.is_string(), "a URL, as a string"),
+            Type::File => (value.is_string(), "a file path, as a string"),
+            Type::List => (value.is_array(), "a list"),
+            Type::Object => (value.is_object(), "an object"),
+        };
+        if !fits {
+            reader.wrong_type(expected, value);
+        }
+        if let (Value::Array(values), Some(items)) = (value, &self.items) {
+            for (i, value) in values.iter().enumerate() {
+                reader.item(i, |r| items.check_value(value, r));
+            }
+        }
+        if let Value::Object(values) = value {
+            let known: Vec<_> = self.fields.keys().cloned().collect();
+            for (name, value) in values {
+                match self.fields.get(name) {
+                    Some(field) => reader.key(name, |r| field.check_value(value, r)),
+                    None => reader.key(name, |r| r.unknown("field", &name[..].into(), &known)),
+                }
+            }
+        }
+    }
+}
+
+/// Reports a list without `items`, an object without `fields`, and either on another type.
+fn check_type(
+    r#type: Type,
+    items: Option<&Field>,
+    fields: &IndexMap<String, Field>,
+    reader: &mut Reader,
+) {
+    let has = [
+        ("items", Type::List, "list", items.is_some()),
+        ("fields", Type::Object, "object", !fields.is_empty()),
+    ];
+    for (key, needs, name, given) in has {
+        if r#type == needs && !given {
+            reader.problem(format!("type {name:?} needs {key:?}"));
+        }
+        if r#type != needs && given {
+            reader.key(key, |r| r.problem(format!("only for type {name:?}")));
+        }
     }
 }
 
@@ -185,7 +268,7 @@ impl Default for Block {
 
 /// An object none of whose keys is required, with none given.
 fn all_defaults<T>(read_keys: fn(&serde_json::Map<String, Value>, &mut Reader) -> Option<T>) -> T {
-    read_keys(&serde_json::Map::new(), &mut Reader::default()).expect("every key has a default")
+    read_keys(&serde_json::Map::new(), &mut Reader::new("{}")).expect("every key has a default")
 }
 
 words! {

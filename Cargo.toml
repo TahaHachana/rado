@@ -16,6 +16,7 @@ bitflags = "2"
 clap = { version = "4", features = ["derive"] }
 futures = "0.3"
 indexmap = "2"
+rado-bot = { path = "crates/rado-bot" }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 # preserve_order: the order of keys in a bot, such as output fields, means something.

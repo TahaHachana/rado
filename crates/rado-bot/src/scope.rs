@@ -1,0 +1,157 @@
+//! Checks that what a bot refers to exists (VAL-2).
+
+use serde_json::{Map, Value};
+
+use crate::reader::Reader;
+use crate::value::Reference;
+
+/// What a part of the bot can refer to.
+#[derive(Debug, Clone)]
+pub struct Scope {
+    /// Whether it is a step, and not a setting.
+    in_steps: bool,
+    /// Whether it is in a loop.
+    in_loop: bool,
+    /// The list fields that the surrounding loops with `into` add to, outermost first.
+    into: Vec<String>,
+}
+
+impl Scope {
+    /// The scope of settings.
+    pub fn settings() -> Self {
+        Self {
+            in_steps: false,
+            in_loop: false,
+            into: Vec::new(),
+        }
+    }
+
+    /// The scope of the bot's own steps.
+    pub fn steps() -> Self {
+        Self {
+            in_steps: true,
+            ..Self::settings()
+        }
+    }
+
+    /// The scope of the steps nested in `step`, which is in this scope.
+    pub fn inside(&self, step: &Map<String, Value>) -> Self {
+        let mut scope = self.clone();
+        let kind = step.get("do").and_then(Value::as_str);
+        scope.in_loop |= matches!(kind, Some("each" | "paginate"));
+        if let (Some("each"), Some(Value::String(into))) = (kind, step.get("into")) {
+            scope.into.push(into.clone());
+        }
+        scope
+    }
+}
+
+/// Something a bot uses that must exist.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Use {
+    /// A `${...}` reference.
+    Reads(Reference),
+    /// Puts a value in a field of the row.
+    FillsField(String),
+    /// Adds objects to a list field of the row.
+    FillsList(String),
+    /// Gives a variable a value.
+    SetsVariable(String),
+    /// Ends the iteration of the surrounding loop.
+    Skips,
+}
+
+/// A use, and where it is.
+pub struct UseIn {
+    pub path: String,
+    pub scope: Scope,
+    pub what: Use,
+}
+
+impl UseIn {
+    /// Reports to `reader` when what is used does not exist. Looks names up in the JSON, so that
+    /// problems elsewhere in the bot do not stand in the way.
+    pub fn check(&self, bot: &Value, uses: &[UseIn], reader: &mut Reader) {
+        let scope = &self.scope;
+        match &self.what {
+            Use::Reads(reference) => match reference {
+                Reference::RunId | Reference::RunTime => {}
+                Reference::Input(name) => {
+                    known("input", name, names(bot.get("inputs")), reader);
+                }
+                _ if !scope.in_steps => reader.problem(format!(
+                    "${{{reference}}} has no value here; settings can use input.NAME, run.id \
+                     and run.time"
+                )),
+                Reference::LoopIndex if !scope.in_loop => {
+                    reader.problem("${loop.index} is only for steps in a loop");
+                }
+                Reference::LoopIndex => {}
+                Reference::Row(name) => self.field(name, bot, reader),
+                Reference::Var(name) => {
+                    let mut set: Vec<_> = uses
+                        .iter()
+                        .filter_map(|u| match &u.what {
+                            Use::SetsVariable(name) => Some(name.clone()),
+                            _ => None,
+                        })
+                        .collect();
+                    set.sort();
+                    set.dedup();
+                    known("variable", name, Some(set), reader);
+                }
+            },
+            Use::FillsField(name) => self.field(name, bot, reader),
+            Use::FillsList(name) => {
+                self.field(name, bot, reader);
+                let field = self.fields(bot).and_then(|fields| fields.get(name));
+                if let Some(field) = field
+                    && field.pointer("/items/fields").is_none()
+                {
+                    reader.problem(format!(
+                        "{name:?} must be declared as a list whose items are objects"
+                    ));
+                }
+            }
+            Use::SetsVariable(_) => {}
+            Use::Skips if !scope.in_loop => {
+                reader.problem("\"skip\" is only for steps in a loop");
+            }
+            Use::Skips => {}
+        }
+    }
+
+    fn field(&self, name: &str, bot: &Value, reader: &mut Reader) {
+        // A list field that is wrong itself is reported where it is used.
+        if self.scope.into.is_empty() || self.fields(bot).is_some() {
+            known("output field", name, names(self.fields(bot)), reader);
+        }
+    }
+
+    /// The declared fields of the row in this scope.
+    fn fields<'b>(&self, bot: &'b Value) -> Option<&'b Value> {
+        self.scope
+            .into
+            .iter()
+            .try_fold(bot.get("output")?, |fields, list| {
+                fields.get(list)?.pointer("/items/fields")
+            })
+    }
+}
+
+/// The names declared in `object`: none when it is missing, `None` when it is not an object.
+fn names(object: Option<&Value>) -> Option<Vec<String>> {
+    match object {
+        None => Some(Vec::new()),
+        Some(object) => Some(object.as_object()?.keys().cloned().collect()),
+    }
+}
+
+/// Reports `name` unless it is in `names`, when those are known.
+fn known(what: &str, name: &str, names: Option<Vec<String>>, reader: &mut Reader) {
+    if let Some(names) = names
+        && !names.iter().any(|n| n == name)
+    {
+        reader.unknown(what, &name.into(), &names);
+    }
+}

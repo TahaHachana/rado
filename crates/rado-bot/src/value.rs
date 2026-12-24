@@ -6,7 +6,9 @@ use indexmap::IndexMap;
 use regex::Regex;
 use serde_json::Value;
 
-use crate::format::{Format, Reader, Shape, StringKind};
+use crate::format::{Format, Shape, StringKind};
+use crate::reader::Reader;
+use crate::scope::Use;
 
 /// A `${...}` reference (VAL-1).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -151,7 +153,11 @@ impl Format for Text {
     }
     fn read(json: &Value, reader: &mut Reader) -> Option<Self> {
         let source = String::read(json, reader)?;
-        Self::parse(&source).map_err(|e| reader.problem(e)).ok()
+        let text = Self::parse(&source).map_err(|e| reader.problem(e)).ok()?;
+        for reference in text.references() {
+            reader.uses(Use::Reads(reference.clone()));
+        }
+        Some(text)
     }
     fn write(&self) -> Value {
         Value::from(self.to_string())
@@ -177,7 +183,10 @@ impl<T: Format> Format for Templated<T> {
         };
         match Text::parse(source) {
             Ok(text) => match text.as_reference() {
-                Some(reference) => Some(Self::From(reference.clone())),
+                Some(reference) => {
+                    reader.uses(Use::Reads(reference.clone()));
+                    Some(Self::From(reference.clone()))
+                }
                 // Not a reference at all: say what the value itself should have been.
                 None => T::read(json, reader).map(Self::Is),
             },
@@ -352,8 +361,14 @@ impl Format for Target {
     }
     fn read(json: &Value, reader: &mut Reader) -> Option<Self> {
         match String::read(json, reader)?.split_once('.') {
-            Some(("row", name)) if is_name(name) => Some(Self::Row(name.to_owned())),
-            Some(("var", name)) if is_name(name) => Some(Self::Var(name.to_owned())),
+            Some(("row", name)) if is_name(name) => {
+                reader.uses(Use::FillsField(name.to_owned()));
+                Some(Self::Row(name.to_owned()))
+            }
+            Some(("var", name)) if is_name(name) => {
+                reader.uses(Use::SetsVariable(name.to_owned()));
+                Some(Self::Var(name.to_owned()))
+            }
             _ => {
                 reader.wrong_type("row.NAME or var.NAME", json);
                 None

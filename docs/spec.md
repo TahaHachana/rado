@@ -109,7 +109,8 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
 - **BOT-3 (M1)** Every step has an `id` that is unique in the bot and matches `[a-z][a-z0-9_-]*`. Logs, breakpoints
   and errors refer to it.
 - **BOT-4 (M1)** Unknown keys, wrong types and unknown step types are errors. All problems are reported at once, each
-  with its JSON path, line, and a suggestion when one is close.
+  with its JSON path, line, and a suggestion when one is close. A key given twice is an error too. `rado check bot.json`
+  prints them (`-` reads standard input); with `--json` it prints `{ "ok": false, "errors": [...] }`.
 - **BOT-5 (M1)** Settings left at their default are omitted. `rado fmt` writes one canonical form, and formatting twice
   changes nothing.
 - **BOT-6 (M1)** `rado schema` prints a JSON Schema for the format.
@@ -125,7 +126,9 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
   `$${` is a literal `${`. A string that is only one reference keeps the value's type, so numbers and true/false can also
   be given as one reference: `"max": "${input.maxPages}"`. JavaScript, regular expressions, date formats and `note` are
   taken as written, since `${` has its own meaning there: scripts read `input`, `row` and `vars` instead.
-- **VAL-2 (M1)** References to undeclared inputs or fields are validation errors, not run-time surprises.
+- **VAL-2 (M1)** References to undeclared inputs or fields are validation errors, not run-time surprises. So is filling a field
+  that `output` does not declare, reading a variable that no step sets, `loop.index` outside a loop, and anything but
+  `input` and `run` in `settings`. Values a bot needs but does not output go in variables.
 - **VAL-3 (M1)** There is no expression language. Anything beyond substitution uses a `js` step.
 
 ### Rows
@@ -134,7 +137,8 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
 - **ROW-2 (M1)** Each loop iteration starts with a copy of the row as it was before the loop, and its changes are
   dropped when it ends. Fields set before a loop therefore appear in every row; nothing leaks between items.
 - **ROW-3 (M1)** Only loops do this. `visit`, `within`, `if` and `try` write to the surrounding row.
-- **ROW-4 (M1)** `each` with `"into": "variants"` adds one object per iteration to that list field instead.
+- **ROW-4 (M1)** `each` with `"into": "variants"` adds one object per iteration to that list field instead. In such a loop
+  the row is that new object: it starts empty, and its fields are those declared for the list's items.
 - **ROW-5 (M1)** `emit` converts values to their declared types. A missing required field or a failed conversion is an
   error on the `emit` step that names the field and value.
 - **ROW-6 (M1)** Relative URLs extracted into a `url` field become absolute.
@@ -267,7 +271,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 ### Errors
 
 - **ERR-1 (M1)** Errors have a stable `code`, step `id`, loop position, message, and facts. Codes: `not_found`, `not_actionable`,
-  `timeout`, `navigation_failed`, `http_error`, `invalid_value`, `loop_changed`, `script_error`, `browser_lost`, `bot_failed`.
+  `timeout`, `navigation_failed`, `http_error`, `invalid_value`, `loop_changed`, `script_error`, `browser_lost`, `bot_failed`, and for exit code 2 `invalid_bot`, `invalid_arguments`.
 - **ERR-2 (M2)** `not_found` says how far each selector got: for `div.list > a.item`, that `div.list` matched 1 and
   `a.item` matched 0, and whether it matches elsewhere on the page.
 

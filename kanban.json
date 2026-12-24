@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T13:55:26.464719089Z",
+    "saved_at": "2026-12-24T14:00:25.064160307Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -78,6 +78,30 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 5,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.566888940Z",
+        "description": "Spec: BOT-3, BOT-4, VAL-2, STP-1, AGT-1\nAfter: Define the bot format and step definitions\n\nReport every problem at once with JSON path, line and a suggestion when one is close. Covers unknown keys, wrong types, duplicate ids, undeclared references, and `skip` outside a loop.\n\nDone when: a file with several mistakes lists all of them, as text and with --json, and exits 2.",
+        "due_date": null,
+        "id": "97c59ae2-1006-4835-a363-28d80a1ea104",
+        "labels": [
+          "M1",
+          "format",
+          "cli"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Validate bots: rado check",
+        "updated_at": "2026-12-24T13:55:29.244926461Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.464560785Z",
@@ -102,8 +126,8 @@
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 4,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T14:00:25.064088347Z",
         "created_at": "2026-12-24T13:11:28.561781303Z",
         "description": "Spec: ARC-1, ARC-2, BOT-1, BOT-2, BOT-3, BOT-7, BOT-8, BOT-9\nAfter: Set up the workspace and CI\n\nTypes for bots, settings, inputs, outputs, selectors, conditions and every M1 step. Each step type is defined once, with field names, types, defaults and help, so everything else can be derived from it.\n\nDone when: the example bot in spec section 2 parses and survives a round trip, and an unknown format version is refused.",
         "due_date": null,
@@ -118,33 +142,9 @@
         "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "InProgress",
+        "status": "Done",
         "title": "Define the bot format and step definitions",
-        "updated_at": "2026-12-24T13:44:57.196749227Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 5,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.566888940Z",
-        "description": "Spec: BOT-3, BOT-4, VAL-2, STP-1, AGT-1\nAfter: Define the bot format and step definitions\n\nReport every problem at once with JSON path, line and a suggestion when one is close. Covers unknown keys, wrong types, duplicate ids, undeclared references, and `skip` outside a loop.\n\nDone when: a file with several mistakes lists all of them, as text and with --json, and exits 2.",
-        "due_date": null,
-        "id": "97c59ae2-1006-4835-a363-28d80a1ea104",
-        "labels": [
-          "M1",
-          "format",
-          "cli"
-        ],
-        "points": null,
-        "position": 4,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Validate bots: rado check",
-        "updated_at": "2026-12-24T13:11:28.566888940Z"
+        "updated_at": "2026-12-24T14:00:25.064088302Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
