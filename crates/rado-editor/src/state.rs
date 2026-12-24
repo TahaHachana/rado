@@ -2,14 +2,17 @@
 
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use rado_bot::{Bot, Problem};
 use serde_json::{Value, json};
-use tokio::sync::{Notify, broadcast, watch};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::{broadcast, watch};
+
+use crate::run::{Kept, Run, Wanted};
 
 /// How many messages a slow tab may be behind before it gets everything anew.
 const BEHIND: usize = 256;
@@ -25,8 +28,7 @@ pub struct State {
     /// How many tabs there were so far.
     counted: AtomicUsize,
     is_over: watch::Sender<bool>,
-    /// Asks for the window to be opened.
-    pub open: Notify,
+    wanted: UnboundedSender<Wanted>,
 }
 
 /// A message for all tabs but one, which knows already.
@@ -37,8 +39,8 @@ pub struct Told {
 }
 
 #[derive(Debug)]
-struct Now {
-    bot: Option<Arc<Bot>>,
+pub(crate) struct Now {
+    pub bot: Option<Arc<Bot>>,
     /// What is in the file.
     source: String,
     /// Counts the changes.
@@ -46,6 +48,8 @@ struct Now {
     /// What is wrong with the file, if somebody left no bot in it.
     outside: Option<String>,
     window: Window,
+    pub run: Run,
+    pub kept: Kept,
 }
 
 /// The state of the Chrome window for the site.
@@ -86,7 +90,8 @@ impl Drop for Tab<'_> {
 }
 
 impl State {
-    pub fn new(file: PathBuf, bot: Option<(Bot, String)>) -> Self {
+    pub fn new(file: PathBuf, bot: Option<(Bot, String)>) -> (Self, UnboundedReceiver<Wanted>) {
+        let (wanted, receiver) = unbounded_channel();
         let (bot, source) = bot.unzip();
         let state = Self {
             file,
@@ -96,20 +101,37 @@ impl State {
                 version: 0,
                 outside: None,
                 window: Window::Closed,
+                run: Run::default(),
+                kept: Kept::default(),
             }),
             told: broadcast::Sender::new(BEHIND),
             tabs: watch::Sender::new(0),
             counted: AtomicUsize::new(0),
             is_over: watch::Sender::new(false),
-            open: Notify::new(),
+            wanted,
         };
         if state.bot().is_some() {
-            state.open.notify_one();
+            state.want(Wanted::Window);
         }
-        state
+        (state, receiver)
     }
 
-    fn now(&self) -> MutexGuard<'_, Now> {
+    pub(crate) fn want(&self, wanted: Wanted) {
+        // Nobody listens any more when the editor ends.
+        let _ = self.wanted.send(wanted);
+    }
+
+    pub fn file(&self) -> &Path {
+        &self.file
+    }
+
+    /// The bot and the text of its file.
+    pub fn bot_and_source(&self) -> Option<(Arc<Bot>, String)> {
+        let now = self.now();
+        Some((now.bot.clone()?, now.source.clone()))
+    }
+
+    pub(crate) fn now(&self) -> MutexGuard<'_, Now> {
         self.now.lock().unwrap()
     }
 
@@ -127,6 +149,10 @@ impl State {
             "outside": now.outside,
             "format": crate::format::describe(),
             "window": now.window.to_json(),
+            "run": now.run.to_json(),
+            "rows": now.run.all_rows(),
+            "breakpoints": now.kept.breakpoints(),
+            "values": now.bot.as_ref().map(|bot| now.kept.values(bot)),
         });
         notification("state", &state)
     }
@@ -137,7 +163,7 @@ impl State {
         self.tell(None, message);
     }
 
-    fn tell(&self, but: Option<usize>, message: String) {
+    pub(crate) fn tell(&self, but: Option<usize>, message: String) {
         let message = message.into();
         // Without tabs there is nobody to tell.
         let _ = self.told.send(Told { but, message });
@@ -216,7 +242,7 @@ impl State {
         now.version += 1;
         drop(now);
         self.tell(None, self.message());
-        self.open.notify_one();
+        self.want(Wanted::Window);
         Ok(())
     }
 
@@ -257,6 +283,7 @@ impl State {
             now.version += 1;
             now.bot = Some(Arc::new(bot));
             self.tell(Some(tab.id), now.news());
+            self.renewed(&mut now);
             if now.outside.take().is_some() {
                 self.tell(None, notification("outside", &Value::Null));
             }
@@ -311,6 +338,7 @@ impl State {
                 now.version += 1;
                 now.bot = Some(Arc::new(bot));
                 self.tell(None, now.news());
+                self.renewed(now);
             }
         }
         if now.outside.take().is_some() {
@@ -347,6 +375,6 @@ fn problem(problem: &Problem) -> Value {
     json!({ "path": problem.path, "message": problem.message, "suggestion": problem.suggestion })
 }
 
-fn notification(method: &str, params: &Value) -> String {
+pub(crate) fn notification(method: &str, params: &Value) -> String {
     json!({ "jsonrpc": "2.0", "method": method, "params": params }).to_string()
 }

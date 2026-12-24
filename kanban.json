@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T19:30:49.553627171Z",
+    "saved_at": "2026-12-24T19:42:22.720370266Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -78,52 +78,6 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 39,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T18:47:02.861434763Z",
-        "description": "Spec: EDT-3, EDT-8, EDT-10\nAfter: Serve the editor page safely\n\nThe nested list of steps, forms generated from the step definitions, and forms for inputs, output and settings.\n\nDone when: a test opens every example bot, goes through all forms, and saves it unchanged; a form exists for every key of every step type; steps are added, moved, copied, renamed and deleted with the keyboard alone.",
-        "due_date": null,
-        "id": "c697d81d-705e-4e81-8558-521d2fa8d53a",
-        "labels": [
-          "M4",
-          "editor"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Edit steps with forms",
-        "updated_at": "2026-12-24T19:12:21.874962487Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 40,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T18:47:02.870741772Z",
-        "description": "Spec: EDT-2\nAfter: Edit steps with forms\n\nSaving at once, undo and redo, and changes made elsewhere.\n\nDone when: tests change the file while the editor is open, at another step and at the same one, with and without an unfinished change, and no change is lost without being shown.",
-        "due_date": null,
-        "id": "50ee9f4e-424c-46b4-b01d-8616712ece76",
-        "labels": [
-          "M4",
-          "editor"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Keep the editor and the file in step",
-        "updated_at": "2026-12-24T19:30:49.553500993Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.464560785Z",
@@ -144,6 +98,30 @@
         "status": "Done",
         "title": "Copy and trim the browser driver from agito",
         "updated_at": "2026-12-24T13:55:26.464560672Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 41,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T18:47:02.876629321Z",
+        "description": "Spec: EDT-7, EDT-8, EDT-9\nAfter: Give a paused run a new version of its bot; Edit steps with forms\n\nControls for all debug commands, breakpoints in the list of steps, values for inputs, and the table of rows.\n\nDone when: a test mends a broken bot in the editor and goes on without a new start, every command of DBG-1 to DBG-4 has a control, and a secret value is found nowhere in the page, files or messages after it was typed.",
+        "due_date": null,
+        "id": "36709826-f9cf-4e49-9ddd-c107f8bba4e4",
+        "labels": [
+          "M4",
+          "editor",
+          "debug"
+        ],
+        "points": null,
+        "position": 2,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Run and debug from the editor",
+        "updated_at": "2026-12-24T19:35:41.526804831Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -215,30 +193,6 @@
         "status": "Done",
         "title": "Add rado fmt, rado schema and rado steps",
         "updated_at": "2026-12-24T14:11:11.588444097Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 41,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T18:47:02.876629321Z",
-        "description": "Spec: EDT-7, EDT-8, EDT-9\nAfter: Give a paused run a new version of its bot; Edit steps with forms\n\nControls for all debug commands, breakpoints in the list of steps, values for inputs, and the table of rows.\n\nDone when: a test mends a broken bot in the editor and goes on without a new start, every command of DBG-1 to DBG-4 has a control, and a secret value is found nowhere in the page, files or messages after it was typed.",
-        "due_date": null,
-        "id": "36709826-f9cf-4e49-9ddd-c107f8bba4e4",
-        "labels": [
-          "M4",
-          "editor",
-          "debug"
-        ],
-        "points": null,
-        "position": 5,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Run and debug from the editor",
-        "updated_at": "2026-12-24T18:47:02.876629321Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1075,6 +1029,52 @@
         "status": "Done",
         "title": "Serve the editor page safely",
         "updated_at": "2026-12-24T19:30:49.545506003Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 39,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T19:38:28.367305813Z",
+        "created_at": "2026-12-24T18:47:02.861434763Z",
+        "description": "Spec: EDT-3, EDT-8, EDT-10\nAfter: Serve the editor page safely\n\nThe nested list of steps, forms generated from the step definitions, and forms for inputs, output and settings.\n\nDone when: a test opens every example bot, goes through all forms, and saves it unchanged; a form exists for every key of every step type; steps are added, moved, copied, renamed and deleted with the keyboard alone.",
+        "due_date": null,
+        "id": "c697d81d-705e-4e81-8558-521d2fa8d53a",
+        "labels": [
+          "M4",
+          "editor"
+        ],
+        "points": null,
+        "position": 38,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Edit steps with forms",
+        "updated_at": "2026-12-24T19:38:28.367305677Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 40,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T19:42:22.720260090Z",
+        "created_at": "2026-12-24T18:47:02.870741772Z",
+        "description": "Spec: EDT-2\nAfter: Edit steps with forms\n\nSaving at once, undo and redo, and changes made elsewhere.\n\nDone when: tests change the file while the editor is open, at another step and at the same one, with and without an unfinished change, and no change is lost without being shown.",
+        "due_date": null,
+        "id": "50ee9f4e-424c-46b4-b01d-8616712ece76",
+        "labels": [
+          "M4",
+          "editor"
+        ],
+        "points": null,
+        "position": 39,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Keep the editor and the file in step",
+        "updated_at": "2026-12-24T19:42:22.720260044Z"
       }
     ],
     "columns": [

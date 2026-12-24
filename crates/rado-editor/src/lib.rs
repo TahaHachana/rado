@@ -2,18 +2,21 @@
 //! for the site that it scrapes.
 
 mod format;
+mod run;
 mod server;
 mod state;
 mod window;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use rado_bot::Bot;
 use rado_run::SessionOptions;
 use tokio::net::TcpListener;
+use tokio::sync::mpsc::UnboundedReceiver;
 
+use crate::run::Wanted;
 use crate::server::Access;
 use crate::state::State;
 
@@ -23,6 +26,7 @@ pub struct Editor {
     listener: TcpListener,
     access: Access,
     state: Arc<State>,
+    wanted: UnboundedReceiver<Wanted>,
 }
 
 impl Editor {
@@ -31,11 +35,13 @@ impl Editor {
     pub async fn new(file: PathBuf, bot: Option<(Bot, String)>) -> Result<Self, String> {
         let error = |e: std::io::Error| format!("cannot listen on this computer: {e}");
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.map_err(error)?;
+        let (state, wanted) = State::new(file, bot);
         let port = listener.local_addr().map_err(error)?.port();
         Ok(Self {
             listener,
             access: Access::new(port)?,
-            state: Arc::new(State::new(file, bot)),
+            state: Arc::new(state),
+            wanted,
         })
     }
 
@@ -45,15 +51,16 @@ impl Editor {
     }
 
     /// Serves the editor, with the site in a browser of its own, until `stop` is ready or no tab
-    /// had the editor open for `idle` after one did.
+    /// had the editor open for `idle` after one did. Runs are kept in `folder` (TRC-1).
     pub async fn serve(
-        self,
+        mut self,
+        folder: &Path,
         browser: &SessionOptions,
         idle: Duration,
         stop: impl Future<Output = ()>,
     ) -> Result<(), String> {
         let served = async {
-            let router = server::router(self.access, self.state.clone());
+            let router = server::router(self.access, self.state.clone(), folder);
             let served = axum::serve(self.listener, router).await;
             served.map_err(|e| format!("the editor cannot be served: {e}"))
         };
@@ -63,10 +70,11 @@ impl Editor {
                 () = self.state.unused_for(idle) => Ok(()),
                 served = served => served,
                 () = self.state.watch() => Ok(()),
+                () = self.state.show_rows() => Ok(()),
             };
             self.state.end();
             over
         };
-        window::run(&self.state, browser, over).await
+        window::serve(&self.state, &mut self.wanted, browser, folder, over).await
     }
 }

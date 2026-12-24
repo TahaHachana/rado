@@ -5,6 +5,7 @@ import * as forms from "./form.js";
 import { make } from "./make.js";
 import { merge, same } from "./merge.js";
 import * as model from "./model.js";
+import { Run } from "./run.js";
 import { Tree } from "./tree.js";
 
 const $ = (id) => document.getElementById(id);
@@ -53,7 +54,7 @@ function ask(method, params = {}) {
 }
 
 const told = {
-  state({ file, bot, version: now, outside, format, window }) {
+  state({ file, bot, version: now, outside, format, window, run: now_, rows, breakpoints, values }) {
     complain("");
     model.setFormat(format);
     $("file").textContent = file;
@@ -64,7 +65,16 @@ const told = {
     else if (draft) save();
     told.window(window);
     told.outside(outside);
+    run.setBreakpoints(breakpoints);
+    run.setValues(values);
+    run.allRows(rows);
+    run.show(now_);
   },
+  run: (now) => run.show(now),
+  rows: (rows) => (rows.rows.length ? run.moreRows(rows) : run.allRows(rows)),
+  log: (line) => run.log(line),
+  breakpoints: (all) => run.setBreakpoints(all),
+  values: (values) => run.setValues(values),
   bot({ bot, version: now }) {
     if (!draft) {
       version = now;
@@ -211,6 +221,13 @@ async function save(replace = false) {
   isSending = false;
 }
 
+/** Applies what is being typed, and waits until rado has it. */
+async function ready() {
+  const typing = document.activeElement;
+  if (typing?.applied !== undefined && typing.value !== typing.applied) typing.dispatchEvent(new Event("change"));
+  while (isSending) await new Promise((go) => setTimeout(go, 5));
+}
+
 $("outside").querySelector("button").addEventListener("click", () => save(true));
 
 // Showing.
@@ -229,11 +246,13 @@ const tree = new Tree($("tree"), {
     select(key);
     tree.focus();
   },
+  toggle: (id) => run.toggle(id),
   keys: {
     Enter: () => focusForm(),
     F2: () => focusForm(),
     Insert: () => act("add"),
     "+": () => act("add"),
+    b: () => selectedRow().step && run.toggle(selectedRow().step.id),
     Delete: () => act("remove"),
     "Ctrl+d": () => act("copy"),
     "Alt+ArrowUp": () => act("up"),
@@ -241,6 +260,15 @@ const tree = new Tree($("tree"), {
     "Alt+ArrowRight": () => act("in"),
     "Alt+ArrowLeft": () => act("out"),
   },
+});
+
+const run = new Run({
+  ask,
+  complain,
+  ready,
+  tree,
+  selected: () => selectedRow()?.step,
+  select: (id) => rows().some((row) => row.key === id) && select(id),
 });
 
 function show() {

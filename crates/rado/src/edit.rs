@@ -1,6 +1,6 @@
 //! `rado edit`: the editor (EDT-1).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -72,7 +72,7 @@ pub fn run(args: Args) -> Result<ExitCode, ExitCode> {
             interruptions.recv().await;
         };
         editor
-            .serve(&browser, Duration::from_secs(args.idle), stop)
+            .serve(Path::new("."), &browser, Duration::from_secs(args.idle), stop)
             .await
     });
     runtime.shutdown_background();

@@ -13,15 +13,17 @@ function summary(step) {
 
 export class Tree {
   /** `keys` are functions by key combination; `select` is called with the key of a row. */
-  constructor(element, { keys, select }) {
+  constructor(element, { keys, select, toggle }) {
     this.element = element;
     this.rows = [];
     this.closed = new Set();
+    this.breaks = new Set();
     this.select = select;
     element.addEventListener("click", ({ target }) => {
       const at = this.items().indexOf(target.closest("[role=treeitem]"));
       if (at < 0) return;
       if (target.closest(".fold")) this.fold(this.shown[at]);
+      else if (target.closest(".break") && this.shown[at].step) toggle(this.shown[at].step.id);
       else select(this.shown[at].key);
     });
     element.addEventListener("keydown", (event) => {
@@ -53,6 +55,12 @@ export class Tree {
     this.show(this.rows, this.selected, this.wrong);
   }
 
+  /** Shows the steps with breakpoints, or the one where the run is paused. */
+  mark(marks) {
+    Object.assign(this, marks);
+    if (this.rows.length) this.show(this.rows, this.selected, this.wrong);
+  }
+
   /** `wrong` are the keys of rows with problems. */
   show(rows, selected, wrong) {
     Object.assign(this, { rows, selected, wrong });
@@ -66,6 +74,7 @@ export class Tree {
       this.element.append(make(
         "div",
         { role: "treeitem" },
+        make("span", { class: "break", title: "Pause before this step (b)" }),
         make("span", { class: "fold", "aria-hidden": "true" }),
         make("span", { class: "word" }),
         make("code"),
@@ -77,9 +86,16 @@ export class Tree {
     }
     this.shown.forEach((row, i) => {
       const item = this.element.children[i];
-      const [fold, word, type, id, about] = item.children;
+      const [stop, fold, word, type, id, about] = item.children;
       const set = (element, text) => element.textContent !== text && (element.textContent = text);
       const isOpen = !this.closed.has(row.key);
+      const breaks = this.breaks.has(row.step?.id);
+      const isCurrent = row.step !== undefined && row.step.id === this.current;
+      set(stop, breaks ? "●" : "");
+      if (breaks) stop.setAttribute("aria-label", "Breakpoint");
+      else stop.removeAttribute("aria-label");
+      if (isCurrent) item.setAttribute("aria-current", "step");
+      else item.removeAttribute("aria-current");
       set(fold, row.holds ? (isOpen ? "▾" : "▸") : "");
       set(word, row.word);
       set(type, row.section ? "" : (row.step?.do ?? ""));

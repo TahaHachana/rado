@@ -1,0 +1,359 @@
+// Running and debugging (EDT-7 to EDT-9). The run itself is in rado; this shows it and passes on what the person asks
+// for.
+
+import { button, make } from "./make.js";
+
+const $ = (id) => document.getElementById(id);
+
+/** How many rows are shown, as in rado. */
+const ROWS = 1000;
+const LINES = 300;
+/** How much of a value a cell shows. */
+const TEXT = 200;
+
+const shorten = (text) => (text.length > TEXT ? `${text.slice(0, TEXT)}...` : text);
+const written = (value) => (typeof value === "string" ? value : JSON.stringify(value));
+
+/** The keys of a failed or absorbed step's error that say most. */
+const about = (error) => [error.step && `${error.step}${error.position ? ` in ${error.position}` : ""}`, error.message].filter(Boolean).join(": ");
+
+export class Run {
+  /**
+   * `ask` asks rado; `ready` is awaited before it is asked to run anything, so that it has the latest bot; `selected`
+   * is the selected step, if one is; `select` selects one by its id.
+   */
+  constructor({ ask, complain, ready, selected, select, tree }) {
+    Object.assign(this, { ask, complain, ready, selected, select, tree });
+    this.now = { state: "none" };
+    this.breakpoints = [];
+    this.columns = [];
+    this.view("rows");
+
+    $("run-bar").addEventListener("click", ({ target }) => {
+      const { start, command } = target.closest("button")?.dataset ?? {};
+      if (start !== undefined) this.start(start);
+      else if (command) this.go(command);
+    });
+    $("views").addEventListener("click", ({ target }) => target.dataset.view && this.view(target.dataset.view));
+    $("views").addEventListener("keydown", ({ key }) => {
+      const tabs = [...$("views").children];
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[key];
+      if (!step) return;
+      const next = tabs.at((tabs.indexOf(document.activeElement) + step) % tabs.length);
+      this.view(next.dataset.view);
+      next.focus();
+    });
+    document.addEventListener("keydown", (event) => {
+      const name = `${event.shiftKey ? "Shift+" : ""}${event.key}`;
+      const paused = this.now.state === "paused";
+      const keys = {
+        F8: () => (paused ? this.go("continue") : this.canStart() && this.start("")),
+        F10: () => paused && this.go("over"),
+        F11: () => paused && this.go("step"),
+        "Shift+F11": () => paused && this.go("out"),
+      };
+      if (!keys[name] || event.ctrlKey || event.altKey || document.querySelector("dialog[open]") || $("bot").hidden) return;
+      event.preventDefault();
+      keys[name]();
+    });
+
+    const find = () => this.attempt("find", () => ({ selector: this.typedSelector() }));
+    document.querySelector("[data-command=find]").addEventListener("click", find);
+    $("find").addEventListener("keydown", ({ key }) => key === "Enter" && find());
+    document.querySelector("[data-command=run]").addEventListener("click", () =>
+      this.attempt("run", () => ({ step: JSON.parse($("try-step").value) })));
+    $("take-step").addEventListener("click", () => {
+      const step = this.selected();
+      if (step) $("try-step").value = JSON.stringify(step, null, 2);
+    });
+
+    $("break-errors").addEventListener("change", ({ target }) => this.command(target.checked ? "break" : "clear", { errors: true }));
+    $("break-add").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const at = event.target.elements.at.value.trim();
+      const id = this.selected()?.id;
+      if (!id) return complain("Select a step first");
+      this.command("break", at ? { id, at } : { id });
+    });
+
+    $("rows").addEventListener("click", ({ target }) => this.choose(target.closest("td")));
+    $("rows").addEventListener("keydown", (event) => {
+      const cell = event.target.closest("td");
+      const line = cell?.parentElement;
+      const to = {
+        ArrowRight: () => cell.nextElementSibling,
+        ArrowLeft: () => cell.previousElementSibling,
+        ArrowDown: () => line.nextElementSibling?.children[cell.cellIndex],
+        ArrowUp: () => line.previousElementSibling?.children[cell.cellIndex],
+      }[event.key];
+      if (!cell || !to) return;
+      event.preventDefault();
+      const next = to();
+      if (next?.tagName === "TD") this.choose(next);
+    });
+  }
+
+  view(name) {
+    for (const tab of $("views").children) {
+      const isChosen = tab.dataset.view === name;
+      tab.setAttribute("aria-selected", isChosen);
+      tab.tabIndex = isChosen ? 0 : -1;
+    }
+    for (const panel of document.querySelectorAll("[data-panel]")) panel.hidden = panel.dataset.panel !== name;
+  }
+
+  // Asking.
+
+  canStart() {
+    return this.now.state !== "starting";
+  }
+
+  async start(how) {
+    try {
+      const id = this.selected()?.id;
+      if (how === "to" && !id) throw new Error("Select a step first");
+      await this.ready();
+      await this.ask("run", how === "to" ? { to: id } : { paused: how === "paused" });
+      this.complain("");
+    } catch (error) {
+      this.complain(error.message);
+    }
+  }
+
+  /** Lets the run go on. */
+  async go(name) {
+    const id = this.selected()?.id;
+    if (name === "to" && !id) return this.complain("Select a step first");
+    // What was typed for the failed step is what is tried again.
+    if (name !== "stop" && name !== "pause") await this.ready();
+    await this.command(name, name === "to" ? { id } : {});
+  }
+
+  async command(name, params = {}) {
+    try {
+      const answer = await this.ask("command", { name, params });
+      this.complain("");
+      return answer;
+    } catch (error) {
+      this.complain(error.message);
+      this.showBreakpoints();
+    }
+  }
+
+  /** Tries a selector or a step, and shows what it did. */
+  async attempt(name, params) {
+    $("tried").textContent = "...";
+    try {
+      $("tried").textContent = JSON.stringify(await this.ask("command", { name, params: params() }), null, 2);
+    } catch (error) {
+      $("tried").textContent = error.message;
+    }
+    if (name === "run") this.showHere();
+  }
+
+  typedSelector() {
+    const text = $("find").value.trim();
+    return /^[[{]\s*["{]/.test(text) ? JSON.parse(text) : text;
+  }
+
+  // Showing.
+
+  /** The state of the run. */
+  show(now) {
+    const was = this.now;
+    this.now = now;
+    const { state, place, stale, errors, summary } = now;
+    const isPaused = state === "paused";
+    const isGoing = isPaused || state === "running";
+    const failed = isPaused && place.reason === "error";
+    for (const element of $("run-bar").querySelectorAll("button")) {
+      const { start, command } = element.dataset;
+      if (start !== undefined) element.disabled = state === "starting";
+      else if (command === "stop") element.disabled = !isGoing;
+      else if (command === "pause") element.disabled = state !== "running";
+      else element.disabled = !isPaused || (!failed && (command === "retry" || command === "skip"));
+    }
+    for (const name of ["find", "run"]) document.querySelector(`[data-panel] button[data-command=${name}]`).disabled = !isPaused;
+    const text = {
+      none: () => "Not run yet",
+      starting: () => "Starting",
+      running: () => "Running",
+      paused: () => {
+        const where = `${place.step}${place.position ? ` in ${place.position}` : ""}`;
+        if (place.error) return `Failed at ${where}: ${place.error.message}`;
+        return place.reason === "end" ? `At the end, after ${where}` : `Paused before ${where}`;
+      },
+      ended: () => {
+        const rows = `${summary.rows} row${summary.rows === 1 ? "" : "s"} in ${summary.seconds} s`;
+        const absorbed = summary.absorbed ? `, ${summary.absorbed} errors absorbed` : "";
+        if (summary.error) return `Failed at ${about(summary.error)} (${rows}${absorbed})`;
+        if (summary.interrupted) return `Ended early: ${summary.closed} (${rows}${absorbed})`;
+        return `Ended${summary.message ? `: ${summary.message}` : ""} (${rows}${absorbed})`;
+      },
+      failed: () => `Did not start: ${errors.map((error) => error.message).join("; ")}`,
+    }[state]();
+    $("run-state").textContent = stale ? `${text}. It has not the latest bot, since ${stale}: run it again` : text;
+    $("run-state").classList.toggle("bad", state === "failed" || Boolean(failed || summary?.error));
+    if (state === "failed" && was.state !== "failed" && $("values").children.length) this.view("values");
+    if (state === "starting") $("log").replaceChildren();
+    this.tree.mark({ current: isPaused ? place.step : undefined });
+    if (isPaused) {
+      const isNew = was.state !== "paused" || was.place.step !== place.step || was.place.position !== place.position;
+      if (isNew && !$("form").contains(document.activeElement)) this.select(place.step);
+      this.showHere();
+    } else {
+      this.asked = undefined;
+      for (const box of document.querySelectorAll("[data-panel=here] pre")) box.textContent = "";
+    }
+  }
+
+  /** Where the run is paused: the element, the row and the variables. */
+  async showHere() {
+    const asked = (this.asked = {});
+    for (const box of document.querySelectorAll("[data-panel=here] [data-command]")) {
+      let text;
+      try {
+        text = JSON.stringify(await this.ask("command", { name: box.dataset.command, params: {} }), null, 2);
+      } catch (error) {
+        text = error.message;
+      }
+      // It went on meanwhile.
+      if (this.asked !== asked) return;
+      box.querySelector("pre").textContent = text;
+    }
+  }
+
+  log({ text, bad }) {
+    $("log").append(make("li", { class: bad ? "bad" : undefined }, text));
+    while ($("log").children.length > LINES) $("log").firstChild.remove();
+  }
+
+  // Rows.
+
+  allRows({ total, rows }) {
+    this.columns = [];
+    this.rows = [];
+    $("rows").tBodies[0].replaceChildren();
+    $("rows").tHead.replaceChildren();
+    $("origin").textContent = "";
+    this.count(total);
+    if (rows.length) this.moreRows({ total, rows });
+  }
+
+  count(total) {
+    const tab = $("views").querySelector("[data-view=rows]");
+    tab.textContent = total ? `Rows (${total})` : "Rows";
+  }
+
+  moreRows({ total, rows }) {
+    this.count(total);
+    const box = $("rows-box");
+    const isAtEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+    this.rows = [...this.rows, ...rows].slice(-ROWS);
+    const known = new Set(this.columns);
+    for (const { row } of rows) for (const name of Object.keys(row)) known.add(name);
+    const body = $("rows").tBodies[0];
+    if (known.size !== this.columns.length) {
+      this.columns = [...known];
+      $("rows").tHead.replaceChildren(make("tr", {}, make("th", { scope: "col" }, "#"), ...this.columns.map((name) => make("th", { scope: "col" }, name))));
+      body.replaceChildren(...this.rows.map((row) => this.line(row)));
+    } else {
+      body.append(...rows.slice(-ROWS).map((row) => this.line(row)));
+      while (body.children.length > ROWS) body.firstChild.remove();
+    }
+    if (!body.querySelector("[tabindex='0']")) body.querySelector("td")?.setAttribute("tabindex", 0);
+    if (isAtEnd) box.scrollTop = box.scrollHeight;
+  }
+
+  line({ number, row }) {
+    const cells = this.columns.map((name) => make("td", { tabindex: -1 }, name in row ? shorten(written(row[name])) : ""));
+    return make("tr", { "data-row": number }, make("th", { scope: "row" }, `${number}`), ...cells);
+  }
+
+  /** Shows where a value came from. */
+  async choose(cell) {
+    if (!cell) return;
+    for (const old of $("rows").querySelectorAll("td[tabindex='0'], td[aria-selected]")) {
+      old.tabIndex = -1;
+      old.removeAttribute("aria-selected");
+    }
+    cell.tabIndex = 0;
+    cell.setAttribute("aria-selected", true);
+    cell.focus();
+    const row = Number(cell.parentElement.dataset.row);
+    const field = this.columns[cell.cellIndex - 1];
+    const chosen = (this.chosen = {});
+    let shown;
+    try {
+      const origins = await this.ask("origin", { row, field });
+      shown = origins.flatMap(({ step, position, selector }) => [
+        button(step, `Select ${step}`, () => this.select(step)),
+        `${position ? ` in ${position}` : ""}${selector ? ` with ${written(selector)}` : ""} `,
+      ]);
+      if (!origins.length) shown = ["no step set it"];
+    } catch (error) {
+      shown = [error.message];
+    }
+    if (this.chosen === chosen) $("origin").replaceChildren(`${field} of row ${row}: `, ...shown);
+  }
+
+  // Breakpoints.
+
+  toggle(id) {
+    const all = this.breakpoints.filter((breakpoint) => breakpoint.id === id);
+    if (!all.length) return this.command("break", { id });
+    for (const breakpoint of all) this.clear(breakpoint);
+  }
+
+  clear({ id, at }) {
+    return this.command("clear", at ? { id, at } : { id });
+  }
+
+  setBreakpoints({ breakpoints, errors }) {
+    this.breakpoints = breakpoints;
+    this.atErrors = errors;
+    this.showBreakpoints();
+  }
+
+  showBreakpoints() {
+    this.tree.mark({ breaks: new Set(this.breakpoints.map(({ id }) => id)) });
+    $("break-errors").checked = this.atErrors;
+    $("break-list").replaceChildren(...this.breakpoints.map((breakpoint) => {
+      const text = `${breakpoint.id}${breakpoint.at ? ` ${breakpoint.at}` : ""}`;
+      const remove = button("Remove", `Remove the breakpoint ${text}`, () => this.clear(breakpoint));
+      remove.dataset.command = "clear";
+      return make("li", {}, make("code", {}, text), " ", remove);
+    }));
+  }
+
+  // Values.
+
+  setValues(values) {
+    const { id, value: typed } = document.activeElement ?? {};
+    $("values").replaceChildren(...(values ?? []).map(({ name, type, secret, given, fromEnvironment, value }) => {
+      const input = make("input", {
+        id: `value:${name}`,
+        type: secret ? "password" : "text",
+        autocomplete: secret ? "new-password" : "off",
+        spellcheck: "false",
+        placeholder: secret ? (given ? "typed, not shown" : fromEnvironment ? "from the environment" : "not given") : "as the bot has it",
+      });
+      if (given && !secret) input.value = written(value);
+      const give = (value) => this.ask("value", { name, value }).then(() => this.complain(""), (error) => this.complain(error.message));
+      input.addEventListener("change", () => {
+        const text = input.value;
+        // It is kept nowhere in the page.
+        if (secret) input.value = "";
+        if (text || !secret) give(text === "" ? null : text);
+      });
+      const forget = given ? button("Forget", `Forget the value of ${name}`, () => give(null)) : undefined;
+      return make("div", { class: "line" }, make("label", { for: input.id }, name), input, make("span", { class: "help" }, secret ? `${type}, secret` : type), forget);
+    }));
+    const again = id?.startsWith("value:") && $(id);
+    if (again) {
+      if (typed) again.value = typed;
+      again.focus();
+    }
+    if (!values?.length) $("values").append(make("p", {}, "The bot has no inputs. They are added in the list of steps, under Inputs."));
+  }
+}

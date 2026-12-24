@@ -163,14 +163,8 @@ impl Control {
             let message = format!("{name} has no parameter {key:?}");
             return Err(CommandError::Params(message));
         }
-        let needed = |key: &str| {
-            let missing = || CommandError::Params(format!("{name} needs {key:?}"));
-            params.get(key).cloned().ok_or_else(missing)
-        };
-        let text = |key: &str| match needed(key)? {
-            Value::String(text) => Ok(text),
-            _ => Err(CommandError::Params(format!("{key:?} must be a string"))),
-        };
+        let needed = |key| needed(name, params, key);
+        let text = |key| text(name, params, key);
         match name {
             "continue" => self.resume(Resume::Continue)?,
             "step" => self.resume(Resume::Step)?,
@@ -194,35 +188,58 @@ impl Control {
                 }
             }
             "save" => return Ok(json!({ "saved": self.save()? })),
-            "break" | "clear" => {
-                let adds = name == "break";
-                if let Some(errors) = params.get("errors") {
-                    if *errors != true {
-                        return Err(CommandError::Params("\"errors\" can only be true".into()));
-                    }
-                    self.break_at_errors(adds);
-                } else if !adds || !params.is_empty() {
-                    let breakpoint = Breakpoint {
-                        step: text("id")?,
-                        at: params.get("at").map(|_| text("at")).transpose()?,
-                    };
-                    if adds {
-                        self.add_breakpoint(breakpoint)?;
-                    } else if !self.remove_breakpoint(&breakpoint) {
-                        return Err(CommandError::Params("there is no such breakpoint".into()));
-                    }
-                }
-                let breakpoints = self.breakpoints();
-                let list = breakpoints
-                    .iter()
-                    .map(|b| json!({ "id": b.step, "at": b.at }));
-                return Ok(json!({
-                    "breakpoints": list.collect::<Vec<_>>(),
-                    "errors": self.breaks_at_errors(),
-                }));
-            }
+            "break" | "clear" => return self.set_breakpoints(name, params),
             _ => return Err(CommandError::Params(format!("no command {name:?}"))),
         }
         Ok(json!({}))
+    }
+
+    /// Does `break` or `clear`, which need not wait for the run.
+    pub fn set_breakpoints(
+        &self,
+        name: &str,
+        params: &Map<String, Value>,
+    ) -> Result<Value, CommandError> {
+        let adds = name == "break";
+        if let Some(errors) = params.get("errors") {
+            if *errors != true {
+                return Err(CommandError::Params("\"errors\" can only be true".into()));
+            }
+            self.break_at_errors(adds);
+        } else if !adds || !params.is_empty() {
+            let breakpoint = Breakpoint {
+                step: text(name, params, "id")?,
+                at: params
+                    .get("at")
+                    .map(|_| text(name, params, "at"))
+                    .transpose()?,
+            };
+            if adds {
+                self.add_breakpoint(breakpoint)?;
+            } else if !self.remove_breakpoint(&breakpoint) {
+                return Err(CommandError::Params("there is no such breakpoint".into()));
+            }
+        }
+        let breakpoints = self.breakpoints();
+        let list = breakpoints
+            .iter()
+            .map(|b| json!({ "id": b.step, "at": b.at }));
+        Ok(json!({
+            "breakpoints": list.collect::<Vec<_>>(),
+            "errors": self.breaks_at_errors(),
+        }))
+    }
+}
+
+/// A parameter that the command `name` needs.
+fn needed(name: &str, params: &Map<String, Value>, key: &str) -> Result<Value, CommandError> {
+    let missing = || CommandError::Params(format!("{name} needs {key:?}"));
+    params.get(key).cloned().ok_or_else(missing)
+}
+
+fn text(name: &str, params: &Map<String, Value>, key: &str) -> Result<String, CommandError> {
+    match needed(name, params, key)? {
+        Value::String(text) => Ok(text),
+        _ => Err(CommandError::Params(format!("{key:?} must be a string"))),
     }
 }

@@ -1,5 +1,6 @@
 //! Serves the editor's page, and talks with it (SAF-4).
 
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::Router;
@@ -13,6 +14,7 @@ use axum::routing::get;
 use serde_json::{Value, json};
 use tokio::sync::broadcast::error::RecvError;
 
+use crate::run::Wanted;
 use crate::state::{Failure, State, Tab};
 
 /// The name of the messages' form, for the WebSocket.
@@ -66,10 +68,22 @@ impl Access {
     }
 }
 
-type Served = Shared<(Arc<Access>, Arc<State>)>;
+type Served = Shared<Editor>;
 
-pub fn router(access: Access, state: Arc<State>) -> Router {
-    let shared = (Arc::new(access), state);
+#[derive(Clone)]
+struct Editor {
+    access: Arc<Access>,
+    state: Arc<State>,
+    /// Where runs are kept.
+    folder: Arc<Path>,
+}
+
+pub fn router(access: Access, state: Arc<State>, folder: &Path) -> Router {
+    let shared = Editor {
+        access: Arc::new(access),
+        state,
+        folder: folder.into(),
+    };
     Router::new()
         .route("/socket", get(socket))
         .fallback(file)
@@ -78,7 +92,7 @@ pub fn router(access: Access, state: Arc<State>) -> Router {
 }
 
 /// Refuses requests that are not for the editor, and restricts what its page can do.
-async fn guard(Shared((access, _)): Served, request: Request, next: Next) -> Response {
+async fn guard(Shared(Editor { access, .. }): Served, request: Request, next: Next) -> Response {
     let mut response = match access.is_ours(request.headers()) {
         true => next.run(request).await,
         false => StatusCode::FORBIDDEN.into_response(),
@@ -117,6 +131,7 @@ async fn file(uri: Uri) -> Response {
         "/model.js" => ("text/javascript", include_str!("../page/model.js")),
         "/make.js" => ("text/javascript", include_str!("../page/make.js")),
         "/merge.js" => ("text/javascript", include_str!("../page/merge.js")),
+        "/run.js" => ("text/javascript", include_str!("../page/run.js")),
         "/form.js" => ("text/javascript", include_str!("../page/form.js")),
         "/tree.js" => ("text/javascript", include_str!("../page/tree.js")),
         "/editor.css" => ("text/css", include_str!("../page/editor.css")),
@@ -126,26 +141,25 @@ async fn file(uri: Uri) -> Response {
     ([(header::CONTENT_TYPE, kind)], text).into_response()
 }
 
-async fn socket(
-    Shared((access, state)): Served,
-    headers: HeaderMap,
-    upgrade: WebSocketUpgrade,
-) -> Response {
-    if !access.has_token(&headers) {
+async fn socket(Shared(editor): Served, headers: HeaderMap, upgrade: WebSocketUpgrade) -> Response {
+    if !editor.access.has_token(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
     upgrade
         .protocols([PROTOCOL])
         .on_upgrade(move |socket| async move {
             // Most of the time an error says that the tab was closed.
-            let _ = talk(socket, &state).await;
+            let _ = talk(socket, &editor).await;
         })
 }
 
 /// Tells a tab everything, then what changes, and does what it asks for.
-async fn talk(mut socket: WebSocket, state: &State) -> Result<(), axum::Error> {
-    let tab = state.tab();
+async fn talk(mut socket: WebSocket, editor: &Editor) -> Result<(), axum::Error> {
+    let state = &editor.state;
+    let tab = Arc::new(state.tab());
     let mut told = state.listen();
+    // Commands can wait for the page, while the tab hears of other things.
+    let (answers, mut answered) = tokio::sync::mpsc::unbounded_channel::<String>();
     socket.send(Message::text(state.message())).await?;
     loop {
         let message = tokio::select! {
@@ -156,10 +170,22 @@ async fn talk(mut socket: WebSocket, state: &State) -> Result<(), axum::Error> {
                 Err(RecvError::Lagged(_)) => state.message(),
                 Err(RecvError::Closed) => return Ok(()),
             },
+            Some(answer) = answered.recv() => answer,
             asked = socket.recv() => match asked {
-                Some(Ok(Message::Text(text))) => match answer(state, &tab, &text) {
-                    Some(answer) => answer.to_string(),
-                    None => continue,
+                Some(Ok(Message::Text(text))) => match request(&text) {
+                    Ok(Some(request)) if request["method"] == "command" => {
+                        let (editor, answers) = (editor.clone(), answers.clone());
+                        tokio::spawn(async move {
+                            let params = &request["params"];
+                            let name = params["name"].as_str().unwrap_or_default();
+                            let done = editor.state.command(name, &params["params"]).await;
+                            let _ = answers.send(answer(&request["id"], done));
+                        });
+                        continue;
+                    }
+                    Ok(Some(request)) => answer(&request["id"], act(editor, &tab, &request)),
+                    Ok(None) => continue,
+                    Err(answer) => answer,
                 },
                 Some(Ok(_)) => continue,
                 Some(Err(e)) => return Err(e),
@@ -170,37 +196,53 @@ async fn talk(mut socket: WebSocket, state: &State) -> Result<(), axum::Error> {
     }
 }
 
-/// Answers a JSON-RPC request, as `rado debug --json` does (DBG-6).
-fn answer(state: &State, tab: &Tab<'_>, text: &str) -> Option<Value> {
-    let error = |id: &Value, code: i32, message: &str| {
-        let error = json!({ "code": code, "message": message });
-        Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }))
-    };
-    let Ok(request) = serde_json::from_str::<Value>(text) else {
-        return error(&Value::Null, -32700, "not valid JSON");
-    };
-    let id = request.get("id")?;
+/// Reads a JSON-RPC request, as `rado debug --json` does (DBG-6). There is none in a notification.
+fn request(text: &str) -> Result<Option<Value>, String> {
+    match serde_json::from_str::<Value>(text) {
+        Ok(request) if request.get("id").is_some() => Ok(Some(request)),
+        Ok(_) => Ok(None),
+        Err(_) => Err(error(&Value::Null, -32700, "not valid JSON")),
+    }
+}
+
+fn error(id: &Value, code: i32, message: &str) -> String {
+    let error = json!({ "code": code, "message": message });
+    json!({ "jsonrpc": "2.0", "id": id, "error": error }).to_string()
+}
+
+fn answer(id: &Value, done: Result<Value, Failure>) -> String {
+    match done {
+        Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string(),
+        Err(Failure::Other(message)) => error(id, 1, &message),
+        Err(Failure::Outdated) => error(id, 2, "the bot was changed elsewhere"),
+    }
+}
+
+/// Does what a tab asks for, but for commands of the debugger.
+fn act(editor: &Editor, tab: &Tab<'_>, request: &Value) -> Result<Value, Failure> {
+    let state = &editor.state;
     let params = &request["params"];
     let given = |name: &str| params[name].as_str().unwrap_or_default();
-    let done = match request["method"].as_str().unwrap_or_default() {
-        "create" => state
-            .create(given("name"), given("url"))
-            .map(|()| json!({}))
-            .map_err(Failure::Other),
+    match request["method"].as_str().unwrap_or_default() {
+        "create" => {
+            state.create(given("name"), given("url"))?;
+            Ok(json!({}))
+        }
         "change" => {
             let version = params["version"].as_u64().unwrap_or_default();
             let replaces = params["replace"] == true;
             state.change(tab, &params["bot"], version, replaces)
         }
         "openWindow" => {
-            state.open.notify_one();
+            state.want(Wanted::Window);
             Ok(json!({}))
         }
-        other => return error(id, -32601, &format!("there is no method {other:?}")),
-    };
-    match done {
-        Ok(result) => Some(json!({ "jsonrpc": "2.0", "id": id, "result": result })),
-        Err(Failure::Other(message)) => error(id, 1, &message),
-        Err(Failure::Outdated) => error(id, 2, "the bot was changed elsewhere"),
+        "run" => state.start(params),
+        "value" => state.set_value(given("name"), &params["value"]),
+        "origin" => {
+            let row = params["row"].as_u64().unwrap_or_default();
+            state.origin(&editor.folder, row, given("field"))
+        }
+        other => Err(Failure::Other(format!("there is no method {other:?}"))),
     }
 }

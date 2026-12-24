@@ -19,6 +19,7 @@ pub struct Open {
     pub tab: Page,
     pub address: String,
     pub file: PathBuf,
+    pub folder: PathBuf,
     pub stop: Arc<Notify>,
     pub served: JoinHandle<Result<(), String>>,
 }
@@ -28,26 +29,37 @@ impl Open {
         let file = format!("rado-editor-{name}-{}.json", std::process::id());
         let file = std::env::temp_dir().join(file);
         let _ = std::fs::remove_file(&file);
+        let has_bot = bot.is_some();
         let bot = bot.map(|bot| {
             let bot = Bot::parse(&bot.to_string()).unwrap();
             let source = bot.to_text();
             std::fs::write(&file, &source).unwrap();
             (bot, source)
         });
+        // Where runs are kept.
+        let folder = file.with_extension("runs");
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir(&folder).unwrap();
+        let runs = folder.clone();
         let editor = Editor::new(file.clone(), bot).await.unwrap();
         let address = editor.address();
         let stop = Arc::new(Notify::new());
         let stopped = stop.clone();
         let served = tokio::spawn(async move {
             let stop = async move { stopped.notified().await };
-            editor.serve(&Default::default(), idle, stop).await
+            editor.serve(&runs, &Default::default(), idle, stop).await
         });
         let tab = common::page().await.unwrap();
         tab.goto(&address).await.unwrap();
+        if has_bot {
+            let first = tab.locator("#tree > :first-child");
+            expect(&first).to_be_visible().await.unwrap();
+        }
         Self {
             tab,
             address,
             file,
+            folder,
             stop,
             served,
         }
@@ -63,6 +75,7 @@ impl Open {
         let served = tokio::time::timeout(Duration::from_secs(10), self.served).await;
         served.expect("the editor ends").unwrap().unwrap();
         let _ = std::fs::remove_file(self.file);
+        let _ = std::fs::remove_dir_all(self.folder);
     }
 
     /// Presses keys, one after the other.

@@ -44,6 +44,62 @@
     <label id="json-switch"><input type="checkbox" id="as-json"> Edit as JSON</label>
     <div id="form"></div>
   </section>
+  <section id="run" aria-label="The run">
+    <div id="run-bar" role="toolbar" aria-label="Run the bot">
+      <button type="button" data-start="" title="Run the bot from the start (F8)">Run</button>
+      <button type="button" data-start="paused" title="Start, and pause before the first step">Start paused</button>
+      <button type="button" data-start="to" title="Start, and pause before the selected step">Run to selected</button>
+      <span></span>
+      <button type="button" data-command="continue" title="Run to the next breakpoint, error or the end (F8)">Continue</button>
+      <button type="button" data-command="step" title="Run to the next step, going into loops and conditions (F11)">Step</button>
+      <button type="button" data-command="over" title="Run this step with everything in it (F10)">Over</button>
+      <button type="button" data-command="out" title="Run to the end of the steps this one is in (Shift+F11)">Out</button>
+      <button type="button" data-command="to" title="Run until the selected step is next">To selected</button>
+      <button type="button" data-command="retry" title="Run the failed step again">Retry</button>
+      <button type="button" data-command="skip" title="Go on after the failed step">Skip</button>
+      <button type="button" data-command="pause" title="Pause before the next step">Pause</button>
+      <button type="button" data-command="stop" title="End the run">Stop</button>
+      <p id="run-state" role="status"></p>
+    </div>
+    <div id="views" role="tablist" aria-label="About the run">
+      <button type="button" role="tab" data-view="rows">Rows</button>
+      <button type="button" role="tab" data-view="here">Here</button>
+      <button type="button" role="tab" data-view="try">Try</button>
+      <button type="button" role="tab" data-view="breaks">Breakpoints</button>
+      <button type="button" role="tab" data-view="values">Values</button>
+      <button type="button" role="tab" data-view="log">Log</button>
+    </div>
+    <div data-panel="rows" role="tabpanel" aria-label="Rows">
+      <p id="origin" role="status"></p>
+      <div id="rows-box"><table id="rows" aria-label="Rows"><thead></thead><tbody></tbody></table></div>
+    </div>
+    <div data-panel="here" role="tabpanel" aria-label="Here">
+      <section data-command="where"><h3>Step and page</h3><pre></pre></section>
+      <section data-command="row"><h3>Row</h3><pre></pre></section>
+      <section data-command="vars"><h3>Variables and inputs</h3><pre></pre></section>
+    </div>
+    <div data-panel="try" role="tabpanel" aria-label="Try">
+      <label for="find">A selector, from the current element</label>
+      <div class="line"><input id="find" class="code" autocomplete="off" spellcheck="false"> <button type="button" data-command="find">Find</button></div>
+      <label for="try-step">A step that is not in the bot, as JSON</label>
+      <textarea id="try-step" class="code" rows="3" spellcheck="false"></textarea>
+      <div class="line"><button type="button" data-command="run">Run it here</button> <button type="button" id="take-step">Take the selected step</button></div>
+      <pre id="tried" role="status"></pre>
+    </div>
+    <div data-panel="breaks" role="tabpanel" aria-label="Breakpoints">
+      <label><input type="checkbox" id="break-errors"> Pause at errors that the bot would absorb too</label>
+      <ul id="break-list"></ul>
+      <form id="break-add" class="line">
+        <button data-command="break">Pause at the selected step</button>
+        <label>only at <input name="at" class="code" placeholder="books[4]" autocomplete="off" spellcheck="false"></label>
+      </form>
+    </div>
+    <div data-panel="values" role="tabpanel" aria-label="Values">
+      <p class="help">Values for the next run. They are kept until the editor ends, and never saved.</p>
+      <div id="values"></div>
+    </div>
+    <div data-panel="log" role="tabpanel" aria-label="Log"><ol id="log"></ol></div>
+  </section>
 </main>
 <dialog id="types" aria-label="Add a step">
   <input id="type-filter" aria-label="Find a step type" placeholder="Find a step type" autocomplete="off" spellcheck="false">

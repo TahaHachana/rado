@@ -22,7 +22,14 @@ async fn serve() -> (u16, String) {
     let served = (port.parse().unwrap(), token.to_owned());
     tokio::spawn(async move {
         let browser = Default::default();
-        editor.serve(&browser, IDLE, std::future::pending()).await
+        editor
+            .serve(
+                &std::env::temp_dir(),
+                &browser,
+                IDLE,
+                std::future::pending(),
+            )
+            .await
     });
     served
 }
