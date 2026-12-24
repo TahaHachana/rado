@@ -400,7 +400,8 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   | `pause` | Pauses a running bot before its next step; Ctrl-C does the same |
   | `stop` | Ends the run |
 
-  Time spent paused does not count towards any timeout. The run is traced like any other, and never reads ahead (PERF-2).
+  `stop` cuts a waiting step short; one that holds others first gets done with its own waiting. A run nobody can control any more
+  ends too. Time spent paused does not count towards any timeout, nor as time that a step took. The run is traced like any other, and never reads ahead (PERF-2).
 - **DBG-2 (M2)** Breakpoints are set on a step with `break <step>`, optionally at a loop position (`break title books[4]`, counting as
   positions do). `break errors` also pauses at errors that `onError` or `try` would absorb; one that would end the run always pauses it. They are
   never saved in the bot.

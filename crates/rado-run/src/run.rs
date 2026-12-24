@@ -21,6 +21,7 @@ use crate::action::OnElement;
 use crate::browser::prepare;
 use crate::capture::{Capture, Log, PageFiles};
 use crate::convert;
+use crate::debug::Debugger;
 use crate::error::{Code, Error};
 use crate::event::{Event, Outcome, Row, StepEnd, StepStart};
 use crate::extract::Ahead;
@@ -59,6 +60,8 @@ pub struct Options {
     pub one_by_one: bool,
     /// When to keep what the page shows, for [`StepEnd::files`].
     pub capture: Capture,
+    /// Pauses the run where its [`Control`](crate::Control) says. It is then never read ahead.
+    pub debugger: Option<Debugger>,
 }
 
 /// How a run went.
@@ -197,13 +200,18 @@ impl<'b> Plan<'b> {
             },
             files: None,
             kept: HashMap::new(),
-            capturing: Duration::ZERO,
+            uncounted: Duration::ZERO,
+            depth: 0,
+            failed_at: 0,
             absorbers: 0,
             last_attempt: false,
             rows: 0,
             absorbed: 0,
         };
         let result = run.steps(&self.bot.steps).await;
+        if let Some(debugger) = &options.debugger {
+            debugger.end();
+        }
         Summary {
             id: self.id.clone(),
             error: result.err().map(|e| self.secrets.mask_error(e)),
@@ -290,8 +298,12 @@ pub(crate) struct Run<'r> {
     pub(crate) files: Option<Arc<PageFiles>>,
     /// How many errors had the page kept, by the id of the step.
     pub(crate) kept: HashMap<String, u32>,
-    /// How long keeping pages took.
-    pub(crate) capturing: Duration,
+    /// How long keeping pages and pauses took.
+    pub(crate) uncounted: Duration,
+    /// How many steps the current one is in.
+    pub(crate) depth: usize,
+    /// The number of the last step whose error was paused at.
+    pub(crate) failed_at: usize,
     /// How many of the steps around may let the run go on after an error, the current included.
     pub(crate) absorbers: usize,
     /// Whether the current step will not be tried again.
@@ -322,6 +334,9 @@ impl<'r> Run<'r> {
 
     /// Runs a step, and reports it (TRC-2).
     async fn step(&mut self, step: &'r Step) -> Result<Flow> {
+        if !self.before(step).await {
+            return Ok(Flow::Stop);
+        }
         self.started += 1;
         let start = StepStart {
             n: self.started,
@@ -333,7 +348,7 @@ impl<'r> Run<'r> {
         };
         let outer = std::mem::replace(&mut self.current, start.n);
         let outer_facts = std::mem::take(&mut self.facts);
-        let captured = self.capturing;
+        let captured = self.uncounted;
         let go_on = match step.action {
             Action::Each(_)
             | Action::Visit(_)
@@ -343,10 +358,12 @@ impl<'r> Run<'r> {
             | Action::Try(_) => (self.on_event)(Event::Started(&start)),
             _ => Next::Continue(()),
         };
+        self.depth += 1;
         let (result, attempts) = match go_on {
             Next::Continue(()) => self.attempts(step).await,
             Next::Break(()) => (Ok(Flow::Stop), 1),
         };
+        self.depth -= 1;
         self.current = outer;
         let facts = std::mem::replace(&mut self.facts, outer_facts);
 
@@ -357,7 +374,7 @@ impl<'r> Run<'r> {
             (_, OnError::Skip) => Some(Flow::Skip),
         };
         let time = self.since.elapsed().saturating_sub(start.at);
-        let time = time.saturating_sub(self.capturing.saturating_sub(captured));
+        let time = time.saturating_sub(self.uncounted.saturating_sub(captured));
         if self.options.capture == Capture::Always && self.files.is_none() {
             self.capture().await;
         }
@@ -409,7 +426,13 @@ impl<'r> Run<'r> {
             if !self.last_attempt || common.on_error != OnError::Fail {
                 self.absorbers += 1;
             }
-            let result = self.act(step).await;
+            let result = match &self.options.debugger {
+                Some(debugger) if step.action.children().is_empty() => tokio::select! {
+                    result = self.act(step) => result,
+                    () = debugger.stopped() => Ok(Flow::Stop),
+                },
+                _ => self.act(step).await,
+            };
             let error = match result {
                 Ok(flow) => {
                     self.absorbers = absorbers;
@@ -418,7 +441,7 @@ impl<'r> Run<'r> {
                 Err(error) if error.step.is_some() => error,
                 Err(error) => {
                     self.last_attempt = attempt > common.retry;
-                    self.keep_page(step, &error).await;
+                    self.failed(step, &error).await;
                     error.at(&common.id.0, || self.position())
                 }
             };
@@ -687,7 +710,7 @@ impl<'r> Run<'r> {
         let mut items = Vec::new();
         let mut result = Ok(Flow::Next);
         let mut plan = match elements.first() {
-            Some(element) if !self.options.one_by_one => {
+            Some(element) if !self.options.one_by_one && self.options.debugger.is_none() => {
                 self.read_ahead(each.steps, &element.frame)
             }
             _ => None,
@@ -794,7 +817,7 @@ impl<'r> Run<'r> {
             let opened = self.goto(url, referer.map(String::from), timeout).await;
             if let Err(error) = opened {
                 // Soon the page is gone.
-                self.keep_page(step, &error).await;
+                self.failed(step, &error).await;
                 return Err(error);
             }
             self.steps(steps).await

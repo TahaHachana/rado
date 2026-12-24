@@ -449,3 +449,18 @@ tagged! {
         Not(Box<Condition>) = "not",
     }
 }
+
+impl Action {
+    /// The lists of steps in this one. Empty for step types that hold none.
+    pub fn children(&self) -> Vec<&[Step]> {
+        match self {
+            Self::Each(each) => vec![&each.steps],
+            Self::Visit(visit) => vec![&visit.steps],
+            Self::Within(within) => vec![&within.steps],
+            Self::Paginate(paginate) => vec![&paginate.steps],
+            Self::If(either) => vec![&either.steps, &either.r#else],
+            Self::Try(first) => first.any.iter().map(Vec::as_slice).collect(),
+            _ => Vec::new(),
+        }
+    }
+}

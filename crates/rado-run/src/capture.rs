@@ -151,7 +151,7 @@ impl Run<'_> {
             self.files = self.files_of(&page).await.map(Arc::new);
         }
         // It is no part of the time that the step took.
-        self.capturing += started.elapsed();
+        self.uncounted += started.elapsed();
     }
 
     async fn files_of(&mut self, page: &Page) -> Option<PageFiles> {

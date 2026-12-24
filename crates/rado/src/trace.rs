@@ -5,7 +5,7 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use rado_run::RUNS;
+use rado_run::{RUNS, is_at};
 use serde_json::Value;
 
 use crate::file;
@@ -418,13 +418,6 @@ fn is_loop(step: &Step) -> bool {
     matches!(text(&step.event, "do"), "each" | "paginate")
 }
 
-/// Whether a step at `position` is in the iteration `at`, which can leave out the loops around.
-fn is_at(position: &str, at: &str) -> bool {
-    let position: Vec<_> = position.split('.').collect();
-    let at: Vec<_> = at.split('.').collect();
-    position.windows(at.len()).any(|part| part == at)
-}
-
 /// A step in one line.
 fn describe(n: u64, step: &Step) -> String {
     let event = &step.event;
@@ -516,20 +509,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-
-    #[test]
-    fn trc_4_positions_can_leave_out_the_loops_around() {
-        for (at, expected) in [
-            ("pages[1].books[4]", true),
-            ("books[4]", true),
-            ("pages[1]", true),
-            ("books[40]", false),
-            ("pages[1].tags[0]", false),
-        ] {
-            assert_eq!(is_at("pages[1].books[4].tags[2]", at), expected, "{at}");
-        }
-        assert!(!is_at("", "books[4]"));
-    }
 
     #[test]
     fn trc_4_steps_are_described_in_one_line() {

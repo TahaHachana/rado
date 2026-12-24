@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::capture::PageFiles;
+use crate::debug::Pause;
 use crate::error::Error;
 use crate::pages::LoopEnd;
 use crate::run::Run;
@@ -49,6 +50,18 @@ pub enum Event<'e> {
         /// How many pages, clicks or scrolls it took.
         times: usize,
     },
+    /// A debugger paused the run.
+    Paused(&'e Pause<'e>),
+    /// The run goes on after a pause, or ends.
+    Resumed,
+}
+
+/// Whether a step at `position`, such as `pages[1].books[4]`, is in the iteration `at`, which can
+/// leave out the loops around it: `books[4]`.
+pub fn is_at(position: &str, at: &str) -> bool {
+    let position: Vec<_> = position.split('.').collect();
+    let at: Vec<_> = at.split('.').collect();
+    position.windows(at.len()).any(|part| part == at)
 }
 
 /// A step that started.
@@ -320,5 +333,19 @@ mod tests {
         assert_eq!(row.from()["a"], [3, 7]);
         row.set("a", 1.into(), 9);
         assert_eq!(row.from()["a"], [9]);
+    }
+
+    #[test]
+    fn trc_4_positions_can_leave_out_the_loops_around() {
+        for (at, expected) in [
+            ("pages[1].books[4]", true),
+            ("books[4]", true),
+            ("pages[1]", true),
+            ("books[40]", false),
+            ("pages[1].tags[0]", false),
+        ] {
+            assert_eq!(is_at("pages[1].books[4].tags[2]", at), expected, "{at}");
+        }
+        assert!(!is_at("", "books[4]"));
     }
 }

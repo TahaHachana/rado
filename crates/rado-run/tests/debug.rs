@@ -1,0 +1,300 @@
+//! Pausing and stepping through runs in Chrome (ARC-3, DBG-1, DBG-2).
+#![cfg(feature = "integration")]
+
+#[path = "../../rado-cdp/tests/common/mod.rs"]
+mod common;
+
+use std::time::{Duration, Instant};
+
+use rado_bot::Bot;
+use rado_run::{
+    Breakpoint, Capture, Control, Debugger, Error, Event, Next, Options, Plan, Reason, Resume,
+};
+use serde_json::{Map, Value, json};
+use tokio::sync::mpsc;
+
+/// Two lists of two items. A click fails in all, and is absorbed but for the last `try`.
+fn steps() -> Value {
+    json!([
+        { "id": "open", "do": "goto", "url": "BASE/" },
+        { "id": "lists", "do": "each", "at": "ul", "steps": [
+            { "id": "items", "do": "each", "at": "li", "steps": [
+                { "id": "name", "do": "extract", "fields": { "name": {} } },
+                { "id": "more", "do": "visit", "url": "BASE/more", "steps": [
+                    { "id": "title", "do": "extract", "fields": { "title": { "at": "h1" } } } ] },
+                { "id": "save", "do": "emit" } ] } ] },
+        { "id": "or", "do": "try", "any": [
+            [{ "id": "no", "do": "click", "at": "#no", "timeout": 50 }],
+            [{ "id": "yes", "do": "set", "fields": { "name": "yes" } }] ] },
+        { "id": "lost", "do": "click", "at": "#lost", "timeout": 50 },
+        { "id": "last", "do": "emit" },
+    ])
+}
+
+/// What a run under a debugger told.
+#[derive(Debug, PartialEq)]
+enum Told {
+    /// It paused: why, and at which step, with its position.
+    Paused(Reason, String),
+    Ended {
+        rows: usize,
+        error: Option<String>,
+    },
+}
+
+struct Session {
+    control: Control,
+    told: mpsc::UnboundedReceiver<Told>,
+    /// The milliseconds that steps took, by id.
+    times: mpsc::UnboundedReceiver<(String, f64)>,
+}
+
+impl Session {
+    async fn start(steps: Value) -> Self {
+        let pages = [
+            ("/", 200, "<ul><li>a<li>b</ul><ul><li>c<li>d</ul>"),
+            ("/more", 200, "<h1>More</h1>"),
+        ];
+        let base = common::serve(&pages).await;
+        let text = json!({ "type": "string" });
+        let bot = json!({
+            "rado": 1, "name": "test", "output": { "name": text, "title": text }, "steps": steps,
+        });
+        let bot = Bot::parse(&bot.to_string().replace("BASE", &base)).unwrap();
+        let (control, debugger) = Debugger::new(&bot);
+        let (tell, told) = mpsc::unbounded_channel();
+        let (time, times) = mpsc::unbounded_channel();
+        let page = common::page().await.unwrap();
+        tokio::spawn(async move {
+            let options = Options {
+                capture: Capture::Never,
+                debugger: Some(debugger),
+                ..Default::default()
+            };
+            let mut on_event = |event: Event<'_>| {
+                match event {
+                    Event::Paused(pause) => {
+                        assert_eq!(pause.error.is_some(), pause.reason == Reason::Error);
+                        let at = format!("{} {}", pause.step, pause.position);
+                        let _ = tell.send(Told::Paused(pause.reason, at.trim().into()));
+                    }
+                    Event::Ended(end) => {
+                        let end = end.to_json();
+                        let id = end["step"].as_str().unwrap().to_owned();
+                        let _ = time.send((id, end["ms"].as_f64().unwrap()));
+                    }
+                    _ => {}
+                }
+                Next::Continue(())
+            };
+            let plan = Plan::new(&bot, &Map::new()).unwrap();
+            let summary = plan.run(&page, &options, &mut on_event).await;
+            let error = summary.error.and_then(|error| error.step.clone());
+            let rows = summary.rows;
+            let _ = tell.send(Told::Ended { rows, error });
+        });
+        Self {
+            control,
+            told,
+            times,
+        }
+    }
+
+    async fn told(&mut self) -> Told {
+        let told = tokio::time::timeout(Duration::from_secs(20), self.told.recv()).await;
+        told.expect("the run says something").unwrap()
+    }
+
+    async fn paused(&mut self, reason: Reason, at: &str) {
+        assert_eq!(self.told().await, Told::Paused(reason, at.into()));
+        assert!(self.control.is_paused());
+    }
+
+    async fn ended(&mut self, rows: usize, error: Option<&str>) {
+        let error = error.map(Into::into);
+        assert_eq!(self.told().await, Told::Ended { rows, error });
+    }
+
+    fn go(&self, how: Resume) {
+        self.control.resume(how).unwrap();
+    }
+
+    fn to(&self, id: &str) {
+        self.go(Resume::To(id.into()));
+    }
+
+    fn break_at(&self, step: &str, at: Option<&str>) -> Result<(), Error> {
+        self.control.add_breakpoint(breakpoint(step, at))
+    }
+}
+
+fn breakpoint(step: &str, at: Option<&str>) -> Breakpoint {
+    Breakpoint {
+        step: step.into(),
+        at: at.map(Into::into),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dbg_1_a_run_goes_step_by_step() {
+    use Reason::{Error, Start, Step};
+
+    let mut run = Session::start(steps()).await;
+    run.paused(Start, "open").await;
+    // Into loops and other tabs.
+    for at in [
+        "lists",
+        "items lists[0]",
+        "name lists[0].items[0]",
+        "more lists[0].items[0]",
+        "title lists[0].items[0]",
+        "save lists[0].items[0]",
+        "name lists[0].items[1]",
+        "more lists[0].items[1]",
+    ] {
+        run.go(Resume::Step);
+        run.paused(Step, at).await;
+    }
+    // Not into this one, and at the end of the iteration to the next.
+    run.go(Resume::Over);
+    run.paused(Step, "save lists[0].items[1]").await;
+    run.go(Resume::Over);
+    run.paused(Step, "items lists[1]").await;
+    run.to("title");
+    run.paused(Step, "title lists[1].items[0]").await;
+    run.go(Resume::Out);
+    run.paused(Step, "save lists[1].items[0]").await;
+    // The rest of the inner loop, with which the outer one ends.
+    run.go(Resume::Out);
+    run.paused(Step, "or").await;
+    // An error that `try` absorbs is no reason to pause; the one that ends the run is.
+    run.go(Resume::Over);
+    run.paused(Step, "lost").await;
+    run.go(Resume::Continue);
+    run.paused(Error, "lost").await;
+    run.go(Resume::Continue);
+    run.ended(4, Some("lost")).await;
+    let error = run.control.resume(Resume::Step).unwrap_err();
+    assert_eq!(error.message, "the run has ended");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dbg_2_breakpoints_and_errors() {
+    use Reason::{Breakpoint, Error, Start, Step};
+
+    let mut run = Session::start(steps()).await;
+    run.paused(Start, "open").await;
+    run.break_at("title", Some("items[1]")).unwrap();
+    run.break_at("save", Some("lists[1].items[0]")).unwrap();
+    run.go(Resume::Continue);
+    run.paused(Breakpoint, "title lists[0].items[1]").await;
+    // They hold for every way to go on.
+    run.go(Resume::To("last".into()));
+    run.paused(Breakpoint, "save lists[1].items[0]").await;
+    let title = breakpoint("title", Some("items[1]"));
+    assert!(run.control.remove_breakpoint(&title));
+    assert!(!run.control.remove_breakpoint(&title));
+    assert_eq!(run.control.breakpoints().len(), 1);
+
+    run.control.break_at_errors(true);
+    run.go(Resume::Continue);
+    run.paused(Error, "no").await;
+    // Out of the `try`, not to its next alternative.
+    run.go(Resume::Out);
+    run.paused(Step, "lost").await;
+    run.go(Resume::Over);
+    run.paused(Error, "lost").await;
+    run.control.stop();
+    run.ended(4, Some("lost")).await;
+
+    for (step, at, message) in [
+        ("none", None, "the bot has no step \"none\""),
+        ("save", Some("none[1]"), "the bot has no step \"none\""),
+        ("save", Some("more[1]"), "the step \"more\" is not a loop"),
+        (
+            "save",
+            Some("items"),
+            "\"items\" is not a position, such as `books[4]`",
+        ),
+        (
+            "save",
+            Some("items[x]"),
+            "\"items[x]\" is not a position, such as `books[4]`",
+        ),
+    ] {
+        assert_eq!(run.break_at(step, at).unwrap_err().message, message);
+    }
+    assert!(run.control.resume(Resume::To("none".into())).is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dbg_2_a_page_that_does_not_open_is_paused_at_once() {
+    let steps = json!([
+        { "id": "open", "do": "goto", "url": "BASE/" },
+        { "id": "try", "do": "visit", "url": "BASE/none", "retry": 1, "onError": "continue", "steps": [] },
+        { "id": "end", "do": "visit", "url": "BASE/none", "retry": 1, "steps": [] },
+    ]);
+    let mut run = Session::start(steps).await;
+    run.paused(Reason::Start, "open").await;
+    run.control.break_at_errors(true);
+    // Neither the first of two attempts nor closing the tab pauses it.
+    run.go(Resume::Continue);
+    run.paused(Reason::Error, "try").await;
+    run.go(Resume::Continue);
+    run.paused(Reason::Error, "end").await;
+    run.go(Resume::Continue);
+    run.ended(0, Some("end")).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dbg_1_running_bots_can_be_paused_and_stopped() {
+    let wait = |id: &str, ms: u32| json!({ "id": id, "do": "wait", "ms": ms });
+    let steps = json!([
+        { "id": "open", "do": "goto", "url": "BASE/" },
+        { "id": "in", "do": "within", "at": "ul", "timeout": 300, "steps": [
+            wait("short", 300),
+            { "id": "name", "do": "extract", "timeout": 100, "fields": { "name": { "at": "li" } } },
+            wait("long", 60_000) ] },
+    ]);
+    let mut run = Session::start(steps.clone()).await;
+    run.paused(Reason::Start, "open").await;
+    run.to("short");
+    run.paused(Reason::Step, "short").await;
+    let error = |run: &Session| run.control.resume(Resume::Step).unwrap_err();
+    run.go(Resume::Continue);
+    assert_eq!(error(&run).message, "the bot is running; `pause` it first");
+    run.control.pause();
+    run.paused(Reason::Pause, "name").await;
+    // Longer than any timeout here.
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    run.go(Resume::Continue);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let stopped = Instant::now();
+    run.control.stop();
+    run.ended(0, None).await;
+    assert!(stopped.elapsed() < Duration::from_secs(10));
+    // The pause was no time that a step took.
+    let mut took = Vec::new();
+    while let Ok(time) = run.times.try_recv() {
+        took.push(time);
+    }
+    let within = took.iter().find(|(id, _)| id == "in").unwrap().1;
+    let inner = took
+        .iter()
+        .filter(|(id, _)| ["short", "name", "long"].contains(&&**id));
+    let inner: f64 = inner.map(|(_, ms)| ms).sum();
+    assert!(within >= inner && within < inner + 900.0, "{took:?}");
+
+    // Nobody could let it go on.
+    let mut run = Session::start(steps).await;
+    run.paused(Reason::Start, "open").await;
+    let (_, other) = (
+        run.control.clone(),
+        std::mem::replace(&mut run.control, {
+            let bot = Bot::parse(r#"{ "rado": 1, "name": "other", "steps": [] }"#);
+            Debugger::new(&bot.unwrap_or_else(|e| panic!("{e:?}"))).0
+        }),
+    );
+    drop(other);
+    run.ended(0, None).await;
+}

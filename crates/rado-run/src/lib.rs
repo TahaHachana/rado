@@ -8,6 +8,7 @@ mod capture;
 mod clean;
 mod condition;
 mod convert;
+mod debug;
 mod error;
 mod event;
 mod explain;
@@ -22,8 +23,9 @@ mod trace;
 
 pub use browser::{Session, SessionOptions};
 pub use capture::{Capture, PageFiles};
+pub use debug::{Breakpoint, Control, Debugger, Pause, Reason, Resume};
 pub use error::{Code, Error};
-pub use event::{Event, Outcome, StepEnd, StepStart};
+pub use event::{Event, Outcome, StepEnd, StepStart, is_at};
 pub use pages::LoopEnd;
 pub use run::{Next, Options, Plan, Summary};
 pub use secret::{read_secrets, variable as secret_variable};
