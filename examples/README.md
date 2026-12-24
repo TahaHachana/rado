@@ -18,4 +18,6 @@ rado run examples/table.json
 | `infinite-scroll.json` | Scrolling until nothing new loads |
 | `form.json` | Filling in a form; try `--input from=Basel` |
 
+[Mending a broken bot](debugging.md) shows what to do when one fails.
+
 `cargo test` checks that all of them are valid, and with `--all-features` that they give the right rows.

@@ -17,7 +17,7 @@ Rows go to standard output, one JSON object per line, or to a file with `--out r
 - `rado schema` prints a JSON Schema for editors
 
 It needs Chrome or Chromium. [`books.json`](https://github.com/TahaHachana/rado/blob/main/examples/books.json) is one of the
-[examples](https://github.com/TahaHachana/rado/tree/main/examples) to start from, and the
+[examples](https://github.com/TahaHachana/rado/tree/main/examples) to start from, [mending a broken bot](https://github.com/TahaHachana/rado/blob/main/examples/debugging.md) shows how to debug one, and the
 [specification](https://github.com/TahaHachana/rado/blob/main/docs/spec.md) says how everything works.
 
 ## License

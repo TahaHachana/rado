@@ -772,6 +772,11 @@ mod tests {
     }
 
     #[test]
+    fn dbg_5_there_is_no_way_back() {
+        assert!(named("back").is_err() && named("undo").is_err());
+    }
+
+    #[test]
     fn dbg_1_commands_and_methods_have_the_same_parameters() {
         for (line, expected) in [
             ("to a", json!({ "id": "a" })),

@@ -51,13 +51,9 @@ fn the_spec_shows_the_books_bot() {
 #[path = "../../rado-cdp/tests/common/mod.rs"]
 mod common;
 
-/// Milestone 1 is done when these run: a table, a list with detail pages, pagination, load more,
-/// infinite scroll and a form.
+/// Serves the pages of the examples, and returns their address.
 #[cfg(feature = "integration")]
-#[tokio::test(flavor = "multi_thread")]
-async fn the_examples_give_the_right_rows() {
-    use serde_json::{Value, json};
-
+async fn serve_pages() -> String {
     let files = std::fs::read_dir(examples().join("pages")).unwrap();
     let pages: Vec<_> = files
         .map(|file| {
@@ -70,7 +66,17 @@ async fn the_examples_give_the_right_rows() {
         .iter()
         .map(|(path, body)| (path.as_str(), 200, body.as_str()))
         .collect();
-    let site = common::serve(&routes).await;
+    common::serve(&routes).await
+}
+
+/// Milestone 1 is done when these run: a table, a list with detail pages, pagination, load more,
+/// infinite scroll and a form.
+#[cfg(feature = "integration")]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_examples_give_the_right_rows() {
+    use serde_json::{Value, json};
+
+    let site = serve_pages().await;
 
     let country = |name: &str, capital: &str, population: u32, languages: &[&str], id: &str| {
         json!({ "name": name, "capital": capital, "population": population,
@@ -147,4 +153,94 @@ async fn the_examples_give_the_right_rows() {
     for run in runs {
         run.await.unwrap();
     }
+}
+
+/// Milestone 2 is done when a broken bot is understood from its trace alone, and mended in a debug
+/// session without a restart: `examples/debugging.md`, word for word.
+#[cfg(feature = "integration")]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_guide_mends_a_broken_bot() {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let site = serve_pages().await;
+    let guide = std::fs::read_to_string(examples().join("debugging.md")).unwrap();
+    // Nothing on these pages comes late.
+    let guide = guide.replace("\r\n", "\n").replace("10000 ms", "1000 ms");
+    let guide = guide.replace("http://localhost:8000", &site);
+    let blocks: Vec<_> = guide.split("```\n").skip(1).step_by(2).collect();
+    let [commands, error, tree, html, session] = blocks[..] else {
+        panic!("{} blocks", blocks.len());
+    };
+
+    let folder = std::env::temp_dir().join(format!("rado-guide-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let whole = std::fs::read_to_string(examples().join("list-detail.json")).unwrap();
+    let whole = whole.replace("http://localhost:8000", &site);
+    let whole = whole.replacen(
+        "\"steps\"",
+        "\"settings\": { \"timeout\": 1000 }, \"steps\"",
+        1,
+    );
+    assert!(commands.contains(r#"sed 's/"\.price"/".cost"/' examples/list-detail.json"#));
+    let broken = whole.replace("\".price\"", "\".cost\"");
+    assert_ne!(whole, broken);
+    let bot = folder.join("shop.json");
+    std::fs::write(&bot, &broken).unwrap();
+
+    let start = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_rado"))
+            .args(args)
+            .current_dir(&folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    let rado = |args: &[&str]| {
+        let out = start(args).wait_with_output().unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        (out.status.code(), text(out.stdout), text(out.stderr))
+    };
+    tokio::task::block_in_place(|| {
+        let (code, _, err) = rado(&["run", "shop.json"]);
+        assert_eq!(code, Some(1), "{err}");
+        assert!(err.contains(error.trim()), "{err}");
+
+        // The trace alone says which step it was, and has the page with the right class.
+        let (_, out, _) = rado(&["trace", "--failed"]);
+        for line in tree.lines() {
+            assert!(out.contains(line), "no {line:?} in {out}");
+        }
+        let (_, out, _) = rado(&["trace", "--event", "5"]);
+        let file = out.lines().find(|line| line.ends_with(".html")).unwrap();
+        let page = std::fs::read_to_string(folder.join(file.trim())).unwrap();
+        assert!(page.contains(html.trim()), "{page}");
+
+        let mut debug = start(&["debug", "shop.json", "--headless"]);
+        let typed = session.lines().filter_map(|line| line.strip_prefix("> "));
+        let typed: Vec<_> = typed.collect();
+        let mut stdin = debug.stdin.take().unwrap();
+        stdin
+            .write_all((typed.join("\n") + "\n").as_bytes())
+            .unwrap();
+        drop(stdin);
+        let out = debug.wait_with_output().unwrap();
+        let shown = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(0), "{shown}");
+        let mut from = 0;
+        for line in session.lines().filter(|line| !line.starts_with("> ")) {
+            let at = shown[from..].find(line);
+            from += at.unwrap_or_else(|| panic!("no {line:?} after {from} in {shown}"));
+        }
+
+        // Saved, it is the bot as it was before.
+        let json = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+        let saved = std::fs::read_to_string(&bot).unwrap();
+        assert_eq!(json(&saved), json(&whole));
+        let (code, out, err) = rado(&["run", "shop.json"]);
+        assert_eq!((code, out.lines().count()), (Some(0), 3), "{err}");
+    });
+    std::fs::remove_dir_all(&folder).unwrap();
 }

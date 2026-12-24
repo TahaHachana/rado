@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T17:22:03.337543946Z",
+    "saved_at": "2026-12-24T17:31:41.514744804Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,17 +55,16 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 28,
+        "card_number": 29,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
-        "created_at": "2026-12-24T15:55:41.663184708Z",
-        "description": "Spec: DBG-1 to DBG-6, AGT-1\nAfter: Inspect and edit a paused bot; Write the trace of a run\n\nThe command for people, with short commands and Ctrl-C to pause, and JSON-RPC 2.0 over standard input and output with --json. Sessions are traced.\n\nDone when: tests drive both forms through a whole session, every command is a JSON-RPC method, and closing standard input ends the run and the browser.",
+        "created_at": "2026-12-24T15:55:41.673626284Z",
+        "description": "Spec: section 10, M2 \"Done when\"\nAfter: all other M2 cards\n\nBreak a selector in one of the example bots. Find the cause from the trace alone, then fix it in a debug session without a restart, and save it. Keep this as a test and as a short guide in the examples. Extend the test that every requirement is named by a test to M2.\n\nDone when: that test passes in CI, and every M2 requirement ID is named by a test.",
         "due_date": null,
-        "id": "12084927-3f73-4d60-8d83-75c635240a34",
+        "id": "652007ca-965c-4152-b8c4-da858fe4163a",
         "labels": [
           "M2",
-          "debug",
-          "cli"
+          "acceptance"
         ],
         "points": null,
         "position": 0,
@@ -74,8 +73,8 @@
         "sprint_id": null,
         "sprint_logs": [],
         "status": "InProgress",
-        "title": "Add rado debug",
-        "updated_at": "2026-12-24T17:22:03.337485924Z"
+        "title": "Accept milestone 2 with a broken bot",
+        "updated_at": "2026-12-24T17:31:41.514599482Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -263,29 +262,6 @@
         "status": "Done",
         "title": "Add rado run",
         "updated_at": "2026-12-24T14:32:11.376797518Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 29,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T15:55:41.673626284Z",
-        "description": "Spec: section 10, M2 \"Done when\"\nAfter: all other M2 cards\n\nBreak a selector in one of the example bots. Find the cause from the trace alone, then fix it in a debug session without a restart, and save it. Keep this as a test and as a short guide in the examples. Extend the test that every requirement is named by a test to M2.\n\nDone when: that test passes in CI, and every M2 requirement ID is named by a test.",
-        "due_date": null,
-        "id": "652007ca-965c-4152-b8c4-da858fe4163a",
-        "labels": [
-          "M2",
-          "acceptance"
-        ],
-        "points": null,
-        "position": 8,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Accept milestone 2 with a broken bot",
-        "updated_at": "2026-12-24T15:55:41.673626284Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -701,6 +677,30 @@
         "status": "Done",
         "title": "Inspect and edit a paused bot",
         "updated_at": "2026-12-24T17:22:03.326396866Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 28,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T17:31:41.506223473Z",
+        "created_at": "2026-12-24T15:55:41.663184708Z",
+        "description": "Spec: DBG-1 to DBG-6, AGT-1\nAfter: Inspect and edit a paused bot; Write the trace of a run\n\nThe command for people, with short commands and Ctrl-C to pause, and JSON-RPC 2.0 over standard input and output with --json. Sessions are traced.\n\nDone when: tests drive both forms through a whole session, every command is a JSON-RPC method, and closing standard input ends the run and the browser.",
+        "due_date": null,
+        "id": "12084927-3f73-4d60-8d83-75c635240a34",
+        "labels": [
+          "M2",
+          "debug",
+          "cli"
+        ],
+        "points": null,
+        "position": 27,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Add rado debug",
+        "updated_at": "2026-12-24T17:31:41.506223308Z"
       }
     ],
     "columns": [

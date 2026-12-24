@@ -46,13 +46,16 @@ fn tests() -> String {
 
 /// A requirement is named as `STP-1` in a comment, or as `stp_1_` in the name of a test.
 #[test]
-fn every_requirement_of_milestone_1_has_a_test() {
+fn every_requirement_of_the_finished_milestones_has_a_test() {
     let spec = read("docs/spec.md");
     let ids: Vec<_> = spec
         .split("**")
-        .filter_map(|bold| bold.strip_suffix(" (M1)"))
+        .filter_map(|bold| {
+            let id = bold.strip_suffix(" (M1)");
+            id.or_else(|| bold.strip_suffix(" (M2)"))
+        })
         .collect();
-    assert!(ids.len() > 40, "{ids:?}");
+    assert!(ids.len() > 55, "{ids:?}");
     let tests = tests();
     let is_named = |id: &str| {
         let name = format!("fn {}_", id.to_lowercase().replace('-', "_"));
