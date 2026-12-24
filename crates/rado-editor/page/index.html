@@ -70,6 +70,7 @@
       <button type="button" role="tab" data-view="breaks">Breakpoints</button>
       <button type="button" role="tab" data-view="values">Values</button>
       <button type="button" role="tab" data-view="log">Log</button>
+      <button type="button" role="tab" data-view="past">Runs</button>
     </div>
     <div data-panel="rows" role="tabpanel" aria-label="Rows">
       <p id="origin" role="status"></p>
@@ -100,6 +101,24 @@
     <div data-panel="values" role="tabpanel" aria-label="Values">
       <p class="help">Values for the next run. They are kept until the editor ends, and never saved.</p>
       <div id="values"></div>
+    </div>
+    <div data-panel="past" role="tabpanel" aria-label="Runs">
+      <div class="line">
+        <label id="keep-pages-label"><input type="checkbox" id="keep-pages"> Keep the page after every step of new runs</label>
+        <span id="past-none">The bot has no runs yet.</span>
+      </div>
+      <div id="past" hidden>
+        <div class="line">
+          <label>Run <select id="past-run"></select></label>
+          <label><input type="checkbox" id="past-failed"> Only what failed</label>
+          <button type="button" id="past-rows">Show its rows</button>
+        </div>
+        <p id="past-said" class="bad"></p>
+        <div id="past-parts">
+          <div id="past-tree" role="tree" aria-label="Steps that ran"></div>
+          <div id="past-step" aria-live="polite"></div>
+        </div>
+      </div>
     </div>
     <div data-panel="log" role="tabpanel" aria-label="Log"><ol id="log"></ol></div>
   </section>

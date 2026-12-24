@@ -496,7 +496,8 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 - **EDT-6 (M4)** Suggested selectors favour stable attributes and text over position, and are those of `look` (AGT-4). Several are offered, best first, for a new step
   or in place of that of the selected one. While the run is paused, a selector shows live, as it is typed, how many elements it matches from the current one, and outlines the first.
 - **EDT-7 (M4)** Everything in DBG-1 to DBG-4 has a control, and breakpoints are set in the list of steps. A finished run can be browsed as a timeline:
-  each step with what it did, its error, and the page as it was (TRC-3).
+  each step with what it did, its error, and the page as it was (TRC-3): at errors, or after every step if that was asked for before the run. A run that
+  failed opens at the error. The page's HTML is shown as text only.
 - **EDT-8 (M4)** Inputs, output fields and settings have forms too. Values for a run are typed in the editor; a secret one is kept in
   memory only, and is never shown again nor written anywhere (SAF-1).
 - **EDT-9 (M4)** The rows show as a table while the bot runs, up to the last 1,000. Selecting a value shows the step and selector that it came from (TRC-4).

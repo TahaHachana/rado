@@ -773,7 +773,7 @@ impl<'r> Run<'r> {
                         frame: self.scope.frame.clone(),
                         handle: handle.clone(),
                     };
-                    place["element"] = self.describe(&element, false).await;
+                    place["element"] = self.describe(&element, None).await;
                 }
                 Ok(place)
             }
@@ -838,7 +838,7 @@ impl<'r> Run<'r> {
         }
         let mut elements = Vec::new();
         for element in &found.elements {
-            elements.push(self.describe(element, true).await);
+            elements.push(self.describe(element, Some(elements.is_empty())).await);
         }
         Ok(json!({
             "matched": found.total,
@@ -913,11 +913,12 @@ impl<'r> Run<'r> {
         Ok(said)
     }
 
-    /// The HTML and text of an element, cut short.
-    async fn describe(&mut self, element: &Element, outline: bool) -> Value {
-        let show = if outline { OUTLINE } else { 0 };
+    /// The HTML and text of an element, cut short. With `outline`, it is outlined; that says whether
+    /// it is the first, which takes away the outlines from before.
+    async fn describe(&mut self, element: &Element, outline: Option<bool>) -> Value {
+        let show = if outline.is_some() { OUTLINE } else { 0 };
         let script = include_str!("describe.js");
-        let args = [show.into()];
+        let args = [show.into(), outline.unwrap_or_default().into()];
         let described = timeout(LIMIT, element.handle.evaluate::<Value>(script, &args));
         let Ok(Ok(mut element)) = described.await else {
             return json!({ "gone": true });

@@ -2,6 +2,7 @@
 //! for the site that it scrapes.
 
 mod format;
+mod past;
 mod run;
 mod server;
 mod state;

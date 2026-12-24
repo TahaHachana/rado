@@ -374,3 +374,142 @@ async fn edt_9_the_last_1000_rows_are_shown() {
     open.has("#rows tbody tr:first-child td", "<b>500").await;
     open.end().await;
 }
+
+/// What went wrong is found with what the run left behind.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_7_a_failed_run_shows_its_cause() {
+    let items = "<li><b>One</b></li><li><b>Two</b></li><li><i>Three</i></li><li><b>Four</b></li>";
+    let page =
+        format!("<body><h1>Shop</h1><ul>{items}</ul><script>console.log('was here')</script>");
+    let url = serve(&[("/", 200, &page)]).await;
+    let mut bot = bot(&url, "b");
+    let steps = &mut bot["steps"][1]["steps"];
+    steps[0]["fields"].as_object_mut().unwrap().remove("price");
+    let open = Open::new("cause", Some(bot), IDLE).await;
+    open.view("past").await;
+    expect(&open.tab.locator("#past-none"))
+        .to_be_visible()
+        .await
+        .unwrap();
+    open.click("[data-start='']").await;
+    open.is("Failed at read in books[2]").await;
+    open.command("stop").await;
+    open.is("Failed at read").await;
+
+    // It opens where it failed.
+    open.has("#past-tree [aria-selected=true] .word", "books[2]")
+        .await;
+    open.contains("#past-tree [aria-selected=true] .id", "read (extract)")
+        .await;
+    open.contains("#past-step .bad", "nothing matched b").await;
+    let image = "document.querySelector('#past-step img')?.naturalWidth ?? 0";
+    let mut width = 0;
+    for _ in 0..100 {
+        width = open.tab.evaluate::<u32>(image).await.unwrap();
+        if width > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(width > 300, "{width}");
+    // The page's HTML is text.
+    let inside = open.tab.locator("#past-step details pre");
+    let texts: Vec<String> = open
+        .tab
+        .evaluate(
+            "[...document.querySelectorAll('#past-step details pre')].map(e => e.textContent)",
+        )
+        .await
+        .unwrap();
+    assert!(
+        texts.iter().any(|text| text.contains("<i>Three</i>")),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|text| text.contains("was here")),
+        "{texts:?}"
+    );
+    assert_eq!(inside.count().await.unwrap(), texts.len());
+
+    // All of its steps, with the keyboard.
+    open.click("#past-failed").await;
+    let items = open.tab.locator("#past-tree [role=treeitem]");
+    expect(&items).to_have_count(2).await.unwrap();
+    items.nth(1).click().await.unwrap();
+    open.press(&["ArrowRight"]).await;
+    expect(&items).to_have_count(7).await.unwrap();
+    open.press(&["ArrowDown", "ArrowDown", "ArrowDown"]).await;
+    open.has("#past-tree [aria-selected=true] .word", "books[1]")
+        .await;
+    open.contains("#past-step details pre", "\"Two\"").await;
+    open.press(&["ArrowLeft", "ArrowLeft"]).await;
+    expect(&items).to_have_count(2).await.unwrap();
+
+    // With pages after every step this time, and with the rows of the run before.
+    open.click("#keep-pages").await;
+    open.set("in:steps[1].steps[0].fields.title.at", "b, i")
+        .await;
+    open.click("[data-start='']").await;
+    open.is("At the end").await;
+    open.command("stop").await;
+    open.is("Ended (4 rows").await;
+    expect(&open.tab.locator("#past-run option"))
+        .to_have_count(2)
+        .await
+        .unwrap();
+    expect(&items).to_have_count(2).await.unwrap();
+    items.first().click().await.unwrap();
+    expect(&open.tab.locator("#past-step img"))
+        .to_be_visible()
+        .await
+        .unwrap();
+    let older = "(() => { const s = document.getElementById('past-run'); s.selectedIndex = 1; s.dispatchEvent(new Event('change')); })()";
+    open.tab.evaluate::<Value>(older).await.unwrap();
+    open.contains("#past-step .bad", "nothing matched b").await;
+    open.click("#past-rows").await;
+    open.count(2).await;
+    open.click("#rows tbody tr:nth-child(2) td:nth-of-type(1)")
+        .await;
+    open.contains("#origin", "title of row 2: read in books[1] with b ")
+        .await;
+    open.click("#origin [title^='Show what']").await;
+    open.contains("#past-step p", "read (extract)").await;
+    open.contains("#past-step details pre", "\"Two\"").await;
+    open.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_7_a_run_with_10000_steps_opens_within_a_second() {
+    let page = "<body><script>for (let i = 0; i < 5000; i++) document.body.append(document.createElement('p'))</script>";
+    let url = serve(&[("/", 200, page)]).await;
+    let bot = json!({ "rado": 1, "name": "long", "output": { "text": { "type": "string" } }, "steps": [
+        { "id": "open", "do": "goto", "url": url },
+        { "id": "all", "do": "each", "at": "p", "steps": [
+            { "id": "read", "do": "extract", "fields": { "text": {} } },
+            { "id": "out", "do": "emit" },
+        ] },
+    ] });
+    let open = Open::new("long", Some(bot), IDLE).await;
+    open.click("[data-start='']").await;
+    open.is("At the end").await;
+    open.command("stop").await;
+    open.is("Ended (5000 rows").await;
+    let timed = "(async () => {
+        const items = () => document.querySelectorAll('#past-tree [role=treeitem]');
+        const until = async (count) => { while (items().length !== count) await new Promise((r) => setTimeout(r, 5)); };
+        const start = performance.now();
+        document.querySelector('[data-view=past]').click();
+        await until(2);
+        items()[1].querySelector('.fold').click();
+        await until(203);
+        const opened = performance.now() - start;
+        items()[202].click();
+        await until(403);
+        return opened;
+    })()";
+    let time: f64 = open.tab.evaluate(timed).await.unwrap();
+    println!("opened in {time:.0} ms");
+    assert!(time < 1000.0, "{time}");
+    open.has("#past-tree > :last-child .id", "9600 more").await;
+    open.end().await;
+}

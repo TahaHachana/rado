@@ -91,7 +91,14 @@ impl Windows<'_> {
                     }
                     None
                 }
-                Wanted::Run(start) => self.run(&bot, &source, &start, wanted).await,
+                Wanted::Run(start, full) => {
+                    let capture = if full {
+                        Capture::Always
+                    } else {
+                        Capture::Errors
+                    };
+                    self.run(&bot, &source, &start, capture, wanted).await
+                }
             };
         }
         self.close().await;
@@ -147,6 +154,7 @@ impl Windows<'_> {
         bot: &Arc<Bot>,
         source: &str,
         start: &Start,
+        capture: Capture,
         wanted: &mut UnboundedReceiver<Wanted>,
     ) -> Option<Wanted> {
         let state = self.state;
@@ -187,7 +195,7 @@ impl Windows<'_> {
         let (control, debugger) = Debugger::with_file(bot, state.file(), source);
         state.run_started(&plan, bot.clone(), &control);
         let options = Options {
-            capture: Capture::Errors,
+            capture,
             debugger: Some(debugger),
             ..Default::default()
         };
@@ -215,7 +223,7 @@ impl Windows<'_> {
                         state.cut("Chrome was closed");
                     }
                     want = wanted.recv() => match want {
-                        Some(want @ Wanted::Run(_)) => {
+                        Some(want @ Wanted::Run(..)) => {
                             next = Some(want);
                             state.cut("started again");
                         }

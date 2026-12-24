@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::event::is_at;
 use crate::trace::RUNS;
@@ -344,6 +344,44 @@ impl History {
             }
             skipped(&mut left_out, &indent, out);
         }
+    }
+
+    /// The steps in the step with number `parent`, or those in none, from the one with index `from`,
+    /// and how many there are. With `failed`, only those that failed or have one in them that did.
+    pub fn children(
+        &self,
+        parent: Option<u64>,
+        failed: bool,
+        from: usize,
+        count: usize,
+    ) -> (Vec<Value>, usize) {
+        let numbers: Vec<u64> = match parent {
+            Some(n) => self.steps.get(&n).map(|step| step.children.clone()),
+            None => {
+                let roots = self.steps.iter().filter(|(_, step)| step.parent.is_none());
+                Some(roots.map(|(n, _)| *n).collect())
+            }
+        }
+        .unwrap_or_default();
+        let shown = |n: &u64| !failed || self.steps[n].has_error;
+        let numbers: Vec<_> = numbers.into_iter().filter(shown).collect();
+        let steps = numbers.iter().skip(from).take(count).map(|n| {
+            let step = &self.steps[n];
+            json!({
+                "n": n,
+                "text": fit(&describe(&step.event)),
+                "position": step.event["position"],
+                "holds": !step.children.is_empty(),
+                "hasError": step.has_error,
+                "outcome": step.event["outcome"],
+            })
+        });
+        (steps.collect(), numbers.len())
+    }
+
+    /// The folder of the run.
+    pub fn folder(&self) -> &Path {
+        &self.folder
     }
 
     /// All the events of the step with number `n`.

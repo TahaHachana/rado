@@ -5,6 +5,7 @@ import * as forms from "./form.js";
 import { make } from "./make.js";
 import { merge, same } from "./merge.js";
 import * as model from "./model.js";
+import { Past } from "./past.js";
 import { showPicked } from "./pick.js";
 import { Run } from "./run.js";
 import { Tree } from "./tree.js";
@@ -71,8 +72,12 @@ const told = {
     run.allRows(rows);
     run.show(now_);
   },
-  run: (now) => run.show(now),
-  rows: (rows) => (rows.rows.length ? run.moreRows(rows) : run.allRows(rows)),
+  run(now) {
+    const isOver = now.state === "ended" && run.now.state !== "ended";
+    run.show(now);
+    if (isOver && !document.querySelector("[data-panel=past]").hidden) past.list();
+  },
+  rows: (rows) => (rows.rows.length ? run.newRows(rows) : run.allRows(rows)),
   log: (line) => run.log(line),
   picked: (about) => showPick(about),
   breakpoints: (all) => run.setBreakpoints(all),
@@ -322,7 +327,15 @@ const tree = new Tree($("tree"), {
   },
 });
 
+const past = new Past({
+  ask,
+  complain,
+  select: (id) => rows().some((row) => row.key === id) && select(id),
+  showRows: (id, all) => run.showRows(id, all),
+});
+
 const run = new Run({
+  past,
   ask,
   complain,
   ready,

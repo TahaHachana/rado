@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T20:03:51.056300987Z",
+    "saved_at": "2026-12-24T20:13:47.702623247Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -78,29 +78,6 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 42,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T18:47:02.885597074Z",
-        "description": "Spec: EDT-4, EDT-6\nAfter: Run and debug from the editor\n\nOutlines under the mouse, clicks that only pick, fitting actions, and selectors with their match count.\n\nDone when: tests pick a link, button, field, text and item of a list, also in an iframe and a shadow root, without the site noticing; each offered selector matches what was picked; and each action adds a step that runs.",
-        "due_date": null,
-        "id": "ebbc7b40-fabc-4c60-af0d-b0b4d429e7f3",
-        "labels": [
-          "M4",
-          "editor"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Pick elements in Chrome",
-        "updated_at": "2026-12-24T19:47:18.127304268Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 43,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
@@ -144,6 +121,30 @@
         "status": "Done",
         "title": "Copy and trim the browser driver from agito",
         "updated_at": "2026-12-24T13:55:26.464560672Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 44,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T18:47:02.906234454Z",
+        "description": "Spec: EDT-7, EDT-9\nAfter: Run and debug from the editor\n\nThe runs of the bot, each as a timeline of its steps with errors, facts and the page as it was, and where each value of a row came from.\n\nDone when: a test finds the cause of a failed run in the editor alone, and a run with 10,000 steps opens within a second.",
+        "due_date": null,
+        "id": "6fe8c126-c820-4f3c-8daa-a47d76737288",
+        "labels": [
+          "M4",
+          "editor",
+          "debug"
+        ],
+        "points": null,
+        "position": 2,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Browse a finished run in the editor",
+        "updated_at": "2026-12-24T20:09:54.948420026Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -285,30 +286,6 @@
         "status": "Done",
         "title": "Add rado run",
         "updated_at": "2026-12-24T14:32:11.376797518Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 44,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T18:47:02.906234454Z",
-        "description": "Spec: EDT-7, EDT-9\nAfter: Run and debug from the editor\n\nThe runs of the bot, each as a timeline of its steps with errors, facts and the page as it was, and where each value of a row came from.\n\nDone when: a test finds the cause of a failed run in the editor alone, and a run with 10,000 steps opens within a second.",
-        "due_date": null,
-        "id": "6fe8c126-c820-4f3c-8daa-a47d76737288",
-        "labels": [
-          "M4",
-          "editor",
-          "debug"
-        ],
-        "points": null,
-        "position": 8,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Browse a finished run in the editor",
-        "updated_at": "2026-12-24T18:47:02.906234454Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1075,6 +1052,29 @@
         "status": "Done",
         "title": "Run and debug from the editor",
         "updated_at": "2026-12-24T19:55:05.967972892Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 42,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T20:13:47.702235126Z",
+        "created_at": "2026-12-24T18:47:02.885597074Z",
+        "description": "Spec: EDT-4, EDT-6\nAfter: Run and debug from the editor\n\nOutlines under the mouse, clicks that only pick, fitting actions, and selectors with their match count.\n\nDone when: tests pick a link, button, field, text and item of a list, also in an iframe and a shadow root, without the site noticing; each offered selector matches what was picked; and each action adds a step that runs.",
+        "due_date": null,
+        "id": "ebbc7b40-fabc-4c60-af0d-b0b4d429e7f3",
+        "labels": [
+          "M4",
+          "editor"
+        ],
+        "points": null,
+        "position": 41,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Pick elements in Chrome",
+        "updated_at": "2026-12-24T20:13:47.702234966Z"
       }
     ],
     "columns": [

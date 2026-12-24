@@ -20,10 +20,10 @@ const about = (error) => [error.step && `${error.step}${error.position ? ` in ${
 export class Run {
   /**
    * `ask` asks rado; `ready` is awaited before it is asked to run anything, so that it has the latest bot; `selected`
-   * is the selected step, if one is; `select` selects one by its id.
+   * is the selected step, if one is; `select` selects one by its id; `past` shows runs that are over.
    */
-  constructor({ ask, complain, ready, selected, select, tree }) {
-    Object.assign(this, { ask, complain, ready, selected, select, tree });
+  constructor({ ask, complain, ready, selected, select, tree, past }) {
+    Object.assign(this, { ask, complain, ready, selected, select, tree, past });
     this.now = { state: "none" };
     this.breakpoints = [];
     this.columns = [];
@@ -104,6 +104,7 @@ export class Run {
       tab.tabIndex = isChosen ? 0 : -1;
     }
     for (const panel of document.querySelectorAll("[data-panel]")) panel.hidden = panel.dataset.panel !== name;
+    if (name === "past" && this.past) this.past.list();
   }
 
   // Asking.
@@ -117,7 +118,7 @@ export class Run {
       const id = this.selected()?.id;
       if (how === "to" && !id) throw new Error("Select a step first");
       await this.ready();
-      await this.ask("run", how === "to" ? { to: id } : { paused: how === "paused" });
+      await this.ask("run", { ...(how === "to" ? { to: id } : { paused: how === "paused" }), full: $("keep-pages").checked });
       this.complain("");
     } catch (error) {
       this.complain(error.message);
@@ -262,7 +263,9 @@ export class Run {
 
   // Rows.
 
-  allRows({ total, rows }) {
+  /** Shows other rows. `run` is the run they are of, if that is not the last one. */
+  allRows({ total, rows }, run) {
+    this.rowsOf = run;
     this.columns = [];
     this.rows = [];
     $("rows").tBodies[0].replaceChildren();
@@ -275,6 +278,19 @@ export class Run {
   count(total) {
     const tab = $("views").querySelector("[data-view=rows]");
     tab.textContent = total ? `Rows (${total})` : "Rows";
+  }
+
+  /** Shows the rows of a run that is over. */
+  showRows(run, rows) {
+    this.allRows(rows, run);
+    $("origin").textContent = `The rows of ${run}. Those of the next run take their place.`;
+    this.view("rows");
+  }
+
+  /** New rows of the run under way. */
+  newRows(rows) {
+    // Not among those of another run.
+    if (this.rowsOf === undefined) this.moreRows(rows);
   }
 
   moreRows({ total, rows }) {
@@ -317,10 +333,15 @@ export class Run {
     const chosen = (this.chosen = {});
     let shown;
     try {
-      const origins = await this.ask("origin", { row, field });
-      shown = origins.flatMap(({ step, position, selector }) => [
+      const origins = await this.ask("origin", { run: this.rowsOf ?? this.now.id, row, field });
+      shown = origins.flatMap(({ n, step, position, selector }) => [
         button(step, `Select ${step}`, () => this.select(step)),
         `${position ? ` in ${position}` : ""}${selector ? ` with ${written(selector)}` : ""} `,
+        button("What it did", `Show what ${step} did in the run`, () => {
+          this.view("past");
+          this.past.goTo(this.rowsOf ?? this.now.id, n);
+        }),
+        " ",
       ]);
       if (!origins.length) shown = ["no step set it"];
     } catch (error) {

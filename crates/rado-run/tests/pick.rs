@@ -447,3 +447,20 @@ async fn edt_5_fields_are_proposed_for_all_alike_elements() {
         ])
     );
 }
+
+/// Only what the last selector matches is outlined, however fast they follow each other.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_6_only_the_last_selector_is_outlined() {
+    let shop = Shop::with("<ul><li><b>One</b></li><li><b>Two</b></li><li>Three</li></ul>").await;
+    let outlined = "document.getAnimations().map((a) => a.effect.target.textContent)";
+    for (selector, expected) in [
+        ("b", vec!["One", "Two"]),
+        ("li:last-child", vec!["Three"]),
+        ("b", vec!["One", "Two"]),
+    ] {
+        shop.control.find(json!(selector)).await.unwrap();
+        let mut texts: Vec<String> = shop.page.evaluate(outlined).await.unwrap();
+        texts.sort();
+        assert_eq!(texts, expected, "{selector}");
+    }
+}

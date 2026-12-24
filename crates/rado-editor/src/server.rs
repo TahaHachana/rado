@@ -14,6 +14,7 @@ use axum::routing::get;
 use serde_json::{Value, json};
 use tokio::sync::broadcast::error::RecvError;
 
+use crate::past::Past;
 use crate::run::Wanted;
 use crate::state::{Failure, State, Tab};
 
@@ -76,6 +77,7 @@ struct Editor {
     state: Arc<State>,
     /// Where runs are kept.
     folder: Arc<Path>,
+    past: Past,
 }
 
 pub fn router(access: Access, state: Arc<State>, folder: &Path) -> Router {
@@ -83,6 +85,7 @@ pub fn router(access: Access, state: Arc<State>, folder: &Path) -> Router {
         access: Arc::new(access),
         state,
         folder: folder.into(),
+        past: Past::default(),
     };
     Router::new()
         .route("/socket", get(socket))
@@ -98,7 +101,7 @@ async fn guard(Shared(Editor { access, .. }): Served, request: Request, next: Ne
         false => StatusCode::FORBIDDEN.into_response(),
     };
     let policy = format!(
-        "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ws://127.0.0.1:{}; \
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src blob:; connect-src ws://127.0.0.1:{}; \
          base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         access.port
     );
@@ -132,6 +135,7 @@ async fn file(uri: Uri) -> Response {
         "/make.js" => ("text/javascript", include_str!("../page/make.js")),
         "/merge.js" => ("text/javascript", include_str!("../page/merge.js")),
         "/pick.js" => ("text/javascript", include_str!("../page/pick.js")),
+        "/past.js" => ("text/javascript", include_str!("../page/past.js")),
         "/run.js" => ("text/javascript", include_str!("../page/run.js")),
         "/form.js" => ("text/javascript", include_str!("../page/form.js")),
         "/tree.js" => ("text/javascript", include_str!("../page/tree.js")),
@@ -184,6 +188,15 @@ async fn talk(mut socket: WebSocket, editor: &Editor) -> Result<(), axum::Error>
                         });
                         continue;
                     }
+                    Ok(Some(request)) if is_about_runs(&request) => {
+                        let (editor, answers) = (editor.clone(), answers.clone());
+                        // It reads files, which can be large.
+                        tokio::task::spawn_blocking(move || {
+                            let done = look_back(&editor, &request);
+                            let _ = answers.send(answer(&request["id"], done));
+                        });
+                        continue;
+                    }
                     Ok(Some(request)) => answer(&request["id"], act(editor, &tab, &request)),
                     Ok(None) => continue,
                     Err(answer) => answer,
@@ -195,6 +208,25 @@ async fn talk(mut socket: WebSocket, editor: &Editor) -> Result<(), axum::Error>
         };
         socket.send(Message::text(message)).await?;
     }
+}
+
+fn is_about_runs(request: &Value) -> bool {
+    let methods = ["runs", "steps", "event", "rows", "origin"];
+    methods.iter().any(|method| request["method"] == *method)
+}
+
+fn look_back(editor: &Editor, request: &Value) -> Result<Value, Failure> {
+    let params = &request["params"];
+    let method = request["method"].as_str().unwrap_or_default();
+    if method == "origin" {
+        let id = params["run"].as_str().unwrap_or_default();
+        let history = editor.past.open(&editor.folder, id)?;
+        let row = params["row"].as_u64().unwrap_or_default();
+        let field = params["field"].as_str().unwrap_or_default();
+        return editor.state.origin(&history, row, field);
+    }
+    let file = editor.state.file();
+    editor.past.answer(&editor.folder, file, method, params)
 }
 
 /// Reads a JSON-RPC request, as `rado debug --json` does (DBG-6). There is none in a notification.
@@ -240,10 +272,6 @@ fn act(editor: &Editor, tab: &Tab<'_>, request: &Value) -> Result<Value, Failure
         }
         "run" => state.start(params),
         "value" => state.set_value(given("name"), &params["value"]),
-        "origin" => {
-            let row = params["row"].as_u64().unwrap_or_default();
-            state.origin(&editor.folder, row, given("field"))
-        }
         other => Err(Failure::Other(format!("there is no method {other:?}"))),
     }
 }

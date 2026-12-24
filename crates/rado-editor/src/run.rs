@@ -1,21 +1,20 @@
 //! Running the bot from the editor (EDT-7 to EDT-9): what tabs show of it, and what they ask for.
 
 use std::collections::{BTreeSet, VecDeque};
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use rado_bot::{Bot, Type};
 use rado_run::history::{Filter, History, describe, fit};
 use rado_run::{
-    Breakpoint, CommandError, Control, Debugger, Error, Event, Plan, RUNS, Reason, Replaced, Resume,
+    Breakpoint, CommandError, Control, Debugger, Error, Event, Plan, Reason, Replaced, Resume,
 };
 use serde_json::{Map, Value, json};
 
 use crate::state::{Failure, Now, State, notification};
 
 /// How many rows are shown (EDT-9).
-const ROWS: usize = 1000;
+pub const ROWS: usize = 1000;
 /// How often new rows are shown. Fast bots output thousands in a second.
 const OFTEN: Duration = Duration::from_millis(100);
 
@@ -24,8 +23,9 @@ const OFTEN: Duration = Duration::from_millis(100);
 pub enum Wanted {
     /// That it is open.
     Window,
-    /// A run from the start, after ending one that is under way.
-    Run(Start),
+    /// A run from the start, after ending one that is under way. Whether to keep the page after
+    /// every step.
+    Run(Start, bool),
 }
 
 /// How a run starts.
@@ -350,7 +350,7 @@ impl State {
         if self.bot().is_none() {
             return Err(Failure::Other("there is no bot yet".into()));
         }
-        self.want(Wanted::Run(start));
+        self.want(Wanted::Run(start, params["full"] == true));
         Ok(json!({}))
     }
 
@@ -444,9 +444,7 @@ impl State {
     }
 
     /// Which steps filled a field of a row, from the trace (TRC-4).
-    pub fn origin(&self, folder: &Path, row: u64, field: &str) -> Result<Value, Failure> {
-        let run = self.now().run.id.clone();
-        let history = History::read(folder.join(RUNS).join(&run))?;
+    pub fn origin(&self, history: &History, row: u64, field: &str) -> Result<Value, Failure> {
         let filter = Filter {
             row: Some(row),
             ..Default::default()
@@ -463,6 +461,7 @@ impl State {
                     let facts = &event["facts"];
                     let selector = [&facts["fields"][field]["selector"], &facts["selector"]];
                     origins.push(json!({
+                        "n": n,
                         "step": event["step"],
                         "position": event["position"],
                         "selector": selector.into_iter().find(|selector| !selector.is_null()),

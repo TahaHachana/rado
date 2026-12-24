@@ -142,3 +142,10 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 #pick-fields :is(td, th) { padding: 3px 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
 #pick-fields ul { margin: 0; padding: 0; list-style: none; max-width: 360px; overflow-wrap: anywhere; }
 #pick-fields li + li { border-top: 1px dotted var(--line); }
+#past-parts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; align-items: start; }
+#past-tree { max-height: 60vh; overflow: auto; }
+#past-tree .id { overflow: hidden; text-overflow: ellipsis; }
+#past-step { min-width: 0; }
+#past-step img { max-width: 100%; border: 1px solid var(--line); }
+#past-step p { margin: 0 0 8px; overflow-wrap: anywhere; }
+#past-said { margin: 0 0 8px; white-space: pre-line; overflow-wrap: anywhere; }
