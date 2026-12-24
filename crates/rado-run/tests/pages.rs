@@ -256,3 +256,34 @@ async fn stp_7_scroll_goes_on_until_nothing_new_loads() {
     // The end is noticed without waiting for the timeout.
     assert!(start.elapsed().as_secs() < 30, "{:?}", start.elapsed());
 }
+
+#[tokio::test]
+async fn stp_7_requests_from_before_a_scroll_may_bring_more() {
+    // The first items were asked for before the runner scrolls.
+    let page = "<ul></ul><script>
+        const items = fetch('/slower');
+        onload = async () => { await items;
+            document.querySelector('ul').innerHTML = '<li>1<li>2'.replaceAll('<li>', '<li style=height:2000px>'); };
+        let more = 1;
+        onscroll = () => { if (more-- > 0) document.querySelector('ul').append(
+            Object.assign(document.createElement('li'), { textContent: '3' })); };
+        </script>";
+    let open = "<li>1</li><script>fetch('/never')</script>";
+    let steps =
+        json!([{ "id": "s", "do": "scroll", "until": "end", "timeout": 60000 }, items("li")]);
+    let (page_routes, open_routes) = (
+        [("/", 200, page), ("/slower", 200, "x")],
+        [("/", 200, open), ("/never", 200, "x")],
+    );
+    let since = Instant::now();
+    let (ran, stays_open) = tokio::join!(
+        run(&page_routes, steps.clone()),
+        run(&open_routes, steps.clone())
+    );
+    assert!(ran.error.is_none(), "{:?}", ran.error);
+    assert_eq!(ran.rows, ["1", "2", "3"]);
+    // One that stays open does not hold it up until the step's timeout.
+    assert_eq!(stays_open.rows, ["1"]);
+    assert_eq!(stays_open.ends, [(LoopEnd::Unchanged, 1)]);
+    assert!(since.elapsed().as_secs() < 30);
+}

@@ -18,6 +18,9 @@ use crate::select::{self, Scope};
 const POLL: Duration = Duration::from_millis(50);
 /// How long nothing may load before a page counts as finished.
 const QUIET: Duration = Duration::from_secs(1);
+/// How long requests from before are waited for when nothing new appears. They may bring it, or be
+/// connections that stay open.
+const EARLIER: Duration = Duration::from_secs(5);
 
 /// Why a `paginate`, `load_more` or `scroll` step ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,8 +60,10 @@ pub(crate) async fn look(frame: &Frame) -> Result<Look> {
 /// Tells when a page has finished what it was doing.
 struct Quiet {
     since: Instant,
+    /// Until when requests from before count.
+    earlier: Instant,
     deadline: Instant,
-    /// Requests from before, which may stay open for long.
+    /// Requests from before.
     ignored: HashSet<String>,
 }
 
@@ -67,11 +72,13 @@ impl Quiet {
         let since = Instant::now();
         Self {
             since,
+            earlier: since + EARLIER,
             deadline: since + timeout,
             ignored,
         }
     }
 
+    /// Whether anything loads that was not there before.
     fn loading(&mut self, page: &Page) -> bool {
         let loading = page.loading().iter().any(|id| !self.ignored.contains(id));
         if loading {
@@ -82,7 +89,9 @@ impl Quiet {
 
     /// Whether nothing has loaded for a while, or time is up.
     fn is_over(&mut self, page: &Page) -> bool {
-        self.loading(page);
+        if !self.loading(page) && Instant::now() < self.earlier && !page.loading().is_empty() {
+            self.since = Instant::now();
+        }
         self.since.elapsed() >= QUIET || Instant::now() >= self.deadline
     }
 }

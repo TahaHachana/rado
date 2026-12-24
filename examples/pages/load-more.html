@@ -7,10 +7,9 @@
 <button id="more">Load more</button>
 <script type="module">
   const list = document.querySelector('#news');
-  let news;
+  const news = fetch('news.json').then((response) => response.json());
   const more = async (count) => {
-    news ??= await (await fetch('news.json')).json();
-    for (const { title, day } of news.splice(0, count)) {
+    for (const { title, day } of (await news).splice(0, count)) {
       list.insertAdjacentHTML('beforeend', `<li><h2>${title}</h2><time datetime="${day}">${day}</time></li>`);
     }
   };
@@ -19,7 +18,7 @@
     button.disabled = true;
     await more(3);
     button.disabled = false;
-    if (!news.length) button.hidden = true;
+    if (!(await news).length) button.hidden = true;
   };
   await more(3);
 </script>

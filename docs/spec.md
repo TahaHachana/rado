@@ -256,7 +256,7 @@ When an action such as `click` or `press` makes the page open another, the step 
   - After a click that opens a page, its steps start from the whole page. After one that changes the page in place, they
     start once the content is new, its requests have ended and it stays the same for a moment.
   - A button that is missing and a page that does not change are given until nothing has loaded for a second, or until
-    `timeout`. Content is all text, links and images in the document of `next`, so a page with a clock needs `max`.
+    `timeout`. Requests from before the click or scroll count for 5 seconds, since some stay open. Content is all text, links and images in the document of `next`, so a page with a clock needs `max`.
   - If steps leave a page, the runner returns to it before it clicks, as in NAV-2.
   - `load_more` ends for the same reasons. `scroll` with `until: "end"` ends when the page grows no more; it scrolls the
     page, or its largest scrollable element if the page itself does not scroll. For both, `max` counts clicks or scrolls.

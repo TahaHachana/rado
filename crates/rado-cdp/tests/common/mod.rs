@@ -43,7 +43,7 @@ pub fn html(body: &str) -> String {
 /// Conventions for network tests:
 /// - a body starting `REDIRECT:` answers with a `Location` header pointing at the rest;
 /// - a body `ATTACHMENT:<name>:<body>` is served as a download named `<name>`;
-/// - a path containing `/slow` answers after 400ms;
+/// - a path containing `/slow` answers after 400ms, `/slower` after 1500ms, and `/never` not at all;
 /// - `/echo` answers with JSON describing the request (method, path, body);
 /// - a path ending `.js` is served as JavaScript and one ending `.css` as CSS;
 /// - a body starting `{` or `[` is served as JSON, anything else as HTML.
@@ -73,9 +73,13 @@ pub async fn serve(routes: &[(&str, u16, &str)]) -> String {
                     .split_once("\r\n\r\n")
                     .map(|(_, b)| b.to_owned())
                     .unwrap_or_default();
-                if path.contains("/slow") {
-                    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-                }
+                let wait = match &path {
+                    path if path.contains("/never") => 1_000_000,
+                    path if path.contains("/slower") => 1500,
+                    path if path.contains("/slow") => 400,
+                    _ => 0,
+                };
+                tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
                 let (status, content) = if path == "/echo" {
                     (
                         200,
