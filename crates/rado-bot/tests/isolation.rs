@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::Command;
 
 /// Direct dependencies rado-bot may have. Before adding one, check that it does no I/O.
-const ALLOWED_DEPENDENCIES: &[&str] = &[];
+const ALLOWED_DEPENDENCIES: &[&str] = &["indexmap", "regex", "serde_json"];
 
 /// Ways to do I/O with the standard library alone.
 const FORBIDDEN_IN_SOURCE: &[&str] = &[

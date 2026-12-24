@@ -1,0 +1,417 @@
+//! The steps of a bot (spec section 4).
+
+use std::num::NonZeroU32;
+
+use indexmap::IndexMap;
+use serde_json::{Map, Value};
+
+use crate::format::{Format, Reader, Shape};
+use crate::value::{Data, Get, JavaScript, Pattern, Selector, StepId, Target, Templated, Text};
+
+/// One, for loops that take every element unless told otherwise.
+const ONE: NonZeroU32 = NonZeroU32::MIN;
+
+object! {
+    /// The keys every step has (STP-1).
+    pub struct StepCommon {
+        /// The step's name in logs, breakpoints and errors. Unique in the bot.
+        id: StepId,
+        /// A comment. It has no effect.
+        note: Option<String> = None,
+        /// What happens when the step fails.
+        on_error: OnError = OnError::Fail,
+        /// Extra attempts before `onError` applies.
+        retry: u32 = 0,
+        /// Milliseconds to wait for what the step needs; the bot's setting when left out.
+        timeout: Option<u32> = None,
+    }
+}
+
+words! {
+    /// What happens when a step fails.
+    pub enum OnError {
+        /// End the run.
+        Fail = "fail",
+        /// Go to the next step.
+        Continue = "continue",
+        /// End this iteration of the loop.
+        Skip = "skip",
+    }
+}
+
+/// A step: the keys every step has, and what it does.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Step {
+    /// The keys every step has.
+    pub common: StepCommon,
+    /// What it does.
+    pub action: Action,
+}
+
+impl Format for Step {
+    fn shape() -> Shape {
+        Shape::Step
+    }
+
+    fn read(json: &Value, reader: &mut Reader) -> Option<Self> {
+        let step = reader.object(json)?;
+        let common = StepCommon::read_keys(step, reader);
+        if let Some(common) = &common {
+            reader.step_id(&common.id.0);
+        }
+        let Some(name) = step.get("do") else {
+            reader.problem("missing key \"do\"");
+            return None;
+        };
+        let Some(def) = Action::defs()
+            .into_iter()
+            .find(|def| name.as_str() == Some(def.name))
+        else {
+            let known: Vec<_> = Action::defs().iter().map(|d| d.name).collect();
+            let known = format!("a step type: {}", known.join(", "));
+            reader.key("do", |r| r.wrong_type(&known, name));
+            return None;
+        };
+        let mut known = vec!["do".to_owned()];
+        known.extend(def.keys.into_iter().map(|k| k.name));
+        known.extend(StepCommon::def().keys.into_iter().map(|k| k.name));
+        reader.unknown_keys(step, &known);
+        let action = Action::read_keys(def.name, step, reader);
+        Some(Self {
+            common: common?,
+            action: action?,
+        })
+    }
+
+    /// `id` and `do` come first and nested steps last, so the outline of a bot stays readable.
+    fn write(&self) -> Value {
+        let mut step = Map::new();
+        let mut common = object_of(self.common.write());
+        step.extend(common.remove_entry("id"));
+        step.insert("do".into(), self.action.name().into());
+        let nested: Vec<_> = self
+            .action
+            .def()
+            .keys
+            .into_iter()
+            .filter(|key| holds_steps(&key.shape))
+            .map(|key| key.name)
+            .collect();
+        let (last, first): (Vec<_>, Vec<_>) = object_of(self.action.write_keys())
+            .into_iter()
+            .partition(|(key, _)| nested.contains(key));
+        step.extend(first);
+        step.extend(common);
+        step.extend(last);
+        Value::Object(step)
+    }
+}
+
+fn object_of(json: Value) -> Map<String, Value> {
+    match json {
+        Value::Object(object) => object,
+        _ => unreachable!("objects are written as objects"),
+    }
+}
+
+/// Whether a key holds steps, directly or in lists.
+fn holds_steps(shape: &Shape) -> bool {
+    match shape {
+        Shape::Step => true,
+        Shape::List(item) => holds_steps(item),
+        _ => false,
+    }
+}
+
+steps! {
+    /// Open a URL in this page.
+    Goto = "goto" {
+        /// The URL.
+        url: Text,
+    },
+
+    /// Open a link or URL in a new tab, run steps there, and close it. The page stays as it is.
+    Visit = "visit" {
+        /// The URL to open.
+        url: Option<Text> = None,
+        /// The link to open.
+        at: Option<Selector> = None,
+        /// What to do in the new tab.
+        steps: Vec<Step>,
+    } one_of [url, at],
+
+    /// Go back in the page's history.
+    Back = "back" {},
+
+    /// Load the page again.
+    Reload = "reload" {},
+
+    /// Click an element.
+    Click = "click" {
+        /// The element.
+        at: Selector,
+        /// The mouse button.
+        button: Button = Button::Left,
+        /// Click with JavaScript instead of the mouse, even if the element is hidden or covered.
+        js: bool = false,
+    },
+
+    /// Set a text field.
+    Fill = "fill" {
+        /// The field.
+        at: Selector,
+        /// The new text, replacing what is there.
+        value: Text,
+    },
+
+    /// Choose an option of a `<select>`.
+    Select = "select" {
+        /// The `<select>`.
+        at: Selector,
+        /// The option's value or label.
+        option: Text,
+        /// Choose the most similar option when none is equal.
+        closest: bool = false,
+    },
+
+    /// Tick or untick a checkbox, or choose a radio button.
+    Check = "check" {
+        /// The checkbox or radio button.
+        at: Selector,
+        /// Whether it should be ticked.
+        checked: Templated<bool> = Templated::Is(true),
+    },
+
+    /// Press a key.
+    Press = "press" {
+        /// The key, such as `Enter` or `Control+A`.
+        key: Text,
+        /// The element to focus first.
+        at: Option<Selector> = None,
+    },
+
+    /// Read values from the page into fields of the row.
+    Extract = "extract" {
+        /// What to read, by field name.
+        fields: IndexMap<String, Read>,
+    },
+
+    /// Set fields of the row, or variables.
+    Set = "set" {
+        /// Values for fields, by name.
+        fields: IndexMap<String, Data> = IndexMap::new(),
+        /// Values for variables, by name.
+        vars: IndexMap<String, Data> = IndexMap::new(),
+    },
+
+    /// Run JavaScript in the page.
+    Js = "js" {
+        /// The body of a function. It can read `input`, `row`, `vars` and, with `at`, `el`.
+        code: JavaScript,
+        /// The element to give the code as `el`.
+        at: Option<Selector> = None,
+        /// Where the returned value goes.
+        to: Option<Target> = None,
+    },
+
+    /// Output the row.
+    Emit = "emit" {},
+
+    /// Run steps for each matching element. Selectors in them are relative to the element.
+    Each = "each" {
+        /// The elements.
+        at: Selector,
+        /// How many to leave out at the start.
+        skip: Templated<u32> = Templated::Is(0),
+        /// How many to leave out at the end.
+        skip_last: Templated<u32> = Templated::Is(0),
+        /// Take every nth element.
+        every: Templated<NonZeroU32> = Templated::Is(ONE),
+        /// The most to take.
+        max: Option<Templated<NonZeroU32>> = None,
+        /// Add an object per element to this list field, instead of changing the row.
+        into: Option<String> = None,
+        /// What to do when steps leave the page.
+        restore: Restore = Restore::Back,
+        /// What to do for each element.
+        steps: Vec<Step>,
+    },
+
+    /// Run steps on each page of results: run them, click next, repeat until there is no next.
+    Paginate = "paginate" {
+        /// The link or button to the next page.
+        next: Selector,
+        /// The most pages to take.
+        max: Option<Templated<NonZeroU32>> = None,
+        /// What to do on each page.
+        steps: Vec<Step>,
+    },
+
+    /// Click a button that loads more until it is gone.
+    LoadMore = "load_more" {
+        /// The button.
+        at: Selector,
+        /// The most clicks.
+        max: Option<Templated<NonZeroU32>> = None,
+        /// Milliseconds to wait after each click.
+        pause: Templated<u32> = Templated::Is(0),
+    },
+
+    /// Scroll to an element, or down until nothing new loads.
+    Scroll = "scroll" {
+        /// The element to scroll to.
+        at: Option<Selector> = None,
+        /// Where to stop.
+        until: Option<ScrollEnd> = None,
+        /// With `until`, the most times to scroll.
+        max: Option<Templated<NonZeroU32>> = None,
+        /// With `until`, milliseconds to wait after each scroll.
+        pause: Templated<u32> = Templated::Is(0),
+    } one_of [at, until],
+
+    /// Make selectors in steps relative to an element.
+    Within = "within" {
+        /// The element.
+        at: Selector,
+        /// What to do inside it.
+        steps: Vec<Step>,
+    },
+
+    /// Run steps only when a condition holds.
+    If = "if" {
+        /// The condition.
+        when: Condition,
+        /// What to do when it holds.
+        steps: Vec<Step>,
+        /// What to do when it does not.
+        r#else: Vec<Step> = Vec::new(),
+    },
+
+    /// Run alternatives in order until one succeeds.
+    Try = "try" {
+        /// The alternatives, each a list of steps.
+        any: Vec<Vec<Step>>,
+    },
+
+    /// Wait for a condition, or for a time.
+    Wait = "wait" {
+        /// The condition.
+        r#for: Option<Condition> = None,
+        /// Milliseconds.
+        ms: Option<Templated<u32>> = None,
+    } one_of [r#for, ms],
+
+    /// End the run as failed.
+    Fail = "fail" {
+        /// Why.
+        message: Option<Text> = None,
+    },
+
+    /// End the run as successful.
+    Stop = "stop" {
+        /// Why.
+        message: Option<Text> = None,
+    },
+}
+
+words! {
+    /// A mouse button.
+    pub enum Button {
+        /// The left button.
+        Left = "left",
+        /// The middle button.
+        Middle = "middle",
+        /// The right button.
+        Right = "right",
+    }
+}
+
+words! {
+    /// What `each` does when an iteration leaves the page.
+    pub enum Restore {
+        /// Go back and find the elements again.
+        Back = "back",
+        /// Nothing: the steps return to the page themselves.
+        None = "none",
+    }
+}
+
+words! {
+    /// Where `scroll` stops.
+    pub enum ScrollEnd {
+        /// When nothing new loads at the end of the page.
+        End = "end",
+    }
+}
+
+object! {
+    /// How to read a field from the page (STP-3).
+    pub struct Read {
+        /// The element; the current one when left out.
+        at: Option<Selector> = None,
+        /// What to read: `text`, `html`, `value`, `count`, `exists`, `attr:NAME` or `css:NAME`.
+        get: Get = Get::Text,
+        /// Read every matching element, into a list.
+        all: bool = false,
+        /// Changes to the value, applied in order.
+        clean: Vec<Clean> = Vec::new(),
+        /// Give null when there is no such element, instead of failing.
+        optional: bool = false,
+    }
+}
+
+tagged! {
+    /// A change to an extracted value (STP-4).
+    pub enum Clean {
+        /// Remove whitespace at both ends.
+        Trim = "trim",
+        /// Remove HTML tags.
+        StripHtml = "strip_html",
+        /// Replace what a regular expression matches. `$1` in the replacement is the first group.
+        Replace((Pattern, String)) = "replace",
+        /// Keep the first group a regular expression matches, or the whole match without groups.
+        Match(Pattern) = "match",
+        /// Add text at the start.
+        Prefix(Text) = "prefix",
+        /// Add text at the end.
+        Suffix(Text) = "suffix",
+        /// Make lowercase.
+        Lower = "lower",
+        /// Make uppercase.
+        Upper = "upper",
+        /// Remove everything up to and including the first occurrence of a text.
+        CutBefore(Text) = "cut_before",
+        /// Remove the first occurrence of a text and everything after it.
+        CutAfter(Text) = "cut_after",
+        /// Round to a number of decimals.
+        Round(u32) = "round",
+        /// Round down.
+        Floor = "floor",
+        /// Round up.
+        Ceil = "ceil",
+        /// Read a date written in this format, such as `%d %B %Y`.
+        Date(String) = "date",
+    }
+}
+
+tagged! {
+    /// A condition (STP-5).
+    pub enum Condition {
+        /// An element matches.
+        Exists(Selector) = "exists",
+        /// No element matches.
+        Missing(Selector) = "missing",
+        /// Two values are equal.
+        Equals((Data, Data)) = "equals",
+        /// A text matches a regular expression.
+        Matches((Text, Pattern)) = "matches",
+        /// JavaScript returns something true.
+        Js(JavaScript) = "js",
+        /// All of these hold.
+        All(Vec<Condition>) = "all",
+        /// At least one of these holds.
+        Any(Vec<Condition>) = "any",
+        /// This does not hold.
+        Not(Box<Condition>) = "not",
+    }
+}

@@ -1,0 +1,205 @@
+//! The bot itself: its settings, inputs and output.
+
+use std::num::NonZeroU32;
+
+use indexmap::IndexMap;
+use serde_json::Value;
+
+use crate::format::{Format, Problem, Reader};
+use crate::step::Step;
+use crate::value::{JavaScript, Text};
+
+/// The version of the format this crate reads and writes.
+pub const FORMAT_VERSION: u32 = 1;
+
+object! {
+    /// A bot: what it takes, what it outputs, and the steps it runs.
+    pub struct Bot {
+        /// The version of the bot format.
+        rado: u32,
+        /// The bot's name.
+        name: String,
+        /// Values given to the bot when it runs, by name.
+        inputs: IndexMap<String, Input> = IndexMap::new(),
+        /// The fields of the rows the bot outputs, by name.
+        output: IndexMap<String, Field> = IndexMap::new(),
+        /// How the bot's browser behaves.
+        settings: Settings = Settings::default(),
+        /// What the bot does, in order.
+        steps: Vec<Step>,
+    }
+}
+
+impl Bot {
+    /// Reads a bot, or reports everything wrong with it.
+    pub fn parse(source: &str) -> Result<Self, Vec<Problem>> {
+        let problem = |path: &str, message: String| Problem {
+            path: path.to_owned(),
+            message,
+        };
+        let json: Value = serde_json::from_str(source)
+            .map_err(|e| vec![problem("", format!("not valid JSON: {e}"))])?;
+        // Another version may differ in any way, so nothing else in the file is judged by the
+        // rules of this one.
+        if let Some(version) = json.get("rado")
+            && version.as_u64() != Some(FORMAT_VERSION.into())
+        {
+            return Err(vec![problem(
+                "rado",
+                format!("format version {version} is not supported; expected {FORMAT_VERSION}"),
+            )]);
+        }
+        let mut reader = Reader::default();
+        let bot = Self::read(&json, &mut reader);
+        match (bot, reader.into_problems()) {
+            (Some(bot), problems) if problems.is_empty() => Ok(bot),
+            (_, problems) => Err(problems),
+        }
+    }
+
+    /// The bot as JSON, with everything at its default left out.
+    pub fn to_json(&self) -> Value {
+        self.write()
+    }
+}
+
+words! {
+    /// The type of an input or output field (BOT-7).
+    pub enum Type {
+        /// Text.
+        String = "string",
+        /// A whole number.
+        Integer = "integer",
+        /// A number.
+        Number = "number",
+        /// true or false.
+        Boolean = "boolean",
+        /// A date and time.
+        Datetime = "datetime",
+        /// An absolute URL.
+        Url = "url",
+        /// A file.
+        File = "file",
+        /// A list. `items` says of what.
+        List = "list",
+        /// An object. `fields` says with which fields.
+        Object = "object",
+    }
+}
+
+object! {
+    /// A value given to the bot when it runs.
+    pub struct Input {
+        /// Its type.
+        r#type: Type,
+        /// What a list holds.
+        items: Option<Box<Field>> = None,
+        /// The fields of an object, by name.
+        fields: IndexMap<String, Field> = IndexMap::new(),
+        /// The value when none is given.
+        default: Option<Value> = None,
+        /// Refuse to run without it.
+        required: bool = false,
+        /// Hide the value in output, errors and traces.
+        secret: bool = false,
+    }
+}
+
+object! {
+    /// A field of an output row, or of a list or object.
+    pub struct Field {
+        /// Its type.
+        r#type: Type,
+        /// What a list holds.
+        items: Option<Box<Field>> = None,
+        /// The fields of an object, by name.
+        fields: IndexMap<String, Field> = IndexMap::new(),
+        /// Refuse to output a row without it.
+        required: bool = false,
+    }
+}
+
+object! {
+    /// How the bot's browser behaves.
+    pub struct Settings {
+        /// The size of the page.
+        viewport: Viewport = Viewport::default(),
+        /// The browser's user agent; Chrome's own when left out.
+        user_agent: Option<Text> = None,
+        /// The language, such as `fr-FR`; the system's when left out.
+        locale: Option<Text> = None,
+        /// Headers added to every request.
+        headers: IndexMap<String, Text> = IndexMap::new(),
+        /// Milliseconds a step waits for what it needs.
+        timeout: u32 = 10_000,
+        /// Milliseconds a navigation may take.
+        navigation_timeout: u32 = 30_000,
+        /// Milliseconds to wait between navigations.
+        delay: u32 = 0,
+        /// Requests not to make.
+        block: Block = Block::default(),
+        /// JavaScript to run in every page before its own scripts.
+        init_script: Option<JavaScript> = None,
+        /// A proxy for all requests, such as `http://proxy:3128`.
+        proxy: Option<Text> = None,
+    }
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        all_defaults(Self::read_keys)
+    }
+}
+
+object! {
+    /// The size of the page, in CSS pixels.
+    pub struct Viewport {
+        /// The width.
+        width: NonZeroU32 = NonZeroU32::new(1280).unwrap(),
+        /// The height.
+        height: NonZeroU32 = NonZeroU32::new(720).unwrap(),
+    }
+}
+
+impl Default for Viewport {
+    fn default() -> Self {
+        all_defaults(Self::read_keys)
+    }
+}
+
+object! {
+    /// Requests not to make, to save time and traffic.
+    pub struct Block {
+        /// URLs. `*` stands for anything within a path segment, `**` for anything.
+        urls: Vec<String> = Vec::new(),
+        /// Kinds of resource.
+        types: Vec<ResourceType> = Vec::new(),
+    }
+}
+
+impl Default for Block {
+    fn default() -> Self {
+        all_defaults(Self::read_keys)
+    }
+}
+
+/// An object none of whose keys is required, with none given.
+fn all_defaults<T>(read_keys: fn(&serde_json::Map<String, Value>, &mut Reader) -> Option<T>) -> T {
+    read_keys(&serde_json::Map::new(), &mut Reader::default()).expect("every key has a default")
+}
+
+words! {
+    /// A kind of resource a page loads.
+    pub enum ResourceType {
+        /// Images.
+        Image = "image",
+        /// Audio and video.
+        Media = "media",
+        /// Fonts.
+        Font = "font",
+        /// CSS files.
+        Stylesheet = "stylesheet",
+        /// JavaScript files.
+        Script = "script",
+    }
+}

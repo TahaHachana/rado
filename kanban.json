@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T13:40:58.682387618Z",
+    "saved_at": "2026-12-24T13:55:26.464719089Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -33,8 +33,8 @@
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 1,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T13:55:26.451285815Z",
         "created_at": "2026-12-24T13:11:28.529831595Z",
         "description": "Spec: ARC-1\n\nCargo workspace with rado-cdp, rado-bot, rado-run and rado-cli. CI runs format, lint, tests, and browser tests against Chrome.\n\nDone when: CI is green, `rado --version` works, and CI fails if rado-bot gains a browser or I/O dependency.",
         "due_date": null,
@@ -49,15 +49,15 @@
         "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "InProgress",
+        "status": "Done",
         "title": "Set up the workspace and CI",
-        "updated_at": "2026-12-24T13:14:43.285828184Z"
+        "updated_at": "2026-12-24T13:55:26.451285699Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 2,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T13:55:26.459147838Z",
         "created_at": "2026-12-24T13:11:28.547494151Z",
         "description": "Spec: ARC-4, ARC-6\nAfter: Set up the workspace and CI\n\nCopy agito-protocol, its protocol JSON files and the xtask generator, from agito commit 3992845aa5cfef1b20d3f8ee4311ed715e40ad01. Generate only the domains rado uses. Keep agito's MIT notice and record the commit.\n\nDone when: regenerating gives no diff, CI checks that, and the round-trip test passes.",
         "due_date": null,
@@ -72,15 +72,15 @@
         "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "InProgress",
+        "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
-        "updated_at": "2026-12-24T13:27:03.097494217Z"
+        "updated_at": "2026-12-24T13:55:26.459147717Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T13:55:26.464560785Z",
         "created_at": "2026-12-24T13:11:28.555053788Z",
         "description": "Spec: ARC-4, ARC-5, ARC-6, SAF-5, SAF-6\nAfter: Copy the CDP types and their generator from agito\n\nTake the modules listed in spec section 1, with their page scripts and tests. Cut the links from page, context and locator to coverage, accessibility, video, plugin and tracing.\n\nFix the endpoint bug: `get` in launch/endpoint.rs reads to end of stream, but Chrome 159 keeps the connection open. Stop after Content-Length.\n\nDone when: the copied tests pass on real Chrome, connecting to an http:// debugging address works, launching uses a temporary profile that is removed afterwards, and Chrome runs with its sandbox on unless RADO_CHROMIUM_SANDBOX=0.",
         "due_date": null,
@@ -95,14 +95,14 @@
         "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "InProgress",
+        "status": "Done",
         "title": "Copy and trim the browser driver from agito",
-        "updated_at": "2026-12-24T13:40:58.682243414Z"
+        "updated_at": "2026-12-24T13:55:26.464560672Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 4,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
         "created_at": "2026-12-24T13:11:28.561781303Z",
         "description": "Spec: ARC-1, ARC-2, BOT-1, BOT-2, BOT-3, BOT-7, BOT-8, BOT-9\nAfter: Set up the workspace and CI\n\nTypes for bots, settings, inputs, outputs, selectors, conditions and every M1 step. Each step type is defined once, with field names, types, defaults and help, so everything else can be derived from it.\n\nDone when: the example bot in spec section 2 parses and survives a round trip, and an unknown format version is refused.",
@@ -118,9 +118,9 @@
         "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "Todo",
+        "status": "InProgress",
         "title": "Define the bot format and step definitions",
-        "updated_at": "2026-12-24T13:11:28.561781303Z"
+        "updated_at": "2026-12-24T13:44:57.196749227Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

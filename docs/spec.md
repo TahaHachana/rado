@@ -116,13 +116,15 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
 - **BOT-7 (M1)** `inputs` and `output` declare fields by type: `string`, `integer`, `number`, `boolean`, `datetime`, `url`,
   `file`, `list` (with `items`) and `object` (with `fields`). Inputs can have `default`, `required` and `secret`.
 - **BOT-8 (M1)** Optional `settings`: `viewport`, `userAgent`, `locale`, `headers`, `timeout`, `navigationTimeout`, `delay`
-  between navigations, `block` (URL patterns and resource types), `initScript`, `proxy`.
+  between navigations, `block` (`urls`: patterns; `types`: `image`, `media`, `font`, `stylesheet`, `script`), `initScript`, `proxy`.
 - **BOT-9 (M1)** Any step may have `note`, a comment that has no effect.
 
 ### Values
 
 - **VAL-1 (M1)** Strings may contain `${...}`: `input.x`, `row.x`, `var.x`, `loop.index` (from 0), `run.id`, `run.time`.
-  `$${` is a literal `${`. A string that is only one reference keeps the value's type.
+  `$${` is a literal `${`. A string that is only one reference keeps the value's type, so numbers and true/false can also
+  be given as one reference: `"max": "${input.maxPages}"`. JavaScript, regular expressions, date formats and `note` are
+  taken as written, since `${` has its own meaning there: scripts read `input`, `row` and `vars` instead.
 - **VAL-2 (M1)** References to undeclared inputs or fields are validation errors, not run-time surprises.
 - **VAL-3 (M1)** There is no expression language. Anything beyond substitution uses a `js` step.
 
@@ -181,7 +183,7 @@ uncovered. There is no general "wait until the page is idle".
 | `set` | Set fields or variables | `fields`, `vars` |
 | `js` | Run JavaScript in the page | `code`, `at`, `to` |
 | `emit` | Output the row | |
-| `each` | Repeat for each element | `at`, `steps`, `skip`, `skipLast`, `every`, `max`, `into` |
+| `each` | Repeat for each element | `at`, `steps`, `skip`, `skipLast`, `every`, `max`, `into`, `restore` |
 | `paginate` | Run `steps`, click next, repeat until there is no next | `next`, `max`, `steps` |
 | `load_more` | Click a button until it is gone | `at`, `max`, `pause` |
 | `scroll` | To an element, or down until nothing new loads | `at` or `until: "end"`, `max`, `pause` |
@@ -196,9 +198,14 @@ uncovered. There is no general "wait until the page is idle".
   an error unless `optional`, which gives null.
 - **STP-4 (M1)** `clean` is a list applied in order: `trim`, `strip_html`, `replace`, `match`, `prefix`, `suffix`, `lower`, `upper`,
   `cut_before`, `cut_after`, `round`, `floor`, `ceil`, `date`. Text from `get: "text"` is already trimmed.
+  Operations without arguments are written as a string, `"trim"`; the others as an object with one key: `{ "replace": [regex,
+  replacement] }`, `{ "match": regex }` (keeps the first group, or the whole match), `{ "prefix": text }`, `{ "suffix": text }`,
+  `{ "cut_before": text }` and `{ "cut_after": text }` (the text itself goes too), `{ "round": decimals }`, `{ "date": format }`.
 - **STP-5 (M1)** Conditions, for `if` and `wait`: `exists`, `missing`, `equals`, `matches`, `js`, combined with `all`, `any`, `not`.
+  A condition is an object with one key: `{ "exists": selector }`, `{ "missing": selector }`, `{ "equals": [a, b] }`,
+  `{ "matches": [text, regex] }`, `{ "js": code }`, `{ "all": [conditions] }`, `{ "any": [conditions] }`, `{ "not": condition }`.
 - **STP-6 (M1)** `js` sees `input`, `row` and `vars` as read-only copies, and `el` when `at` is given. Its return value goes to the
-  field or variable named in `to`.
+  field or variable named in `to`, written `row.NAME` or `var.NAME`.
 - **STP-7 (M1)** `paginate` stops when `next` is missing, hidden or disabled, at `max`, or when the click changes neither URL nor
   content. The trace records which.
 

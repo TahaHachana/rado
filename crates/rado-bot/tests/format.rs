@@ -1,0 +1,355 @@
+//! Reading and writing bots.
+
+use rado_bot::{
+    Action, Bot, Clean, Condition, Data, Get, OnError, Part, Problem, Reference, Shape, Templated,
+    Text,
+};
+use serde_json::{Value, json};
+
+/// The example bot in section 2 of the specification.
+fn example() -> Value {
+    let spec = include_str!("../../../docs/spec.md");
+    let (_, rest) = spec.split_once("## 2. Bot format").unwrap();
+    let (_, rest) = rest.split_once("```json").unwrap();
+    serde_json::from_str(rest.split_once("```").unwrap().0).unwrap()
+}
+
+fn bot(steps: Value) -> Value {
+    json!({ "rado": 1, "name": "test", "steps": steps })
+}
+
+fn parse(json: &Value) -> Result<Bot, Vec<Problem>> {
+    Bot::parse(&json.to_string())
+}
+
+/// The problems in a bot with these steps, as text.
+fn problems(steps: Value) -> Vec<String> {
+    let problems = parse(&bot(steps)).expect_err("the bot has problems");
+    problems.iter().map(Problem::to_string).collect()
+}
+
+/// The action of the only step.
+fn action(step: Value) -> Action {
+    let mut bot = parse(&bot(json!([step]))).unwrap();
+    bot.steps.remove(0).action
+}
+
+#[test]
+fn bot_1_the_example_survives_a_round_trip() {
+    let bot = parse(&example()).unwrap();
+    // The example leaves out everything at its default, so it comes back as it was. Compared as
+    // text, since the order of keys counts too.
+    assert_eq!(
+        serde_json::to_string_pretty(&bot.to_json()).unwrap(),
+        serde_json::to_string_pretty(&example()).unwrap()
+    );
+    assert_eq!(parse(&bot.to_json()).unwrap(), bot);
+}
+
+#[test]
+fn bot_1_an_unknown_version_is_refused() {
+    // Nothing else is reported: this version's rules do not apply to the file.
+    let error = Bot::parse(r#"{ "rado": 2, "future": true }"#).unwrap_err();
+    assert_eq!(error.len(), 1);
+    assert_eq!(
+        error[0].to_string(),
+        "rado: format version 2 is not supported; expected 1"
+    );
+    assert!(Bot::parse(r#"{ "rado": "1", "name": "a", "steps": [] }"#).is_err());
+    let missing = Bot::parse(r#"{ "name": "a", "steps": [] }"#).unwrap_err();
+    assert_eq!(missing[0].to_string(), "missing key \"rado\"");
+}
+
+#[test]
+fn bot_1_a_file_that_is_not_json_says_where() {
+    let error = Bot::parse("{\n  \"rado\": 1,\n}").unwrap_err();
+    assert!(error[0].message.contains("line 3"), "{}", error[0]);
+}
+
+#[test]
+fn bot_2_steps_nest_in_the_order_written() {
+    let bot = parse(&example()).unwrap();
+    let Action::Paginate(pages) = &bot.steps[1].action else {
+        panic!("{:?}", bot.steps[1]);
+    };
+    let Action::Each(books) = &pages.steps[0].action else {
+        panic!("{:?}", pages.steps[0]);
+    };
+    let ids: Vec<_> = books.steps.iter().map(|s| &s.common.id.0[..]).collect();
+    assert_eq!(ids, ["card", "detail", "save"]);
+    assert_eq!(books.steps[1].common.on_error, OnError::Continue);
+}
+
+#[test]
+fn bot_3_ids_are_required_well_formed_and_unique() {
+    assert_eq!(
+        problems(json!([{ "do": "emit" }])),
+        ["steps[0]: missing key \"id\""]
+    );
+    for id in ["", "1a", "Save", "a b", "é"] {
+        let found = problems(json!([{ "id": id, "do": "emit" }]));
+        assert!(found[0].starts_with("steps[0].id: expected"), "{found:?}");
+    }
+    // Also between a step and one nested in another.
+    assert_eq!(
+        problems(json!([
+            { "id": "a", "do": "each", "at": "li", "steps": [{ "id": "b", "do": "emit" }] },
+            { "id": "b", "do": "emit" },
+        ])),
+        ["steps[1].id: the id \"b\" is already used by steps[0].steps[0]"]
+    );
+}
+
+#[test]
+fn bot_7_fields_have_types() {
+    let types = [
+        "string", "integer", "number", "boolean", "datetime", "url", "file",
+    ];
+    let fields: serde_json::Map<_, _> = types
+        .iter()
+        .map(|t| ((*t).to_owned(), json!({ "type": t })))
+        .collect();
+    let mut json = bot(json!([]));
+    json["inputs"] = json!({
+        "token": { "type": "string", "required": true, "secret": true },
+        "sizes": { "type": "list", "items": { "type": "string" }, "default": ["S", "M"] },
+    });
+    json["output"] = json!({ "all": { "type": "object", "fields": fields } });
+    let bot = parse(&json).unwrap();
+    assert!(bot.inputs["token"].secret && bot.inputs["token"].required);
+    assert_eq!(bot.inputs["sizes"].default, Some(json!(["S", "M"])));
+    assert_eq!(bot.output["all"].fields.len(), types.len());
+
+    json["output"] = json!({ "x": { "type": "text" } });
+    let error = parse(&json).unwrap_err();
+    assert_eq!(error[0].path, "output.x.type");
+}
+
+#[test]
+fn bot_8_settings_have_defaults() {
+    let mut json = bot(json!([]));
+    let defaults = parse(&json).unwrap().settings;
+    assert_eq!(defaults.timeout, 10_000);
+    assert_eq!(defaults.navigation_timeout, 30_000);
+
+    let settings = json!({
+        "viewport": { "width": 800, "height": 600 },
+        "userAgent": "rado",
+        "locale": "fr-FR",
+        "headers": { "X-Token": "${input.token}" },
+        "timeout": 1,
+        "navigationTimeout": 2,
+        "delay": 3,
+        "block": { "urls": ["**/ads/**"], "types": ["image", "font"] },
+        "initScript": "window.x = `${1}`",
+        "proxy": "http://proxy:3128",
+    });
+    json["settings"] = settings.clone();
+    // Every key is read, and written again under the same name.
+    assert_eq!(parse(&json).unwrap().to_json()["settings"], settings);
+}
+
+#[test]
+fn bot_9_any_step_may_have_a_note() {
+    for def in Action::defs() {
+        let found = problems(json!([{ "id": "a", "do": def.name, "note": "why", "bad": 1 }]));
+        let unknown = found.iter().find(|p| p.contains("unknown key")).unwrap();
+        assert!(unknown.starts_with("steps[0].bad"), "{unknown}");
+        assert!(unknown.contains("note"), "{unknown}");
+    }
+}
+
+#[test]
+fn every_problem_is_reported() {
+    assert_eq!(
+        problems(json!([
+            { "id": "a", "do": "goto", "link": "x" },
+            { "id": "b", "do": "visit", "url": "u", "at": "a", "steps": [
+                { "id": "c", "do": "clik", "at": "a" },
+                { "id": "d", "do": "extract", "fields": { "my field": { "get": "attr:" } } },
+            ] },
+            { "id": "e", "do": "each", "at": [], "every": 0, "steps": {} },
+            7,
+        ]))
+        .iter()
+        .map(|p| p.split(';').next().unwrap())
+        .map(|p| p.split(" a step type").next().unwrap())
+        .collect::<Vec<_>>(),
+        [
+            "steps[0].link: unknown key",
+            "steps[0]: missing key \"url\"",
+            "steps[1].steps[0].do: expected",
+            "steps[1].steps[1].fields[\"my field\"].get: expected text, html, value, count, \
+             exists, attr:NAME or css:NAME, found \"attr:\"",
+            "steps[1]: needs exactly one of url, at",
+            "steps[2].at: a selector cannot be empty",
+            "steps[2].every: expected a whole number, 1 or more, found 0",
+            "steps[2].steps: expected a list, found an object",
+            "steps[3]: expected an object, found 7",
+        ]
+    );
+}
+
+#[test]
+fn text_is_split_into_references() {
+    let text = Text::parse("a ${input.x}-${loop.index} $${b} $5").unwrap();
+    assert_eq!(
+        text.parts,
+        [
+            Part::Literal("a ".into()),
+            Part::Reference(Reference::Input("x".into())),
+            Part::Literal("-".into()),
+            Part::Reference(Reference::LoopIndex),
+            Part::Literal(" ${b} $5".into()),
+        ]
+    );
+    assert_eq!(text.to_string(), "a ${input.x}-${loop.index} $${b} $5");
+    assert!(text.as_reference().is_none());
+    assert!(Text::parse("${row.url}").unwrap().as_reference().is_some());
+    for bad in ["${", "${x}", "${input.}", "${loop.count}", "${row.a b}"] {
+        assert!(Text::parse(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn numbers_can_be_references_but_not_other_text() {
+    let step = |max: Value| json!({ "id": "a", "do": "load_more", "at": "a", "max": max });
+    let Action::LoadMore(more) = action(step(json!("${input.n}"))) else {
+        panic!();
+    };
+    assert_eq!(
+        more.max,
+        Some(Templated::From(Reference::Input("n".into())))
+    );
+    for bad in ["3", "${input.n}0"] {
+        assert_eq!(
+            problems(json!([step(json!(bad))])),
+            [format!(
+                "steps[0].max: expected a whole number, 1 or more, found {bad:?}"
+            )]
+        );
+    }
+}
+
+#[test]
+fn scripts_and_patterns_are_taken_as_written() {
+    let Action::Js(js) = action(json!({ "id": "a", "do": "js", "code": "`${x}`" })) else {
+        panic!();
+    };
+    assert_eq!(js.code.0, "`${x}`");
+    let step = json!({ "id": "a", "do": "extract", "fields": { "x": {
+        "get": "attr:href",
+        "clean": ["trim", { "replace": ["(a)", "${1}"] }, { "round": 2 }],
+    } } });
+    let Action::Extract(extract) = action(step) else {
+        panic!();
+    };
+    let read = &extract.fields["x"];
+    assert_eq!(read.get, Get::Attr("href".into()));
+    assert!(matches!(&read.clean[1], Clean::Replace((p, r)) if p.0.is_match("a") && r == "${1}"));
+    assert_eq!(read.clean[2], Clean::Round(2));
+}
+
+#[test]
+fn clean_operations_and_conditions_say_how_they_are_written() {
+    let clean = |op: Value| {
+        problems(json!([{ "id": "a", "do": "extract", "fields": { "x": { "clean": [op] } } }]))
+            .remove(0)
+    };
+    assert!(clean(json!("round")).contains("needs a value; write { \"round\": ... }"));
+    assert!(clean(json!({ "trim": true })).contains("takes no value; write \"trim\""));
+    assert!(clean(json!("shout")).contains("unknown \"shout\"; expected one of trim strip_html"));
+    assert!(clean(json!({ "match": "(" })).contains("not a regular expression"));
+
+    let Action::Wait(wait) = action(json!({ "id": "a", "do": "wait", "for": { "any": [
+        { "exists": ["#a", "xpath=//b"] },
+        { "not": { "equals": ["${row.n}", 3] } },
+    ] } })) else {
+        panic!();
+    };
+    let Some(Condition::Any(any)) = wait.r#for else {
+        panic!();
+    };
+    let Condition::Not(not) = &any[1] else {
+        panic!();
+    };
+    assert!(matches!(&**not, Condition::Equals((Data::Text(_), Data::Plain(n))) if *n == json!(3)));
+}
+
+/// ARC-2: the definitions cover the step types and keys the specification lists, with help.
+#[test]
+fn arc_2_definitions_match_the_specification() {
+    let spec = include_str!("../../../docs/spec.md");
+    let (_, table) = spec
+        .split_once("### Milestone 1\n\n| Step | Does | Keys |")
+        .expect("the table of steps");
+    let mut listed = Vec::new();
+    for line in table.lines().skip(2).take_while(|l| l.starts_with('|')) {
+        let cells: Vec<_> = line.split('|').map(str::trim).collect();
+        let quoted = |cell: &str| -> Vec<String> {
+            let parts = cell.split('`').skip(1).step_by(2);
+            // `until: "end"` documents a key with its value.
+            parts
+                .map(|p| p.split(':').next().unwrap().to_owned())
+                .collect()
+        };
+        for name in quoted(cells[1]) {
+            let mut keys = quoted(cells[3]);
+            keys.sort();
+            listed.push((name, keys));
+        }
+    }
+    let mut defined: Vec<(String, Vec<String>)> = Action::defs()
+        .into_iter()
+        .map(|def| {
+            let mut keys: Vec<_> = def.keys.into_iter().map(|k| k.name).collect();
+            keys.sort();
+            (def.name.to_owned(), keys)
+        })
+        .collect();
+    listed.sort();
+    defined.sort();
+    assert_eq!(defined, listed);
+}
+
+#[test]
+fn arc_2_everything_defined_has_help() {
+    fn check(shape: &Shape, seen: &mut Vec<String>) {
+        match shape {
+            Shape::List(item) | Shape::Map(item) | Shape::Templated(item) => check(item, seen),
+            Shape::Pair(a, b) => {
+                check(a, seen);
+                check(b, seen);
+            }
+            Shape::Words(words) => assert!(words.iter().all(|w| !w.help.is_empty())),
+            Shape::Object(def) => check_object(def(), seen),
+            Shape::Tagged(name, variants) if !seen.contains(&(*name).to_owned()) => {
+                seen.push((*name).to_owned());
+                for variant in variants() {
+                    assert!(!variant.help.is_empty(), "{name} {}", variant.name);
+                    if let Some(shape) = variant.shape {
+                        check(&shape, seen);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    fn check_object(def: rado_bot::ObjectDef, seen: &mut Vec<String>) {
+        if seen.contains(&def.name.to_owned()) {
+            return;
+        }
+        seen.push(def.name.to_owned());
+        assert!(!def.help.is_empty(), "{}", def.name);
+        for key in def.keys {
+            assert!(!key.help.is_empty(), "{}.{}", def.name, key.name);
+            check(&key.shape, seen);
+        }
+    }
+    let mut seen = Vec::new();
+    check_object(Bot::def(), &mut seen);
+    check_object(rado_bot::StepCommon::def(), &mut seen);
+    for def in Action::defs() {
+        check_object(def, &mut seen);
+    }
+}
