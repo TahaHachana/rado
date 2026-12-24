@@ -228,7 +228,7 @@ export class Run {
       paused: () => {
         const where = `${place.step}${place.position ? ` in ${place.position}` : ""}`;
         if (place.error) return `Failed at ${where}: ${place.error.message}`;
-        if (place.reason === "inside") return `Paused in ${where}, which has no steps yet`;
+        if (place.reason === "inside") return `Paused inside ${where}`;
         return place.reason === "end" ? `At the end, after ${where}` : `Paused before ${where}`;
       },
       ended: () => {

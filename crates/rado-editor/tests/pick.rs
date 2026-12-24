@@ -547,17 +547,20 @@ async fn edt_3_the_list_detail_bot_is_made_without_json() {
     site.start().await;
     site.point(".product a").await;
     site.click("[data-step=visit]").await;
-    site.open
-        .is("Paused in visit in each[0], which has no steps yet")
-        .await;
+    site.open.is("Paused inside visit in each[0]").await;
     site.tab("product-1.html").await;
     site.start().await;
+    // Nothing is offered for the page before.
+    let picked = site.open.tab.locator("#pick-selectors code").first();
+    expect(&picked).to_have_count(0).await.unwrap();
     site.point(".price").await;
+    expect(&picked).to_have_text("p.price").await.unwrap();
     site.click("[data-step=extract]:nth-of-type(2)").await;
     site.open
         .has("#pick-said", "Added extract-2, and it worked")
         .await;
     site.point(".description").await;
+    expect(&picked).to_have_text("p.description").await.unwrap();
     site.click("[data-step=extract]").await;
     expect(&site.open.tab.locator("#pick-selectors code").first())
         .to_have_text("p.description")

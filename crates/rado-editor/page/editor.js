@@ -73,6 +73,8 @@ const told = {
     run.show(now_);
   },
   run(now) {
+    // What was picked is on a page that is gone then.
+    if (now.state === "starting") $("pick-panel").replaceChildren($("pick-help").content.cloneNode(true));
     const isOver = now.state === "ended" && run.now.state !== "ended";
     run.show(now);
     if (isOver && !document.querySelector("[data-panel=past]").hidden) past.list();
@@ -292,7 +294,7 @@ async function addPicked({ step, output, trial = step, isEntered }, isRun) {
   await ready();
   if (isEntered) {
     run.enter(id);
-    return `Added ${id}. The bot runs again to get there. Turn on Pick when it is paused in ${id}`;
+    return `Added ${id}. The bot runs again to get there. Turn on Pick when it is paused inside ${id}`;
   }
   try {
     const done = await ask("command", { name: "run", params: { step: trial } });
