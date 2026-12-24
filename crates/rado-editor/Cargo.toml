@@ -24,6 +24,7 @@ tokio = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
+futures = { workspace = true }
 rado-cdp = { workspace = true }
 regex = { workspace = true }
 

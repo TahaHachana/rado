@@ -46,7 +46,7 @@ pub fn run(args: Args) -> Result<ExitCode, ExitCode> {
                 json: false,
                 errors_to_stderr: true,
             };
-            Some(file.read()?.0)
+            Some(file.read()?)
         }
     };
     let runtime = tokio::runtime::Runtime::new()

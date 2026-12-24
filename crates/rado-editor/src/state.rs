@@ -3,10 +3,11 @@
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use rado_bot::Bot;
+use rado_bot::{Bot, Problem};
 use serde_json::{Value, json};
 use tokio::sync::{Notify, broadcast, watch};
 
@@ -17,16 +18,29 @@ const BEHIND: usize = 256;
 pub struct State {
     file: PathBuf,
     now: Mutex<Now>,
-    told: broadcast::Sender<Arc<str>>,
+    told: broadcast::Sender<Told>,
     tabs: watch::Sender<usize>,
+    /// How many tabs there were so far.
+    counted: AtomicUsize,
     is_over: watch::Sender<bool>,
     /// Asks for the window to be opened.
     pub open: Notify,
 }
 
+/// A message for all tabs but one, which knows already.
+#[derive(Debug, Clone)]
+pub struct Told {
+    pub but: Option<usize>,
+    pub message: Arc<str>,
+}
+
 #[derive(Debug)]
 struct Now {
     bot: Option<Arc<Bot>>,
+    /// What is in the file.
+    source: String,
+    /// Counts the changes.
+    version: u64,
     window: Window,
 }
 
@@ -56,24 +70,31 @@ impl Window {
 }
 
 /// A tab that has the editor open.
-pub struct Tab<'s>(&'s State);
+pub struct Tab<'s> {
+    state: &'s State,
+    pub id: usize,
+}
 
 impl Drop for Tab<'_> {
     fn drop(&mut self) {
-        self.0.tabs.send_modify(|tabs| *tabs -= 1);
+        self.state.tabs.send_modify(|tabs| *tabs -= 1);
     }
 }
 
 impl State {
-    pub fn new(file: PathBuf, bot: Option<Bot>) -> Self {
+    pub fn new(file: PathBuf, bot: Option<(Bot, String)>) -> Self {
+        let (bot, source) = bot.unzip();
         let state = Self {
             file,
             now: Mutex::new(Now {
                 bot: bot.map(Arc::new),
+                source: source.unwrap_or_default(),
+                version: 0,
                 window: Window::Closed,
             }),
             told: broadcast::Sender::new(BEHIND),
             tabs: watch::Sender::new(0),
+            counted: AtomicUsize::new(0),
             is_over: watch::Sender::new(false),
             open: Notify::new(),
         };
@@ -97,6 +118,8 @@ impl State {
         let state = json!({
             "file": self.file.display().to_string(),
             "bot": now.bot.as_ref().map(|bot| bot.to_json()),
+            "version": now.version,
+            "format": crate::format::describe(),
             "window": now.window.to_json(),
         });
         notification("state", &state)
@@ -105,23 +128,25 @@ impl State {
     pub fn set_window(&self, window: Window) {
         let message = notification("window", &window.to_json());
         self.now().window = window;
-        self.tell(message);
+        self.tell(None, message);
     }
 
-    fn tell(&self, message: String) {
+    fn tell(&self, but: Option<usize>, message: String) {
+        let message = message.into();
         // Without tabs there is nobody to tell.
-        let _ = self.told.send(message.into());
+        let _ = self.told.send(Told { but, message });
     }
 
     /// The messages from now on.
-    pub fn listen(&self) -> broadcast::Receiver<Arc<str>> {
+    pub fn listen(&self) -> broadcast::Receiver<Told> {
         self.told.subscribe()
     }
 
     /// Counts a tab until the result is dropped.
     pub fn tab(&self) -> Tab<'_> {
         self.tabs.send_modify(|tabs| *tabs += 1);
-        Tab(self)
+        let id = self.counted.fetch_add(1, Ordering::Relaxed);
+        Tab { state: self, id }
     }
 
     /// Returns once there was a tab, and then none for `idle`.
@@ -177,14 +202,60 @@ impl State {
             .write(true)
             .create_new(true)
             .open(&self.file);
-        file.and_then(|mut file| file.write_all(bot.to_text().as_bytes()))
+        let text = bot.to_text();
+        file.and_then(|mut file| file.write_all(text.as_bytes()))
             .map_err(|e| format!("cannot write {}: {e}", self.file.display()))?;
         now.bot = Some(Arc::new(bot));
+        now.source = text;
+        now.version += 1;
         drop(now);
-        self.tell(self.message());
+        self.tell(None, self.message());
         self.open.notify_one();
         Ok(())
     }
+
+    /// Writes a changed bot to its file, if it is valid. Returns what is wrong with it otherwise.
+    /// `version` is the one that was changed.
+    pub fn change(&self, tab: &Tab<'_>, bot: &Value, version: u64) -> Result<Value, String> {
+        let mut now = self.now();
+        if version != now.version {
+            return Err("the bot was changed elsewhere".into());
+        }
+        let bot = match Bot::parse(&bot.to_string()) {
+            Ok(bot) => bot,
+            Err(problems) => {
+                let problems: Vec<_> = problems.iter().map(problem).collect();
+                return Ok(json!({ "version": now.version, "problems": problems }));
+            }
+        };
+        let shown = self.file.display();
+        let text = bot.to_text();
+        if text != now.source {
+            let there = std::fs::read_to_string(&self.file)
+                .map_err(|e| format!("cannot read {shown}: {e}"))?;
+            if there != now.source {
+                return Err(format!(
+                    "{shown} has changed since it was read; nothing was written"
+                ));
+            }
+            // A file that only had another form is left as it is.
+            if now.bot.as_deref() != Some(&bot) {
+                std::fs::write(&self.file, &text)
+                    .map_err(|e| format!("cannot write {shown}: {e}"))?;
+                now.source = text;
+                now.version += 1;
+                let news = json!({ "bot": bot.to_json(), "version": now.version });
+                now.bot = Some(Arc::new(bot));
+                self.tell(Some(tab.id), notification("bot", &news));
+            }
+        }
+        Ok(json!({ "version": now.version, "problems": [] }))
+    }
+}
+
+/// What is wrong and where, without the position, since the page has no lines.
+fn problem(problem: &Problem) -> Value {
+    json!({ "path": problem.path, "message": problem.message, "suggestion": problem.suggestion })
 }
 
 fn notification(method: &str, params: &Value) -> String {

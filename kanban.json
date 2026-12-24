@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T19:04:12.040511586Z",
+    "saved_at": "2026-12-24T19:12:21.875080716Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -78,30 +78,6 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 37,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T18:47:02.844997934Z",
-        "description": "Spec: DBG-8\n\nIn rado-run: steps can be added, moved and removed while the run is paused, and it can start again in the same browser window.\n\nDone when: tests add a step after the current one, inside and outside of loops, move and remove steps, remove the current step, and start again with the cookies kept.",
-        "due_date": null,
-        "id": "a7fb32e2-2f12-4a09-8ec6-93815a9dcbef",
-        "labels": [
-          "M4",
-          "runner",
-          "debug"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Give a paused run a new version of its bot",
-        "updated_at": "2026-12-24T18:57:24.217004200Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 38,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
@@ -123,6 +99,29 @@
         "status": "InProgress",
         "title": "Serve the editor page safely",
         "updated_at": "2026-12-24T19:04:12.040398310Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 39,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T18:47:02.861434763Z",
+        "description": "Spec: EDT-3, EDT-8, EDT-10\nAfter: Serve the editor page safely\n\nThe nested list of steps, forms generated from the step definitions, and forms for inputs, output and settings.\n\nDone when: a test opens every example bot, goes through all forms, and saves it unchanged; a form exists for every key of every step type; steps are added, moved, copied, renamed and deleted with the keyboard alone.",
+        "due_date": null,
+        "id": "c697d81d-705e-4e81-8558-521d2fa8d53a",
+        "labels": [
+          "M4",
+          "editor"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Edit steps with forms",
+        "updated_at": "2026-12-24T19:12:21.874962487Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -169,29 +168,6 @@
         "status": "Done",
         "title": "Define the bot format and step definitions",
         "updated_at": "2026-12-24T14:00:25.064088302Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 39,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T18:47:02.861434763Z",
-        "description": "Spec: EDT-3, EDT-8, EDT-10\nAfter: Serve the editor page safely\n\nThe nested list of steps, forms generated from the step definitions, and forms for inputs, output and settings.\n\nDone when: a test opens every example bot, goes through all forms, and saves it unchanged; a form exists for every key of every step type; steps are added, moved, copied, renamed and deleted with the keyboard alone.",
-        "due_date": null,
-        "id": "c697d81d-705e-4e81-8558-521d2fa8d53a",
-        "labels": [
-          "M4",
-          "editor"
-        ],
-        "points": null,
-        "position": 3,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Edit steps with forms",
-        "updated_at": "2026-12-24T18:47:02.861434763Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1075,6 +1051,30 @@
         "status": "Done",
         "title": "Read numbers in one step",
         "updated_at": "2026-12-24T19:04:12.030445536Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 37,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T19:12:21.858210227Z",
+        "created_at": "2026-12-24T18:47:02.844997934Z",
+        "description": "Spec: DBG-8\n\nIn rado-run: steps can be added, moved and removed while the run is paused, and it can start again in the same browser window.\n\nDone when: tests add a step after the current one, inside and outside of loops, move and remove steps, remove the current step, and start again with the cookies kept.",
+        "due_date": null,
+        "id": "a7fb32e2-2f12-4a09-8ec6-93815a9dcbef",
+        "labels": [
+          "M4",
+          "runner",
+          "debug"
+        ],
+        "points": null,
+        "position": 36,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Give a paused run a new version of its bot",
+        "updated_at": "2026-12-24T19:12:21.858210152Z"
       }
     ],
     "columns": [

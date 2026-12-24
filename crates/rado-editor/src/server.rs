@@ -13,7 +13,7 @@ use axum::routing::get;
 use serde_json::{Value, json};
 use tokio::sync::broadcast::error::RecvError;
 
-use crate::state::State;
+use crate::state::{State, Tab};
 
 /// The name of the messages' form, for the WebSocket.
 const PROTOCOL: &str = "rado";
@@ -114,6 +114,10 @@ async fn file(uri: Uri) -> Response {
     let (kind, text) = match uri.path() {
         "/" => ("text/html", include_str!("../page/index.html")),
         "/editor.js" => ("text/javascript", include_str!("../page/editor.js")),
+        "/model.js" => ("text/javascript", include_str!("../page/model.js")),
+        "/make.js" => ("text/javascript", include_str!("../page/make.js")),
+        "/form.js" => ("text/javascript", include_str!("../page/form.js")),
+        "/tree.js" => ("text/javascript", include_str!("../page/tree.js")),
         "/editor.css" => ("text/css", include_str!("../page/editor.css")),
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
@@ -139,19 +143,20 @@ async fn socket(
 
 /// Tells a tab everything, then what changes, and does what it asks for.
 async fn talk(mut socket: WebSocket, state: &State) -> Result<(), axum::Error> {
-    let _tab = state.tab();
+    let tab = state.tab();
     let mut told = state.listen();
     socket.send(Message::text(state.message())).await?;
     loop {
         let message = tokio::select! {
             () = state.ended() => return Ok(()),
             message = told.recv() => match message {
-                Ok(message) => message.to_string(),
+                Ok(told) if told.but == Some(tab.id) => continue,
+                Ok(told) => told.message.to_string(),
                 Err(RecvError::Lagged(_)) => state.message(),
                 Err(RecvError::Closed) => return Ok(()),
             },
             asked = socket.recv() => match asked {
-                Some(Ok(Message::Text(text))) => match answer(state, &text) {
+                Some(Ok(Message::Text(text))) => match answer(state, &tab, &text) {
                     Some(answer) => answer.to_string(),
                     None => continue,
                 },
@@ -165,7 +170,7 @@ async fn talk(mut socket: WebSocket, state: &State) -> Result<(), axum::Error> {
 }
 
 /// Answers a JSON-RPC request, as `rado debug --json` does (DBG-6).
-fn answer(state: &State, text: &str) -> Option<Value> {
+fn answer(state: &State, tab: &Tab<'_>, text: &str) -> Option<Value> {
     let error = |id: &Value, code: i32, message: &str| {
         let error = json!({ "code": code, "message": message });
         Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }))
@@ -174,17 +179,24 @@ fn answer(state: &State, text: &str) -> Option<Value> {
         return error(&Value::Null, -32700, "not valid JSON");
     };
     let id = request.get("id")?;
-    let given = |name: &str| request["params"][name].as_str().unwrap_or_default();
+    let params = &request["params"];
+    let given = |name: &str| params[name].as_str().unwrap_or_default();
     let done = match request["method"].as_str().unwrap_or_default() {
-        "create" => state.create(given("name"), given("url")),
+        "create" => state
+            .create(given("name"), given("url"))
+            .map(|()| json!({})),
+        "change" => {
+            let version = params["version"].as_u64().unwrap_or_default();
+            state.change(tab, &params["bot"], version)
+        }
         "openWindow" => {
             state.open.notify_one();
-            Ok(())
+            Ok(json!({}))
         }
         other => return error(id, -32601, &format!("there is no method {other:?}")),
     };
     match done {
-        Ok(()) => Some(json!({ "jsonrpc": "2.0", "id": id, "result": {} })),
+        Ok(result) => Some(json!({ "jsonrpc": "2.0", "id": id, "result": result })),
         Err(message) => error(id, 1, &message),
     }
 }

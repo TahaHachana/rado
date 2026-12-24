@@ -1,0 +1,104 @@
+//! Helpers shared by the tests that use the editor's page.
+#![allow(dead_code)]
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use rado_bot::Bot;
+use rado_cdp::Page;
+use rado_editor::Editor;
+use serde_json::Value;
+use tokio::sync::Notify;
+use tokio::task::JoinHandle;
+
+use crate::common::{self, expect};
+
+/// The editor open in a tab.
+pub struct Open {
+    pub tab: Page,
+    pub address: String,
+    pub file: PathBuf,
+    pub stop: Arc<Notify>,
+    pub served: JoinHandle<Result<(), String>>,
+}
+
+impl Open {
+    pub async fn new(name: &str, bot: Option<Value>, idle: Duration) -> Self {
+        let file = format!("rado-editor-{name}-{}.json", std::process::id());
+        let file = std::env::temp_dir().join(file);
+        let _ = std::fs::remove_file(&file);
+        let bot = bot.map(|bot| {
+            let bot = Bot::parse(&bot.to_string()).unwrap();
+            let source = bot.to_text();
+            std::fs::write(&file, &source).unwrap();
+            (bot, source)
+        });
+        let editor = Editor::new(file.clone(), bot).await.unwrap();
+        let address = editor.address();
+        let stop = Arc::new(Notify::new());
+        let stopped = stop.clone();
+        let served = tokio::spawn(async move {
+            let stop = async move { stopped.notified().await };
+            editor.serve(&Default::default(), idle, stop).await
+        });
+        let tab = common::page().await.unwrap();
+        tab.goto(&address).await.unwrap();
+        Self {
+            tab,
+            address,
+            file,
+            stop,
+            served,
+        }
+    }
+
+    pub async fn has(&self, selector: &str, text: &str) {
+        let shown = self.tab.locator(selector);
+        let shown = expect(&shown).with_timeout(Duration::from_secs(20));
+        shown.to_have_text(text).await.unwrap();
+    }
+
+    pub async fn ended(self) {
+        let served = tokio::time::timeout(Duration::from_secs(10), self.served).await;
+        served.expect("the editor ends").unwrap().unwrap();
+        let _ = std::fs::remove_file(self.file);
+    }
+
+    /// Presses keys, one after the other.
+    pub async fn press(&self, keys: &[&str]) {
+        for key in keys {
+            self.tab.keyboard().press(key).await.unwrap();
+        }
+    }
+
+    /// Types where the focus is.
+    pub async fn write(&self, text: &str) {
+        self.tab.keyboard().insert_text(text).await.unwrap();
+    }
+
+    /// Selects a step or section by its text in the list.
+    pub async fn select(&self, id: &str) {
+        let script = "id => [...document.querySelectorAll('#tree .id')].find(e => e.textContent === id).click()";
+        let script = format!("({script})({})", Value::from(id));
+        self.tab.evaluate::<Value>(&script).await.unwrap();
+    }
+
+    /// Sets a control as a person does who types and leaves it.
+    pub async fn set(&self, id: &str, value: &str) {
+        let script = "(id, value) => { const e = document.getElementById(id); if (!e) throw new Error('no ' + id); e.value = value; e.dispatchEvent(new Event('change')); }";
+        let script = format!("({script})({}, {})", Value::from(id), Value::from(value));
+        self.tab.evaluate::<Value>(&script).await.unwrap();
+    }
+
+    /// The bot in the file, once all changes are saved.
+    pub async fn saved(&self) -> Value {
+        self.has("#saved", "Saved").await;
+        // What was changed last may still be on its way.
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        self.has("#saved", "Saved").await;
+        let source = std::fs::read_to_string(&self.file).unwrap();
+        assert_eq!(source, Bot::parse(&source).unwrap().to_text());
+        serde_json::from_str(&source).unwrap()
+    }
+}

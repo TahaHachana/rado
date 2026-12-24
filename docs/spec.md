@@ -483,7 +483,7 @@ The editor is two windows: a web page with the bot, in the person's own browser,
     editor touch the same step, both are shown and the person chooses. An outside change is never overwritten silently.
 - **EDT-3 (M4)** Steps appear as a nested list beside a form for the selected step. Forms are generated from ARC-2 definitions, with their help
   and defaults, so a new step type needs no work in the editor. Steps can be added, moved into and out of others, copied, renamed and deleted. Renaming
-  changes the references to a step too. A step can be edited as JSON instead.
+  an input or an output field also changes the references to it. A step can be edited as JSON instead.
 - **EDT-4 (M4)** With picking on, moving over the page in Chrome outlines elements, and clicking one does nothing on the site: the editor
   shows it, and offers fitting actions: extract, click, fill, loop over similar elements, paginate. The new step goes after the
   one where the run is paused, and runs at once if the person wants. Iframes and open shadow roots work too. Outlines never change the document.

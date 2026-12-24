@@ -1,6 +1,7 @@
 //! The editor of rado (section 8 of the spec): a local web page for a bot, and the Chrome window
 //! for the site that it scrapes.
 
+mod format;
 mod server;
 mod state;
 mod window;
@@ -25,9 +26,9 @@ pub struct Editor {
 }
 
 impl Editor {
-    /// Starts to listen. Without a `bot`, the editor asks for what it needs to write one to
-    /// `file`, which must not exist.
-    pub async fn new(file: PathBuf, bot: Option<Bot>) -> Result<Self, String> {
+    /// Starts to listen. `bot` is what is in `file`, read and as text. Without it, the editor asks
+    /// for what it needs to write one, and `file` must not exist.
+    pub async fn new(file: PathBuf, bot: Option<(Bot, String)>) -> Result<Self, String> {
         let error = |e: std::io::Error| format!("cannot listen on this computer: {e}");
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.map_err(error)?;
         let port = listener.local_addr().map_err(error)?.port();

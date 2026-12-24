@@ -11,21 +11,40 @@
 <header>
   <h1 id="name">rado</h1>
   <span id="file"></span>
+  <span id="saved" role="status"></span>
   <span id="window" role="status"></span>
   <button id="open-window" type="button" hidden>Open Chrome</button>
 </header>
 <p id="problem" role="alert" hidden></p>
-<main>
-  <form id="create" hidden>
-    <h2>A new bot</h2>
-    <label>Name <input name="name" required autocomplete="off"></label>
-    <label>First page <input name="url" required autocomplete="off" spellcheck="false" placeholder="https://example.com/"></label>
-    <button>Create</button>
-  </form>
-  <section id="bot" hidden aria-labelledby="steps-title">
-    <h2 id="steps-title">Steps</h2>
-    <div id="steps"></div>
+<form id="create" hidden>
+  <h2>A new bot</h2>
+  <label>Name <input name="name" required autocomplete="off"></label>
+  <label>First page <input name="url" required autocomplete="off" spellcheck="false" placeholder="https://example.com/"></label>
+  <button>Create</button>
+</form>
+<main id="bot" hidden>
+  <section aria-label="Steps">
+    <div id="toolbar" role="toolbar" aria-label="Change the steps">
+      <button type="button" data-act="add" title="Add a step after this one (+)">Add</button>
+      <button type="button" data-act="copy" title="Copy the step (Ctrl+D)">Copy</button>
+      <button type="button" data-act="remove" title="Delete the step (Delete)">Delete</button>
+      <span></span>
+      <button type="button" data-act="up" title="Move up (Alt+↑)" aria-label="Move up">↑</button>
+      <button type="button" data-act="down" title="Move down (Alt+↓)" aria-label="Move down">↓</button>
+      <button type="button" data-act="in" title="Move into the step before (Alt+→)" aria-label="Move into the step before">→</button>
+      <button type="button" data-act="out" title="Move out (Alt+←)" aria-label="Move out">←</button>
+    </div>
+    <div id="tree" role="tree" aria-label="Steps"></div>
+  </section>
+  <section aria-label="The selected step">
+    <ul id="problems" aria-label="Problems"></ul>
+    <label id="json-switch"><input type="checkbox" id="as-json"> Edit as JSON</label>
+    <div id="form"></div>
   </section>
 </main>
+<dialog id="types" aria-label="Add a step">
+  <input id="type-filter" aria-label="Find a step type" placeholder="Find a step type" autocomplete="off" spellcheck="false">
+  <div id="type-list"></div>
+</dialog>
 </body>
 </html>
