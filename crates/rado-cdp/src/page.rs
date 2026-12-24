@@ -297,6 +297,13 @@ pub(crate) enum PageEvent {
     Closed,
 }
 
+/// A place in a page's history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryEntry {
+    id: i64,
+    url: String,
+}
+
 /// How far a navigation is that has no document yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Navigation {
@@ -313,6 +320,8 @@ pub(crate) struct FrameData {
     pub name: String,
     pub url: String,
     pub loader_id: Option<String>,
+    /// How many times the frame got a document, new or restored from a cache.
+    pub commits: u64,
     /// The navigation under way.
     pub navigation: Option<Navigation>,
     /// The session that owns the frame: `None` for the page's own session, or the session of
@@ -913,7 +922,7 @@ impl Page {
             .session
             .send(&cdp_page::ReloadParams::default())
             .await?;
-        self.finish_history_navigation(&mut events, &url, options)
+        self.finish_history_navigation(&mut events, &url, false, options)
             .await
     }
 
@@ -943,23 +952,67 @@ impl Page {
         if index < 0 || index >= history.entries.len() as i64 {
             return Ok(None);
         }
-        let entry = &history.entries[index as usize];
+        self.go_to_entry(&history, index as usize, options).await
+    }
+
+    async fn go_to_entry(
+        &self,
+        history: &cdp_page::GetNavigationHistoryReturns,
+        index: usize,
+        options: NavigateOptions,
+    ) -> Result<Option<Response>> {
+        let entry = &history.entries[index];
+        // Entries that an iframe added keep the page's URL, and only the iframe goes back.
+        let frames = history.entries[history.current_index as usize].url == entry.url;
         let mut events = self.inner.events.subscribe();
         self.inner
             .session
             .send(&cdp_page::NavigateToHistoryEntryParams { entry_id: entry.id })
             .await?;
-        self.finish_history_navigation(&mut events, &entry.url.clone(), options)
+        self.finish_history_navigation(&mut events, &entry.url, frames, options)
             .await
+    }
+
+    /// Where the page is in its history, for [`Page::return_to`].
+    pub async fn history_entry(&self) -> Result<HistoryEntry> {
+        self.ensure_open()?;
+        let history = (self.inner.session)
+            .send(&cdp_page::GetNavigationHistoryParams::default())
+            .await?;
+        let entry = &history.entries[history.current_index as usize];
+        Ok(HistoryEntry {
+            id: entry.id,
+            url: entry.url.clone(),
+        })
+    }
+
+    /// Goes to an entry of the page's history. Does nothing when the page is there already, and
+    /// opens the entry's URL when the history no longer holds it.
+    pub async fn return_to(
+        &self,
+        entry: &HistoryEntry,
+        options: NavigateOptions,
+    ) -> Result<Option<Response>> {
+        self.ensure_open()?;
+        let history = (self.inner.session)
+            .send(&cdp_page::GetNavigationHistoryParams::default())
+            .await?;
+        match history.entries.iter().position(|e| e.id == entry.id) {
+            Some(index) if index as i64 == history.current_index => Ok(None),
+            Some(index) => self.go_to_entry(&history, index, options).await,
+            None => self.goto_with(&entry.url, options).await,
+        }
     }
 
     /// Waits for a main-frame navigation started without knowing its document: the next
     /// commit names it, then its lifecycle event finishes it. A page restored from the
-    /// back-forward cache commits a document that has already loaded.
+    /// back-forward cache commits a document that has already loaded. With `frames`, it may be
+    /// an iframe that navigates instead.
     async fn finish_history_navigation(
         &self,
         events: &mut broadcast::Receiver<PageEvent>,
         url: &str,
+        frames: bool,
         options: NavigateOptions,
     ) -> Result<Option<Response>> {
         let timeout = self.navigation_timeout(&options);
@@ -979,6 +1032,15 @@ impl Page {
                     // A navigation within the document (a hash change) loads nothing more.
                     None => return Ok(None),
                 },
+                Some(PageEvent::Navigated { frame_id, .. }) if frames => {
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    if let Some(frame) = self.frame_by_id(&frame_id) {
+                        frame
+                            .wait_for_load_state(options.wait_until, Some(left))
+                            .await?;
+                    }
+                    return Ok(None);
+                }
                 Some(PageEvent::Closed) => return Err(self.closed_error()),
                 Some(_) => continue,
                 None => return Err(navigation_timeout(url, timeout)),
@@ -2058,6 +2120,7 @@ async fn event_pump(
                     data.name = f.name.clone().unwrap_or_default();
                     data.url = f.url.clone();
                     data.loader_id = Some(f.loader_id.clone());
+                    data.commits += 1;
                     data.navigation = None;
                     // The session that commits a frame's document is the one that owns it.
                     data.session_id = child.clone();

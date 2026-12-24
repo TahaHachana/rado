@@ -371,3 +371,22 @@ async fn arc_7_navigation_times_out_when_the_server_does_not_answer() -> rado_cd
     );
     Ok(())
 }
+
+/// Chrome's own error page must not replace the page under what is done next.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_navigation_is_over_when_goto_returns() -> rado_cdp::Result<()> {
+    let base = common::serve(&[("/", 200, "<p>start</p>"), ("/gone", 404, "")]).await;
+    let page = common::page().await?;
+    page.goto(&base).await?;
+    let entry = page.history_entry().await?;
+    for _ in 0..10 {
+        page.goto(&format!("{base}/gone")).await.unwrap_err();
+        let document = page.main_frame().document_id();
+        page.evaluate::<i32>("1").await?;
+        assert_eq!(page.main_frame().document_id(), document);
+        page.return_to(&entry, rado_cdp::NavigateOptions::default())
+            .await?;
+        expect(&page.locator("p")).to_have_text("start").await?;
+    }
+    Ok(())
+}

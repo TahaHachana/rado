@@ -252,9 +252,11 @@ dexi restores the page after each iteration. Chrome cannot snapshot a live page,
 
 - **NAV-1 (M1)** `visit` is the normal way to open a detail page. The list stays untouched in its own tab.
 - **NAV-2 (M1)** If an iteration of `each` leaves its page anyway, the runner goes back in history and finds the elements
-  again by position before the next one.
+  again by position before the next one. It also goes back after the last, so the steps after the loop see the list. A
+  page whose URL and document stay the same was not left.
 - **NAV-3 (M1)** If the number of elements then differs, the loop fails with `loop_changed` instead of guessing.
-- **NAV-4 (M1)** `"restore": "none"` on `each` turns this off, for pages the bot restores itself.
+- **NAV-4 (M1)** `"restore": "none"` on `each` turns this off, for pages the bot restores itself. The
+  elements are still found again if they are in a new document.
 
 ### Later
 

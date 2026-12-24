@@ -4,14 +4,14 @@ use std::time::Duration;
 
 use rado_bot::{Button, Selector, Step};
 use rado_cdp::{
-    ClickOptions, ElementHandle, Frame, Locator, MouseButton, NavigateOptions, WaitUntil,
+    ClickOptions, DocumentId, ElementHandle, Frame, Locator, MouseButton, NavigateOptions,
+    WaitUntil,
 };
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use crate::error::{Code, Error};
 use crate::run::{Result, Run, Wait, check_status, written};
-use crate::select::Scope;
 
 /// Something to do to an element.
 #[derive(Debug)]
@@ -26,9 +26,9 @@ pub enum OnElement {
 
 /// The documents that an action may replace, from before it.
 struct Documents {
-    main: Option<String>,
+    main: Option<DocumentId>,
     /// The frame acted in, when it is not the main one.
-    inner: Option<(Frame, Option<String>)>,
+    inner: Option<(Frame, Option<DocumentId>)>,
 }
 
 impl Run<'_> {
@@ -98,10 +98,7 @@ impl Run<'_> {
                 .await?;
             if !frame.is_detached() && frame.document_id() != document {
                 if self.scope.frame == frame {
-                    self.scope = Scope {
-                        frame,
-                        element: None,
-                    };
+                    self.start_in(frame);
                 }
                 check_status(response)?;
             }
@@ -118,11 +115,11 @@ impl Run<'_> {
 
     pub(crate) async fn back(&mut self, timeout: Duration) -> Result<()> {
         let page = self.page;
-        let before = (page.main_frame().document_id(), page.url());
+        let before = page.history_entry().await?;
         let response = page.go_back_with(until_parsed(timeout)).await?;
-        if (page.main_frame().document_id(), page.url()) == before {
+        if page.history_entry().await? == before {
             let message = "there is no page to go back to";
-            return Err(Error::new(Code::NavigationFailed, message).fact("url", before.1));
+            return Err(Error::new(Code::NavigationFailed, message).fact("url", page.url()));
         }
         self.opened(response)
     }

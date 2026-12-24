@@ -338,12 +338,53 @@ async fn arc_9_clicks_reach_the_element() -> rado_cdp::Result<()> {
     .await?;
     let link = page.locator("a").with_timeout(Duration::from_millis(500));
     link.click().await?;
+    page.main_frame()
+        .finish_navigation(Duration::from_secs(5))
+        .await?;
     assert!(page.url().ends_with("#hit"), "{}", page.url());
     let input = page
         .locator("input")
         .with_timeout(Duration::from_millis(500));
     input.check().await?;
     assert!(input.is_checked().await?);
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_returns_to_a_place_in_its_history() -> rado_cdp::Result<()> {
+    let base = common::serve(&[
+        ("/", 200, "<p>start</p><iframe src=/in></iframe>"),
+        ("/in", 200, "<a href=/two>in</a>"),
+        ("/two", 200, "<p>two</p>"),
+    ])
+    .await;
+    let page = common::page().await?;
+    page.goto(&base).await?;
+    let (entry, document) = (page.history_entry().await?, page.main_frame().document_id());
+    // Nothing happens when it is there already.
+    page.return_to(&entry, rado_cdp::NavigateOptions::default())
+        .await?;
+    assert_eq!(page.main_frame().document_id(), document);
+
+    // Only the iframe goes back.
+    page.frame_locator("iframe").locator("a").click().await?;
+    let inner = page.frame_locator("iframe").locator("p");
+    expect(&inner).to_have_text("two").await?;
+    page.return_to(&entry, rado_cdp::NavigateOptions::default())
+        .await?;
+    expect(&page.frame_locator("iframe").locator("a"))
+        .to_have_text("in")
+        .await?;
+    assert_eq!(page.main_frame().document_id(), document);
+
+    page.goto(&format!("{base}/two")).await?;
+    page.goto(&format!("{base}/in")).await?;
+    page.return_to(&entry, rado_cdp::NavigateOptions::default())
+        .await?;
+    expect(&page.locator("p")).to_have_text("start").await?;
+    // Chrome may have kept the page, but what was found in it before is gone.
+    assert_ne!(page.main_frame().document_id(), document);
+    assert_eq!(page.history_entry().await?, entry);
     Ok(())
 }
 

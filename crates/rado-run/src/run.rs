@@ -17,7 +17,8 @@ use tokio::time::Instant;
 use crate::action::OnElement;
 use crate::convert;
 use crate::error::{Code, Error};
-use crate::select::{self, Found, Scope};
+use crate::place::{List, Place, Trail};
+use crate::select::{self, Element, Found, Scope};
 
 pub(crate) type Result<T> = std::result::Result<T, Error>;
 
@@ -163,6 +164,10 @@ impl<'b> Plan<'b> {
             last_navigation: None,
             loops: Vec::new(),
             scope: Scope::page(page),
+            trail: Trail {
+                frame: page.main_frame(),
+                places: Vec::new(),
+            },
             message: None,
             rows: 0,
             absorbed: 0,
@@ -206,7 +211,9 @@ fn unsupported(steps: &[Step], errors: &mut Vec<Error>) {
             | Action::Scroll(bot::Scroll { until: None, .. })
             | Action::Stop(_)
             | Action::Fail(_) => {}
-            Action::Each(each) => unsupported(&each.steps, errors),
+            Action::Each(bot::Each { steps, .. }) | Action::Within(bot::Within { steps, .. }) => {
+                unsupported(steps, errors);
+            }
             other => {
                 let message = format!("{:?} steps cannot be run yet", other.name());
                 let error = Error::new(Code::InvalidBot, message);
@@ -227,6 +234,19 @@ enum Flow {
     Stop,
 }
 
+/// What an `each` step does.
+struct Loop<'r> {
+    id: &'r str,
+    list: List,
+    /// The positions in the list to go through.
+    picked: Vec<usize>,
+    into: Option<&'r str>,
+    /// Whether to go back to a page that an iteration left.
+    back: bool,
+    timeout: Duration,
+    steps: &'r [Step],
+}
+
 /// A run under way.
 pub(crate) struct Run<'r> {
     pub(crate) plan: &'r Plan<'r>,
@@ -242,6 +262,8 @@ pub(crate) struct Run<'r> {
     loops: Vec<(&'r str, usize)>,
     /// Where selectors search.
     pub(crate) scope: Scope,
+    /// How the current element was found.
+    pub(crate) trail: Trail,
     message: Option<String>,
     rows: usize,
     absorbed: usize,
@@ -271,7 +293,7 @@ impl<'r> Run<'r> {
     async fn step(&mut self, step: &'r Step) -> Result<Flow> {
         let common = &step.common;
         let depth = self.loops.len();
-        let scope = self.scope.clone();
+        let here = self.here();
         let before = (common.retry > 0).then(|| (self.row.clone(), self.vars.clone()));
         let mut attempt = 1;
         let error = loop {
@@ -280,7 +302,7 @@ impl<'r> Run<'r> {
                 Err(error) => error.at(&common.id.0, || self.position()),
             };
             self.loops.truncate(depth);
-            self.scope = scope.clone();
+            self.put_back(&here);
             if error.is_final() || attempt > common.retry {
                 break error;
             }
@@ -335,7 +357,7 @@ impl<'r> Run<'r> {
                 every,
                 max,
                 into,
-                restore: _,
+                restore,
                 steps,
             }) => {
                 let skip = self.setting(skip)? as usize;
@@ -345,12 +367,30 @@ impl<'r> Run<'r> {
                     Some(max) => self.setting(max)?.get() as usize,
                     None => usize::MAX,
                 };
-                let found = self.find(at, usize::MAX, timeout(settings.timeout)).await?;
+                let limit = timeout(settings.timeout);
+                let found = self.find(at, usize::MAX, limit).await?;
                 let end = found.elements.len().saturating_sub(skip_last);
-                let elements = found.elements.into_iter().take(end).skip(skip);
-                let scopes = elements.step_by(every).take(max).map(|e| e.scope());
-                let id = &step.common.id.0;
-                return self.each(id, scopes, into.as_deref(), steps).await;
+                let picked = (skip..end).step_by(every).take(max).collect();
+                let each = Loop {
+                    id: &step.common.id.0,
+                    list: self.list(at, &found)?,
+                    picked,
+                    into: into.as_deref(),
+                    back: *restore == bot::Restore::Back,
+                    timeout: limit,
+                    steps,
+                };
+                return self.each(each, found.elements).await;
+            }
+            Action::Within(bot::Within { at, steps }) => {
+                let found = self.find(at, 1, timeout(settings.timeout)).await?;
+                let here = self.here();
+                let list = self.list(at, &found)?;
+                self.trail.places.push(Place { list, index: 0 });
+                self.scope = found.elements[0].scope();
+                let result = self.steps(steps).await;
+                self.put_back(&here);
+                return result;
             }
             Action::Click(bot::Click { at, button, js }) => {
                 let act = OnElement::Click {
@@ -418,42 +458,66 @@ impl<'r> Run<'r> {
         Ok(Flow::Next)
     }
 
-    /// Runs `steps` in each of `scopes`, with the row rules of ROW-2 and ROW-4.
-    async fn each(
-        &mut self,
-        id: &'r str,
-        scopes: impl Iterator<Item = Scope> + Send,
-        into: Option<&str>,
-        steps: &'r [Step],
-    ) -> Result<Flow> {
-        let outer_scope = self.scope.clone();
+    /// The elements `at` found, to find them again.
+    fn list(&self, at: &Selector, found: &Found) -> Result<List> {
+        Ok(List {
+            written: written(at).swap_remove(found.selector),
+            query: self.queries(at)?.swap_remove(found.selector),
+            total: found.total,
+        })
+    }
+
+    /// Runs the steps of `each` for its `elements`, with the row rules of ROW-2 and ROW-4.
+    async fn each(&mut self, each: Loop<'r>, mut elements: Vec<Element>) -> Result<Flow> {
+        let Loop { list, into, .. } = &each;
+        let mut start = self.start(&elements, each.back).await?;
+        let mut here = self.here();
         let outer_row = std::mem::take(&mut self.row);
         let outer_fields = self.fields;
         if let Some(list) = into {
-            let items = self.fields.get(list).and_then(|field| field.items.as_ref());
+            let items = self
+                .fields
+                .get(*list)
+                .and_then(|field| field.items.as_ref());
             self.fields = items.map_or(outer_fields, |items| &items.fields);
         }
         let mut items = Vec::new();
         let mut result = Ok(Flow::Next);
-        for (index, scope) in scopes.enumerate() {
-            self.scope = scope;
+        for (n, &index) in each.picked.iter().enumerate() {
+            self.scope = elements[index].scope();
+            self.trail = here.trail.clone();
+            self.trail.places.push(Place {
+                list: list.clone(),
+                index,
+            });
             self.row = match into {
                 Some(_) => Map::new(),
                 None => outer_row.clone(),
             };
-            self.loops.push((id, index));
-            result = self.steps(steps).await;
+            self.loops.push((each.id, n));
+            result = self.steps(each.steps).await;
             self.loops.pop();
             match result {
                 Ok(Flow::Next) => items.push(Value::Object(std::mem::take(&mut self.row))),
                 Ok(Flow::Skip) => result = Ok(Flow::Next),
                 _ => break,
             }
+            let last = n + 1 == each.picked.len();
+            if last && !each.back {
+                break;
+            }
+            // Steps after the loop go on in its page too.
+            let list = (!last).then_some(list);
+            let back = self.come_back(&mut start, &mut here, list, &mut elements, each.timeout);
+            if let Err(e) = back.await {
+                result = Err(e);
+                break;
+            }
         }
-        self.scope = outer_scope;
+        self.put_back(&here);
         self.row = outer_row;
         self.fields = outer_fields;
-        if let Some(list) = into
+        if let Some(list) = *into
             && result.is_ok()
         {
             // A second loop into the same field adds to it.
@@ -507,7 +571,7 @@ impl<'r> Run<'r> {
     /// Goes on in a page that was just opened, unless its server answered with an error.
     pub(crate) fn opened(&mut self, response: Option<Response>) -> Result<()> {
         // The current element went away with its page.
-        self.scope = Scope::page(self.page);
+        self.start_in(self.page.main_frame());
         check_status(response)
     }
 

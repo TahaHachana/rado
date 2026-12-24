@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T14:37:41.324921715Z",
+    "saved_at": "2026-12-24T14:49:55.296303772Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -98,6 +98,29 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 12,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.617786621Z",
+        "description": "Spec: ROW-2, ROW-3, ROW-4, SEL-3, NAV-2, NAV-3, NAV-4\nAfter: Add the extract step\n\nAlready done with the runner core: `each` with skip, skipLast, every, max and into, and the row rules (ROW-2, ROW-4).\n\nLeft: `within`, and going back to find the elements again if an iteration left the page (`restore`, which is ignored until then).\n\nDone when: values never leak between iterations, `into` builds nested lists, a click that navigates away recovers, and a changed list fails with loop_changed.",
+        "due_date": null,
+        "id": "4bbd102c-40c2-4283-bb90-b4d235816d34",
+        "labels": [
+          "M1",
+          "steps"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Add each and within",
+        "updated_at": "2026-12-24T14:49:55.296198056Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -285,29 +308,6 @@
         "status": "Done",
         "title": "Add the extract step",
         "updated_at": "2026-12-24T14:37:41.316014930Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 12,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.617786621Z",
-        "description": "Spec: ROW-2, ROW-3, ROW-4, SEL-3, NAV-2, NAV-3, NAV-4\nAfter: Add the extract step\n\nAlready done with the runner core: `each` with skip, skipLast, every, max and into, and the row rules (ROW-2, ROW-4).\n\nLeft: `within`, and going back to find the elements again if an iteration left the page (`restore`, which is ignored until then).\n\nDone when: values never leak between iterations, `into` builds nested lists, a click that navigates away recovers, and a changed list fails with loop_changed.",
-        "due_date": null,
-        "id": "4bbd102c-40c2-4283-bb90-b4d235816d34",
-        "labels": [
-          "M1",
-          "steps"
-        ],
-        "points": null,
-        "position": 11,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Add each and within",
-        "updated_at": "2026-12-24T14:16:52.993626176Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

@@ -37,15 +37,15 @@ pub use browser::Browser;
 pub use context::{BrowserContext, ColorScheme, ContextOptions, Cookie, HttpCredentials, Viewport};
 pub use error::{Error, ErrorKind, Result};
 pub use files::{Download, FileChooser, FilePayload, InputFiles};
-pub use frame::{Frame, FrameLocator};
+pub use frame::{DocumentId, Frame, FrameLocator};
 pub use handles::{BoundingBox, ElementHandle, Selected};
 pub use input::{ClickOptions, Keyboard, Mouse, MouseButton};
 pub use launch::{BrowserChannel, ConnectOptions, LaunchOptions, connect, launch};
 pub use locator::{ElementState, Locator};
 pub use network::{ContinueOptions, FulfillOptions, Request, Route, RouteId};
 pub use page::{
-    ConsoleMessage, Dialog, DialogOutcome, ImageFormat, NavigateOptions, Page, PdfOptions,
-    Response, ScreenshotOptions, UrlMatcher, WaitUntil,
+    ConsoleMessage, Dialog, DialogOutcome, HistoryEntry, ImageFormat, NavigateOptions, Page,
+    PdfOptions, Response, ScreenshotOptions, UrlMatcher, WaitUntil,
 };
 
 /// A CDP command: the parameters type, tied to its method name and response type.

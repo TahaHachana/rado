@@ -9,6 +9,7 @@ mod condition;
 mod convert;
 mod error;
 mod extract;
+mod place;
 mod run;
 pub mod select;
 

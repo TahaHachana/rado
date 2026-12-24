@@ -90,6 +90,13 @@ impl std::fmt::Debug for Frame {
     }
 }
 
+/// What [`Frame::document_id`] returns.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentId {
+    loader_id: String,
+    commit: u64,
+}
+
 impl PartialEq for Frame {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id && Arc::ptr_eq(&self.page.inner, &other.page.inner)
@@ -373,6 +380,12 @@ impl Frame {
         };
         let result = result?;
         if let Some(error) = result.error_text.filter(|e| !e.is_empty()) {
+            // Chrome shows a page of its own for most errors, a moment after it answers. That
+            // would replace the page under what is done next.
+            let left = timeout.saturating_sub(started.elapsed());
+            let _ = self
+                .finish_navigation(left.min(Duration::from_secs(2)))
+                .await;
             return Err(ErrorKind::Navigation {
                 url: url.clone(),
                 error_code: error.clone(),
@@ -514,9 +527,16 @@ impl Frame {
         Locator::of_element(self, element, description)
     }
 
-    /// Names the document in this frame. It changes when the frame navigates to another.
-    pub fn document_id(&self) -> Option<String> {
-        self.data(|f| f.loader_id.clone()).flatten()
+    /// Tells the document in this frame from others. It changes when the frame navigates to
+    /// another, and when it goes back to one: elements found before are lost then.
+    pub fn document_id(&self) -> Option<DocumentId> {
+        self.data(|f| {
+            f.loader_id.clone().map(|loader_id| DocumentId {
+                loader_id,
+                commit: f.commits,
+            })
+        })
+        .flatten()
     }
 
     fn navigation(&self) -> Option<Navigation> {
@@ -536,7 +556,7 @@ impl Frame {
     /// As [`Frame::finish_navigation`], given the [`Frame::document_id`] from before the action.
     pub async fn finish_navigation_from(
         &self,
-        before: Option<String>,
+        before: Option<DocumentId>,
         timeout: Duration,
     ) -> Result<Option<Response>> {
         let started = Instant::now();
@@ -570,7 +590,7 @@ impl Frame {
         self.wait_for_load_state(WaitUntil::DomContentLoaded, Some(left))
             .await?;
         let mut state = self.page.inner.state.lock().unwrap();
-        Ok(document.and_then(|id| state.take_response(&id)))
+        Ok(document.and_then(|id| state.take_response(&id.loader_id)))
     }
 
     /// Locates elements inside an iframe within this frame.
