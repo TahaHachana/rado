@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T14:16:53.003638265Z",
+    "saved_at": "2026-12-24T14:19:33.423264467Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -98,6 +98,30 @@
         "status": "InProgress",
         "title": "Build the runner core",
         "updated_at": "2026-12-24T14:16:53.003581053Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 9,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.597291548Z",
+        "description": "Spec: RUN-1, RUN-2, RUN-3, RUN-4, RUN-5, AGT-1, SAF-5, BOT-8\nAfter: Build the runner core\n\nInputs, output files (jsonl, json, csv), headed mode, connect, profile, max rows, strict, and the bot's settings. The --trace option arrives with M2.\n\nDone when: rows stream as they are emitted, Ctrl-C keeps them and closes only a Chrome that rado started, and all exit codes are tested.",
+        "due_date": null,
+        "id": "02edb1f5-eaa0-404a-a017-ec63ec8e8013",
+        "labels": [
+          "M1",
+          "cli",
+          "runner"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Add rado run",
+        "updated_at": "2026-12-24T14:19:33.423201328Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -215,30 +239,6 @@
         "status": "Done",
         "title": "Build the selector engine",
         "updated_at": "2026-12-24T14:16:48.770438427Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 9,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.597291548Z",
-        "description": "Spec: RUN-1, RUN-2, RUN-3, RUN-4, RUN-5, AGT-1, SAF-5, BOT-8\nAfter: Build the runner core\n\nInputs, output files (jsonl, json, csv), headed mode, connect, profile, max rows, strict, and the bot's settings. The --trace option arrives with M2.\n\nDone when: rows stream as they are emitted, Ctrl-C keeps them and closes only a Chrome that rado started, and all exit codes are tested.",
-        "due_date": null,
-        "id": "02edb1f5-eaa0-404a-a017-ec63ec8e8013",
-        "labels": [
-          "M1",
-          "cli",
-          "runner"
-        ],
-        "points": null,
-        "position": 8,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Add rado run",
-        "updated_at": "2026-12-24T13:11:28.597291548Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

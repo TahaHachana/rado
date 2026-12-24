@@ -133,7 +133,7 @@ impl Mouse {
     pub async fn click(&self, x: f64, y: f64, options: ClickOptions) -> Result<()> {
         self.move_to(x, y, 1).await?;
         self.down(options).await?;
-        self.up(options).await
+        released(self.up(options).await)
     }
 
     /// Moves to `(x, y)` and double-clicks.
@@ -164,6 +164,15 @@ impl Mouse {
             })
             .await?;
         Ok(())
+    }
+}
+
+/// The result of a click or key press, given that of the release. A page that closes itself in
+/// answer to one may be gone before Chrome confirms the release, but the input reached it.
+fn released(result: Result<()>) -> Result<()> {
+    match result {
+        Err(e) if e.is_browser_lost() => Ok(()),
+        result => result,
     }
 }
 
@@ -490,7 +499,7 @@ impl Keyboard {
             down += 1;
         }
         for key in keys[..down].iter().rev() {
-            let released = self.up(key).await;
+            let released = released(self.up(key).await);
             if result.is_ok() {
                 result = released;
             }
@@ -566,6 +575,12 @@ mod tests {
         fake.respond_to("Input.insertText", json!({}));
         let conn = CdpConnection::start(pair, ConnectionOptions::default());
         (fake, Arc::new(CdpSession::new(conn, Some("S".into()))))
+    }
+
+    #[test]
+    fn arc_8_input_that_closes_its_page_succeeds() {
+        assert!(released(Err(Error::target_closed("session", None, "gone"))).is_ok());
+        assert!(released(Err(Error::other("refused"))).is_err());
     }
 
     #[test]

@@ -67,6 +67,8 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
   the connection to close and times out; it must stop after `Content-Length`.
 - **ARC-7 (M1)** The navigation timeout covers the whole navigation. agito's version starts it once the server has
   answered, so a server that never does could hold a run for a minute.
+- **ARC-8 (M1)** A click or key press that makes its page close itself succeeds. In agito's version it sometimes failed,
+  when the page was gone before Chrome confirmed it.
 
 ## 2. Bot format
 
