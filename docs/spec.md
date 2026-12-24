@@ -475,7 +475,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 
 ## 8. Editor
 
-The editor is two windows: a web page with the bot, in the person's own browser, and the Chrome window that the bot runs in.
+The editor is two windows: a web page with the bot, in the person's own browser, and the Chrome window that the bot runs in. From M4b the page shows the site too.
 
 - **EDT-1 (M4)** `rado edit bot.json` serves the editor on this computer, opens it in the default browser, and opens a visible Chrome window
   for the site being scraped. It prints the editor's address too; `--no-open` does only that, and `--headless`, `--profile` and `--connect` are as for `rado debug`. A file that does not exist is started as a new bot, after
@@ -512,6 +512,25 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 - **EDT-9 (M4)** The rows show as a table while the bot runs, up to the last 1,000. Selecting a value shows the step and selector that it came from (TRC-4).
 - **EDT-10 (M4)** The editor is part of the `rado` command: plain HTML, CSS and JavaScript, with no build step, no outside
   requests and no framework. All of it can be used with the keyboard. It is quick with a bot of 300 steps: a change shows within 100 ms.
+
+Editor 2, from what the first person who used the editor said:
+
+- **EDT-11 (M4b)** The editor shows the site itself: the live page above, the steps below it, and the form of the selected step at the side. Chrome runs hidden, sends
+  pictures of the page as it changes, and gets the person's mouse and keyboard. `--window` shows Chrome in a window of its own beside the editor instead, as before, for
+  logins and whatever else does not work in the picture.
+  - A change of the page shows within 100 ms, and scrolling gives at least 30 pictures a second, for a page of 1280 by 800 on this computer.
+  - Clicking, scrolling, dragging, typing in any language, and copying and pasting work. So does going back, forward, to an address, and between the tabs that a bot opened.
+  - What Chrome draws outside of the page is not in the pictures. The editor has its own list for `<select>`, and its own dialogs for `alert`, `confirm`, `prompt` and files.
+    What it cannot show, such as passkeys, it names, with an offer to change to the window.
+  - Pictures go only through the editor's WebSocket (SAF-4), and are never written to disk. Secrets that are on the page can be seen in them, as in any browser.
+- **EDT-12 (M4b)** Picking (EDT-4) happens in the live page: elements are outlined under the mouse there, and the actions for what was picked appear beside it.
+- **EDT-13 (M4b)** The steps show as a graph instead of a list. It is drawn from the nested steps (Q1), so the bot's file has no positions in it, and nobody has to lay anything out.
+  - Steps follow each other downwards, joined by lines. `each`, `visit`, `within` and `paginate` are boxes around their steps. The branches of `if` and `try` are side by side.
+  - A step is added on the line where it is to go, and moved by dragging it to another line. Boxes can be folded. The graph can be moved and zoomed, and shows the selected step.
+  - All of it works with the keyboard, and is read out as a tree by screen readers. A change shows within 100 ms with 300 steps (EDT-10).
+- **EDT-14 (M4b)** The graph shows the run: the step it is at, those that are done, how often a loop has gone round, errors, warnings and breakpoints. The same holds for a finished run (EDT-7).
+- **EDT-15 (M4b)** A form shows first what the step needs and what is set, and the rest folded away under "More". The run bar shows only what can be done now. Step types have icons and
+  colours, which are never the only sign of something. There is a light and a dark look, and both have enough contrast (WCAG AA).
 
 ## 9. Safety
 
@@ -550,6 +569,7 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 | **M2 Debugging** | Traces, `trace`, `debug` | A bot with a broken selector is diagnosed from the trace alone and fixed in a debug session without a restart |
 | **M3 Agents** | MCP server | An agent builds a working list/detail bot for an unfamiliar site using only rado's tools |
 | **M4 Editor** | Editor, reading numbers in one step | A person builds the list/detail bot of M3 without writing JSON |
+| **M4b Editor 2** | The site in the editor, steps as a graph, a new look | A person builds a list/detail bot for a site they choose in one window, without help or the guide |
 | **M5 Breadth** | Remaining steps, parallel runs | Every "M5" row in appendix A works |
 | **M6 Pipes** | Section 11 | To be specified |
 
@@ -572,7 +592,7 @@ Decided 2026-12-24:
 | Q1 | Bots are nested steps, not a flat list with pointers. An editor may still draw a graph from them |
 | Q2 | Copy agito's code. agito will no longer be maintained, so there are no fixes to port between the two |
 | Q6 | Agents (M3) come before the editor (M4) |
-| Q3 | The site is shown in a real Chrome window beside the editor, not streamed into it. Logging in works normally (EDT-1) |
+| Q3 | The site is shown in a real Chrome window beside the editor, not streamed into it. Logging in works normally (EDT-1). Changed for M4b: it is streamed into the editor (EDT-11), and the window stays as an option. Measured with a prototype: a change shows after 20 to 40 ms, and scrolling gives 52 to 60 pictures a second |
 | Q4 | The editor is plain HTML, CSS and JavaScript (EDT-10), served with `axum`. `cargo install rado` stays all there is to install |
 | Q8 | The editor saves at once, with undo (EDT-2), so an agent always sees the same bot as the person |
 
