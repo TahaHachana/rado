@@ -8,7 +8,9 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use rado_run::history::{clean, describe, fit};
-use rado_run::{Breakpoint, Control, Debugger, Error, Event, Next, Plan, Resume, Session};
+use rado_run::{
+    COMMANDS, Command, CommandError as Failure, Control, Debugger, Event, Next, Plan, Session,
+};
 use serde_json::{Map, Value, json};
 use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
@@ -23,140 +25,6 @@ pub struct Args {
     /// Hide the browser.
     #[arg(long, conflicts_with = "connect")]
     headless: bool,
-}
-
-/// A command, and a method with `--json`.
-struct Command {
-    name: &'static str,
-    /// What people write after it.
-    usage: &'static str,
-    help: &'static str,
-    /// The names of its parameters, as a method.
-    params: &'static [&'static str],
-    /// Whether it works while the bot runs too.
-    any_time: bool,
-}
-
-const fn command(
-    name: &'static str,
-    usage: &'static str,
-    help: &'static str,
-    params: &'static [&'static str],
-    any_time: bool,
-) -> Command {
-    Command {
-        name,
-        usage,
-        help,
-        params,
-        any_time,
-    }
-}
-
-const COMMANDS: &[Command] = &[
-    command(
-        "continue",
-        "",
-        "run to the next breakpoint, error or the end",
-        &[],
-        false,
-    ),
-    command(
-        "step",
-        "",
-        "run to the next step, going into loops and conditions",
-        &[],
-        false,
-    ),
-    command(
-        "over",
-        "",
-        "run this step with everything in it",
-        &[],
-        false,
-    ),
-    command(
-        "out",
-        "",
-        "run to the end of the steps this one is in",
-        &[],
-        false,
-    ),
-    command(
-        "to",
-        "<step>",
-        "run until that step is next",
-        &["id"],
-        false,
-    ),
-    command("retry", "", "run the failed step again", &[], false),
-    command("skip", "", "go on after the failed step", &[], false),
-    command(
-        "pause",
-        "",
-        "pause before the next step, as Ctrl-C does",
-        &[],
-        true,
-    ),
-    command("stop", "", "end the run", &[], true),
-    command(
-        "where",
-        "",
-        "show the step, page and current element",
-        &[],
-        false,
-    ),
-    command("row", "", "show the row so far", &[], false),
-    command("vars", "", "show the variables and inputs", &[], false),
-    command(
-        "find",
-        "<selector>",
-        "show what a selector matches here",
-        &["selector"],
-        false,
-    ),
-    command(
-        "run",
-        "<json>",
-        "run a step that is not in the bot",
-        &["step"],
-        false,
-    ),
-    command(
-        "edit",
-        "<step> [json]",
-        "show a step, or replace it",
-        &["id", "step"],
-        false,
-    ),
-    command("save", "", "write the edited bot to its file", &[], false),
-    command(
-        "break",
-        "[<step> [position] | errors]",
-        "pause before a step, such as `break title books[4]`, or at all errors; or list these",
-        &["id", "at", "errors"],
-        true,
-    ),
-    command(
-        "clear",
-        "<step> [position] | errors",
-        "remove a breakpoint",
-        &["id", "at", "errors"],
-        true,
-    ),
-];
-
-/// Why a command did not work.
-enum Failure {
-    /// It was not written as it should be.
-    Params(String),
-    Failed(Error),
-}
-
-impl From<Error> for Failure {
-    fn from(error: Error) -> Self {
-        Self::Failed(error)
-    }
 }
 
 pub fn run(mut args: Args) -> Result<ExitCode, ExitCode> {
@@ -296,6 +164,14 @@ struct Talk {
 }
 
 impl Talk {
+    /// Does what a command says.
+    async fn call(&mut self, name: &str, params: &Map<String, Value>) -> Result<Value, Failure> {
+        if name == "stop" {
+            self.stopping = true;
+        }
+        self.control.command(name, params).await
+    }
+
     fn new(control: Control, json: bool, interruptions: UnboundedReceiver<Interruption>) -> Self {
         let (sender, lines) = unbounded_channel();
         // A thread, since reading cannot be given up.
@@ -483,15 +359,6 @@ impl Talk {
             Some(Value::Object(params)) => Ok(params.clone()),
             Some(_) => Err("`params` must be an object".to_owned()),
         };
-        let params = params.and_then(|params| {
-            let unknown = params
-                .keys()
-                .find(|key| !command.params.contains(&key.as_str()));
-            match unknown {
-                Some(key) => Err(format!("{method} has no parameter {key:?}")),
-                None => Ok(params),
-            }
-        });
         let done = match params {
             Ok(params) => self.call(command.name, &params).await,
             Err(message) => Err(Failure::Params(message)),
@@ -505,72 +372,6 @@ impl Talk {
                 Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }))
             }
         }
-    }
-
-    /// Does what a command says.
-    async fn call(&mut self, name: &str, params: &Map<String, Value>) -> Result<Value, Failure> {
-        let control = self.control.clone();
-        let needed = |key: &str| {
-            let missing = || Failure::Params(format!("{name} needs {key:?}"));
-            params.get(key).cloned().ok_or_else(missing)
-        };
-        let text = |key: &str| match needed(key)? {
-            Value::String(text) => Ok(text),
-            _ => Err(Failure::Params(format!("{key:?} must be a string"))),
-        };
-        match name {
-            "continue" => control.resume(Resume::Continue)?,
-            "step" => control.resume(Resume::Step)?,
-            "over" => control.resume(Resume::Over)?,
-            "out" => control.resume(Resume::Out)?,
-            "to" => control.resume(Resume::To(text("id")?))?,
-            "retry" => control.resume(Resume::Retry)?,
-            "skip" => control.resume(Resume::Skip)?,
-            "pause" => control.pause(),
-            "stop" => self.stop(),
-            "where" => return Ok(control.location().await?),
-            "row" => return Ok(control.row().await?),
-            "vars" => return Ok(control.vars().await?),
-            "find" => return Ok(control.find(needed("selector")?).await?),
-            "run" => return Ok(control.run(needed("step")?).await?),
-            "edit" => {
-                let id = text("id")?;
-                match params.get("step") {
-                    None => return Ok(control.step(&id)?),
-                    Some(step) => control.edit(&id, step)?,
-                }
-            }
-            "save" => return Ok(json!({ "saved": control.save()? })),
-            "break" | "clear" => {
-                let adds = name == "break";
-                if let Some(errors) = params.get("errors") {
-                    if *errors != true {
-                        return Err(Failure::Params("\"errors\" can only be true".into()));
-                    }
-                    control.break_at_errors(adds);
-                } else if !adds || !params.is_empty() {
-                    let breakpoint = Breakpoint {
-                        step: text("id")?,
-                        at: params.get("at").map(|_| text("at")).transpose()?,
-                    };
-                    if adds {
-                        control.add_breakpoint(breakpoint)?;
-                    } else if !control.remove_breakpoint(&breakpoint) {
-                        return Err(Failure::Params("there is no such breakpoint".into()));
-                    }
-                }
-                let breakpoints = control.breakpoints();
-                let list = breakpoints
-                    .iter()
-                    .map(|b| json!({ "id": b.step, "at": b.at }));
-                return Ok(json!({
-                    "breakpoints": list.collect::<Vec<_>>(),
-                    "errors": control.breaks_at_errors(),
-                }));
-            }
-            _ => return Err(Failure::Params(format!("no command {name:?}"))),
-        }
-        Ok(json!({}))
     }
 }
 

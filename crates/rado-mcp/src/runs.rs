@@ -2,19 +2,20 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use rado_bot::Bot;
 use rado_run::history::{self, Filter, History};
 use rado_run::{
-    Capture, Error, Event, Next, Options, Plan, Session, SessionOptions, Summary, Trace,
+    Capture, Debugger, Error, Event, Next, Options, Plan, SessionOptions, Summary, Trace,
     read_secrets, secret_variable,
 };
 use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+use crate::sessions::Session;
 use crate::tools::Failure;
 
 /// How many bots can run at a time.
@@ -33,7 +34,10 @@ const CLOSING: Duration = Duration::from_secs(10);
 /// The runs in a folder.
 pub struct Runs {
     folder: PathBuf,
-    /// Those that this server started, by their ids.
+    /// How long a session can go unused.
+    idle: Duration,
+    /// Those that this server started, by their ids. Sessions stay after their end, since they
+    /// may have edits.
     active: Mutex<HashMap<String, Active>>,
 }
 
@@ -43,14 +47,21 @@ struct Active {
     stop: CancellationToken,
     /// Tells that it has ended.
     done: CancellationToken,
+    session: Option<Arc<Session>>,
 }
+
+/// The id of a run, and its session if it is one; or why it did not start.
+type Started = Result<(String, Option<Arc<Session>>), Failure>;
 
 /// A bot to run.
 pub struct Job {
     pub source: String,
-    pub file: PathBuf,
+    /// Where it came from, if that is a file.
+    pub file: Option<PathBuf>,
     pub inputs: Map<String, Value>,
     pub max_rows: Option<usize>,
+    /// Whether to pause it, as a session.
+    pub debug: bool,
 }
 
 /// Which part of the rows or the trace to show.
@@ -64,26 +75,29 @@ pub struct Part {
 }
 
 impl Runs {
-    pub fn new(folder: &Path) -> Self {
+    pub fn new(folder: &Path, idle: Duration) -> Self {
         Self {
             folder: folder.to_owned(),
+            idle,
             active: Mutex::default(),
         }
     }
 
     /// Starts a run, and returns its id.
     pub async fn start(&self, job: Job) -> Result<String, Failure> {
-        let active = Active {
+        let mut active = Active {
             stop: CancellationToken::new(),
             done: CancellationToken::new(),
+            session: None,
         };
         // It takes a place before its id is known.
         let place = format!("starting {:p}", &active);
         {
             let mut all = self.active.lock().unwrap();
-            all.retain(|_, run| !run.done.is_cancelled());
-            if all.len() >= AT_ONCE {
-                let mut ids: Vec<_> = all.keys().map(String::as_str).collect();
+            all.retain(|_, run| !run.done.is_cancelled() || run.session.is_some());
+            let running = all.iter().filter(|(_, run)| !run.done.is_cancelled());
+            let mut ids: Vec<_> = running.map(|(id, _)| id.as_str()).collect();
+            if ids.len() >= AT_ONCE {
                 ids.sort_unstable();
                 let ids = ids.join(", ");
                 return Err(format!("{AT_ONCE} bots run already: {ids}; `close` ends one").into());
@@ -91,11 +105,19 @@ impl Runs {
             all.insert(place.clone(), active.clone());
         }
         let (sender, started) = oneshot::channel();
-        tokio::spawn(execute(job, self.folder.clone(), active.clone(), sender));
+        tokio::spawn(execute(
+            job,
+            self.folder.clone(),
+            self.idle,
+            active.clone(),
+            sender,
+        ));
         let started = started.await;
         let mut all = self.active.lock().unwrap();
         all.remove(&place);
-        let id = started.unwrap_or_else(|_| Err("the run did not start".to_owned().into()))?;
+        let (id, session) =
+            started.unwrap_or_else(|_| Err("the run did not start".to_owned().into()))?;
+        active.session = session;
         all.insert(id.clone(), active);
         Ok(id)
     }
@@ -112,6 +134,86 @@ impl Runs {
             Some(done) => tokio::time::timeout(limit, done.cancelled()).await.is_ok(),
             None => true,
         }
+    }
+
+    /// The session with this id, or the start of it. Without one, the only open session, or else
+    /// the latest.
+    pub fn session(&self, id: Option<&str>) -> Result<(String, Arc<Session>), Failure> {
+        let all = self.active.lock().unwrap();
+        let sessions = all
+            .iter()
+            .filter_map(|(id, run)| Some((id, run.done.is_cancelled(), run.session.clone()?)));
+        let fits = |known: &str| id.is_none_or(|id| known.starts_with(id));
+        let mut found: Vec<_> = sessions.filter(|(known, ..)| fits(known)).collect();
+        found.sort_by_key(|(id, ..)| *id);
+        if id.is_none() {
+            let open = found.iter().filter(|(_, ended, _)| !ended).count();
+            match open {
+                0 => drop(found.drain(..found.len().saturating_sub(1))),
+                _ => found.retain(|(_, ended, _)| !ended),
+            }
+        }
+        let ids: Vec<_> = found.iter().map(|(id, ..)| id.as_str()).collect();
+        match (&found[..], id) {
+            ([(id, _, session)], _) => Ok(((*id).clone(), session.clone())),
+            ([], Some(id)) => Err(format!("there is no session {id:?}; `open` starts one").into()),
+            ([], None) => Err("there is no session; `open` starts one".to_owned().into()),
+            _ => Err(format!("give the `session`: {}", ids.join(" or ")).into()),
+        }
+    }
+
+    /// Waits until a session is done with its last command, and tells what happened.
+    pub async fn settle(
+        &self,
+        id: &str,
+        session: &Session,
+        limit: Duration,
+    ) -> Result<Value, Failure> {
+        let settled = async {
+            tokio::select! {
+                () = session.paused() => {}
+                _ = self.wait(id, limit) => {}
+            }
+        };
+        let _ = tokio::time::timeout(limit, settled).await;
+        session.touch();
+        let mut said = session.news();
+        if said.get("paused").is_none() {
+            if self.wait(id, Duration::ZERO).await {
+                let mut ended = self.summary(id)?;
+                ended["ended"] = true.into();
+                if let Some(did) = said.get("did") {
+                    ended["did"] = did.clone();
+                }
+                session.add_edits(&mut ended);
+                said = ended;
+            } else {
+                said["running"] = true.into();
+                said["wait"] = "`debug` without a command waits for it to pause".into();
+            }
+        }
+        said["session"] = id.into();
+        Ok(said)
+    }
+
+    /// Ends a run or session, and tells how it went.
+    pub async fn close(&self, id: &str) -> Result<Value, Failure> {
+        let was_running = self.stop(id).await;
+        let session = self
+            .active
+            .lock()
+            .unwrap()
+            .get(id)
+            .and_then(|run| run.session.clone());
+        let edited = session.filter(|session| session.control.has_edits());
+        if !was_running && edited.is_none() {
+            return Err(format!("the run {id} has ended already").into());
+        }
+        let mut said = self.summary(id)?;
+        if let Some(session) = edited {
+            session.add_edits(&mut said);
+        }
+        Ok(said)
     }
 
     /// Ends a run, and waits until its browser is gone. Returns whether it was running.
@@ -186,6 +288,7 @@ impl Runs {
             "absorbed",
             "seconds",
             "interrupted",
+            "closed",
             "message",
             "error",
         ] {
@@ -266,6 +369,17 @@ fn page(rows: &[Value]) -> (Vec<Value>, bool) {
     }
 }
 
+/// `value`, with long texts cut if it would not fit in a result.
+pub fn fit(mut value: Value) -> Value {
+    if value.to_string().len() > ROWS {
+        shorten(&mut value);
+        if value.to_string().len() > ROWS {
+            return cut(&value.to_string(), ROWS).into();
+        }
+    }
+    value
+}
+
 fn shorten(value: &mut Value) {
     match value {
         Value::String(text) => *text = cut(text, TEXT),
@@ -307,8 +421,9 @@ fn inputs(bot: &Bot, given: &Map<String, Value>) -> Result<Map<String, Value>, F
 async fn execute(
     job: Job,
     folder: PathBuf,
+    idle: Duration,
     active: Active,
-    started: oneshot::Sender<Result<String, Failure>>,
+    started: oneshot::Sender<Started>,
 ) {
     let _done = active.done.drop_guard();
     let bot = match Bot::parse(&job.source) {
@@ -320,15 +435,28 @@ async fn execute(
         Ok(plan) => plan,
         Err(failure) => return drop(started.send(Err(failure))),
     };
-    let trace = match Trace::create(&folder, &plan, &job.source, Some(&job.file)) {
+    let trace = match Trace::create(&folder, &plan, &job.source, job.file.as_deref()) {
         Ok(trace) => trace,
         Err(e) => {
             let message = format!("cannot keep the run: {e}");
             return drop(started.send(Err(message.into())));
         }
     };
+    let mut options = Options {
+        capture: Capture::Errors,
+        ..Default::default()
+    };
+    let session = job.debug.then(|| {
+        let (control, debugger) = match &job.file {
+            Some(file) => Debugger::with_file(&bot, file, &job.source),
+            None => Debugger::new(&bot),
+        };
+        options.debugger = Some(debugger);
+        Arc::new(Session::new(control))
+    });
     // Nobody may wait for it any more.
-    if started.send(Ok(plan.id().to_owned())).is_err() {
+    let told = (plan.id().to_owned(), session.clone());
+    if started.send(Ok(told)).is_err() {
         active.stop.cancel();
     }
 
@@ -337,6 +465,9 @@ async fn execute(
     let mut absorbed = 0;
     let mut on_event = |event: Event<'_>| {
         trace.event(&event);
+        if let Some(session) = &session {
+            session.hear(&event);
+        }
         match event {
             Event::Row { .. } => rows += 1,
             Event::Absorbed(_) => absorbed += 1,
@@ -347,13 +478,20 @@ async fn execute(
             false => Next::Continue(()),
         }
     };
-    let options = Options {
-        capture: Capture::Errors,
-        ..Default::default()
+    let mut unused = false;
+    let is_idle = async {
+        match &session {
+            Some(session) => session.idle(idle).await,
+            None => std::future::pending().await,
+        }
     };
     let ended = tokio::select! {
         biased;
         () = active.stop.cancelled() => None,
+        () = is_idle => {
+            unused = true;
+            None
+        }
         ended = run(&plan, &options, &mut on_event) => Some(ended),
     };
     let mut summary = json!({ "ok": true, "run": plan.id(), "rows": rows, "absorbed": absorbed });
@@ -362,6 +500,10 @@ async fn execute(
         None => {
             summary["interrupted"] = true.into();
             summary["ok"] = false.into();
+            if unused {
+                let message = format!("it was not used for {} seconds", idle.as_secs());
+                summary["closed"] = message.into();
+            }
             None
         }
         Some(Ok(ended)) => {
@@ -387,7 +529,7 @@ async fn run(
     options: &Options,
     on_event: &mut (dyn FnMut(Event<'_>) -> Next + Send),
 ) -> Result<Summary, Error> {
-    let session = Session::open(plan, &SessionOptions::default()).await?;
+    let session = rado_run::Session::open(plan, &SessionOptions::default()).await?;
     let summary = plan.run(session.page(), options, on_event).await;
     session.close().await;
     Ok(summary)

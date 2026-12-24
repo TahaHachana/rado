@@ -36,6 +36,9 @@ enum Command {
         /// How many seconds a tool waits for a bot before it answers that it still runs.
         #[arg(long, value_name = "SECONDS", default_value_t = 25, value_parser = clap::value_parser!(u64).range(1..))]
         wait: u64,
+        /// How many seconds a debug session can go unused before it is closed.
+        #[arg(long, value_name = "SECONDS", default_value_t = 600, value_parser = clap::value_parser!(u64).range(1..))]
+        idle: u64,
     },
     /// Report everything wrong with a bot, without running it.
     Check(file::Args),
@@ -60,7 +63,7 @@ fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Run(args) => run::run(args),
         Command::Debug(args) => debug::run(args),
-        Command::Mcp { dir, wait } => Ok(mcp(&dir, wait)),
+        Command::Mcp { dir, wait, idle } => Ok(mcp(&dir, wait, idle)),
         Command::Trace(args) => Ok(trace::run(&args)),
         Command::Check(bot) => check(&bot),
         Command::Fmt { bot, check } => fmt(&bot, check),
@@ -73,13 +76,14 @@ fn main() -> ExitCode {
     result.unwrap_or_else(|code| code)
 }
 
-fn mcp(folder: &std::path::Path, wait: u64) -> ExitCode {
+fn mcp(folder: &std::path::Path, wait: u64, idle: u64) -> ExitCode {
     let served = tokio::runtime::Runtime::new()
         .map_err(|e| format!("cannot start the runtime: {e}"))
         .and_then(|runtime| {
             let served = runtime.block_on(rado_mcp::serve(
                 folder,
                 std::time::Duration::from_secs(wait),
+                std::time::Duration::from_secs(idle),
             ));
             // It may still wait for standard input.
             runtime.shutdown_background();

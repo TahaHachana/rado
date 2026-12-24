@@ -453,10 +453,10 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 - **AGT-6 (M3)** Text from web pages is marked as untrusted content in tool results. It is kept apart from what rado says itself, also in errors.
 - **AGT-7 (M3)** The server reads and writes bot files only in the folder it was started in, or the one of `--dir`. `file:` URLs are never
   opened. Secret inputs come from the environment only (SAF-1): a tool that is given one refuses, and names the variable.
-- **AGT-8 (M3)** A tool answers within 30 seconds. If a bot still runs then, the answer says so, and `results` or `debug` with `wait` go on waiting. `--wait` sets another time than 25 seconds. Cancelling a call to
+- **AGT-8 (M3)** A tool answers within 30 seconds. If a bot still runs then, the answer says so, and `results` with `wait`, or `debug` without a command, goes on waiting. `--wait` sets another time than 25 seconds. Cancelling a call to
   `run` ends the run.
-- **AGT-9 (M3)** At most 4 sessions are open at a time. One that is not used for 10 minutes is closed, and all are when the client goes away. Edits that
-  were not saved are given in the answer to `close`.
+- **AGT-9 (M3)** At most 4 bots run or are debugged at a time. A session that is paused and not used for 10 minutes (`--idle`) is closed, and all are when the client goes away. Edits that
+  were not saved are given in the answer to `close`, and `debug` with `save` can still write them.
 
 ## 8. Editor
 

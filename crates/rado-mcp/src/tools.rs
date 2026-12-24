@@ -1,8 +1,11 @@
 //! The tools: what agents are told of them, and what they do (AGT-3).
 
+use std::fmt::Write;
+use std::sync::LazyLock;
+
 use rado_bot::{Bot, Problem, step_docs, step_list};
-use rado_run::Error;
 use rado_run::history::Filter;
+use rado_run::{COMMANDS, Error};
 use rmcp::ErrorData;
 use rmcp::model::{CallToolResult, ContentBlock, Tool, ToolAnnotations};
 use serde::Deserialize;
@@ -13,20 +16,38 @@ use tokio_util::sync::CancellationToken;
 use crate::Server;
 use crate::runs::{Job, Part};
 
+/// The step that a session without a bot is paused before.
+const HERE: &str = "here";
+
 /// What `steps` adds to the list of step types: enough to write a first bot.
 const FORMAT: &str = r#"A bot: { "rado": 1, "name": "books", "inputs": { "pages": { "type": "integer", "default": 2 } }, "output": { "title": { "type": "string", "required": true }, "price": { "type": "number" } }, "steps": [ { "id": "open", "do": "goto", "url": "https://books.toscrape.com" }, { "id": "books", "do": "each", "at": "article", "steps": [ { "id": "card", "do": "extract", "fields": { "title": { "at": "h3 a", "get": "attr:title" }, "price": { "at": ".price_color", "clean": [{ "replace": ["[^0-9.]", ""] }] } } }, { "id": "save", "do": "emit" } ] } ] }
 Every step has an `id` of its own and its type in `do`. Rows are only output by `emit`. Fields must be declared in `output`; types are string, integer, number, boolean, date, datetime, url, list and object.
 Selectors are CSS, relative to the current element of `each`, `within` or `visit`. A list of selectors means the first that matches. Also: `:page h1` starts from the whole page, `li:text('new')` contains a text, `:visible`, `:first`, `:last`, `:parent`, `iframe >> a` goes into a frame or shadow root, `xpath=//a`.
 Texts can have ${input.name}, ${row.field}, ${var.name} and ${loop.index} in them."#;
 
+/// What agents are told of `debug`.
+static DEBUG: LazyLock<String> = LazyLock::new(|| {
+    let mut help = "Gives a session a command, and returns its answer, or where it pauses next with what the steps did. Without a command, waits for a bot that still runs. The commands:".to_owned();
+    for command in COMMANDS {
+        let params = command.params.join(", ");
+        let params = if params.is_empty() {
+            params
+        } else {
+            format!(" ({params})")
+        };
+        let _ = write!(help, "\n{}{params}: {}", command.name, command.help);
+    }
+    help
+});
+
 /// The tools, as agents see them.
 pub fn list() -> Vec<Tool> {
-    let tool = |name: &'static str, help: &'static str, keys: Value, needed: &[&str]| {
+    let tool = |name: &'static str, help: &str, keys: Value, needed: &[&str]| {
         let schema = json!({
             "type": "object", "properties": keys, "required": needed, "additionalProperties": false,
         });
         let schema = schema.as_object().cloned().unwrap_or_default();
-        Tool::new(name, help, schema)
+        Tool::new(name, help.to_owned(), schema)
     };
     vec![
         tool(
@@ -82,9 +103,46 @@ pub fn list() -> Vec<Tool> {
         )
         .with_annotations(ToolAnnotations::new().read_only(true).open_world(false)),
         tool(
+            "open",
+            "Starts a session, a run that pauses for you, and returns where it is paused. Give a bot's `file` to debug it; it is paused before the first step. Or give a `url` to explore a page without a bot.",
+            json!({
+                "file": { "type": "string", "description": "The bot's .json file" },
+                "url": { "type": "string", "description": "The page to explore" },
+                "inputs": { "type": "object", "description": "Values for the bot's inputs. Secrets are not taken" },
+            }),
+            &[],
+        )
+        .with_annotations(ToolAnnotations::new().read_only(false).open_world(true)),
+        tool(
+            "debug",
+            &DEBUG,
+            json!({
+                "session": { "type": "string", "description": "The session's id; not needed if only one is open" },
+                "command": { "type": "string", "enum": COMMANDS.iter().map(|c| c.name).collect::<Vec<_>>() },
+                "id": { "type": "string", "description": "A step's id, for `to`, `edit`, `break` and `clear`" },
+                "at": { "type": "string", "description": "For `break` and `clear`: only at this loop position, such as `books[4]`" },
+                "errors": { "type": "boolean", "description": "For `break` and `clear`, instead of `id`: all errors, also those the bot would go on after" },
+                "selector": { "type": ["string", "array"], "items": { "type": "string" }, "description": "For `find`" },
+                "step": { "type": "object", "description": "For `run` and `edit`: a step as in a bot. For `edit`, leave it out to see the step" },
+            }),
+            &[],
+        )
+        .with_annotations(ToolAnnotations::new().read_only(false).open_world(true)),
+        tool(
+            "look",
+            "Shows the page of a paused session as a tree: `kind \"text\" (address) `selector``. Each selector matches only that element. `20 × li` is a group of elements that repeat: use its selector for `each`; the lines below it show the first, with selectors for the steps in the `each`. In a loop, it shows the current element.",
+            json!({
+                "session": { "type": "string", "description": "The session's id; not needed if only one is open" },
+                "selector": { "type": "string", "description": "Show only the first element that this matches, with more of its text. `:page body` is the whole page" },
+                "from": { "type": "integer", "minimum": 1, "description": "The first line to show, as `next` said" },
+            }),
+            &[],
+        )
+        .with_annotations(ToolAnnotations::new().read_only(true).open_world(true)),
+        tool(
             "close",
-            "Ends a bot that still runs, and its browser. Its rows and trace stay.",
-            json!({ "id": { "type": "string", "description": "The run's id" } }),
+            "Ends a session, or a bot that still runs, and its browser. Its rows and trace stay for `results`.",
+            json!({ "id": { "type": "string", "description": "The id of the run or session" } }),
             &["id"],
         )
         .with_annotations(ToolAnnotations::new().read_only(false).open_world(false)),
@@ -139,6 +197,33 @@ struct Close {
     id: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Open {
+    file: Option<String>,
+    url: Option<String>,
+    #[serde(default)]
+    inputs: Map<String, Value>,
+}
+
+/// What is left are the parameters of the command.
+#[derive(Deserialize)]
+struct Debug {
+    session: Option<String>,
+    command: Option<String>,
+    #[serde(flatten)]
+    params: Map<String, Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Look {
+    session: Option<String>,
+    selector: Option<Value>,
+    #[serde(default)]
+    from: usize,
+}
+
 /// A call that did not work: the errors in the ERR-1 form.
 #[derive(Debug)]
 pub struct Failure(Vec<Value>);
@@ -183,6 +268,18 @@ impl Server {
                 Ok(arguments) => self.results(arguments, cancelled).await,
                 Err(failure) => Err(failure),
             },
+            "open" => match read(arguments) {
+                Ok(arguments) => self.open(arguments, cancelled).await,
+                Err(failure) => Err(failure),
+            },
+            "debug" => match read(arguments) {
+                Ok(arguments) => self.debug(arguments, cancelled).await,
+                Err(failure) => Err(failure),
+            },
+            "look" => match read(arguments) {
+                Ok(arguments) => self.look(arguments).await,
+                Err(failure) => Err(failure),
+            },
             "close" => match read(arguments) {
                 Ok(Close { id }) => self.close(&id).await,
                 Err(failure) => Err(failure),
@@ -205,9 +302,10 @@ impl Server {
     async fn run(&self, run: Run, cancelled: &CancellationToken) -> Result<String, Failure> {
         let id = self.runs.start(Job {
             source: self.folder.read(&run.file)?,
-            file: self.folder.existing(&run.file)?,
+            file: Some(self.folder.existing(&run.file)?),
             inputs: run.inputs,
             max_rows: run.max_rows,
+            debug: false,
         });
         let id = id.await?;
         tokio::select! {
@@ -250,10 +348,85 @@ impl Server {
 
     async fn close(&self, id: &str) -> Result<String, Failure> {
         let id = self.runs.id(Some(id))?;
-        match self.runs.stop(&id).await {
-            true => Ok(self.runs.summary(&id)?.to_string()),
-            false => Err(format!("the run {id} has ended already").into()),
+        Ok(self.runs.close(&id).await?.to_string())
+    }
+
+    async fn open(&self, open: Open, cancelled: &CancellationToken) -> Result<String, Failure> {
+        let (source, file) = match (&open.file, &open.url) {
+            (Some(file), None) => (self.folder.read(file)?, Some(self.folder.existing(file)?)),
+            (None, Some(url)) => {
+                let steps = json!([
+                    { "id": "open", "do": "goto", "url": url },
+                    { "id": HERE, "do": "wait", "ms": 1 },
+                ]);
+                let bot = json!({ "rado": 1, "name": "explore", "steps": steps });
+                (bot.to_string(), None)
+            }
+            _ => return Err("give a `file` or a `url`".to_owned().into()),
+        };
+        let explores = file.is_none();
+        let id = self.runs.start(Job {
+            source,
+            file,
+            inputs: open.inputs,
+            max_rows: None,
+            debug: true,
+        });
+        let id = id.await?;
+        let (id, session) = self.runs.session(Some(&id))?;
+        let opened = async {
+            let said = self.runs.settle(&id, &session, self.patience).await?;
+            if !explores || said.get("paused").is_none() {
+                return Ok(said);
+            }
+            let to = json!({ "id": HERE });
+            let to = to.as_object().cloned().unwrap_or_default();
+            session.command("to", &to).await?;
+            self.runs.settle(&id, &session, self.patience).await
+        };
+        let said: Result<Value, Failure> = tokio::select! {
+            said = opened => said,
+            () = cancelled.cancelled() => self.runs.close(&id).await,
+        };
+        Ok(said?.to_string())
+    }
+
+    async fn debug(&self, debug: Debug, cancelled: &CancellationToken) -> Result<String, Failure> {
+        let (id, session) = self.runs.session(debug.session.as_deref())?;
+        let answer = match &debug.command {
+            Some(command) => {
+                let answer = session.command(command, &debug.params);
+                tokio::time::timeout(self.patience, answer)
+                    .await
+                    .map_err(|_| {
+                        Failure::from("the page takes too long; it goes on with it".to_owned())
+                    })??
+            }
+            None => match debug.params.keys().next() {
+                Some(key) => return Err(format!("{key:?} needs a `command`").into()),
+                None => None,
+            },
+        };
+        let said = match answer {
+            Some(answer) => json!({ "session": id, "answer": answer }),
+            None => tokio::select! {
+                said = self.runs.settle(&id, &session, self.patience) => said?,
+                () = cancelled.cancelled() => json!({ "session": id }),
+            },
+        };
+        Ok(said.to_string())
+    }
+
+    async fn look(&self, look: Look) -> Result<String, Failure> {
+        let (id, session) = self.runs.session(look.session.as_deref())?;
+        session.touch();
+        let looked = session.control.look(look.selector, look.from).await;
+        let mut said = looked.map_err(|error| Failure::from(vec![error]))?;
+        said["session"] = id.into();
+        if let Some(next) = said["next"].as_u64() {
+            said["next"] = format!("\"from\": {next}").into();
         }
+        Ok(said.to_string())
     }
 
     fn check(&self, Check { file, bot, replace }: Check) -> Result<String, Failure> {

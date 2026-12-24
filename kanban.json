@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T18:06:04.263487092Z",
+    "saved_at": "2026-12-24T18:08:44.648650367Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -101,6 +101,30 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 33,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T17:38:40.744427298Z",
+        "description": "Spec: AGT-3, AGT-8, AGT-9\nAfter: Run bots and page through results over MCP; Show a page as a compact tree\n\nThe tools open, debug, look and close. A session starts with a bot file or only a URL. All debug commands use the names and parameters of `rado debug --json`.\n\nDone when: a test client mends a broken bot and saves it, explores a page from a URL, and idle, extra and abandoned sessions leave no Chrome behind.",
+        "due_date": null,
+        "id": "71fa6508-36c6-4b6d-bdb8-d32be6777ffa",
+        "labels": [
+          "M3",
+          "mcp",
+          "debug"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Debug sessions over MCP",
+        "updated_at": "2026-12-24T18:08:44.648546780Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.464560785Z",
@@ -144,30 +168,6 @@
         "status": "Done",
         "title": "Define the bot format and step definitions",
         "updated_at": "2026-12-24T14:00:25.064088302Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 33,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T17:38:40.744427298Z",
-        "description": "Spec: AGT-3, AGT-8, AGT-9\nAfter: Run bots and page through results over MCP; Show a page as a compact tree\n\nThe tools open, debug, look and close. A session starts with a bot file or only a URL. All debug commands use the names and parameters of `rado debug --json`.\n\nDone when: a test client mends a broken bot and saves it, explores a page from a URL, and idle, extra and abandoned sessions leave no Chrome behind.",
-        "due_date": null,
-        "id": "71fa6508-36c6-4b6d-bdb8-d32be6777ffa",
-        "labels": [
-          "M3",
-          "mcp",
-          "debug"
-        ],
-        "points": null,
-        "position": 3,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Debug sessions over MCP",
-        "updated_at": "2026-12-24T17:38:40.744427298Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

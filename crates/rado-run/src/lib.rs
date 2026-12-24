@@ -6,6 +6,7 @@ mod action;
 mod browser;
 mod capture;
 mod clean;
+mod command;
 mod condition;
 mod convert;
 mod debug;
@@ -26,6 +27,7 @@ mod trace;
 
 pub use browser::{Session, SessionOptions};
 pub use capture::{Capture, PageFiles};
+pub use command::{COMMANDS, Command, CommandError};
 pub use debug::{Breakpoint, Control, Debugger, Pause, Reason, Resume};
 pub use error::{Code, Error};
 pub use event::{Event, Outcome, StepEnd, StepStart, is_at};

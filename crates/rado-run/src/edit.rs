@@ -1,5 +1,6 @@
 //! Changing the steps of a bot during a run (DBG-4).
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -50,7 +51,8 @@ pub(crate) struct Draft {
     json: Value,
     /// Its file, and what that had in it.
     file: Option<(PathBuf, String)>,
-    changed: bool,
+    /// The steps that were replaced since it was saved.
+    changed: BTreeSet<String>,
 }
 
 impl Draft {
@@ -58,7 +60,7 @@ impl Draft {
         Self {
             json: bot.to_json(),
             file: file.map(|(path, source)| (path.to_owned(), source.to_owned())),
-            changed: false,
+            changed: BTreeSet::new(),
         }
     }
 
@@ -76,7 +78,7 @@ impl Draft {
             .ok_or_else(|| gone(id))? = step.into();
         let bot = parse(&json)?;
         self.json = json;
-        self.changed = true;
+        self.changed.insert(id.to_owned());
         Ok(bot)
     }
 
@@ -109,7 +111,16 @@ impl Draft {
     }
 
     pub fn is_changed(&self) -> bool {
-        self.changed
+        !self.changed.is_empty()
+    }
+
+    /// The steps that were replaced and not saved, by id.
+    pub fn changes(&self) -> Map<String, Value> {
+        let steps = self.changed.iter();
+        // One may be gone with another that held it.
+        steps
+            .filter_map(|id| Some((id.clone(), self.step(id).ok()?)))
+            .collect()
     }
 
     /// Writes the bot to its file. Returns whether there was something to write.
@@ -117,7 +128,7 @@ impl Draft {
         let Some((path, source)) = &mut self.file else {
             return Err(invalid("the bot did not come from a file"));
         };
-        if !self.changed {
+        if self.changed.is_empty() {
             return Ok(false);
         }
         let shown = path.display();
@@ -131,7 +142,7 @@ impl Draft {
         std::fs::write(&*path, &text)
             .map_err(|e| invalid(&format!("cannot write {shown}: {e}")))?;
         *source = text;
-        self.changed = false;
+        self.changed.clear();
         Ok(true)
     }
 

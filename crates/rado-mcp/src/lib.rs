@@ -2,6 +2,7 @@
 
 mod folder;
 mod runs;
+mod sessions;
 mod tools;
 
 use std::path::Path;
@@ -22,13 +23,16 @@ use runs::Runs;
 const INSTRUCTIONS: &str = "\
 rado scrapes web pages with bots. A bot is a JSON file with steps that run in Chrome and output rows. \
 `steps` documents the format; read it before you write a bot. `check` finds mistakes in one, and writes it to a file. \
-`run` runs one, and `results` shows its rows, or with `trace` what each step did.";
+`run` runs one, and `results` shows its rows, or with `trace` what each step did. \
+`open` starts a session with a bot, or with only a URL to explore a site. In it, `look` shows the page with selectors to use, \
+and `debug` goes step by step, tries selectors and steps, and mends the bot.";
 
 /// Serves on standard input and output until the client goes away. Agents can use the bots in
-/// `folder`. Tools answer after `patience`, even if a bot still runs then.
-pub async fn serve(folder: &Path, patience: Duration) -> Result<(), String> {
+/// `folder`. Tools answer after `patience`, even if a bot still runs then, and sessions that are
+/// not used for `idle` are closed.
+pub async fn serve(folder: &Path, patience: Duration, idle: Duration) -> Result<(), String> {
     let folder = Folder::new(folder)?;
-    let runs = Arc::new(Runs::new(folder.root()));
+    let runs = Arc::new(Runs::new(folder.root(), idle));
     let server = Server {
         folder,
         runs: runs.clone(),

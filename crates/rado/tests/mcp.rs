@@ -101,7 +101,12 @@ fn agt_3_agents_learn_the_format_and_check_bots() {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["steps", "check", "run", "results", "close"]);
+    assert_eq!(
+        names,
+        [
+            "steps", "check", "run", "results", "open", "debug", "look", "close"
+        ]
+    );
     for tool in &tools {
         assert_eq!(tool["inputSchema"]["additionalProperties"], false);
         assert!(!tool["description"].as_str().unwrap().is_empty());
@@ -515,6 +520,240 @@ mod with_chrome {
             assert!(error.contains("4 bots run already"), "{error}");
             client.call("close", json!({ "id": ids[0] })).unwrap();
             assert!(client.call("run", json!({ "file": "bot.json" })).is_ok());
+        });
+    }
+
+    const SHOP: &str = "<h1>Shop</h1><div class=item><h2>Lamp</h2><b class=cost>5</b></div>\
+        <div class=item><h2>Desk</h2><b class=cost>7</b></div>";
+
+    fn shop_bot(base: &str) -> Value {
+        json!({
+            "rado": 1, "name": "shop", "settings": { "timeout": 200 },
+            "output": { "name": { "type": "string" }, "price": { "type": "number" } },
+            "steps": [
+                { "id": "open", "do": "goto", "url": base },
+                { "id": "items", "do": "each", "at": ".item", "steps": [
+                    { "id": "card", "do": "extract", "fields": { "name": { "at": "h2" }, "price": { "at": ".price" } } },
+                    { "id": "save", "do": "emit" } ] } ],
+        })
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn agt_3_an_agent_mends_a_bot() {
+        let base = common::serve(&[("/", 200, SHOP)]).await;
+        tokio::task::block_in_place(|| {
+            let mut client = Client::new("mend");
+            let written = json!({ "bot": shop_bot(&base), "file": "shop.json" });
+            client.call("check", written).unwrap();
+            assert!(
+                client
+                    .call("debug", json!({}))
+                    .unwrap_err()
+                    .contains("no session")
+            );
+            let mut call = |tool: &str, arguments: Value| {
+                client.call(tool, arguments).map(|text| json_of(&text))
+            };
+            let opened = call("open", json!({ "file": "shop.json" })).unwrap();
+            assert_eq!(
+                (&opened["paused"]["step"], &opened["paused"]["reason"]),
+                (&json!("open"), &json!("start"))
+            );
+            let failed = call("debug", json!({ "command": "continue" })).unwrap();
+            assert_eq!(
+                (&failed["paused"]["step"], &failed["paused"]["reason"]),
+                (&json!("card"), &json!("error")),
+                "{failed}"
+            );
+            assert_eq!(failed["paused"]["position"], "items[0]");
+            assert!(
+                failed["did"][0].as_str().unwrap().contains("open (goto)"),
+                "{failed}"
+            );
+
+            // The page tells the right selector.
+            let looked = call("look", json!({})).unwrap();
+            assert_eq!(looked["tree"], "h2 \"Lamp\" `h2`\nb \"5\" `b.cost`\n");
+            let found = call("debug", json!({ "command": "find", "selector": "b.cost" })).unwrap();
+            assert_eq!(found["answer"]["matched"], 1);
+            let mut step =
+                call("debug", json!({ "command": "edit", "id": "card" })).unwrap()["answer"]
+                    .clone();
+            step["fields"]["price"]["at"] = "b.cost".into();
+            call(
+                "debug",
+                json!({ "command": "edit", "id": "card", "step": step }),
+            )
+            .unwrap();
+            let again = call("debug", json!({ "command": "retry" })).unwrap();
+            assert_eq!(again["paused"]["step"], "save", "{again}");
+            let row = call("debug", json!({ "command": "row" })).unwrap();
+            assert_eq!(row["answer"], json!({ "name": "Lamp", "price": "5" }));
+            let ended = call("debug", json!({ "command": "continue" })).unwrap();
+            assert_eq!(
+                (&ended["ended"], &ended["ok"], &ended["rows"]),
+                (&json!(true), &json!(true), &json!(2)),
+                "{ended}"
+            );
+            assert_eq!(ended["unsaved"]["card"], step);
+            // It can still be saved after the end.
+            let saved = call("debug", json!({ "command": "save" })).unwrap();
+            assert_eq!(saved["answer"], json!({ "saved": true }));
+            assert!(
+                call("debug", json!({ "command": "row" }))
+                    .unwrap_err()
+                    .contains("has ended")
+            );
+            assert_eq!(
+                call("results", json!({})).unwrap()["page"][1]["name"],
+                "Desk"
+            );
+            let ran = call("run", json!({ "file": "shop.json" })).unwrap();
+            assert_eq!((&ran["ok"], &ran["rows"]), (&json!(true), &json!(2)));
+
+            // Mistakes are told.
+            for (wrong, expected) in [
+                (json!({ "command": "fly" }), "no command"),
+                (json!({ "command": "to" }), "needs"),
+                (json!({ "command": "to", "ids": "x" }), "no parameter"),
+                (json!({ "id": "x" }), "needs a `command`"),
+                (json!({ "session": "x", "command": "row" }), "no session"),
+            ] {
+                let error = call("debug", wrong).unwrap_err();
+                assert!(error.contains(expected), "{error}");
+            }
+            assert!(call("open", json!({})).is_err());
+            assert!(call("open", json!({ "file": "../shop.json" })).is_err());
+        });
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn agt_3_an_agent_explores_a_page() {
+        let base = common::serve(&[("/", 200, SHOP), ("/slow", 200, "<h1>Slow</h1>")]).await;
+        tokio::task::block_in_place(|| {
+            let mut client = Client::new("explore");
+            let mut call = |tool: &str, arguments: Value| {
+                client.call(tool, arguments).map(|text| json_of(&text))
+            };
+            let opened = call("open", json!({ "url": base })).unwrap();
+            assert_eq!(opened["paused"]["step"], "here", "{opened}");
+            let tree = call("look", json!({})).unwrap()["tree"].clone();
+            assert!(
+                tree.as_str().unwrap().contains("2 × div `div.item`"),
+                "{tree}"
+            );
+            let part = call("look", json!({ "selector": ".item" })).unwrap();
+            assert_eq!(part["matched"], 2);
+            // It can go on to other pages.
+            let step = json!({ "do": "goto", "url": format!("{base}/slow") });
+            let went = call("debug", json!({ "command": "run", "step": step }));
+            assert_eq!(went.unwrap()["answer"]["step"], "run");
+            let tree = call("look", json!({})).unwrap()["tree"].clone();
+            assert_eq!(tree, "h1 \"Slow\" `h1`\n");
+            let closed = call("close", json!({ "id": opened["session"] })).unwrap();
+            assert_eq!(closed["interrupted"], true);
+
+            // Pages that cannot be opened, and files.
+            let failed = call("open", json!({ "url": "http://127.0.0.1:1/" })).unwrap();
+            assert_eq!(failed["paused"]["reason"], "error", "{failed}");
+            let file = call("open", json!({ "url": "file:///etc/hostname" })).unwrap();
+            assert!(
+                file.to_string().contains("file: URLs are not opened"),
+                "{file}"
+            );
+            assert!(
+                call("debug", json!({ "command": "row" }))
+                    .unwrap_err()
+                    .contains("give the `session`")
+            );
+        });
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn agt_8_a_session_can_be_waited_for_and_paused() {
+        let base = common::serve(&[("/", 200, SHOP)]).await;
+        tokio::task::block_in_place(|| {
+            let mut client = Client::with("wait", &["--wait", "2"]);
+            let steps = json!([
+                { "id": "open", "do": "goto", "url": base },
+                { "id": "long", "do": "wait", "ms": 5000 },
+                { "id": "next", "do": "wait", "ms": 1 },
+                { "id": "last", "do": "wait", "ms": 1 } ]);
+            let bot = json!({ "rado": 1, "name": "long", "steps": steps });
+            client
+                .call("check", json!({ "bot": bot, "file": "long.json" }))
+                .unwrap();
+            let mut said = client.call("open", json!({ "file": "long.json" })).unwrap();
+            // Chrome may take longer to start than it waits.
+            while json_of(&said).get("paused").is_none() {
+                assert_eq!(json_of(&said)["running"], true, "{said}");
+                said = client.call("debug", json!({})).unwrap();
+            }
+            let since = Instant::now();
+            let mut said = client
+                .call("debug", json!({ "command": "to", "id": "next" }))
+                .unwrap();
+            assert_eq!(json_of(&said)["running"], true, "{said}");
+            assert!(
+                client
+                    .call("look", json!({}))
+                    .unwrap_err()
+                    .contains("is running")
+            );
+            while json_of(&said).get("paused").is_none() {
+                assert!(since.elapsed() < Duration::from_secs(20), "{said}");
+                said = client.call("debug", json!({})).unwrap();
+            }
+            assert_eq!(json_of(&said)["paused"]["step"], "next");
+            let stopped = json_of(&client.call("debug", json!({ "command": "stop" })).unwrap());
+            assert_eq!(stopped["ended"], true, "{stopped}");
+        });
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn agt_9_sessions_do_not_stay_open() {
+        let base = common::serve(&[("/", 200, SHOP)]).await;
+        tokio::task::block_in_place(|| {
+            // One that is not used, with an edit.
+            let mut client = Client::with("idle", &["--idle", "3"]);
+            let written = json!({ "bot": shop_bot(&base), "file": "shop.json" });
+            client.call("check", written).unwrap();
+            let opened = json_of(&client.call("open", json!({ "file": "shop.json" })).unwrap());
+            let step = json!({ "do": "emit", "note": "x" });
+            let edit = json!({ "command": "edit", "id": "save", "step": step });
+            client.call("debug", edit).unwrap();
+            #[cfg(unix)]
+            assert!(has_chrome(&client));
+            let since = Instant::now();
+            loop {
+                std::thread::sleep(Duration::from_millis(200));
+                let results = json_of(&client.call("results", json!({})).unwrap());
+                if let Some(closed) = results["closed"].as_str() {
+                    assert!(closed.contains("not used"), "{closed}");
+                    break;
+                }
+                assert!(since.elapsed() < Duration::from_secs(15), "{results}");
+            }
+            #[cfg(unix)]
+            assert!(!has_chrome(&client));
+            let closed = json_of(
+                &client
+                    .call("close", json!({ "id": opened["session"] }))
+                    .unwrap(),
+            );
+            assert_eq!(closed["unsaved"]["save"]["note"], "x", "{closed}");
+
+            // Too many, and those that are left when the client goes away.
+            let mut client = Client::new("left");
+            for _ in 0..4 {
+                client.call("open", json!({ "url": base })).unwrap();
+            }
+            let error = client.call("open", json!({ "url": base })).unwrap_err();
+            assert!(error.contains("4 bots run already"), "{error}");
+            client.stdin = None;
+            assert!(client.child.wait().unwrap().success());
+            #[cfg(unix)]
+            assert!(!has_chrome(&client));
         });
     }
 }

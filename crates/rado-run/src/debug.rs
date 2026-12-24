@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use rado_bot::selector::Query;
 use rado_bot::{Action, Bot, Selector, Step};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tokio::sync::{Notify, oneshot};
 use tokio::time::{Instant, timeout};
 
@@ -447,6 +447,11 @@ impl Control {
     /// Whether there are edits that were not saved.
     pub fn has_edits(&self) -> bool {
         self.0.0.state().draft.is_changed()
+    }
+
+    /// The steps with edits that were not saved, by id.
+    pub fn edits(&self) -> Map<String, Value> {
+        self.0.0.state().draft.changes()
     }
 
     /// Writes the edited bot to its file, unless that has changed since it was read. Returns
