@@ -237,6 +237,10 @@ When an action such as `click` or `press` makes the page open another, the step 
   Lists are cleaned item by item, and null stays null. `round`, `floor` and `ceil` give a number, and `date` gives ISO 8601. A
   `match` that finds nothing is an error, or null if the field is `optional`. `cut_before` and `cut_after` change nothing when
   the text is not there. `strip_html` also decodes entities such as `&amp;`.
+- **STP-10 (M4)** `clean` also has `{ "number": mark }`, where the mark is what stands before the decimals: `{ "number": "," }` reads
+  `1.136,75 €` as 1136.75, and `{ "number": "." }` reads `$1,136.75` as the same. It takes the first number in the text, with its
+  minus sign. Points, commas, spaces and apostrophes between digits that are not the mark only group them. A text without
+  a number is an error, or null if the field is `optional`.
 - **STP-5 (M1)** Conditions, for `if` and `wait`: `exists`, `missing`, `equals`, `matches`, `js`, combined with `all`, `any`, `not`.
   A condition is an object with one key: `{ "exists": selector }`, `{ "missing": selector }`, `{ "equals": [a, b] }`,
   `{ "matches": [text, regex] }`, `{ "js": code }`, `{ "all": [conditions] }`, `{ "any": [conditions] }`, `{ "not": condition }`.
@@ -423,6 +427,11 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 - **DBG-7 (M2)** When standard input closes, the run and its browser end. Commands that are piped in without `--json` are
   taken one after the other, each once the bot is paused, and the run ends when it pauses after the last.
 
+- **DBG-8 (M4)** A paused run can be given a whole new version of its bot, in which steps were added, moved or removed. It stays paused at
+  the step with the same id, and goes on with what follows that in the new version. Loops around it keep their
+  elements and position. If the step is gone, or is in other loops now, the run says that it must start again. Starting again keeps the
+  browser window, with its cookies.
+
 ## 7. Agents
 
 - **AGT-1 (M1)** Every command that prints for people also accepts `--json`, with errors in the ERR-1 form.
@@ -461,14 +470,33 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 
 ## 8. Editor
 
-- **EDT-1 (M4)** `rado edit bot.json` serves a local web page and opens a visible Chrome window for the site being scraped.
-- **EDT-2 (M4)** The JSON file is the only source of truth. The editor saves in `rado fmt` form and picks up changes made
-  elsewhere, so a person and an agent can work on one bot. It never overwrites an outside change silently.
-- **EDT-3 (M4)** Steps appear as a nested list beside a form for the selected step. Forms are generated from ARC-2 definitions.
-- **EDT-4 (M4)** Clicking an element in Chrome offers fitting actions: extract, click, fill, loop over similar elements, paginate.
-- **EDT-5 (M4)** "Extract table or list" builds the loop, `extract` and `emit` from one example element.
-- **EDT-6 (M4)** Suggested selectors favour stable attributes and text over position, and show their match count live.
-- **EDT-7 (M4)** Everything in DBG-1 to DBG-4 has a control, and a finished run can be browsed as a timeline.
+The editor is two windows: a web page with the bot, in the person's own browser, and the Chrome window that the bot runs in.
+
+- **EDT-1 (M4)** `rado edit bot.json` serves the editor on this computer, opens it in the default browser, and opens a visible Chrome window
+  for the site being scraped. It prints the editor's address too; `--no-open` does only that. A file that does not exist is started as a new bot, after
+  asking for its name and first URL. The command ends with Ctrl-C, or a minute after the editor's last tab is closed.
+- **EDT-2 (M4)** The JSON file is the only source of truth, so a person and an agent can work on one bot.
+  - Each change that leaves the bot valid is saved at once, in `rado fmt` form. One that does not is kept in the form and marked, and
+    nothing is written until it is mended. Changes can be undone and redone.
+  - A change made elsewhere shows in the editor within a second. If the file and an unfinished change in the
+    editor touch the same step, both are shown and the person chooses. An outside change is never overwritten silently.
+- **EDT-3 (M4)** Steps appear as a nested list beside a form for the selected step. Forms are generated from ARC-2 definitions, with their help
+  and defaults, so a new step type needs no work in the editor. Steps can be added, moved into and out of others, copied, renamed and deleted. Renaming
+  changes the references to a step too. A step can be edited as JSON instead.
+- **EDT-4 (M4)** With picking on, moving over the page in Chrome outlines elements, and clicking one does nothing on the site: the editor
+  shows it, and offers fitting actions: extract, click, fill, loop over similar elements, paginate. The new step goes after the
+  one where the run is paused, and runs at once if the person wants. Iframes and open shadow roots work too. Outlines never change the document.
+- **EDT-5 (M4)** "Extract table or list" builds the loop, `extract` and `emit` from one example element. It proposes a field for each text, link and image
+  in the element, with a name, type and the first values, to keep, rename or drop.
+- **EDT-6 (M4)** Suggested selectors favour stable attributes and text over position, and are those of `look` (AGT-4). Several are offered, best first. A
+  selector shows its match count live as it is typed, and outlines what it matches.
+- **EDT-7 (M4)** Everything in DBG-1 to DBG-4 has a control, and breakpoints are set in the list of steps. A finished run can be browsed as a timeline:
+  each step with what it did, its error, and the page as it was (TRC-3).
+- **EDT-8 (M4)** Inputs, output fields and settings have forms too. Values for a run are typed in the editor; a secret one is kept in
+  memory only, and is never shown again nor written anywhere (SAF-1).
+- **EDT-9 (M4)** The rows show as a table while the bot runs, up to the last 1,000. Selecting a value shows the step and selector that it came from (TRC-4).
+- **EDT-10 (M4)** The editor is part of the `rado` command: plain HTML, CSS and JavaScript, with no build step, no outside
+  requests and no framework. All of it can be used with the keyboard. It is quick with a bot of 300 steps: a change shows within 100 ms.
 
 ## 9. Safety
 
@@ -488,7 +516,12 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   The trace says that one was left out (`noScreenshot`). The copy of the bot needs no masking, since it cannot hold a secret.
 - **SAF-2 (M1)** Bot JavaScript runs only in the page. Bots cannot run programs, or read or write files outside the run's folder.
 - **SAF-3 (M1)** `goto` and `visit` open only `http` and `https`, unless `--allow-file` is given.
-- **SAF-4 (M4)** The editor listens on the local machine only, and requires a per-session token.
+- **SAF-4 (M4)** The editor listens on the local machine only, and requires a per-session token. In full:
+  - It listens on 127.0.0.1 at a free port. The token is random, and is in the address that is opened, after the `#`, which browsers send to nobody.
+  - Every request must have the token, and one with another `Host` or `Origin` than the editor's is refused. So neither the site being
+    scraped nor another one can use the editor.
+  - Text from web pages is only ever shown as text. A content security policy forbids scripts that are not the editor's own.
+  - It reads and writes only the bot it was started with, and the runs of that folder.
 - **SAF-5 (M1)** Each run uses a fresh, temporary browser profile unless `--profile` or `--connect` is given.
 - **SAF-6 (M1)** Chrome runs with its sandbox on, since bots open arbitrary websites. `RADO_CHROMIUM_SANDBOX=0` turns it
   off for machines that cannot start it, such as some containers and CI. (agito has it off by default.)
@@ -500,7 +533,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 | **M1 Runner** | Driver, format, validation, M1 steps, `run` `check` `fmt` `schema` `steps` | The section 2 bot runs, and dexi's demo robots for table, list/detail, pagination, load more, infinite scroll and form are rebuilt and pass against local copies |
 | **M2 Debugging** | Traces, `trace`, `debug` | A bot with a broken selector is diagnosed from the trace alone and fixed in a debug session without a restart |
 | **M3 Agents** | MCP server | An agent builds a working list/detail bot for an unfamiliar site using only rado's tools |
-| **M4 Editor** | Editor | A person builds the same bot without writing JSON |
+| **M4 Editor** | Editor, reading numbers in one step | A person builds the list/detail bot of M3 without writing JSON |
 | **M5 Breadth** | Remaining steps, parallel runs | Every "M5" row in appendix A works |
 | **M6 Pipes** | Section 11 | To be specified |
 
@@ -523,13 +556,14 @@ Decided 2026-12-24:
 | Q1 | Bots are nested steps, not a flat list with pointers. An editor may still draw a graph from them |
 | Q2 | Copy agito's code. agito will no longer be maintained, so there are no fixes to port between the two |
 | Q6 | Agents (M3) come before the editor (M4) |
+| Q3 | The site is shown in a real Chrome window beside the editor, not streamed into it. Logging in works normally (EDT-1) |
+| Q4 | The editor is plain HTML, CSS and JavaScript (EDT-10), served with `axum`. `cargo install rado` stays all there is to install |
+| Q8 | The editor saves at once, with undo (EDT-2), so an agent always sees the same bot as the person |
 
 Open:
 
 | | Question | Proposed answer |
 |---|---|---|
-| Q3 | Live page in the editor: a real Chrome window, or streamed into the editor? | Real window: simpler, and logging in works normally |
-| Q4 | What is the editor UI built with? | Decide at M4 |
 | Q5 | Import dexi robots? | Not planned. A one-way converter is possible, since the steps map closely |
 | Q7 | Respect `robots.txt`? | Warn by default when a page is disallowed, with a setting to enforce it |
 
