@@ -4,13 +4,13 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use rado_run::history::describe;
+use rado_run::history::{self, describe};
 use rado_run::{CommandError, Control, Event};
 use serde_json::{Map, Value, json};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-use crate::runs::fit;
+use crate::runs::{FEW, ROWS, fit};
 use crate::tools::Failure;
 
 /// How many of the steps that ended are told.
@@ -61,14 +61,15 @@ impl Session {
                     "url": pause.url,
                 });
                 if let Some(error) = pause.error {
-                    told.place["error"] = error.to_json();
+                    told.place["error"] = fit(error.to_json(), FEW);
                 }
                 drop(told);
                 self.touch();
                 self.pauses.send_modify(|pauses| *pauses += 1);
             }
             Event::Ended(end) => {
-                told.steps.push_back(describe(&end.to_json()));
+                told.steps
+                    .push_back(history::fit(&describe(&end.to_json())));
                 if told.steps.len() > STEPS {
                     told.steps.pop_front();
                     told.left_out += 1;
@@ -126,9 +127,9 @@ impl Session {
             "run" => {
                 // The answer tells of it.
                 self.told.lock().unwrap().steps.clear();
-                return Ok(Some(fit(answer)));
+                return Ok(Some(fit(answer, ROWS)));
             }
-            _ => return Ok(Some(fit(answer))),
+            _ => return Ok(Some(fit(answer, ROWS))),
         }
         *self.expected.lock().unwrap() = pauses + 1;
         Ok(None)
@@ -154,7 +155,7 @@ impl Session {
             said["did"] = steps.into();
         }
         if let Some(row) = told.row.take() {
-            said["last_row"] = fit(row);
+            said["last_row"] = fit(row, FEW);
         }
         let is_there = *self.pauses.borrow() >= *self.expected.lock().unwrap();
         if is_there && self.control.is_paused() {
@@ -167,7 +168,7 @@ impl Session {
     pub fn add_edits(&self, said: &mut Value) {
         let edits = self.control.edits();
         if !edits.is_empty() {
-            said["unsaved"] = fit(edits.into());
+            said["unsaved"] = fit(edits.into(), FEW);
             said["save"] = "`debug` with the command `save` still writes these steps".into();
         }
     }

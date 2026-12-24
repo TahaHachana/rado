@@ -14,6 +14,7 @@ use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::Server;
+use crate::marks;
 use crate::runs::{Job, Part};
 
 /// The step that a session without a bot is paused before.
@@ -257,8 +258,14 @@ impl Server {
         arguments: Value,
         cancelled: &CancellationToken,
     ) -> Result<CallToolResult, ErrorData> {
+        if name == "steps"
+            && let Ok(docs) = read(arguments.clone()).and_then(steps)
+        {
+            // All of it is rado's own.
+            return Ok(CallToolResult::success(vec![ContentBlock::text(docs)]));
+        }
         let done = match name {
-            "steps" => read(arguments).and_then(steps),
+            "steps" => read(arguments).and_then(steps).map(Value::from),
             "check" => read(arguments).and_then(|arguments| self.check(arguments)),
             "run" => match read(arguments) {
                 Ok(arguments) => self.run(arguments, cancelled).await,
@@ -289,17 +296,19 @@ impl Server {
                 return Err(ErrorData::invalid_params(message, None));
             }
         };
-        let text = |text: String| vec![ContentBlock::text(text)];
+        let text = |answer: Value| {
+            let texts = marks::texts(answer).into_iter();
+            texts.map(ContentBlock::text).collect::<Vec<_>>()
+        };
         Ok(match done {
             Ok(answer) => CallToolResult::success(text(answer)),
             Err(Failure(errors)) => {
-                let errors = json!({ "ok": false, "errors": errors });
-                CallToolResult::error(text(errors.to_string()))
+                CallToolResult::error(text(json!({ "ok": false, "errors": errors })))
             }
         })
     }
 
-    async fn run(&self, run: Run, cancelled: &CancellationToken) -> Result<String, Failure> {
+    async fn run(&self, run: Run, cancelled: &CancellationToken) -> Result<Value, Failure> {
         let id = self.runs.start(Job {
             source: self.folder.read(&run.file)?,
             file: Some(self.folder.existing(&run.file)?),
@@ -314,14 +323,14 @@ impl Server {
                 self.runs.stop(&id).await;
             }
         }
-        Ok(self.runs.summary(&id)?.to_string())
+        self.runs.summary(&id)
     }
 
     async fn results(
         &self,
         results: Results,
         cancelled: &CancellationToken,
-    ) -> Result<String, Failure> {
+    ) -> Result<Value, Failure> {
         let id = self.runs.id(results.run.as_deref())?;
         if results.wait {
             tokio::select! {
@@ -343,15 +352,15 @@ impl Server {
             event: results.event,
             from: results.from,
         };
-        Ok(self.runs.results(&id, &part)?.to_string())
+        self.runs.results(&id, &part)
     }
 
-    async fn close(&self, id: &str) -> Result<String, Failure> {
+    async fn close(&self, id: &str) -> Result<Value, Failure> {
         let id = self.runs.id(Some(id))?;
-        Ok(self.runs.close(&id).await?.to_string())
+        self.runs.close(&id).await
     }
 
-    async fn open(&self, open: Open, cancelled: &CancellationToken) -> Result<String, Failure> {
+    async fn open(&self, open: Open, cancelled: &CancellationToken) -> Result<Value, Failure> {
         let (source, file) = match (&open.file, &open.url) {
             (Some(file), None) => (self.folder.read(file)?, Some(self.folder.existing(file)?)),
             (None, Some(url)) => {
@@ -388,10 +397,10 @@ impl Server {
             said = opened => said,
             () = cancelled.cancelled() => self.runs.close(&id).await,
         };
-        Ok(said?.to_string())
+        said
     }
 
-    async fn debug(&self, debug: Debug, cancelled: &CancellationToken) -> Result<String, Failure> {
+    async fn debug(&self, debug: Debug, cancelled: &CancellationToken) -> Result<Value, Failure> {
         let (id, session) = self.runs.session(debug.session.as_deref())?;
         let answer = match &debug.command {
             Some(command) => {
@@ -414,10 +423,10 @@ impl Server {
                 () = cancelled.cancelled() => json!({ "session": id }),
             },
         };
-        Ok(said.to_string())
+        Ok(said)
     }
 
-    async fn look(&self, look: Look) -> Result<String, Failure> {
+    async fn look(&self, look: Look) -> Result<Value, Failure> {
         let (id, session) = self.runs.session(look.session.as_deref())?;
         session.touch();
         let looked = session.control.look(look.selector, look.from).await;
@@ -426,10 +435,10 @@ impl Server {
         if let Some(next) = said["next"].as_u64() {
             said["next"] = format!("\"from\": {next}").into();
         }
-        Ok(said.to_string())
+        Ok(said)
     }
 
-    fn check(&self, Check { file, bot, replace }: Check) -> Result<String, Failure> {
+    fn check(&self, Check { file, bot, replace }: Check) -> Result<Value, Failure> {
         let source = match (&bot, &file) {
             (Some(bot), _) => bot.to_string(),
             (None, Some(file)) => self.folder.read(file)?,
@@ -440,9 +449,9 @@ impl Server {
                 return match (bot, file) {
                     (Some(_), Some(file)) => {
                         self.folder.write(&file, &checked.to_text(), replace)?;
-                        Ok(json!({ "ok": true, "written": file }).to_string())
+                        Ok(json!({ "ok": true, "written": file }))
                     }
-                    _ => Ok(json!({ "ok": true }).to_string()),
+                    _ => Ok(json!({ "ok": true })),
                 };
             }
             Err(problems) => problems,

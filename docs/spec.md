@@ -450,7 +450,8 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
     entered; an iframe is shown with `iframe >> body`. Hidden elements are left out, and counted.
 - **AGT-5 (M3)** Tool results are small by default and say how to get more. Rows, events and `look` stop at about 8,000 characters, with
   what to ask for next.
-- **AGT-6 (M3)** Text from web pages is marked as untrusted content in tool results. It is kept apart from what rado says itself, also in errors.
+- **AGT-6 (M3)** Text from web pages is marked as untrusted content in tool results. It is kept apart from what rado says itself, also in errors: in a text of its own, between marks
+  that are other ones each time, so no page can end them. Whatever is not known to be from rado, the bot or the agent counts as page text.
 - **AGT-7 (M3)** The server reads and writes bot files only in the folder it was started in, or the one of `--dir`. `file:` URLs are never
   opened. Secret inputs come from the environment only (SAF-1): a tool that is given one refuses, and names the variable.
 - **AGT-8 (M3)** A tool answers within 30 seconds. If a bot still runs then, the answer says so, and `results` with `wait`, or `debug` without a command, goes on waiting. `--wait` sets another time than 25 seconds. Cancelling a call to

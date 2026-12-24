@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T18:08:44.648650367Z",
+    "saved_at": "2026-12-24T18:16:56.489114523Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -148,6 +148,30 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 34,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T17:38:40.753523490Z",
+        "description": "Spec: AGT-6\nAfter: Debug sessions over MCP\n\nText from pages is kept apart from what rado says itself, in the results of all tools and in errors.\n\nDone when: a page with instructions for agents in its text, attributes, URL, title and console is run, looked at and debugged, and all of it is only ever inside the marked parts, also when it contains the marks.",
+        "due_date": null,
+        "id": "049676f1-b394-41cb-acdf-4221ee1dd673",
+        "labels": [
+          "M3",
+          "mcp",
+          "security"
+        ],
+        "points": null,
+        "position": 2,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Mark page text as untrusted",
+        "updated_at": "2026-12-24T18:16:56.488889554Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 4,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:00:25.064088347Z",
@@ -192,30 +216,6 @@
         "status": "Done",
         "title": "Validate bots: rado check",
         "updated_at": "2026-12-24T14:04:27.190069912Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 34,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T17:38:40.753523490Z",
-        "description": "Spec: AGT-6\nAfter: Debug sessions over MCP\n\nText from pages is kept apart from what rado says itself, in the results of all tools and in errors.\n\nDone when: a page with instructions for agents in its text, attributes, URL, title and console is run, looked at and debugged, and all of it is only ever inside the marked parts, also when it contains the marks.",
-        "due_date": null,
-        "id": "049676f1-b394-41cb-acdf-4221ee1dd673",
-        "labels": [
-          "M3",
-          "mcp",
-          "security"
-        ],
-        "points": null,
-        "position": 4,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Mark page text as untrusted",
-        "updated_at": "2026-12-24T17:38:40.753523490Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

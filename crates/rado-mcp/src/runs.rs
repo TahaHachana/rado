@@ -23,7 +23,9 @@ const AT_ONCE: usize = 4;
 /// How many runs of a bot are kept.
 const KEEP: usize = 20;
 /// How much of a result is for rows, of the 8,000 characters that there are at most (AGT-5).
-const ROWS: usize = 6000;
+pub const ROWS: usize = 6000;
+/// How much of one that tells of several things is for each of them.
+pub const FEW: usize = 2000;
 /// How many rows are shown right after a run.
 const FIRST: usize = 5;
 /// How long texts in a row that is too long for a result can be.
@@ -267,7 +269,7 @@ impl Runs {
         let run = History::read(self.folder.join(rado_run::RUNS).join(id))?;
         let mut said = self.about(id, &run);
         let rows = run.rows(1);
-        let (shown, _) = page(&rows[..rows.len().min(FIRST)]);
+        let (shown, _) = page(&rows[..rows.len().min(FIRST)], FEW);
         if shown.len() < rows.len() {
             said["next"] = format!("`results` with \"from\": {}", shown.len() + 1).into();
         }
@@ -293,7 +295,7 @@ impl Runs {
             "error",
         ] {
             if let Some(value) = summary.get(key) {
-                said[key] = value.clone();
+                said[key] = fit(value.clone(), FEW);
             }
         }
         if summary.get("ok").is_none() {
@@ -320,7 +322,7 @@ impl Runs {
             None if part.trace => run.tree(&part.filter)?,
             None => {
                 let rows = run.rows(from);
-                let (shown, shortened) = page(&rows);
+                let (shown, shortened) = page(&rows, ROWS);
                 if shown.len() < rows.len() {
                     said["next"] = format!("\"from\": {}", from + shown.len()).into();
                 }
@@ -349,19 +351,19 @@ impl Runs {
 
 /// The first of `rows` that fit in a result, and whether something in them was cut. There is
 /// always one, if there are any.
-fn page(rows: &[Value]) -> (Vec<Value>, bool) {
+fn page(rows: &[Value], limit: usize) -> (Vec<Value>, bool) {
     let mut length = 0;
     let fit = rows.iter().take_while(|row| {
         length += row.to_string().len() + 1;
-        length <= ROWS
+        length <= limit
     });
     let shown: Vec<_> = fit.cloned().collect();
     match (shown.is_empty(), rows.first()) {
         (true, Some(first)) => {
             let mut first = first.clone();
             shorten(&mut first);
-            if first.to_string().len() > ROWS {
-                first = cut(&first.to_string(), ROWS).into();
+            if first.to_string().len() > limit {
+                first = cut(&first.to_string(), limit).into();
             }
             (vec![first], true)
         }
@@ -370,11 +372,11 @@ fn page(rows: &[Value]) -> (Vec<Value>, bool) {
 }
 
 /// `value`, with long texts cut if it would not fit in a result.
-pub fn fit(mut value: Value) -> Value {
-    if value.to_string().len() > ROWS {
+pub fn fit(mut value: Value, limit: usize) -> Value {
+    if value.to_string().len() > limit {
         shorten(&mut value);
-        if value.to_string().len() > ROWS {
-            return cut(&value.to_string(), ROWS).into();
+        if value.to_string().len() > limit {
+            return cut(&value.to_string(), limit).into();
         }
     }
     value
@@ -547,22 +549,22 @@ mod tests {
         let mut from = 0;
         let mut pages = 0;
         while from < rows.len() {
-            let (shown, shortened) = page(&rows[from..]);
+            let (shown, shortened) = page(&rows[from..], ROWS);
             assert!(!shortened && Value::from(shown.clone()).to_string().len() <= ROWS + 2);
             assert_eq!(shown[..], rows[from..from + shown.len()]);
             from += shown.len();
             pages += 1;
         }
         assert!((15..25).contains(&pages), "{pages}");
-        assert_eq!(page(&[]), (vec![], false));
+        assert_eq!(page(&[], ROWS), (vec![], false));
 
         let long = [json!({ "a": "é".repeat(9000), "b": 1 }), json!({})];
-        let (shown, shortened) = page(&long);
+        let (shown, shortened) = page(&long, ROWS);
         assert!(shortened && shown.len() == 1);
         assert_eq!(shown[0]["b"], 1);
         assert!(shown[0]["a"].as_str().unwrap().ends_with("é..."));
         let many = [json!({ "a": vec!["text"; 5000] })];
-        let (shown, _) = page(&many);
+        let (shown, _) = page(&many, ROWS);
         assert!(shown[0].to_string().len() < 8000);
     }
 }
