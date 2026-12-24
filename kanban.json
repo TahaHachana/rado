@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T13:14:43.285897290Z",
+    "saved_at": "2026-12-24T13:27:03.097640578Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -56,7 +56,7 @@
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 2,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
         "created_at": "2026-12-24T13:11:28.547494151Z",
         "description": "Spec: ARC-4, ARC-6\nAfter: Set up the workspace and CI\n\nCopy agito-protocol, its protocol JSON files and the xtask generator, from agito commit 3992845aa5cfef1b20d3f8ee4311ed715e40ad01. Generate only the domains rado uses. Keep agito's MIT notice and record the commit.\n\nDone when: regenerating gives no diff, CI checks that, and the round-trip test passes.",
@@ -72,9 +72,9 @@
         "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "Todo",
+        "status": "InProgress",
         "title": "Copy the CDP types and their generator from agito",
-        "updated_at": "2026-12-24T13:11:28.547494151Z"
+        "updated_at": "2026-12-24T13:27:03.097494217Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
