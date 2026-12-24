@@ -1,5 +1,6 @@
 //! The `rado` command.
 
+mod debug;
 mod file;
 mod output;
 mod run;
@@ -23,6 +24,8 @@ struct Cli {
 enum Command {
     /// Run a bot.
     Run(run::Args),
+    /// Run a bot step by step, look around in it and mend it.
+    Debug(debug::Args),
     /// Show what happened in a run.
     Trace(trace::Args),
     /// Report everything wrong with a bot, without running it.
@@ -47,6 +50,7 @@ const INVALID: u8 = 2;
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Run(args) => run::run(args),
+        Command::Debug(args) => debug::run(args),
         Command::Trace(args) => Ok(trace::run(&args)),
         Command::Check(bot) => check(&bot),
         Command::Fmt { bot, check } => fmt(&bot, check),

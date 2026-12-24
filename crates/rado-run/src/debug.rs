@@ -376,6 +376,11 @@ impl Control {
         self.0.0.state().at_errors = yes;
     }
 
+    /// Whether it pauses at all errors.
+    pub fn breaks_at_errors(&self) -> bool {
+        self.0.0.state().at_errors
+    }
+
     /// The fields of the row so far.
     pub async fn row(&self) -> Result<Value, Error> {
         self.ask(Ask::Row).await
@@ -423,6 +428,16 @@ impl Control {
         state.learn(&bot);
         state.latest = Some(self.0.0.versions.add(bot));
         Ok(())
+    }
+
+    /// The step `id` as JSON, with its edits.
+    pub fn step(&self, id: &str) -> Result<Value, Error> {
+        self.0.0.state().draft.step(id)
+    }
+
+    /// Whether there are edits that were not saved.
+    pub fn has_edits(&self) -> bool {
+        self.0.0.state().draft.is_changed()
     }
 
     /// Writes the edited bot to its file, unless that has changed since it was read. Returns

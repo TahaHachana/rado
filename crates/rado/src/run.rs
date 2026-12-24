@@ -23,31 +23,38 @@ const INTERRUPTED: u8 = 130;
 #[derive(clap::Args)]
 pub struct Args {
     #[command(flatten)]
-    bot: file::Args,
-    /// An input of the bot. Lists and objects are given as JSON.
-    #[arg(long, value_name = "NAME=VALUE", value_parser = name_and_value)]
-    input: Vec<(String, String)>,
-    /// A JSON file with an object of inputs. Those given with --input win.
-    #[arg(long, value_name = "FILE")]
-    inputs: Option<PathBuf>,
+    common: Common,
     /// Write rows to a .jsonl, .json or .csv file, replacing it, and not to standard output.
     #[arg(long, value_name = "FILE")]
     out: Option<PathBuf>,
     /// Show the browser.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "connect")]
     headed: bool,
-    /// Join a running browser, such as http://127.0.0.1:9222, and share its logins.
-    #[arg(long, value_name = "URL", conflicts_with_all = ["headed", "profile"])]
-    connect: Option<String>,
-    /// Use this Chrome profile directory, and keep its logins.
-    #[arg(long, value_name = "DIR")]
-    profile: Option<PathBuf>,
     /// Stop after this many rows.
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u64).range(1..))]
     max_rows: Option<u64>,
     /// Fail if any step failed, even if its onError let the run go on.
     #[arg(long)]
     strict: bool,
+}
+
+/// What `rado run` and `rado debug` have in common.
+#[derive(clap::Args)]
+pub struct Common {
+    #[command(flatten)]
+    pub bot: file::Args,
+    /// An input of the bot. Lists and objects are given as JSON.
+    #[arg(long, value_name = "NAME=VALUE", value_parser = name_and_value)]
+    input: Vec<(String, String)>,
+    /// A JSON file with an object of inputs. Those given with --input win.
+    #[arg(long, value_name = "FILE")]
+    inputs: Option<PathBuf>,
+    /// Join a running browser, such as http://127.0.0.1:9222, and share its logins.
+    #[arg(long, value_name = "URL", conflicts_with = "profile")]
+    connect: Option<String>,
+    /// Use this Chrome profile directory, and keep its logins.
+    #[arg(long, value_name = "DIR")]
+    profile: Option<PathBuf>,
     /// What to keep of the run in .rado/runs: off; basic, for all events, and the page at errors;
     /// or full, for the page after every step.
     #[arg(long, value_name = "LEVEL", default_value = "basic")]
@@ -74,31 +81,67 @@ fn name_and_value(text: &str) -> Result<(String, String), String> {
 
 pub fn run(mut args: Args) -> Result<ExitCode, ExitCode> {
     // Standard output is for rows.
-    args.bot.errors_to_stderr = true;
-    let invalid = |message: String| args.bot.fail("invalid_arguments", &message);
-
-    let (bot, source) = args.bot.read()?;
-    let inputs = args.inputs(&bot).map_err(invalid)?;
-    let plan = Plan::new(&bot, &inputs).map_err(|errors| {
-        let json: Vec<_> = errors.iter().map(Error::to_json).collect();
-        args.bot.print_errors(&json, || {
-            for error in &errors {
-                eprintln!("error: {error}");
-            }
-        });
-        ExitCode::from(crate::INVALID)
-    })?;
-    let mut output = args.output(&bot).map_err(invalid)?;
-
-    let runtime = tokio::runtime::Runtime::new()
-        .map_err(|e| invalid(format!("cannot start the runtime: {e}")))?;
-    let code = runtime.block_on(execute(&args, &plan, &source, &mut output));
-    // Nothing that is left is worth waiting for.
-    runtime.shutdown_background();
-    Ok(ExitCode::from(code))
+    args.common.bot.errors_to_stderr = true;
+    let (bot, source) = args.common.bot.read()?;
+    let plan = args.common.plan(&bot)?;
+    let output = args.output(&bot);
+    let mut output = output.map_err(|message| args.common.invalid(&message))?;
+    args.common
+        .block_on(execute(&args, &plan, &source, &mut output))
 }
 
-impl Args {
+impl Common {
+    /// Prints what is wrong with the arguments, and returns the exit code.
+    pub fn invalid(&self, message: &str) -> ExitCode {
+        self.bot.fail("invalid_arguments", message)
+    }
+
+    /// Plans a run with the inputs.
+    pub fn plan<'b>(&self, bot: &'b Bot) -> Result<Plan<'b>, ExitCode> {
+        let inputs = self.inputs(bot).map_err(|message| self.invalid(&message))?;
+        Plan::new(bot, &inputs).map_err(|errors| {
+            let json: Vec<_> = errors.iter().map(Error::to_json).collect();
+            self.bot.print_errors(&json, || {
+                for error in &errors {
+                    eprintln!("error: {error}");
+                }
+            });
+            ExitCode::from(crate::INVALID)
+        })
+    }
+
+    pub fn block_on(&self, run: impl Future<Output = u8>) -> Result<ExitCode, ExitCode> {
+        let runtime = tokio::runtime::Runtime::new()
+            .map_err(|e| self.invalid(&format!("cannot start the runtime: {e}")))?;
+        let code = runtime.block_on(run);
+        // Nothing that is left is worth waiting for.
+        runtime.shutdown_background();
+        Ok(ExitCode::from(code))
+    }
+
+    /// Which browser to run in.
+    pub fn session(&self, headed: bool) -> SessionOptions {
+        SessionOptions {
+            headed: headed && self.connect.is_none(),
+            connect: self.connect.clone(),
+            profile: self.profile.clone(),
+        }
+    }
+
+    /// How to run, once the trace was started.
+    pub fn options(&self, report: &Report) -> Options {
+        Options {
+            allow_file: self.allow_file,
+            capture: match self.trace {
+                _ if report.trace.is_none() => Capture::Never,
+                Level::Off => Capture::Never,
+                Level::Basic => Capture::Errors,
+                Level::Full => Capture::Always,
+            },
+            ..Default::default()
+        }
+    }
+
     /// The inputs from the file and the command line.
     fn inputs(&self, bot: &Bot) -> Result<Map<String, Value>, String> {
         let mut inputs = match &self.inputs {
@@ -136,7 +179,9 @@ impl Args {
         let names = self.input.iter().map(|(name, _)| name.as_str());
         names.filter(move |name| inputs.get(*name).is_some_and(|input| input.secret))
     }
+}
 
+impl Args {
     fn output(&self, bot: &Bot) -> Result<Output, String> {
         let Some(path) = &self.out else {
             return Ok(Output::stdout());
@@ -149,7 +194,10 @@ impl Args {
         }
         // Writing rows must not destroy what the run reads.
         if let Ok(out) = path.canonicalize() {
-            let read = [Some(PathBuf::from(&self.bot.file)), self.inputs.clone()];
+            let read = [
+                Some(PathBuf::from(&self.common.bot.file)),
+                self.common.inputs.clone(),
+            ];
             let mut read = read.iter().flatten();
             if read.any(|read| read.canonicalize().is_ok_and(|read| read == out)) {
                 return Err(format!("--out would replace {shown}, which this run reads"));
@@ -163,14 +211,13 @@ impl Args {
 /// Runs the bot, and returns the exit code.
 async fn execute(args: &Args, plan: &Plan<'_>, source: &str, output: &mut Output) -> u8 {
     let started = Instant::now();
-    let mut report = Report::new(args);
-    report.start_trace(args, plan, source);
+    let screen_has_rows = args.out.is_none() && std::io::stdout().is_terminal();
+    let mut report = Report::new(&args.common);
+    report.strict = args.strict;
+    report.counts = !args.common.bot.json && !screen_has_rows && std::io::stderr().is_terminal();
+    report.start_trace(&args.common, plan, source);
     let mut interruptions = interruptions();
-    let session = SessionOptions {
-        headed: args.headed,
-        connect: args.connect.clone(),
-        profile: args.profile.clone(),
-    };
+    let session = args.common.session(args.headed);
     let session = tokio::select! {
         biased;
         _ = interruptions.recv() => return report.end(plan, started, Outcome::Interrupted),
@@ -179,30 +226,10 @@ async fn execute(args: &Args, plan: &Plan<'_>, source: &str, output: &mut Output
             Err(error) => return report.end(plan, started, Outcome::Failed(error)),
         },
     };
-    for name in args.exposed_secrets(plan) {
-        report.warn(&format!(
-            "other programs can see the secret {name} in the command line; use {} instead",
-            rado_run::secret_variable(name)
-        ));
-    }
-    if !session.ignored_settings.is_empty() {
-        let names = session.ignored_settings.join(", ");
-        report.warn(&format!(
-            "settings that do not apply to a browser joined with --connect: {names}"
-        ));
-    }
+    report.warn_of(&args.common, plan, &session);
 
     let mut write_error = None;
-    let options = Options {
-        allow_file: args.allow_file,
-        capture: match args.trace {
-            _ if report.trace.is_none() => Capture::Never,
-            Level::Off => Capture::Never,
-            Level::Basic => Capture::Errors,
-            Level::Full => Capture::Always,
-        },
-        ..Default::default()
-    };
+    let options = args.common.options(&report);
     let mut on_event = |event: Event<'_>| {
         if let Some(trace) = &report.trace {
             trace.event(&event);
@@ -246,8 +273,16 @@ async fn execute(args: &Args, plan: &Plan<'_>, source: &str, output: &mut Output
     }
 }
 
-/// Gets a message each time someone presses Ctrl-C, or another program asks rado to end.
-fn interruptions() -> UnboundedReceiver<()> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Interruption {
+    /// Someone pressed Ctrl-C.
+    Key,
+    /// Another program asks rado to end.
+    Terminate,
+}
+
+/// Gets a message for each interruption.
+pub fn interruptions() -> UnboundedReceiver<Interruption> {
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
     #[cfg(unix)]
     if let Ok(mut terminate) =
@@ -255,11 +290,12 @@ fn interruptions() -> UnboundedReceiver<()> {
     {
         let sender = sender.clone();
         tokio::spawn(async move {
-            while terminate.recv().await.is_some() && sender.send(()).is_ok() {}
+            while terminate.recv().await.is_some() && sender.send(Interruption::Terminate).is_ok() {
+            }
         });
     }
     tokio::spawn(async move {
-        while tokio::signal::ctrl_c().await.is_ok() && sender.send(()).is_ok() {}
+        while tokio::signal::ctrl_c().await.is_ok() && sender.send(Interruption::Key).is_ok() {}
         // Without a way to be interrupted, the channel must not close: that would look like it.
         std::future::pending::<()>().await;
     });
@@ -267,7 +303,7 @@ fn interruptions() -> UnboundedReceiver<()> {
 }
 
 /// How the command ended.
-enum Outcome {
+pub enum Outcome {
     /// The bot ran to its end, or failed.
     Ended(Summary),
     /// The browser could not be opened.
@@ -278,34 +314,49 @@ enum Outcome {
 }
 
 /// Tells people, or with `--json` programs, how the run goes.
-struct Report {
+pub struct Report {
     json: bool,
     strict: bool,
-    rows: u64,
-    absorbed: usize,
+    pub rows: u64,
+    pub absorbed: usize,
     /// Whether to keep a line with the number of rows on the screen.
     counts: bool,
     counted: Option<Instant>,
-    trace: Option<Trace>,
+    pub trace: Option<Trace>,
     keep: usize,
 }
 
 impl Report {
-    fn new(args: &Args) -> Self {
-        let screen_has_rows = args.out.is_none() && std::io::stdout().is_terminal();
+    pub fn new(args: &Common) -> Self {
         Self {
             json: args.bot.json,
-            strict: args.strict,
+            strict: false,
             rows: 0,
             absorbed: 0,
-            counts: !args.bot.json && !screen_has_rows && std::io::stderr().is_terminal(),
+            counts: false,
             counted: None,
             trace: None,
             keep: args.keep as usize,
         }
     }
 
-    fn start_trace(&mut self, args: &Args, plan: &Plan<'_>, source: &str) {
+    /// Warns of what is not as it should be before the run starts.
+    pub fn warn_of(&mut self, args: &Common, plan: &Plan<'_>, session: &Session) {
+        for name in args.exposed_secrets(plan) {
+            self.warn(&format!(
+                "other programs can see the secret {name} in the command line; use {} instead",
+                rado_run::secret_variable(name)
+            ));
+        }
+        if !session.ignored_settings.is_empty() {
+            let names = session.ignored_settings.join(", ");
+            self.warn(&format!(
+                "settings that do not apply to a browser joined with --connect: {names}"
+            ));
+        }
+    }
+
+    pub fn start_trace(&mut self, args: &Common, plan: &Plan<'_>, source: &str) {
         if args.trace == Level::Off {
             return;
         }
@@ -329,7 +380,7 @@ impl Report {
         }
     }
 
-    fn row(&mut self) {
+    pub fn row(&mut self) {
         self.rows += 1;
         let due = |last: Instant| last.elapsed() > Duration::from_millis(100);
         if self.counts && self.counted.is_none_or(due) {
@@ -356,7 +407,7 @@ impl Report {
         }
     }
 
-    fn absorbed(&mut self, error: &Error) {
+    pub fn absorbed(&mut self, error: &Error) {
         self.absorbed += 1;
         match self.json {
             true => self.line(&json!({ "event": "error", "error": error.to_json() }).to_string()),
@@ -378,18 +429,23 @@ impl Report {
         }
     }
 
-    /// Prints the summary, and returns the exit code.
-    fn end(&mut self, plan: &Plan<'_>, started: Instant, outcome: Outcome) -> u8 {
-        let (error, message) = match &outcome {
+    /// Finishes the trace. Returns the summary, the trace's folder and the exit code.
+    pub fn close(
+        &mut self,
+        plan: &Plan<'_>,
+        started: Instant,
+        outcome: &Outcome,
+    ) -> (Map<String, Value>, Option<PathBuf>, u8) {
+        let (error, message) = match outcome {
             Outcome::Ended(summary) => {
-                let error = summary.error.as_ref().map(|e| (e.to_string(), e.to_json()));
+                let error = summary.error.as_ref().map(Error::to_json);
                 (error, summary.message.as_deref())
             }
-            Outcome::Failed(e) => (Some((e.to_string(), e.to_json())), None),
+            Outcome::Failed(e) => (Some(e.to_json()), None),
             Outcome::NotWritten(e) => {
                 let message = format!("cannot write rows: {e}");
                 let json = json!({ "code": "output_failed", "message": message });
-                (Some((message, json)), None)
+                (Some(json), None)
             }
             Outcome::Interrupted => (None, None),
         };
@@ -414,11 +470,16 @@ impl Report {
         if let Some(message) = message {
             summary.insert("message".into(), message.into());
         }
-        if let Some((_, error)) = &error {
-            summary.insert("error".into(), error.clone());
+        if let Some(error) = error {
+            summary.insert("error".into(), error);
         }
         let trace = self.end_trace(&summary);
+        (summary, trace, code)
+    }
 
+    /// Prints the summary, and returns the exit code.
+    pub fn end(&mut self, plan: &Plan<'_>, started: Instant, outcome: Outcome) -> u8 {
+        let (summary, trace, code) = self.close(plan, started, &outcome);
         if self.json {
             let mut event = Map::new();
             event.insert("event".into(), "summary".into());
@@ -426,8 +487,18 @@ impl Report {
             self.line(&Value::from(event).to_string());
             return code;
         }
+        let interrupted = matches!(outcome, Outcome::Interrupted);
+        let (error, message) = match outcome {
+            Outcome::Ended(summary) => (
+                summary.error.map(|error| error.to_string()),
+                summary.message,
+            ),
+            Outcome::Failed(error) => (Some(error.to_string()), None),
+            Outcome::NotWritten(error) => (Some(format!("cannot write rows: {error}")), None),
+            Outcome::Interrupted => (None, None),
+        };
         let failed = error.is_some() || self.absorbed > 0;
-        if let Some((error, _)) = error {
+        if let Some(error) = error {
             self.line(&format!("error: {error}"));
         }
         if let Some(message) = message {

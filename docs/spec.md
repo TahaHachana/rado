@@ -397,27 +397,31 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   | `over` | Runs this step with everything in it |
   | `out` | Runs to the end of the steps this one is in |
   | `to <step>` | Runs until that step is next |
-  | `pause` | Pauses a running bot before its next step; Ctrl-C does the same |
+  | `pause` | Pauses a running bot before its next step; Ctrl-C does the same, and ends the run if the bot is paused or was asked to |
   | `stop` | Ends the run |
 
   `stop` cuts a waiting step short; one that holds others first gets done with its own waiting. A run nobody can control any more
   ends too. Time spent paused does not count towards any timeout, nor as time that a step took. The run is traced like any other, and never reads ahead (PERF-2).
 - **DBG-2 (M2)** Breakpoints are set on a step with `break <step>`, optionally at a loop position (`break title books[4]`, counting as
   positions do). `break errors` also pauses at errors that `onError` or `try` would absorb; one that would end the run always pauses it. They are
-  never saved in the bot.
+  never saved in the bot. `clear` with the same words removes one, and `break` alone lists them.
 - **DBG-3 (M2)** While paused: `row`, `vars` and `where` show the row, the variables and inputs (secrets masked), and the step, position, URL and
   current element. `find <selector>` tests a selector from the current element: which one matched, how many, and the
   first 5 elements, which it also outlines in the page for 3 seconds, without changing the document. When nothing matches, it says what
   ERR-2 does. `run <json>` runs a step that is not in the bot, here, as if it stood before the current one. It pauses at nothing, and
   its changes to the page, row and variables stay.
 - **DBG-4 (M2)** Paused at an error, the page is as the step left it. `edit <step> <json>` replaces a step with one of the same id, once
-  it is valid; `retry` runs the failed step again, with the row and variables as they were before it, and `skip` goes on after it. Both pause before the next step. `continue` lets its `onError` decide.
+  it is valid, and without the JSON shows the step; `retry` runs the failed step again, with the row and variables as they were before it, and `skip` goes on after it. Both pause before the next step. `continue` lets its `onError` decide.
   An edited loop applies from its next start; the steps in it from their next run. `save` writes the edited bot to its
-  file in `rado fmt` form, and refuses if the file has changed since it was read.
+  file in `rado fmt` form, and refuses if the file has changed since it was read. If the run ends with edits that were not saved, `rado debug` still waits for `save` or `stop`.
 - **DBG-5 (M2)** There is no "step back" in a live page. Looking back means browsing the trace.
-- **DBG-6 (M2)** With `--json`, `rado debug` speaks JSON-RPC 2.0 on standard input and output, one message per line. Every command
-  above is a method, and `paused`, `resumed`, `row`, `error` and `ended` are notifications. The editor and MCP server use the same interface,
-  as a library.
+- **DBG-6 (M2)** With `--json`, `rado debug` speaks JSON-RPC 2.0 on standard input and output, one message per line and without batches.
+  Every command above is a method. Its parameters are named: `id` for the id of a step, `at` for a position, `errors: true` for
+  `break errors`, `selector` for `find`, and `step` for the JSON of `run` and `edit`. `paused`, `resumed`, `row`, `error` (one that was
+  absorbed) and `ended` are notifications. An error of the bot or the run has the code 1, and the ERR-1 form as its `data`. The editor and MCP
+  server use the same interface, as a library.
+- **DBG-7 (M2)** When standard input closes, the run and its browser end. Commands that are piped in without `--json` are
+  taken one after the other, each once the bot is paused, and the run ends when it pauses after the last.
 
 ## 7. Agents
 

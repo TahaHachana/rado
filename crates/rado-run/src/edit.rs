@@ -102,6 +102,16 @@ impl Draft {
         Ok((parse(&json)?, name))
     }
 
+    /// The step `id` as it is now.
+    pub fn step(&self, id: &str) -> Result<Value, Error> {
+        let step = self.place(id).and_then(|at| self.json.pointer(&at));
+        step.cloned().ok_or_else(|| gone(id))
+    }
+
+    pub fn is_changed(&self) -> bool {
+        self.changed
+    }
+
     /// Writes the bot to its file. Returns whether there was something to write.
     pub fn save(&mut self) -> Result<bool, Error> {
         let Some((path, source)) = &mut self.file else {

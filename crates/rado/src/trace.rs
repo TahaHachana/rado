@@ -340,7 +340,7 @@ impl Trace {
         for n in steps.iter().filter(is_visible) {
             let step = &self.steps[n];
             let indent = "  ".repeat(depth);
-            let _ = writeln!(out, "{indent}{}", fit(&describe(*n, step)));
+            let _ = writeln!(out, "{indent}{}", fit(&describe(&step.event)));
             let mut iterations: Vec<(&str, Vec<u64>)> = Vec::new();
             for child in step.children.iter().filter(is_visible) {
                 let position = text(&self.steps[child].event, "position");
@@ -419,8 +419,8 @@ fn is_loop(step: &Step) -> bool {
 }
 
 /// A step in one line.
-fn describe(n: u64, step: &Step) -> String {
-    let event = &step.event;
+pub fn describe(event: &Value) -> String {
+    let n = &event["n"];
     let mut line = format!("{} ({}) #{n}", text(event, "step"), text(event, "do"));
     let Some(ms) = event["ms"].as_f64() else {
         return format!("{line}  did not end");
@@ -482,7 +482,7 @@ fn time(ms: f64) -> String {
 }
 
 /// A text from a trace as one line that is not too long.
-fn fit(line: &str) -> String {
+pub fn fit(line: &str) -> String {
     cut(&clean(line), LINE)
 }
 
@@ -512,27 +512,21 @@ mod tests {
 
     #[test]
     fn trc_4_steps_are_described_in_one_line() {
-        let step = |event: Value| Step {
-            event,
-            ..Default::default()
-        };
-        let read = step(json!({
-            "step": "read", "do": "extract", "ms": 1.25, "outcome": "ok",
+        let read = json!({
+            "n": 4, "step": "read", "do": "extract", "ms": 1.25, "outcome": "ok",
             "facts": { "fields": { "a": { "selector": "h1", "matched": 1, "value": "x\u{1b}[31m\n" } } },
-        }));
+        });
         assert_eq!(
-            fit(&describe(4, &read)),
+            fit(&describe(&read)),
             "read (extract) #4  1.2 ms  a=\"x\\u001b[31m\\n\""
         );
-        let open = step(
-            json!({ "step": "open", "do": "goto", "ms": 12345, "outcome": "absorbed",
-            "attempts": 2, "error": { "message": "no \u{1b}[31m\u{9b}answer", "step": "open" } }),
-        );
+        let open = json!({ "n": 1, "step": "open", "do": "goto", "ms": 12345, "outcome": "absorbed",
+            "attempts": 2, "error": { "message": "no \u{1b}[31m\u{9b}answer", "step": "open" } });
         assert_eq!(
-            fit(&describe(1, &open)),
+            fit(&describe(&open)),
             "open (goto) #1  12.3 s, 2 attempts  ABSORBED: no  [31m answer"
         );
-        let start = step(json!({ "step": "a", "do": "each" }));
-        assert_eq!(describe(2, &start), "a (each) #2  did not end");
+        let start = json!({ "n": 2, "step": "a", "do": "each" });
+        assert_eq!(describe(&start), "a (each) #2  did not end");
     }
 }
