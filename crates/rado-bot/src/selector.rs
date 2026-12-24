@@ -146,6 +146,13 @@ impl Query {
         Ok(filled)
     }
 
+    /// The start of a selector up to its last `>>`, and a space. None if there is no `>>`.
+    pub fn before_last(selector: &str) -> Option<String> {
+        let last = split(selector, ">>").ok()?.pop()?;
+        let start = selector.strip_suffix(last)?;
+        (!start.is_empty()).then(|| format!("{start} "))
+    }
+
     /// Reads a selector, or says what is wrong with it.
     pub fn parse(selector: &str) -> Result<Self, String> {
         let selector = selector.trim();

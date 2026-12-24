@@ -5,6 +5,7 @@
 mod common;
 
 use std::path::Path;
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use rado_bot::Bot;
@@ -13,6 +14,17 @@ use rado_run::{
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
+
+/// Lists that are too long to show, with groups and without.
+static LONG: LazyLock<String> = LazyLock::new(|| {
+    let items = (0..1000).map(|i| format!("<li><a href=/{i}>Item {i}</a> {}", "x".repeat(300)));
+    let texts = (0..1000).map(|i| format!("<p>Text {i} is long enough to fill some space.</p>"));
+    format!(
+        "<ul>{}</ul>{}",
+        items.collect::<String>(),
+        texts.collect::<String>()
+    )
+});
 
 /// Two lists of two items. A click fails in all, and is absorbed but for the last `try`.
 fn steps() -> Value {
@@ -60,6 +72,12 @@ impl Session {
         let pages = [
             ("/", 200, "<ul><li>a<li>b</ul><ul><li>c<li>d</ul>"),
             ("/more", 200, "<h1>More</h1>"),
+            ("/long", 200, &LONG),
+            (
+                "/frame",
+                200,
+                "<iframe id=in src=/shop></iframe><div id=host></div>",
+            ),
             (
                 "/shop",
                 200,
@@ -474,4 +492,98 @@ async fn dbg_4_a_broken_step_is_mended_on_the_live_page() {
 
     run.go(Resume::Continue);
     run.ended(2, None).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn agt_4_a_paused_run_shows_its_page() {
+    let mut run = Session::start(json!([
+        { "id": "open", "do": "goto", "url": "BASE/shop" },
+        { "id": "items", "do": "each", "at": "li", "steps": [
+            { "id": "name", "do": "extract", "fields": { "name": { "at": "b" } } } ] },
+        { "id": "frame", "do": "goto", "url": "BASE/frame" },
+        { "id": "end", "do": "wait", "ms": 1 },
+    ]))
+    .await;
+    run.paused(Reason::Start, "open").await;
+    run.to("items");
+    run.paused(Reason::Step, "items").await;
+    let page = run.control.look(None, 1).await.unwrap();
+    assert_eq!(
+        page["tree"],
+        "h1 \"Shop\" `h1`\n2 × li `ul > li`, others: \"Desk ***7\"\n  b \"Lamp\" `b`\n  i \"5\" `i`\n",
+    );
+    assert!(page["url"].as_str().unwrap().ends_with("/shop"));
+    assert_eq!((&page["hidden"], page.get("next")), (&json!(0), None));
+
+    // Inside a loop, from the current element.
+    run.break_at("name", Some("items[1]")).unwrap();
+    run.go(Resume::Continue);
+    run.paused(Reason::Breakpoint, "name items[1]").await;
+    let look = async |selector: Value| run.control.look(Some(selector), 1).await;
+    let item = run.control.look(None, 1).await.unwrap();
+    assert_eq!(item["tree"], "b \"Desk ***\" `b`\ni \"7\" `i`\n");
+    assert_eq!(
+        look(json!("b")).await.unwrap()["tree"],
+        "b \"Desk ***\" `b`\n"
+    );
+    let whole = look(json!(":page body")).await.unwrap();
+    let whole = whole["tree"].as_str().unwrap();
+    assert!(
+        whole.starts_with("h1 \"Shop\" `:page h1`\n2 × li `:page ul > li`"),
+        "{whole}"
+    );
+    let error = look(json!("em")).await.unwrap_err();
+    assert_eq!(error.message, "nothing matched");
+    assert!(look(json!("b:eq(")).await.is_err());
+
+    run.to("end");
+    run.paused(Reason::Step, "end").await;
+    let look = async |selector: Value| run.control.look(Some(selector), 1).await;
+    let outer = run.control.look(None, 1).await.unwrap();
+    assert_eq!(outer["tree"], "iframe (/shop) `#in`\n");
+    let inner = look(json!("#in >> body")).await.unwrap();
+    let inner = inner["tree"].as_str().unwrap();
+    assert!(
+        inner.starts_with("h1 \"Shop\" `#in >> h1`\n2 × li `#in >> ul > li`"),
+        "{inner}"
+    );
+    let found = run.control.find(json!("#in >> li")).await.unwrap();
+    assert_eq!(found["matched"], 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn agt_5_long_pages_are_shown_in_parts() {
+    let mut run = Session::start(json!([
+        { "id": "open", "do": "goto", "url": "BASE/long" },
+        { "id": "end", "do": "wait", "ms": 1 },
+    ]))
+    .await;
+    run.paused(Reason::Start, "open").await;
+    run.to("end");
+    run.paused(Reason::Step, "end").await;
+    let since = Instant::now();
+    let (mut from, mut parts, mut lines) = (1, 0, Vec::new());
+    loop {
+        let part = run.control.look(None, from).await.unwrap();
+        assert!(part.to_string().len() < 8000, "{}", part.to_string().len());
+        lines.extend(part["tree"].as_str().unwrap().lines().map(str::to_owned));
+        parts += 1;
+        let Some(next) = part["next"].as_u64() else {
+            break;
+        };
+        from = next as usize;
+    }
+    println!("{parts} parts in {:?}", since.elapsed());
+    assert!(
+        lines[0].starts_with("1000 × li `ul > li`, others: \"Item 1 xxx"),
+        "{}",
+        lines[0]
+    );
+    let texts = lines
+        .iter()
+        .filter(|line| line.starts_with("p \"Text "))
+        .count();
+    assert_eq!(texts, 1000);
+    assert!(lines.last().unwrap().contains("Text 999 "));
+    assert!(parts > 5, "{parts}");
 }

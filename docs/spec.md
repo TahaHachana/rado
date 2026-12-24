@@ -444,7 +444,10 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 - **AGT-4 (M3)** `look` returns a compact tree, not raw HTML: headings, text, links, buttons, fields, and lists.
   - Each element has a selector that matches only it, and is likely to last: by id, name, role or class, rather than by position.
   - Elements that repeat are shown as one group, with a selector for all, how many there are, and the first in full. That is what `each` needs.
-  - `selector` shows one part of the page in more depth. Hidden elements are left out, and counted.
+    Selectors below a group start from its first item, as those of steps inside `each` do.
+  - It shows the current element inside a loop or `within`, and else the page. All selectors work in a step at that place.
+  - `selector` shows one part of the page in more depth, and `:page body` the whole page from inside a loop. Shadow roots are
+    entered; an iframe is shown with `iframe >> body`. Hidden elements are left out, and counted.
 - **AGT-5 (M3)** Tool results are small by default and say how to get more. Rows, events and `look` stop at about 8,000 characters, with
   what to ask for next.
 - **AGT-6 (M3)** Text from web pages is marked as untrusted content in tool results. It is kept apart from what rado says itself, also in errors.

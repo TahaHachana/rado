@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T17:58:28.743794371Z",
+    "saved_at": "2026-12-24T18:06:04.263487092Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,29 +55,6 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 31,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T17:38:40.728925823Z",
-        "description": "Spec: AGT-3, AGT-5, AGT-7, AGT-8\nAfter: Start the MCP server with steps and check\n\nThe tools run and results. Rows and events are paged, secret inputs come from the environment only, long runs are answered within 30 seconds, and cancelling a call ends the run.\n\nDone when: tests cover a run of 1,000 rows read page by page, a refused secret, a run longer than 30 seconds and a cancelled one that leaves no Chrome behind.",
-        "due_date": null,
-        "id": "c4b7fee5-0cb6-47bc-a470-7d4fbe8a18ee",
-        "labels": [
-          "M3",
-          "mcp"
-        ],
-        "points": null,
-        "position": 0,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Run bots and page through results over MCP",
-        "updated_at": "2026-12-24T17:58:28.743706647Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 2,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.459147838Z",
@@ -101,6 +78,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 32,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T17:38:40.738373896Z",
+        "description": "Spec: AGT-4, AGT-5\n\nIn rado-run, for a paused run: headings, text, links, buttons, fields and lists, each with a selector that matches only it. Elements that repeat become one group with a selector for all.\n\nDone when: on every example page and several awkward ones, each suggested selector matches exactly what it was suggested for, and the tree of a page with 1,000 items stays within the limit.",
+        "due_date": null,
+        "id": "a833db1c-2059-4b66-b3ad-4030a5be90d3",
+        "labels": [
+          "M3",
+          "runner"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Show a page as a compact tree",
+        "updated_at": "2026-12-24T18:00:24.472719254Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.464560785Z",
@@ -121,29 +121,6 @@
         "status": "Done",
         "title": "Copy and trim the browser driver from agito",
         "updated_at": "2026-12-24T13:55:26.464560672Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 32,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T17:38:40.738373896Z",
-        "description": "Spec: AGT-4, AGT-5\n\nIn rado-run, for a paused run: headings, text, links, buttons, fields and lists, each with a selector that matches only it. Elements that repeat become one group with a selector for all.\n\nDone when: on every example page and several awkward ones, each suggested selector matches exactly what it was suggested for, and the tree of a page with 1,000 items stays within the limit.",
-        "due_date": null,
-        "id": "a833db1c-2059-4b66-b3ad-4030a5be90d3",
-        "labels": [
-          "M3",
-          "runner"
-        ],
-        "points": null,
-        "position": 2,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Show a page as a compact tree",
-        "updated_at": "2026-12-24T17:38:40.738373896Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -841,6 +818,29 @@
         "status": "Done",
         "title": "Start the MCP server with steps and check",
         "updated_at": "2026-12-24T17:58:28.736206204Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 31,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T18:06:04.263398102Z",
+        "created_at": "2026-12-24T17:38:40.728925823Z",
+        "description": "Spec: AGT-3, AGT-5, AGT-7, AGT-8\nAfter: Start the MCP server with steps and check\n\nThe tools run and results. Rows and events are paged, secret inputs come from the environment only, long runs are answered within 30 seconds, and cancelling a call ends the run.\n\nDone when: tests cover a run of 1,000 rows read page by page, a refused secret, a run longer than 30 seconds and a cancelled one that leaves no Chrome behind.",
+        "due_date": null,
+        "id": "c4b7fee5-0cb6-47bc-a470-7d4fbe8a18ee",
+        "labels": [
+          "M3",
+          "mcp"
+        ],
+        "points": null,
+        "position": 30,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Run bots and page through results over MCP",
+        "updated_at": "2026-12-24T18:06:04.263398041Z"
       }
     ],
     "columns": [

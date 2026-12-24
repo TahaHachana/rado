@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use rado_bot::selector::Query;
 use rado_bot::{Action, Bot, Selector, Step};
 use serde_json::{Value, json};
 use tokio::sync::{Notify, oneshot};
@@ -14,7 +15,8 @@ use tokio::time::{Instant, timeout};
 use crate::edit::{Draft, Versions, all_steps, step_of};
 use crate::error::{Code, Error};
 use crate::event::{Event, is_at};
-use crate::run::Run;
+use crate::look::Tree;
+use crate::run::{Run, written};
 use crate::select::{self, Element};
 
 /// How many of the elements that a selector finds are described.
@@ -70,6 +72,7 @@ enum Ask {
     Vars,
     Where,
     Find(Value),
+    Look(Option<Value>, usize),
     Run(Value),
 }
 
@@ -402,6 +405,12 @@ impl Control {
         self.ask(Ask::Find(selector)).await
     }
 
+    /// The current element as a compact tree with selectors, or the page when there is none. With
+    /// a selector, the first element that it matches. Starts at line `from`, counting from 1.
+    pub async fn look(&self, selector: Option<Value>, from: usize) -> Result<Value, Error> {
+        self.ask(Ask::Look(selector, from)).await
+    }
+
     /// Runs a step that is not in the bot. Returns its event.
     pub async fn run(&self, step: Value) -> Result<Value, Error> {
         self.ask(Ask::Run(step)).await
@@ -614,12 +623,16 @@ impl<'r> Run<'r> {
                 Ok(place)
             }
             Ask::Find(selector) => {
-                let within = json!({ "do": "within", "at": selector, "steps": [] });
-                let step = self.beside(id, &within)?;
-                let Action::Within(within) = &step.action else {
-                    return Err(invalid("that is not a selector"));
+                let selector = self.selector_beside(id, &selector)?;
+                self.look_for(selector).await
+            }
+            Ask::Look(selector, from) => {
+                let selector = match selector {
+                    Some(selector) => Some(self.selector_beside(id, &selector)?),
+                    None => None,
                 };
-                self.look_for(&within.at).await
+                let looked = timeout(LIMIT, self.look_at(selector, from)).await;
+                looked.map_err(|_| Error::new(Code::Timeout, "the page did not answer"))?
             }
             Ask::Run(step) => {
                 let step = self.beside(id, &step)?;
@@ -633,6 +646,15 @@ impl<'r> Run<'r> {
                     .take()
                     .ok_or_else(|| invalid("the run is stopping"))
             }
+        }
+    }
+
+    /// A selector checked as if it were in the bot before the step `id`.
+    fn selector_beside(&self, id: &str, selector: &Value) -> Result<&'r Selector, Error> {
+        let within = json!({ "do": "within", "at": selector, "steps": [] });
+        match &self.beside(id, &within)?.action {
+            Action::Within(within) => Ok(&within.at),
+            _ => Err(invalid("that is not a selector")),
         }
     }
 
@@ -665,9 +687,75 @@ impl<'r> Run<'r> {
         }
         Ok(json!({
             "matched": found.total,
-            "selector": crate::run::written(selector)[found.selector],
+            "selector": written(selector)[found.selector],
             "elements": elements,
         }))
+    }
+
+    /// What there is to see in the first element that `selector` matches, the current one or the
+    /// page.
+    async fn look_at(&mut self, selector: Option<&Selector>, from: usize) -> Answer {
+        let queries = match selector {
+            Some(selector) => self.queries(selector)?,
+            None => vec![Query::parse("body").map_err(Error::invalid_value)?],
+        };
+        let mut said = json!({ "url": self.page.url() });
+        // What the selectors in the tree start with, and the element they start from.
+        let mut prefix = String::new();
+        let mut root = self.scope.element.clone();
+        let shown = match (selector, &root) {
+            (None, Some(element)) => element.clone(),
+            _ => {
+                let mut found = select::find(&self.scope, &queries, 1).await?;
+                if found.elements.is_empty() {
+                    let error = Error::new(Code::NotFound, "nothing matched");
+                    return Err(match selector {
+                        Some(selector) => self.explain(error, selector).await,
+                        None => error,
+                    });
+                }
+                if let Some(selector) = selector {
+                    said["matched"] = found.total.into();
+                    let query = &queries[found.selector];
+                    if query.page || query.segments.len() > 1 {
+                        root = None;
+                    }
+                    let text = &written(selector)[found.selector];
+                    if let [crossings @ .., _] = &query.segments[..]
+                        && !crossings.is_empty()
+                    {
+                        prefix = Query::before_last(text).unwrap_or_default();
+                        let hosts = Query {
+                            page: query.page,
+                            segments: crossings.to_vec(),
+                        };
+                        let hosts = select::find(&self.scope, &[hosts], 0).await?.total;
+                        if hosts > 1 {
+                            said["note"] = format!(
+                                "{prefix} enters {hosts} elements, so these selectors may match in all of them"
+                            )
+                            .into();
+                        }
+                    } else if query.page {
+                        prefix = ":page ".into();
+                    }
+                }
+                found.elements.remove(0).handle
+            }
+        };
+        let mut tree = Tree::read(&shown, root.as_ref(), Tree::lines_for(from)).await?;
+        for line in tree.lines.iter_mut().filter(|line| line.group.is_none()) {
+            line.selector.insert_str(0, &prefix);
+        }
+        let mask = |text: &str| self.plan.secrets.mask(text);
+        let (text, next) = tree.show(from, selector.is_some(), mask);
+        said["tree"] = text.into();
+        said["hidden"] = tree.hidden.into();
+        if let Some(next) = next {
+            said["next"] = next.into();
+        }
+        self.plan.secrets.mask_value(&mut said);
+        Ok(said)
     }
 
     /// The HTML and text of an element, cut short.
