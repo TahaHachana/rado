@@ -909,6 +909,7 @@ impl<'r> Run<'r> {
                     );
                     Error::new(Code::NotFound, message)
                 });
+                let error = self.explain(error, selector).await;
                 return Err(error
                     .fact("selector", written)
                     .fact("url", self.scope.frame.url()));

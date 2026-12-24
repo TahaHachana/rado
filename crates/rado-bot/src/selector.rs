@@ -99,8 +99,16 @@ impl Query {
     /// stays inside them, whatever it holds.
     pub fn fill(
         selector: &Text,
-        mut value: impl FnMut(&Reference) -> Result<String, String>,
+        value: impl FnMut(&Reference) -> Result<String, String>,
     ) -> Result<Self, String> {
+        Self::parse(&Self::fill_text(selector, value)?)
+    }
+
+    /// The selector as [`Query::fill`] reads it.
+    pub fn fill_text(
+        selector: &Text,
+        mut value: impl FnMut(&Reference) -> Result<String, String>,
+    ) -> Result<String, String> {
         let mut filled = String::new();
         let mut quote = None;
         for part in &selector.parts {
@@ -135,7 +143,7 @@ impl Query {
                 filled.push_str(&value);
             }
         }
-        Self::parse(&filled)
+        Ok(filled)
     }
 
     /// Reads a selector, or says what is wrong with it.
@@ -154,6 +162,97 @@ impl Query {
             segments,
         })
     }
+}
+
+/// A selector in pieces, to tell which of them finds nothing (ERR-2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pieces {
+    /// The whole selector; of one with commas, the part between two.
+    pub selector: String,
+    /// Each piece, with a query for everything up to its end.
+    pub pieces: Vec<(String, Query)>,
+}
+
+impl Pieces {
+    /// Takes a selector apart at its combinators, extensions and crossings, and one with commas
+    /// into several. Empty if it is not valid.
+    pub fn of(selector: &str) -> Vec<Self> {
+        Self::try_of(selector.trim()).unwrap_or_default()
+    }
+
+    fn try_of(selector: &str) -> Result<Vec<Self>, String> {
+        let segments = split(selector, ">>")?;
+        let Some((last, crossings)) = segments.split_last() else {
+            return Ok(Vec::new());
+        };
+        let mut start = Self {
+            selector: String::new(),
+            pieces: Vec::new(),
+        };
+        for segment in crossings {
+            start.push(segment.trim());
+        }
+        // Commas in XPath are inside of functions.
+        let choices = if last.trim_start().starts_with("xpath=") {
+            vec![*last]
+        } else {
+            split(last, ",")?
+        };
+        let choice = |choice: &&str| {
+            let mut pieces = start.clone();
+            pieces.push(choice.trim());
+            pieces
+        };
+        Ok(choices.iter().map(choice).collect())
+    }
+
+    /// Adds a segment.
+    fn push(&mut self, segment: &str) {
+        let crossing = if self.selector.is_empty() { "" } else { " >> " };
+        let before = format!("{}{crossing}", self.selector);
+        let mut from = 0;
+        for cut in cuts(segment) {
+            // Not every start of a selector is one.
+            if let Ok(query) = Query::parse(&format!("{before}{}", &segment[..cut])) {
+                let crossing = if from == 0 { crossing.trim_start() } else { "" };
+                let piece = format!("{crossing}{}", segment[from..cut].trim());
+                self.pieces.push((piece, query));
+                from = cut;
+            }
+        }
+        self.selector = format!("{before}{segment}");
+    }
+}
+
+/// Where the pieces of a segment end.
+fn cuts(segment: &str) -> Vec<usize> {
+    let mut cuts = Vec::new();
+    if let Some(xpath) = segment.strip_prefix("xpath=") {
+        let at = segment.len() - xpath.len();
+        // A | would leave one side whole.
+        if let Ok(marks) = marks(xpath)
+            && marks.iter().all(|(_, c)| *c != '|')
+        {
+            let steps = marks.iter().filter(|(i, c)| {
+                let before = xpath[..*i].trim();
+                *c == '/' && !before.is_empty() && !before.ends_with('/')
+            });
+            cuts.extend(steps.map(|(i, _)| at + i));
+        }
+    } else if let (Ok(marks), Ok(pseudos)) = (marks(segment), pseudos(segment)) {
+        let is_combinator = |c: char| c.is_whitespace() || ">+~".contains(c);
+        let whole = marks.iter().any(|(_, c)| *c == ',');
+        let starts = marks.iter().filter(|(_, c)| is_combinator(*c));
+        let extensions = pseudos.iter().filter(|p| EXTENSIONS.contains(&p.name));
+        cuts.extend(starts.map(|(i, _)| *i));
+        cuts.extend(extensions.map(|pseudo| pseudo.start));
+        // Not inside of what separates two parts, such as ` > `.
+        cuts.retain(|&cut| cut > 0 && !whole && !segment[..cut].ends_with(is_combinator));
+        cuts.sort_unstable();
+        cuts.dedup();
+    }
+    cuts.push(segment.len());
+    cuts
 }
 
 impl Segment {
@@ -580,6 +679,43 @@ mod tests {
                 Segment::Css(vec![vec![Op::Css("b".into())]]),
             ]
         );
+    }
+
+    #[test]
+    fn err_2_selectors_come_apart() {
+        for (selector, expected) in [
+            ("div.list", "div.list"),
+            ("div.list > a.item", "div.list | > a.item"),
+            ("ul  li+a", "ul | li | +a"),
+            ("li:first:visible b", "li | :first | :visible | b"),
+            ("tr > :text('a, b > c')", "tr | > :text('a, b > c')"),
+            ("a[title='x y']:not(.a .b)", "a[title='x y']:not(.a .b)"),
+            (":page ul li", ":page ul | li"),
+            ("> a:parent", "> a | :parent"),
+            (":parent b", ":parent | b"),
+            ("#pay iframe >> form b", "#pay | iframe | >> form | b"),
+            ("a, b >> c", "a, b | >> c"),
+            ("a b, c", "a | b; c"),
+            ("i >> a, b", "i | >> a; i | >> b"),
+            ("xpath=//div[a/b]/ul//li", "xpath=//div[a/b] | /ul | //li"),
+            ("xpath=//a | //b/c", "xpath=//a | //b/c"),
+            ("a[", ""),
+        ] {
+            let pieces = Pieces::of(selector);
+            let written: Vec<_> = pieces
+                .iter()
+                .map(|p| p.pieces.iter().map(|p| p.0.as_str()).collect::<Vec<_>>())
+                .map(|pieces| pieces.join(" | "))
+                .collect();
+            assert_eq!(written.join("; "), expected, "{selector}");
+            // The last piece ends where the selector does.
+            if let [one] = &pieces[..] {
+                assert_eq!(
+                    one.pieces.last().unwrap().1,
+                    Query::parse(selector).unwrap()
+                );
+            }
+        }
     }
 
     #[test]

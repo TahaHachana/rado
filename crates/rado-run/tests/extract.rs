@@ -201,3 +201,63 @@ async fn a_failed_extract_leaves_the_row_alone() {
     assert!(error.is_none(), "{error:?}");
     assert_eq!(rows, [json!({ "a": "before" })]);
 }
+
+#[tokio::test]
+async fn err_2_missing_elements_say_how_far_each_selector_got() {
+    let nested = |at: Value, scope: &str| {
+        json!([{ "id": "in", "do": "within", "at": scope, "steps": [
+            { "id": "x", "do": "extract", "timeout": 50, "fields": { "a": { "at": at } } }] }])
+    };
+    let part = |selector: &str, matched: usize| json!({ "selector": selector, "matched": matched });
+    let cases = [
+        // One part has nothing to add.
+        (
+            json!("h2"),
+            "body",
+            "",
+            json!([{ "selector": "h2", "parts": [part("h2", 0)], "elsewhere": 0 }]),
+        ),
+        (
+            json!("#host >> b > i"),
+            "body",
+            ": #host matched 1, >> b matched 0",
+            json!([{ "selector": "#host >> b > i", "parts": [part("#host", 1), part(">> b", 0)], "elsewhere": 0 }]),
+        ),
+        (
+            json!(["iframe >> a:text(framed) > b", "xpath=//svg/none", "h3"]),
+            "body",
+            ": iframe matched 1, >> a matched 1, :text(framed) matched 1, > b matched 0",
+            Value::Null,
+        ),
+        // It is there, but not in this element.
+        (
+            json!("h1"),
+            "svg",
+            ": h1 matches 1 elsewhere on the page",
+            json!([{ "selector": "h1", "parts": [part("h1", 0)], "elsewhere": 1 }]),
+        ),
+        // Only the current element could tell.
+        (
+            json!("> h1"),
+            "svg",
+            "",
+            json!([{ "selector": "> h1", "parts": [part("> h1", 0)] }]),
+        ),
+    ];
+    for (at, scope, said, tried) in cases {
+        let (_, error, _) = run(nested(at.clone(), scope)).await;
+        let error = error.unwrap();
+        let (_, after) = error.message.split_once(" within 50 ms").unwrap();
+        assert_eq!(after.split("; ").next().unwrap(), said, "{at}");
+        if !tried.is_null() {
+            assert_eq!(error.facts["tried"], tried, "{at}");
+        }
+    }
+
+    // Steps that act on elements say it too, without the values of secrets.
+    let step = json!([{ "id": "x", "do": "click", "timeout": 50, "at": "body h1:text_is(nope)" }]);
+    let (_, error, _) = run(step).await;
+    let message = error.unwrap().message.clone();
+    let expected = ": body matched 1, h1 matched 1, :text_is(nope) matched 0";
+    assert!(message.ends_with(expected), "{message}");
+}

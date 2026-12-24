@@ -57,14 +57,22 @@ impl Run<'_> {
         }
         let mut wait = Wait::new(timeout);
         let readings = loop {
+            let mut absent = None;
             let error = match read_all(&self.scope, fields, &selectors).await {
                 Ok(readings) => match missing(fields, &readings) {
                     None => break readings,
-                    Some(((name, read), reading)) => not_found(name, read, reading, timeout),
+                    Some(((name, read), reading)) => {
+                        absent = read.at.as_ref().filter(|_| reading.total == 0);
+                        not_found(name, read, reading, timeout)
+                    }
                 },
                 Err(e) => self.passing(e)?,
             };
             if !wait.again().await {
+                let error = match absent {
+                    Some(selector) => self.explain(error, selector).await,
+                    None => error,
+                };
                 return Err(error.fact("url", self.scope.frame.url()));
             }
         };

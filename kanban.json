@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T16:24:00.200421294Z",
+    "saved_at": "2026-12-24T16:38:56.175556529Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -78,16 +78,16 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 23,
+        "card_number": 24,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
-        "created_at": "2026-12-24T15:55:41.623885636Z",
-        "description": "Spec: TRC-3, SAF-1\nAfter: Write the trace of a run\n\nSave a screenshot, the HTML, and the last requests and console messages when a step fails for good, and after every step at level full. Limit it to 10 errors per step, plus the one that ends the run. Mask secrets in the HTML and logs, and take no screenshot while a filled secret is on the page.\n\nDone when: a failing bot leaves the page as it was at the error, also in a visited tab, and a login bot's password is in none of the files.",
+        "created_at": "2026-12-24T15:55:41.633644361Z",
+        "description": "Spec: ERR-2\nAfter: Accept milestone 1 with example bots\n\nWhen nothing matched, count the matches of each part of each selector, and whether it matches elsewhere on the page. Covers CSS with rado's extensions, XPath, lists of selectors, iframes and shadow roots.\n\nDone when: the message and the `tried` facts of not_found name the part that failed for each of those.",
         "due_date": null,
-        "id": "57d0484e-e7ad-4767-9662-8938fb895152",
+        "id": "c6a44314-f4c2-448d-a805-72c7e6d20a0f",
         "labels": [
           "M2",
-          "trace"
+          "runner"
         ],
         "points": null,
         "position": 1,
@@ -96,8 +96,8 @@
         "sprint_id": null,
         "sprint_logs": [],
         "status": "InProgress",
-        "title": "Keep the page at errors",
-        "updated_at": "2026-12-24T16:22:29.692654148Z"
+        "title": "Say how far a selector got",
+        "updated_at": "2026-12-24T16:38:35.333737952Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -144,29 +144,6 @@
         "status": "Done",
         "title": "Define the bot format and step definitions",
         "updated_at": "2026-12-24T14:00:25.064088302Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 24,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T15:55:41.633644361Z",
-        "description": "Spec: ERR-2\nAfter: Accept milestone 1 with example bots\n\nWhen nothing matched, count the matches of each part of each selector, and whether it matches elsewhere on the page. Covers CSS with rado's extensions, XPath, lists of selectors, iframes and shadow roots.\n\nDone when: the message and the `tried` facts of not_found name the part that failed for each of those.",
-        "due_date": null,
-        "id": "c6a44314-f4c2-448d-a805-72c7e6d20a0f",
-        "labels": [
-          "M2",
-          "runner"
-        ],
-        "points": null,
-        "position": 3,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Say how far a selector got",
-        "updated_at": "2026-12-24T15:55:41.633644361Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -701,6 +678,29 @@
         "status": "Done",
         "title": "Write the trace of a run",
         "updated_at": "2026-12-24T16:24:00.200350364Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 23,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T16:38:56.175383601Z",
+        "created_at": "2026-12-24T15:55:41.623885636Z",
+        "description": "Spec: TRC-3, SAF-1\nAfter: Write the trace of a run\n\nSave a screenshot, the HTML, and the last requests and console messages when a step fails for good, and after every step at level full. Limit it to 10 errors per step, plus the one that ends the run. Mask secrets in the HTML and logs, and take no screenshot while a filled secret is on the page.\n\nDone when: a failing bot leaves the page as it was at the error, also in a visited tab, and a login bot's password is in none of the files.",
+        "due_date": null,
+        "id": "57d0484e-e7ad-4767-9662-8938fb895152",
+        "labels": [
+          "M2",
+          "trace"
+        ],
+        "points": null,
+        "position": 22,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Keep the page at errors",
+        "updated_at": "2026-12-24T16:38:56.175383469Z"
       }
     ],
     "columns": [

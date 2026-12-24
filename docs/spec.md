@@ -374,9 +374,11 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 - **ERR-1 (M1)** Errors have a stable `code`, step `id`, loop position, message, and facts. Codes: `not_found`, `not_actionable`,
   `timeout`, `navigation_failed`, `http_error`, `invalid_value`, `loop_changed`, `all_failed`, `script_error`, `browser_lost`, `browser_error`, `bot_failed`, `output_failed` (rows cannot be written), and for exit code 2 `invalid_bot`, `invalid_arguments`.
 - **ERR-2 (M2)** `not_found` says how far each selector got: for `div.list > a.item`, that `div.list` matched 1 and
-  `a.item` matched 0. If a selector relative to an element would match elsewhere on the page, it says how many times. The facts have it
-  as `tried`: `[{ "selector", "parts": [{ "selector", "matched" }], "elsewhere" }]`. This looks at the page once, after
-  the time is up, so it never makes a step succeed.
+  `> a.item` matched 0. Selectors come apart at combinators, at the extensions of SEL-2, at `>>`, at the steps of an XPath, and at
+  commas, which make several of one. If a selector relative to an element matches elsewhere on the page, it says how many
+  times. The facts have it as `tried`: `[{ "selector", "parts": [{ "selector", "matched" }], "elsewhere" }]`, up to the first part that
+  matched nothing. This looks at the page once, after the time is up, for 2 seconds at most, and never makes a step
+  succeed. A selector that holds a secret is not taken apart.
 
 ### Debug sessions
 

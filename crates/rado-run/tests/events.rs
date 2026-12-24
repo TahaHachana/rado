@@ -36,7 +36,7 @@ async fn run(steps: Value) -> (Vec<Value>, Vec<Value>) {
         "steps": steps,
     });
     let bot = Bot::parse(&bot.to_string()).unwrap();
-    let inputs = json!({ "base": base, "pass": "hunter22" });
+    let inputs = json!({ "base": base, "pass": "hunter 22" });
     let plan = Plan::new(&bot, inputs.as_object().unwrap()).unwrap();
     let page = common::page().await.unwrap();
     let mut events = Vec::new();
@@ -260,6 +260,8 @@ async fn saf_1_events_have_no_secrets() {
         { "id": "put", "do": "set", "fields": { "b": long }, "vars": { "v": { "p": ["${input.pass}"] } } },
         { "id": "code", "do": "js", "code": "input.pass", "to": "var.v" },
         { "id": "at", "do": "click", "at": "[title='${input.pass}']", "onError": "continue" },
+        // Taken apart, it would show the secret in two halves.
+        { "id": "apart", "do": "click", "at": "p ${input.pass} b", "onError": "continue" },
         { "id": "go", "do": "goto", "url": "/item?p=${input.pass}" },
         { "id": "end", "do": "fail", "message": "with ${input.pass}" },
     ]);
@@ -267,6 +269,7 @@ async fn saf_1_events_have_no_secrets() {
     assert_eq!(end(&events, "end")["error"]["message"], "with ***");
     assert_eq!(end(&events, "text")["facts"]["value"], "***");
     assert_eq!(end(&events, "go")["facts"]["url"], "/item?p=***");
+    assert_eq!(end(&events, "apart")["error"]["facts"].get("tried"), None);
     let text = Value::from(events).to_string();
     assert!(!text.contains("hunt"), "{text}");
 }
