@@ -1,11 +1,15 @@
 [package]
 name = "rado-run"
-description = "Runs rado bots"
+description = "Runs rado web scraping bots in Chrome"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
-publish.workspace = true
+license.workspace = true
+keywords = ["scraping", "crawler", "chrome", "automation", "bot"]
+categories = ["web-programming"]
+# These need files from the rest of the repository.
+exclude = ["/tests", "/benches"]
 
 [lints]
 workspace = true

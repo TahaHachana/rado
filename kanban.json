@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T15:25:59.670127503Z",
+    "saved_at": "2026-12-24T15:39:17.781233346Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,26 +55,26 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 19,
+        "card_number": 20,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.658675145Z",
-        "description": "Spec: section 10, M1 \"Done when\"\nAfter: all other M1 cards\n\nWrite local test pages and bots for: table, list/detail, pagination, load more, infinite scroll and form. Keep the bots as examples.\n\nDone when: all six pass in CI against the local pages, the books bot from spec section 2 runs on the real site, and every M1 requirement ID is named by a test.",
+        "created_at": "2026-12-24T15:39:17.781052361Z",
+        "description": "Spec: ARC-10\nAfter: Accept milestone 1 with example bots\n\nLicense the project under MIT or Apache-2.0, rename the crate rado-cli to rado, and publish rado-cdp, rado-bot, rado-run and rado.\n\nDone when: `cargo install rado` from crates.io gives a command that runs the books example.",
         "due_date": null,
-        "id": "ab862c8a-e751-4b06-b13f-03d4d5aabe78",
+        "id": "c49ba4a3-614d-4d32-a4e8-31476a269279",
         "labels": [
           "M1",
-          "acceptance"
+          "release"
         ],
         "points": null,
         "position": 0,
         "prefix": "task",
-        "priority": "High",
+        "priority": "Medium",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Accept milestone 1 with example bots",
-        "updated_at": "2026-12-24T15:25:59.670023281Z"
+        "status": "Todo",
+        "title": "Publish 0.1.0 on crates.io",
+        "updated_at": "2026-12-24T15:39:17.781052361Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -469,6 +469,29 @@
         "status": "Done",
         "title": "Batch page reads and add benchmarks",
         "updated_at": "2026-12-24T15:25:59.662781191Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 19,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T15:30:49.193383306Z",
+        "created_at": "2026-12-24T13:11:28.658675145Z",
+        "description": "Spec: section 10, M1 \"Done when\"\nAfter: all other M1 cards\n\nWrite local test pages and bots for: table, list/detail, pagination, load more, infinite scroll and form. Keep the bots as examples.\n\nDone when: all six pass in CI against the local pages, the books bot from spec section 2 runs on the real site, and every M1 requirement ID is named by a test.",
+        "due_date": null,
+        "id": "ab862c8a-e751-4b06-b13f-03d4d5aabe78",
+        "labels": [
+          "M1",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 18,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Accept milestone 1 with example bots",
+        "updated_at": "2026-12-24T15:30:49.193383266Z"
       }
     ],
     "columns": [
@@ -517,7 +540,7 @@
     "labels": [],
     "prefixes": [
       {
-        "card_counter": 19,
+        "card_counter": 20,
         "name": "task",
         "sprint_counter": 0
       }

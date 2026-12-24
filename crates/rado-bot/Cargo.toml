@@ -5,7 +5,11 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
-publish.workspace = true
+license.workspace = true
+keywords = ["scraping", "bot", "json", "validation"]
+categories = ["web-programming"]
+# These need files from the rest of the repository.
+exclude = ["/tests"]
 
 [lints]
 workspace = true

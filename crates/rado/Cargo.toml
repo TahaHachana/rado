@@ -1,11 +1,16 @@
 [package]
-name = "rado-cli"
-description = "The rado command"
+name = "rado"
+description = "A web scraping tool: bots are JSON files, run in Chrome"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
-publish.workspace = true
+license.workspace = true
+keywords = ["scraping", "crawler", "chrome", "automation", "bot"]
+categories = ["command-line-utilities", "web-programming"]
+# These need files from the rest of the repository.
+exclude = ["/tests"]
+readme = "../../README.md"
 
 [lints]
 workspace = true

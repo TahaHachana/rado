@@ -34,13 +34,16 @@ evading bot detection.
 | `rado-cdp` | Chrome driver: launch, connect, pages, frames, input, network | M1 |
 | `rado-bot` | Bot format: types, step definitions, validation, JSON Schema, formatting | M1 |
 | `rado-run` | Runner: executes a bot, emits rows and events, debug control | M1 |
-| `rado-cli` | The `rado` command | M1 |
+| `rado` | The `rado` command | M1 |
 | `rado-mcp` | MCP server for agents | M3 |
 | `rado-editor` | Local web server and UI | M4 |
 
 - **ARC-1 (M1)** `rado-bot` does no I/O and does not depend on the browser, so bots can be validated anywhere.
 - **ARC-2 (M1)** Each step type is defined once, in `rado-bot`: name, fields, types, defaults, help. The
   validator, JSON Schema, CLI help, MCP and editor forms are all derived from that definition.
+- **ARC-10 (M1)** The crates are on crates.io, all with the same version, and `cargo install rado` installs the command.
+  They are under MIT or Apache-2.0, at the user's choice; `rado-cdp` also carries the notices of agito (MIT) and of
+  Chrome's protocol (BSD), whose descriptions are in the generated types. Tests and protocol files are not in the packages.
 - **ARC-3 (M2)** CLI, MCP and editor control runs through one debug interface (section 6). None has private abilities.
 
 ### What we take from agito

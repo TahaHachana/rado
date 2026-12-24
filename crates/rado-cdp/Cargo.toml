@@ -5,7 +5,11 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 repository.workspace = true
-publish.workspace = true
+license = "(MIT OR Apache-2.0) AND MIT AND BSD-3-Clause"
+keywords = ["chrome", "cdp", "devtools", "browser", "automation"]
+categories = ["web-programming"]
+# These need files from the rest of the repository.
+exclude = ["/tests", "/protocol"]
 
 [lints]
 workspace = true

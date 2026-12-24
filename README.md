@@ -3,8 +3,8 @@
 A web scraping tool. A bot is a JSON file, and `rado` runs it in Chrome. Humans and AI agents write bots the same way.
 
 ```
-cargo install --path crates/rado-cli
-rado run examples/books.json
+cargo install rado
+rado run books.json
 ```
 
 Rows go to standard output, one JSON object per line, or to a file with `--out rows.csv`. Other commands:
@@ -14,4 +14,12 @@ Rows go to standard output, one JSON object per line, or to a file with `--out r
 - `rado steps` lists the steps, and `rado steps click` explains one
 - `rado schema` prints a JSON Schema for editors
 
-[`examples`](examples) has bots to start from, and [`docs/spec.md`](docs/spec.md) says how everything works.
+It needs Chrome or Chromium. [`books.json`](https://github.com/TahaHachana/rado/blob/main/examples/books.json) is one of the
+[examples](https://github.com/TahaHachana/rado/tree/main/examples) to start from, and the
+[specification](https://github.com/TahaHachana/rado/blob/main/docs/spec.md) says how everything works.
+
+## License
+
+[MIT](https://github.com/TahaHachana/rado/blob/main/LICENSE-MIT) or
+[Apache-2.0](https://github.com/TahaHachana/rado/blob/main/LICENSE-APACHE), at your choice. The driver contains code and
+descriptions from other projects: see [NOTICE.md](https://github.com/TahaHachana/rado/blob/main/NOTICE.md).

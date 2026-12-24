@@ -26,6 +26,10 @@ async fn serve_protected() -> (String, Arc<AtomicUsize>) {
             tokio::spawn(async move {
                 let mut buf = vec![0u8; 8192];
                 let n = socket.read(&mut buf).await.unwrap_or(0);
+                if n == 0 {
+                    // Chrome sometimes opens a connection that it does not use.
+                    return;
+                }
                 let request = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
                 // base64("user:pass")
                 let response = if request.contains("authorization: basic dxnlcjpwyxnz") {
