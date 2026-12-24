@@ -407,9 +407,11 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   never saved in the bot.
 - **DBG-3 (M2)** While paused: `row`, `vars` and `where` show the row, the variables and inputs (secrets masked), and the step, position, URL and
   current element. `find <selector>` tests a selector from the current element: which one matched, how many, and the
-  first few elements, which it also outlines in a visible page. `run <json>` runs a step that is not in the bot, here.
+  first 5 elements, which it also outlines in the page for 3 seconds, without changing the document. When nothing matches, it says what
+  ERR-2 does. `run <json>` runs a step that is not in the bot, here, as if it stood before the current one. It pauses at nothing, and
+  its changes to the page, row and variables stay.
 - **DBG-4 (M2)** Paused at an error, the page is as the step left it. `edit <step> <json>` replaces a step with one of the same id, once
-  it is valid; `retry` runs the failed step again, with the row and variables as they were before it, and `skip` goes on after it. `continue` lets its `onError` decide.
+  it is valid; `retry` runs the failed step again, with the row and variables as they were before it, and `skip` goes on after it. Both pause before the next step. `continue` lets its `onError` decide.
   An edited loop applies from its next start; the steps in it from their next run. `save` writes the edited bot to its
   file in `rado fmt` form, and refuses if the file has changed since it was read.
 - **DBG-5 (M2)** There is no "step back" in a live page. Looking back means browsing the trace.

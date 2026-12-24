@@ -21,7 +21,7 @@ use crate::action::OnElement;
 use crate::browser::prepare;
 use crate::capture::{Capture, Log, PageFiles};
 use crate::convert;
-use crate::debug::Debugger;
+use crate::debug::{Debugger, Ends, Redo};
 use crate::error::{Code, Error};
 use crate::event::{Event, Outcome, Row, StepEnd, StepStart};
 use crate::extract::Ahead;
@@ -203,15 +203,17 @@ impl<'b> Plan<'b> {
             uncounted: Duration::ZERO,
             depth: 0,
             failed_at: 0,
+            redo: None,
+            skipped: false,
+            asked: false,
+            ended: None,
             absorbers: 0,
             last_attempt: false,
             rows: 0,
             absorbed: 0,
         };
+        let _ends = Ends(options.debugger.as_ref());
         let result = run.steps(&self.bot.steps).await;
-        if let Some(debugger) = &options.debugger {
-            debugger.end();
-        }
         Summary {
             id: self.id.clone(),
             error: result.err().map(|e| self.secrets.mask_error(e)),
@@ -304,6 +306,14 @@ pub(crate) struct Run<'r> {
     pub(crate) depth: usize,
     /// The number of the last step whose error was paused at.
     pub(crate) failed_at: usize,
+    /// What to do with the step that failed, if a debugger said.
+    pub(crate) redo: Option<Redo>,
+    /// Whether a debugger let the run go on after the error of the current step.
+    skipped: bool,
+    /// Whether the current step is one that a debugger asked to run.
+    pub(crate) asked: bool,
+    /// The event of the last such step.
+    pub(crate) ended: Option<Value>,
     /// How many of the steps around may let the run go on after an error, the current included.
     pub(crate) absorbers: usize,
     /// Whether the current step will not be tried again.
@@ -337,6 +347,7 @@ impl<'r> Run<'r> {
         if !self.before(step).await {
             return Ok(Flow::Stop);
         }
+        let mut step = self.latest(step);
         self.started += 1;
         let start = StepStart {
             n: self.started,
@@ -360,7 +371,7 @@ impl<'r> Run<'r> {
         };
         self.depth += 1;
         let (result, attempts) = match go_on {
-            Next::Continue(()) => self.attempts(step).await,
+            Next::Continue(()) => self.attempts(&mut step).await,
             Next::Break(()) => (Ok(Flow::Stop), 1),
         };
         self.depth -= 1;
@@ -368,6 +379,7 @@ impl<'r> Run<'r> {
         let facts = std::mem::replace(&mut self.facts, outer_facts);
 
         let absorbed = match (&result, step.common.on_error) {
+            (Err(_), _) if std::mem::take(&mut self.skipped) => Some(Flow::Next),
             (Err(error), _) if error.is_final() => None,
             (Ok(_), _) | (_, OnError::Fail) => None,
             (_, OnError::Continue) => Some(Flow::Next),
@@ -396,6 +408,9 @@ impl<'r> Run<'r> {
             error: error.as_ref(),
             files: files.as_ref(),
         };
+        if self.asked {
+            self.ended = Some(end.to_json());
+        }
         let mut go_on = (self.on_event)(Event::Ended(&end));
         let flow = match absorbed {
             Some(flow) => flow,
@@ -413,12 +428,22 @@ impl<'r> Run<'r> {
         })
     }
 
+    /// The step as a debugger last edited it.
+    fn latest(&self, step: &'r Step) -> &'r Step {
+        match &self.options.debugger {
+            Some(debugger) if !self.asked => debugger.latest(step),
+            _ => step,
+        }
+    }
+
     /// Runs a step until it succeeds or has no attempts left (STP-1). Says how many it took.
-    async fn attempts(&mut self, step: &'r Step) -> (Result<Flow>, u32) {
-        let common = &step.common;
+    async fn attempts(&mut self, current: &mut &'r Step) -> (Result<Flow>, u32) {
+        let mut step = *current;
+        let mut common = &step.common;
         let depth = self.loops.len();
         let here = self.here();
-        let before = (common.retry > 0).then(|| (self.row.clone(), self.vars.clone()));
+        let before = (common.retry > 0 || self.options.debugger.is_some())
+            .then(|| (self.row.clone(), self.vars.clone()));
         let mut attempt = 1;
         loop {
             let absorbers = self.absorbers;
@@ -448,7 +473,10 @@ impl<'r> Run<'r> {
             self.absorbers = absorbers;
             self.loops.truncate(depth);
             self.put_back(&here);
-            if error.is_final() || attempt > common.retry {
+            let redo = self.redo.take();
+            self.skipped = redo == Some(Redo::Skip);
+            let again = redo == Some(Redo::Retry);
+            if !again && (self.skipped || error.is_final() || attempt > common.retry) {
                 let error = match attempt {
                     1 => error,
                     attempts => error.fact("attempts", attempts),
@@ -458,6 +486,13 @@ impl<'r> Run<'r> {
             if let Some((row, vars)) = &before {
                 self.row.clone_from(row);
                 self.vars.clone_from(vars);
+            }
+            if again {
+                step = self.latest(step);
+                *current = step;
+                common = &step.common;
+                self.failed_at = 0;
+                self.files = None;
             }
             self.facts.clear();
             attempt += 1;

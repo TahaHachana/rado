@@ -1,0 +1,253 @@
+//! Changing the steps of a bot during a run (DBG-4).
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use rado_bot::{Bot, Step};
+use serde_json::{Map, Value};
+
+use crate::debug::invalid;
+use crate::error::Error;
+
+/// Bots that live as long as the run, which holds references to their steps.
+#[derive(Debug, Default)]
+pub(crate) struct Versions(OnceLock<Box<Version>>);
+
+#[derive(Debug)]
+struct Version {
+    bot: Bot,
+    next: Versions,
+}
+
+impl Versions {
+    /// Keeps `bot`, and returns its number.
+    pub fn add(&self, bot: Bot) -> usize {
+        let mut new = Box::new(Version {
+            bot,
+            next: Self::default(),
+        });
+        let mut at = (self, 0);
+        while let Err(back) = at.0.0.set(new) {
+            new = back;
+            let taken = at.0.0.get().expect("it was not free");
+            at = (&taken.next, at.1 + 1);
+        }
+        at.1
+    }
+
+    pub fn get(&self, number: usize) -> Option<&Bot> {
+        let mut version = self.0.get()?;
+        for _ in 0..number {
+            version = version.next.0.get()?;
+        }
+        Some(&version.bot)
+    }
+}
+
+/// The bot with the edits so far, and where it came from.
+#[derive(Debug)]
+pub(crate) struct Draft {
+    json: Value,
+    /// Its file, and what that had in it.
+    file: Option<(PathBuf, String)>,
+    changed: bool,
+}
+
+impl Draft {
+    pub fn new(bot: &Bot, file: Option<(&Path, &str)>) -> Self {
+        Self {
+            json: bot.to_json(),
+            file: file.map(|(path, source)| (path.to_owned(), source.to_owned())),
+            changed: false,
+        }
+    }
+
+    /// Replaces the step `id`, and returns the new bot if it is valid.
+    pub fn edit(&mut self, id: &str, step: &Value) -> Result<Bot, Error> {
+        let mut step = object(step)?;
+        if step.get("id").is_some_and(|new| new != id) {
+            return Err(invalid(&format!("the new step must have the id {id:?}")));
+        }
+        step.insert("id".into(), id.into());
+        let mut json = self.json.clone();
+        *self
+            .place(id)
+            .and_then(|at| json.pointer_mut(&at))
+            .ok_or_else(|| gone(id))? = step.into();
+        let bot = parse(&json)?;
+        self.json = json;
+        self.changed = true;
+        Ok(bot)
+    }
+
+    /// The bot with one more step before the step `id`, and the id it was given.
+    pub fn with(&self, id: &str, step: &Value) -> Result<(Bot, String), Error> {
+        let mut step = object(step)?;
+        let mut json = self.json.clone();
+        let place = self.place(id).ok_or_else(|| gone(id))?;
+        let (list, index) = place.rsplit_once('/').ok_or_else(|| gone(id))?;
+        // It may be a copy of a step of the bot.
+        let names = (1..).map(|n| match n {
+            1 => "run".to_owned(),
+            n => format!("run{n}"),
+        });
+        let given = step.get("id").and_then(Value::as_str).map(str::to_owned);
+        let mut names = given.into_iter().chain(names);
+        let name = names.find(|name| self.place(name).is_none());
+        let name = name.unwrap_or_default();
+        step.insert("id".into(), name.as_str().into());
+        if let (Some(Value::Array(steps)), Ok(index)) = (json.pointer_mut(list), index.parse()) {
+            steps.insert(index, step.into());
+        }
+        Ok((parse(&json)?, name))
+    }
+
+    /// Writes the bot to its file. Returns whether there was something to write.
+    pub fn save(&mut self) -> Result<bool, Error> {
+        let Some((path, source)) = &mut self.file else {
+            return Err(invalid("the bot did not come from a file"));
+        };
+        if !self.changed {
+            return Ok(false);
+        }
+        let shown = path.display();
+        let now = std::fs::read_to_string(&*path)
+            .map_err(|e| invalid(&format!("cannot read {shown}: {e}")))?;
+        if now != *source {
+            let message = format!("{shown} has changed since it was read; nothing was written");
+            return Err(invalid(&message));
+        }
+        let text = parse(&self.json)?.to_text();
+        std::fs::write(&*path, &text)
+            .map_err(|e| invalid(&format!("cannot write {shown}: {e}")))?;
+        *source = text;
+        self.changed = false;
+        Ok(true)
+    }
+
+    /// Where the step `id` is, as a JSON pointer.
+    fn place(&self, id: &str) -> Option<String> {
+        let mut left = vec![("/steps".to_owned(), self.json.get("steps")?)];
+        while let Some((at, json)) = left.pop() {
+            for (i, item) in json.as_array().into_iter().flatten().enumerate() {
+                let at = format!("{at}/{i}");
+                if item.get("id").is_some_and(|found| found == id) {
+                    return Some(at);
+                }
+                if item.is_array() {
+                    left.push((at, item));
+                    continue;
+                }
+                for key in ["steps", "else", "any"] {
+                    if let Some(steps) = item.get(key) {
+                        left.push((format!("{at}/{key}"), steps));
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
+/// The step with this id.
+pub(crate) fn step_of<'b>(bot: &'b Bot, id: &str) -> Option<&'b Step> {
+    all_steps(bot)
+        .into_iter()
+        .find(|step| step.common.id.0 == id)
+}
+
+/// The steps of a bot, those in other steps too.
+pub(crate) fn all_steps(bot: &Bot) -> Vec<&Step> {
+    let mut steps: Vec<&Step> = bot.steps.iter().collect();
+    let mut i = 0;
+    while let Some(step) = steps.get(i) {
+        let children = step.action.children();
+        steps.extend(children.into_iter().flatten());
+        i += 1;
+    }
+    steps
+}
+
+fn object(step: &Value) -> Result<Map<String, Value>, Error> {
+    let object = step.as_object().cloned();
+    object.ok_or_else(|| invalid("a step is a JSON object"))
+}
+
+fn gone(id: &str) -> Error {
+    invalid(&format!("the bot has no step {id:?}"))
+}
+
+fn parse(json: &Value) -> Result<Bot, Error> {
+    Bot::parse(&json.to_string()).map_err(|problems| {
+        let problems: Vec<_> = problems.iter().map(ToString::to_string).collect();
+        invalid(&problems.join("; "))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn bot() -> Bot {
+        let wait = |id: &str| json!({ "id": id, "do": "wait", "ms": 1 });
+        let bot = json!({ "rado": 1, "name": "test", "output": { "a": { "type": "string" } }, "steps": [
+            wait("a"),
+            { "id": "if", "do": "if", "when": { "exists": "p" }, "steps": [wait("b")], "else": [wait("c")] },
+            { "id": "try", "do": "try", "any": [[wait("d")], [wait("e"), wait("f")]] },
+        ] });
+        Bot::parse(&bot.to_string()).unwrap()
+    }
+
+    #[test]
+    fn dbg_4_steps_are_replaced_wherever_they_are() {
+        let ids = |bot: &Bot| {
+            let mut ids: Vec<_> = all_steps(bot)
+                .iter()
+                .map(|s| s.common.id.0.clone())
+                .collect();
+            ids.sort();
+            ids.join(" ")
+        };
+        let mut draft = Draft::new(&bot(), None);
+        let new = json!({ "do": "set", "fields": { "a": "x" } });
+        for id in ["a", "c", "f"] {
+            let bot = draft.edit(id, &new).unwrap();
+            assert_eq!(step_of(&bot, id).unwrap().action.name(), "set");
+            assert_eq!(ids(&bot), "a b c d e f if try");
+        }
+        let mut fails = |id: &str, step: Value| draft.edit(id, &step).unwrap_err().message.clone();
+        assert_eq!(fails("x", new.clone()), "the bot has no step \"x\"");
+        assert_eq!(fails("a", json!(1)), "a step is a JSON object");
+        assert_eq!(
+            fails("a", json!({ "id": "z", "do": "back" })),
+            "the new step must have the id \"a\""
+        );
+        let message = fails("b", json!({ "do": "set", "fields": { "no": "x" } }));
+        assert!(message.contains("no"), "{message}");
+
+        // Beside a step, under a name that is free.
+        for (given, expected) in [(json!(null), "run"), (json!("e"), "run"), (json!("g"), "g")] {
+            let mut step = new.clone();
+            if given.is_string() {
+                step["id"] = given;
+            }
+            let (bot, id) = draft.with("e", &step).unwrap();
+            assert_eq!(id, expected);
+            assert_eq!(all_steps(&bot).len(), 9);
+        }
+        assert!(draft.save().is_err());
+    }
+
+    #[test]
+    fn dbg_4_versions_keep_their_place() {
+        let versions = Versions::default();
+        assert!(versions.get(0).is_none());
+        assert_eq!(
+            [bot(), bot(), bot()].map(|bot| versions.add(bot)),
+            [0, 1, 2]
+        );
+        assert!(versions.get(2).is_some() && versions.get(3).is_none());
+    }
+}

@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T17:01:07.276513952Z",
+    "saved_at": "2026-12-24T17:07:19.821276908Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,6 +55,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 27,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T15:55:41.656322281Z",
+        "description": "Spec: DBG-3, DBG-4, SAF-1\nAfter: Pause, step and break in the runner\n\nrow, vars, where, find and run; edit, retry, skip and save. The plan must own its steps so that they can be replaced during a run.\n\nDone when: a step with a broken selector is edited and tried again on the live page, the row and variables are as before the first try, save keeps changes made elsewhere from being overwritten, and secrets are masked in all answers.",
+        "due_date": null,
+        "id": "39b80b78-aa5f-4474-967a-6096db35735c",
+        "labels": [
+          "M2",
+          "debug"
+        ],
+        "points": null,
+        "position": 0,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Inspect and edit a paused bot",
+        "updated_at": "2026-12-24T17:07:19.821202582Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 2,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.459147838Z",
@@ -78,53 +101,6 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 24,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T15:55:41.633644361Z",
-        "description": "Spec: ERR-2\nAfter: Accept milestone 1 with example bots\n\nWhen nothing matched, count the matches of each part of each selector, and whether it matches elsewhere on the page. Covers CSS with rado's extensions, XPath, lists of selectors, iframes and shadow roots.\n\nDone when: the message and the `tried` facts of not_found name the part that failed for each of those.",
-        "due_date": null,
-        "id": "c6a44314-f4c2-448d-a805-72c7e6d20a0f",
-        "labels": [
-          "M2",
-          "runner"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Say how far a selector got",
-        "updated_at": "2026-12-24T16:38:35.333737952Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 25,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T15:55:41.639935145Z",
-        "description": "Spec: TRC-4, AGT-1\nAfter: Write the trace of a run; Keep the page at errors\n\nShow a run as a tree, with --step, --at, --failed, --row, --event, --list and --json. Long loops are shortened. Unfinished runs can be read too.\n\nDone when: tests cover each filter, a row is traced back to the steps that filled it, and the tree of a run with 1,000 rows fits on a screen or two.",
-        "due_date": null,
-        "id": "cba26161-80fa-44ab-8273-47aa43b4c12c",
-        "labels": [
-          "M2",
-          "trace",
-          "cli"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Add rado trace",
-        "updated_at": "2026-12-24T16:44:29.999347137Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.464560785Z",
@@ -145,29 +121,6 @@
         "status": "Done",
         "title": "Copy and trim the browser driver from agito",
         "updated_at": "2026-12-24T13:55:26.464560672Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 26,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T15:55:41.646335287Z",
-        "description": "Spec: ARC-3, DBG-1, DBG-2\nAfter: Report every step from the runner\n\nThe debug interface as a library in rado-run: pause before a step, continue, step, over, out, to, pause, stop, breakpoints by step and position, and pausing at errors. Time spent paused counts towards no timeout.\n\nDone when: tests drive a bot with nested loops, visit and try through every command, and a run without a debugger is no slower.",
-        "due_date": null,
-        "id": "9ac0435d-36ec-4e7d-b538-6d15a4b9af71",
-        "labels": [
-          "M2",
-          "debug"
-        ],
-        "points": null,
-        "position": 2,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Pause, step and break in the runner",
-        "updated_at": "2026-12-24T17:01:07.276438380Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -262,29 +215,6 @@
         "status": "Done",
         "title": "Build the selector engine",
         "updated_at": "2026-12-24T14:16:48.770438427Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 27,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T15:55:41.656322281Z",
-        "description": "Spec: DBG-3, DBG-4, SAF-1\nAfter: Pause, step and break in the runner\n\nrow, vars, where, find and run; edit, retry, skip and save. The plan must own its steps so that they can be replaced during a run.\n\nDone when: a step with a broken selector is edited and tried again on the live page, the row and variables are as before the first try, save keeps changes made elsewhere from being overwritten, and secrets are masked in all answers.",
-        "due_date": null,
-        "id": "39b80b78-aa5f-4474-967a-6096db35735c",
-        "labels": [
-          "M2",
-          "debug"
-        ],
-        "points": null,
-        "position": 6,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Inspect and edit a paused bot",
-        "updated_at": "2026-12-24T15:55:41.656322281Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -701,6 +631,76 @@
         "status": "Done",
         "title": "Keep the page at errors",
         "updated_at": "2026-12-24T16:38:56.175383469Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 24,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T17:07:19.792591278Z",
+        "created_at": "2026-12-24T15:55:41.633644361Z",
+        "description": "Spec: ERR-2\nAfter: Accept milestone 1 with example bots\n\nWhen nothing matched, count the matches of each part of each selector, and whether it matches elsewhere on the page. Covers CSS with rado's extensions, XPath, lists of selectors, iframes and shadow roots.\n\nDone when: the message and the `tried` facts of not_found name the part that failed for each of those.",
+        "due_date": null,
+        "id": "c6a44314-f4c2-448d-a805-72c7e6d20a0f",
+        "labels": [
+          "M2",
+          "runner"
+        ],
+        "points": null,
+        "position": 23,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Say how far a selector got",
+        "updated_at": "2026-12-24T17:07:19.792591146Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 25,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T17:07:19.803602446Z",
+        "created_at": "2026-12-24T15:55:41.639935145Z",
+        "description": "Spec: TRC-4, AGT-1\nAfter: Write the trace of a run; Keep the page at errors\n\nShow a run as a tree, with --step, --at, --failed, --row, --event, --list and --json. Long loops are shortened. Unfinished runs can be read too.\n\nDone when: tests cover each filter, a row is traced back to the steps that filled it, and the tree of a run with 1,000 rows fits on a screen or two.",
+        "due_date": null,
+        "id": "cba26161-80fa-44ab-8273-47aa43b4c12c",
+        "labels": [
+          "M2",
+          "trace",
+          "cli"
+        ],
+        "points": null,
+        "position": 24,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Add rado trace",
+        "updated_at": "2026-12-24T17:07:19.803602407Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 26,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T17:07:19.814801183Z",
+        "created_at": "2026-12-24T15:55:41.646335287Z",
+        "description": "Spec: ARC-3, DBG-1, DBG-2\nAfter: Report every step from the runner\n\nThe debug interface as a library in rado-run: pause before a step, continue, step, over, out, to, pause, stop, breakpoints by step and position, and pausing at errors. Time spent paused counts towards no timeout.\n\nDone when: tests drive a bot with nested loops, visit and try through every command, and a run without a debugger is no slower.",
+        "due_date": null,
+        "id": "9ac0435d-36ec-4e7d-b538-6d15a4b9af71",
+        "labels": [
+          "M2",
+          "debug"
+        ],
+        "points": null,
+        "position": 25,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Pause, step and break in the runner",
+        "updated_at": "2026-12-24T17:07:19.814801124Z"
       }
     ],
     "columns": [

@@ -4,13 +4,14 @@
 #[path = "../../rado-cdp/tests/common/mod.rs"]
 mod common;
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use rado_bot::Bot;
 use rado_run::{
     Breakpoint, Capture, Control, Debugger, Error, Event, Next, Options, Plan, Reason, Resume,
 };
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 /// Two lists of two items. A click fails in all, and is absorbed but for the last `try`.
@@ -51,17 +52,35 @@ struct Session {
 
 impl Session {
     async fn start(steps: Value) -> Self {
+        Self::with_file(steps, None).await
+    }
+
+    /// With the bot written to `file`.
+    async fn with_file(steps: Value, file: Option<&Path>) -> Self {
         let pages = [
             ("/", 200, "<ul><li>a<li>b</ul><ul><li>c<li>d</ul>"),
             ("/more", 200, "<h1>More</h1>"),
+            (
+                "/shop",
+                200,
+                "<h1>Shop</h1><ul><li><b>Lamp</b><i>5</i><li><b title=hunter22>Desk hunter22</b><i>7</i></ul>",
+            ),
         ];
         let base = common::serve(&pages).await;
         let text = json!({ "type": "string" });
         let bot = json!({
             "rado": 1, "name": "test", "output": { "name": text, "title": text }, "steps": steps,
+            "inputs": { "key": { "type": "string", "secret": true }, "tag": { "type": "string", "default": "b" } },
         });
-        let bot = Bot::parse(&bot.to_string().replace("BASE", &base)).unwrap();
-        let (control, debugger) = Debugger::new(&bot);
+        let source = bot.to_string().replace("BASE", &base);
+        let bot = Bot::parse(&source).unwrap();
+        let (control, debugger) = match file {
+            Some(file) => {
+                std::fs::write(file, &source).unwrap();
+                Debugger::with_file(&bot, file, &source)
+            }
+            None => Debugger::new(&bot),
+        };
         let (tell, told) = mpsc::unbounded_channel();
         let (time, times) = mpsc::unbounded_channel();
         let page = common::page().await.unwrap();
@@ -87,7 +106,7 @@ impl Session {
                 }
                 Next::Continue(())
             };
-            let plan = Plan::new(&bot, &Map::new()).unwrap();
+            let plan = Plan::new(&bot, json!({ "key": "hunter22" }).as_object().unwrap()).unwrap();
             let summary = plan.run(&page, &options, &mut on_event).await;
             let error = summary.error.and_then(|error| error.step.clone());
             let rows = summary.rows;
@@ -297,4 +316,162 @@ async fn dbg_1_running_bots_can_be_paused_and_stopped() {
     );
     drop(other);
     run.ended(0, None).await;
+}
+
+/// Reads the items of a shop, with a mistake in the selector of `price`.
+fn shop() -> Value {
+    json!([
+        { "id": "open", "do": "goto", "url": "BASE/shop" },
+        { "id": "items", "do": "each", "at": "li", "steps": [
+            { "id": "name", "do": "extract", "fields": { "name": { "at": "${input.tag}" } } },
+            { "id": "count", "do": "set", "vars": { "n": 1, "key": "${input.key}!" } },
+            { "id": "price", "do": "extract", "timeout": 50, "fields": { "title": { "at": "b > i" } } },
+            { "id": "save", "do": "emit" } ] },
+    ])
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dbg_3_a_paused_run_can_be_looked_at() {
+    let mut run = Session::start(shop()).await;
+    run.paused(Reason::Start, "open").await;
+    run.break_at("price", Some("items[1]")).unwrap();
+    run.go(Resume::Continue);
+    run.paused(Reason::Error, "price items[0]").await;
+    let place = run.control.location().await.unwrap();
+    assert_eq!(place["step"], "price");
+    assert_eq!(place["reason"], "error");
+    assert_eq!(place["error"]["code"], "not_found");
+    assert_eq!(place["element"]["text"], "Lamp5");
+    run.go(Resume::Skip);
+    run.paused(Reason::Step, "save items[0]").await;
+    run.go(Resume::Continue);
+    run.paused(Reason::Breakpoint, "price items[1]").await;
+
+    // The secret is in none of the answers (SAF-1).
+    assert_eq!(
+        run.control.row().await.unwrap(),
+        json!({ "name": "Desk ***" })
+    );
+    let vars = run.control.vars().await.unwrap();
+    assert_eq!(
+        vars,
+        json!({ "vars": { "n": 1, "key": "***!" }, "inputs": { "key": "***", "tag": "b" } })
+    );
+    let found = run
+        .control
+        .find(json!(["h6", "${input.tag}"]))
+        .await
+        .unwrap();
+    let element = json!({ "html": "<b title=\"***\">Desk ***</b>", "text": "Desk ***" });
+    assert_eq!(
+        found,
+        json!({ "matched": 1, "selector": "${input.tag}", "elements": [element] })
+    );
+    let none = run.control.find(json!("b > i")).await.unwrap();
+    assert_eq!(
+        none["message"],
+        "nothing matched: b matched 1, > i matched 0"
+    );
+    assert_eq!(none["tried"][0]["parts"][0]["matched"], 1);
+    let all = run.control.find(json!(":page li")).await.unwrap();
+    assert_eq!(all["matched"], 2);
+    for wrong in ["b[", "${row.none}", ""] {
+        assert!(run.control.find(json!(wrong)).await.is_err(), "{wrong}");
+    }
+
+    // A step that is not in the bot. It pauses at nothing, and can change the row.
+    run.control.break_at_errors(true);
+    let step = json!({ "id": "save", "do": "extract", "fields": { "title": { "at": "i" } } });
+    let end = run.control.run(step).await.unwrap();
+    assert_eq!(
+        (&end["step"], &end["outcome"]),
+        (&json!("run"), &json!("ok"))
+    );
+    assert_eq!(run.control.row().await.unwrap()["title"], "7");
+    let end = run
+        .control
+        .run(json!({ "do": "click", "at": "h6", "timeout": 50 }))
+        .await;
+    assert_eq!(end.unwrap()["error"]["code"], "not_found");
+    let error = run.control.run(json!({ "do": "clik" })).await.unwrap_err();
+    assert!(error.message.contains("click"), "{}", error.message);
+    assert!(run.control.resume(Resume::Retry).is_err());
+    assert_eq!(run.control.location().await.unwrap()["step"], "price");
+
+    run.control.break_at_errors(false);
+    run.go(Resume::Over);
+    run.paused(Reason::Error, "price items[1]").await;
+    run.go(Resume::Continue);
+    run.ended(1, Some("price")).await;
+    assert_eq!(
+        run.control.row().await.unwrap_err().message,
+        "the run has ended"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dbg_4_a_broken_step_is_mended_on_the_live_page() {
+    let file = std::env::temp_dir().join(format!("rado-debug-{}.json", std::process::id()));
+    let mut run = Session::with_file(shop(), Some(&file)).await;
+    run.paused(Reason::Start, "open").await;
+    assert!(!run.control.save().unwrap());
+    run.go(Resume::Continue);
+    run.paused(Reason::Error, "price items[0]").await;
+    // What was tried meanwhile does not stay.
+    let step = json!({ "do": "set", "fields": { "name": "x" }, "vars": { "n": 5 } });
+    run.control.run(step).await.unwrap();
+    assert_eq!(run.control.row().await.unwrap()["name"], "x");
+    let edit = |id: &str, step: Value| run.control.edit(id, &step);
+    assert!(edit("price", json!({ "do": "extract" })).is_err());
+    edit(
+        "price",
+        json!({ "do": "extract", "timeout": 50, "fields": { "title": { "at": "b > u" } } }),
+    )
+    .unwrap();
+    // Still wrong.
+    run.go(Resume::Retry);
+    run.paused(Reason::Error, "price items[0]").await;
+    let mended = json!({ "do": "extract", "fields": { "title": { "at": "i" } } });
+    run.control.edit("price", &mended).unwrap();
+    run.go(Resume::Retry);
+    run.paused(Reason::Step, "save items[0]").await;
+    let row = run.control.row().await.unwrap();
+    assert_eq!(row, json!({ "name": "Lamp", "title": "5" }));
+    assert_eq!(run.control.vars().await.unwrap()["vars"]["n"], 1);
+
+    // A step before it, from the next iteration on.
+    let name = json!({ "id": "name", "do": "set", "fields": { "name": "edited" } });
+    run.control.edit("name", &name).unwrap();
+    run.to("save");
+    run.paused(Reason::Step, "save items[1]").await;
+    let row = run.control.row().await.unwrap();
+    assert_eq!(row, json!({ "name": "edited", "title": "7" }));
+
+    // Somebody else's change is not overwritten.
+    let source = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, format!("{source}\n")).unwrap();
+    let error = run.control.save().unwrap_err();
+    assert!(
+        error.message.contains("has changed since"),
+        "{}",
+        error.message
+    );
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        format!("{source}\n")
+    );
+    std::fs::write(&file, &source).unwrap();
+    assert!(run.control.save().unwrap());
+    let saved = std::fs::read_to_string(&file).unwrap();
+    let bot = Bot::parse(&saved).unwrap();
+    assert_eq!(bot.to_text(), saved);
+    assert!(
+        saved.contains("edited") && !saved.contains("b > i"),
+        "{saved}"
+    );
+    assert!(!run.control.save().unwrap());
+    std::fs::remove_file(&file).unwrap();
+
+    run.go(Resume::Continue);
+    run.ended(2, None).await;
 }

@@ -1,21 +1,36 @@
-//! Pausing a run, and going through it step by step (ARC-3, DBG-1, DBG-2).
+//! Pausing a run, going through it step by step, and looking around while it is paused (ARC-3,
+//! DBG-1 to DBG-4).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
-use rado_bot::{Action, Bot, Step};
-use tokio::sync::Notify;
-use tokio::time::Instant;
+use rado_bot::{Action, Bot, Selector, Step};
+use serde_json::{Value, json};
+use tokio::sync::{Notify, oneshot};
+use tokio::time::{Instant, timeout};
 
+use crate::edit::{Draft, Versions, all_steps, step_of};
 use crate::error::{Code, Error};
 use crate::event::{Event, is_at};
 use crate::run::Run;
+use crate::select::{self, Element};
+
+/// How many of the elements that a selector finds are described.
+const SHOWN: usize = 5;
+/// How much of an element is shown.
+const TEXT: usize = 200;
+/// How long the elements that were found are outlined, in milliseconds.
+const OUTLINE: u32 = 3000;
+/// How long a page has to answer a question.
+const LIMIT: Duration = Duration::from_secs(5);
 
 /// Lets a [`Control`] pause a run. For [`Options::debugger`](crate::Options::debugger) of one run.
 #[derive(Debug, Clone)]
 pub struct Debugger(Arc<Shared>);
 
-/// Controls a run, from any task. It works right away: nothing here waits for the run.
+/// Controls a run, from any task. Only what is `async` waits for the run.
 ///
 /// A run ends when all clones of its `Control` are gone, since nothing could make it go on.
 #[derive(Debug, Clone)]
@@ -34,7 +49,31 @@ pub enum Resume {
     Out,
     /// Until the step with this id is next.
     To(String),
+    /// Runs the step that failed again, with the row and variables as they were before it, and
+    /// pauses after it. Only at an error.
+    Retry,
+    /// Goes on after the step that failed, and pauses there. Only at an error.
+    Skip,
 }
+
+/// What to do with a step that failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Redo {
+    Retry,
+    Skip,
+}
+
+/// A question for a paused run.
+#[derive(Debug)]
+enum Ask {
+    Row,
+    Vars,
+    Where,
+    Find(Value),
+    Run(Value),
+}
+
+type Answer = Result<Value, Error>;
 
 /// A step to pause before.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -61,6 +100,19 @@ pub enum Reason {
     Error,
 }
 
+impl Reason {
+    /// The name in reports.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Step => "step",
+            Self::Breakpoint => "breakpoint",
+            Self::Pause => "pause",
+            Self::Error => "error",
+        }
+    }
+}
+
 /// Where a run paused.
 #[derive(Debug)]
 #[non_exhaustive]
@@ -85,9 +137,8 @@ struct Shared {
     resumed: Notify,
     /// Cuts the current step short.
     stopped: Notify,
-    /// The ids of all steps, and of the loops among them.
-    steps: BTreeSet<String>,
-    loops: BTreeSet<String>,
+    /// The bots that edits made.
+    versions: Versions,
 }
 
 #[derive(Debug)]
@@ -97,6 +148,16 @@ struct State {
     stop: bool,
     breakpoints: BTreeSet<Breakpoint>,
     at_errors: bool,
+    /// Whether it is paused at an error.
+    failed: bool,
+    redo: Option<Redo>,
+    asked: VecDeque<(Ask, oneshot::Sender<Answer>)>,
+    draft: Draft,
+    /// The ids of all steps, and of the loops among them.
+    steps: BTreeSet<String>,
+    loops: BTreeSet<String>,
+    /// Which version of the bot has all edits, if there are any.
+    latest: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,29 +191,35 @@ impl Drop for Owner {
 impl Debugger {
     /// A debugger for one run of `bot`. It pauses before the first step.
     pub fn new(bot: &Bot) -> (Control, Self) {
-        let mut steps = BTreeSet::new();
-        let mut loops = BTreeSet::new();
-        let mut left: Vec<&Step> = bot.steps.iter().collect();
-        while let Some(step) = left.pop() {
-            let id = step.common.id.0.clone();
-            if matches!(step.action, Action::Each(_) | Action::Paginate(_)) {
-                loops.insert(id.clone());
-            }
-            steps.insert(id);
-            left.extend(step.action.children().into_iter().flatten());
-        }
+        Self::of(bot, None)
+    }
+
+    /// The same for a bot that was read from `file`, where [`Control::save`] can write it.
+    pub fn with_file(bot: &Bot, file: &Path, source: &str) -> (Control, Self) {
+        Self::of(bot, Some((file, source)))
+    }
+
+    fn of(bot: &Bot, file: Option<(&Path, &str)>) -> (Control, Self) {
+        let mut state = State {
+            status: Status::Running,
+            until: Until::Any(Reason::Start),
+            stop: false,
+            breakpoints: BTreeSet::new(),
+            at_errors: false,
+            failed: false,
+            redo: None,
+            asked: VecDeque::new(),
+            draft: Draft::new(bot, file),
+            steps: BTreeSet::new(),
+            loops: BTreeSet::new(),
+            latest: None,
+        };
+        state.learn(bot);
         let shared = Arc::new(Shared {
-            state: Mutex::new(State {
-                status: Status::Running,
-                until: Until::Any(Reason::Start),
-                stop: false,
-                breakpoints: BTreeSet::new(),
-                at_errors: false,
-            }),
+            state: Mutex::new(state),
             resumed: Notify::new(),
             stopped: Notify::new(),
-            steps,
-            loops,
+            versions: Versions::default(),
         });
         let control = Control(Arc::new(Owner(shared.clone())));
         (control, Self(shared))
@@ -165,29 +232,88 @@ impl Debugger {
         }
     }
 
-    /// No command has an effect after this.
-    pub(crate) fn end(&self) {
-        self.0.state().status = Status::Ended;
+    /// The step as it was last edited.
+    pub(crate) fn latest<'d>(&'d self, step: &'d Step) -> &'d Step {
+        let latest = self.0.state().latest;
+        let bot = latest.and_then(|number| self.0.versions.get(number));
+        // A loop goes on with the steps it had when it started.
+        bot.and_then(|bot| step_of(bot, &step.common.id.0))
+            .unwrap_or(step)
+    }
+}
+
+/// Tells a debugger that its run is over, also when that was dropped.
+pub(crate) struct Ends<'d>(pub Option<&'d Debugger>);
+
+impl Drop for Ends<'_> {
+    fn drop(&mut self) {
+        if let Some(Debugger(shared)) = self.0 {
+            let mut state = shared.state();
+            state.status = Status::Ended;
+            state.asked.clear();
+        }
+    }
+}
+
+impl State {
+    /// Learns the ids of the steps of `bot`.
+    fn learn(&mut self, bot: &Bot) {
+        self.steps.clear();
+        self.loops.clear();
+        for step in all_steps(bot) {
+            let id = &step.common.id.0;
+            if matches!(step.action, Action::Each(_) | Action::Paginate(_)) {
+                self.loops.insert(id.clone());
+            }
+            self.steps.insert(id.clone());
+        }
+    }
+
+    fn check_paused(&self) -> Result<(), Error> {
+        match self.status {
+            Status::Paused => Ok(()),
+            Status::Running => Err(invalid("the bot is running; `pause` it first")),
+            Status::Ended => Err(invalid("the run has ended")),
+        }
+    }
+
+    fn check_step(&self, id: &str) -> Result<(), Error> {
+        match self.steps.contains(id) {
+            true => Ok(()),
+            false => Err(invalid(&format!("the bot has no step {id:?}"))),
+        }
+    }
+
+    fn check_loop(&self, id: &str) -> Result<(), Error> {
+        self.check_step(id)?;
+        match self.loops.contains(id) {
+            true => Ok(()),
+            false => Err(invalid(&format!("the step {id:?} is not a loop"))),
+        }
     }
 }
 
 impl Control {
     /// Lets a paused run go on.
     pub fn resume(&self, how: Resume) -> Result<(), Error> {
-        if let Resume::To(id) = &how {
-            self.0.0.check_step(id)?;
-        }
         let mut state = self.0.0.state();
-        match state.status {
-            Status::Paused => {}
-            Status::Running => return Err(invalid("the bot is running; `pause` it first")),
-            Status::Ended => return Err(invalid("the run has ended")),
+        state.check_paused()?;
+        if let Resume::To(id) = &how {
+            state.check_step(id)?;
+        }
+        state.redo = match how {
+            Resume::Retry => Some(Redo::Retry),
+            Resume::Skip => Some(Redo::Skip),
+            _ => None,
+        };
+        if state.redo.is_some() && !state.failed {
+            return Err(invalid("no step has failed here"));
         }
         state.until = match how {
             Resume::Continue => Until::Never,
             Resume::Step => Until::Any(Reason::Step),
             // The run knows where it is.
-            Resume::Over => Until::Depth(0),
+            Resume::Over | Resume::Retry | Resume::Skip => Until::Depth(0),
             Resume::Out => Until::Depth(1),
             Resume::To(id) => Until::Id(id),
         };
@@ -217,13 +343,13 @@ impl Control {
 
     /// Adds a breakpoint. The same one twice is one.
     pub fn add_breakpoint(&self, breakpoint: Breakpoint) -> Result<(), Error> {
-        let shared = &self.0.0;
-        shared.check_step(&breakpoint.step)?;
+        let mut state = self.0.0.state();
+        state.check_step(&breakpoint.step)?;
         if let Some(at) = &breakpoint.at {
             for part in at.split('.') {
                 let index = part.strip_suffix(']').and_then(|part| part.split_once('['));
                 match index {
-                    Some((id, n)) if n.parse::<usize>().is_ok() => shared.check_loop(id)?,
+                    Some((id, n)) if n.parse::<usize>().is_ok() => state.check_loop(id)?,
                     _ => {
                         let message = format!("{at:?} is not a position, such as `books[4]`");
                         return Err(invalid(&message));
@@ -231,7 +357,7 @@ impl Control {
                 }
             }
         }
-        shared.state().breakpoints.insert(breakpoint);
+        state.breakpoints.insert(breakpoint);
         Ok(())
     }
 
@@ -249,6 +375,61 @@ impl Control {
     pub fn break_at_errors(&self, yes: bool) {
         self.0.0.state().at_errors = yes;
     }
+
+    /// The fields of the row so far.
+    pub async fn row(&self) -> Result<Value, Error> {
+        self.ask(Ask::Row).await
+    }
+
+    /// The variables and inputs.
+    pub async fn vars(&self) -> Result<Value, Error> {
+        self.ask(Ask::Vars).await
+    }
+
+    /// The step, position, address and current element.
+    pub async fn location(&self) -> Result<Value, Error> {
+        self.ask(Ask::Where).await
+    }
+
+    /// What a selector, or the first of a list that finds something, matches from the current
+    /// element. Outlines the first few in the page.
+    pub async fn find(&self, selector: Value) -> Result<Value, Error> {
+        self.ask(Ask::Find(selector)).await
+    }
+
+    /// Runs a step that is not in the bot. Returns its event.
+    pub async fn run(&self, step: Value) -> Result<Value, Error> {
+        self.ask(Ask::Run(step)).await
+    }
+
+    async fn ask(&self, ask: Ask) -> Result<Value, Error> {
+        let shared = &self.0.0;
+        let (sender, answer) = oneshot::channel();
+        {
+            let mut state = shared.state();
+            state.check_paused()?;
+            state.asked.push_back((ask, sender));
+        }
+        shared.resumed.notify_one();
+        let answer = answer.await;
+        answer.unwrap_or_else(|_| Err(invalid("the run has ended")))
+    }
+
+    /// Replaces the step `id`, if the bot is valid with the new one. It applies the next time
+    /// that the step starts.
+    pub fn edit(&self, id: &str, step: &Value) -> Result<(), Error> {
+        let mut state = self.0.0.state();
+        let bot = state.draft.edit(id, step)?;
+        state.learn(&bot);
+        state.latest = Some(self.0.0.versions.add(bot));
+        Ok(())
+    }
+
+    /// Writes the edited bot to its file, unless that has changed since it was read. Returns
+    /// whether there was something to write.
+    pub fn save(&self) -> Result<bool, Error> {
+        self.0.0.state().draft.save()
+    }
 }
 
 impl Shared {
@@ -261,28 +442,13 @@ impl Shared {
         self.resumed.notify_one();
         self.stopped.notify_one();
     }
-
-    fn check_step(&self, id: &str) -> Result<(), Error> {
-        match self.steps.contains(id) {
-            true => Ok(()),
-            false => Err(invalid(&format!("the bot has no step {id:?}"))),
-        }
-    }
-
-    fn check_loop(&self, id: &str) -> Result<(), Error> {
-        self.check_step(id)?;
-        match self.loops.contains(id) {
-            true => Ok(()),
-            false => Err(invalid(&format!("the step {id:?} is not a loop"))),
-        }
-    }
 }
 
-fn invalid(message: &str) -> Error {
+pub(crate) fn invalid(message: &str) -> Error {
     Error::new(Code::InvalidArguments, message)
 }
 
-impl Run<'_> {
+impl<'r> Run<'r> {
     /// Pauses before a step if that was asked for. Returns whether to run it.
     pub(crate) async fn before(&mut self, step: &Step) -> bool {
         let Some(debugger) = &self.options.debugger else {
@@ -293,6 +459,9 @@ impl Run<'_> {
             let state = debugger.0.state();
             if state.stop {
                 return false;
+            }
+            if self.asked {
+                return true;
             }
             let has_breakpoint = |b: &Breakpoint| {
                 let at = b.at.as_ref();
@@ -321,7 +490,7 @@ impl Run<'_> {
         };
         let ends_run = error.is_final() || (self.last_attempt && self.absorbers == 0);
         let pauses = ends_run || (self.last_attempt && debugger.0.state().at_errors);
-        if pauses && self.failed_at != self.current {
+        if pauses && !self.asked && self.failed_at != self.current {
             self.failed_at = self.current;
             let error = error.clone().at(&step.common.id.0, || self.position());
             let error = self.plan.secrets.mask_error(error);
@@ -335,6 +504,7 @@ impl Run<'_> {
             return true;
         };
         let since = Instant::now();
+        let uncounted = self.uncounted;
         // A step that failed is still counted as around itself.
         let depth = self.depth - usize::from(error.is_some());
         {
@@ -343,6 +513,7 @@ impl Run<'_> {
                 return false;
             }
             state.status = Status::Paused;
+            state.failed = error.is_some();
         }
         let url = self.plan.secrets.mask(&self.page.url());
         let position = self.position();
@@ -358,10 +529,21 @@ impl Run<'_> {
             shared.stop();
         }
         let goes_on = loop {
+            let asked = shared.state().asked.pop_front();
+            if let Some((ask, answer)) = asked {
+                let mut said = self.answer(ask, step, reason, error).await;
+                if let Ok(said) = &mut said {
+                    self.plan.secrets.mask_value(said);
+                }
+                let said = said.map_err(|error| self.plan.secrets.mask_error(error));
+                let _ = answer.send(said);
+                continue;
+            }
             {
                 let mut state = shared.state();
                 if state.stop {
                     state.status = Status::Running;
+                    state.asked.clear();
                     break false;
                 }
                 if state.status == Status::Running {
@@ -370,17 +552,127 @@ impl Run<'_> {
                         let depth = depth.checked_sub(up);
                         state.until = depth.map_or(Until::Never, Until::Depth);
                     }
+                    self.redo = state.redo.take();
                     break true;
                 }
             }
             shared.resumed.notified().await;
         };
         // It is no part of the time that a step took.
-        self.uncounted += since.elapsed();
+        self.uncounted = uncounted + since.elapsed();
         if (self.on_event)(Event::Resumed).is_break() {
             shared.stop();
             return false;
         }
         goes_on
+    }
+
+    async fn answer(
+        &mut self,
+        ask: Ask,
+        step: &Step,
+        reason: Reason,
+        error: Option<&Error>,
+    ) -> Answer {
+        let id = &step.common.id.0;
+        match ask {
+            Ask::Row => Ok(self.row.clone().into_value()),
+            Ask::Vars => Ok(json!({ "vars": self.vars, "inputs": self.plan.inputs() })),
+            Ask::Where => {
+                let mut place = json!({
+                    "step": id,
+                    "do": step.action.name(),
+                    "reason": reason.name(),
+                    "position": self.position(),
+                    "url": self.page.url(),
+                });
+                if let Some(error) = error {
+                    place["error"] = error.to_json();
+                }
+                if let Some(handle) = &self.scope.element {
+                    let element = Element {
+                        frame: self.scope.frame.clone(),
+                        handle: handle.clone(),
+                    };
+                    place["element"] = self.describe(&element, false).await;
+                }
+                Ok(place)
+            }
+            Ask::Find(selector) => {
+                let within = json!({ "do": "within", "at": selector, "steps": [] });
+                let step = self.beside(id, &within)?;
+                let Action::Within(within) = &step.action else {
+                    return Err(invalid("that is not a selector"));
+                };
+                self.look_for(&within.at).await
+            }
+            Ask::Run(step) => {
+                let step = self.beside(id, &step)?;
+                let before = (self.last_attempt, self.absorbers, self.files.take());
+                self.asked = true;
+                // It reports its own error.
+                let _ = self.steps(std::slice::from_ref(step)).await;
+                self.asked = false;
+                (self.last_attempt, self.absorbers, self.files) = before;
+                self.ended
+                    .take()
+                    .ok_or_else(|| invalid("the run is stopping"))
+            }
+        }
+    }
+
+    /// A step checked as if it were in the bot before the step `id`.
+    fn beside(&self, id: &str, step: &Value) -> Result<&'r Step, Error> {
+        let Some(Debugger(shared)) = &self.options.debugger else {
+            return Err(invalid("there is no debugger"));
+        };
+        let (bot, name) = shared.state().draft.with(id, step)?;
+        let number = shared.versions.add(bot);
+        let bot = shared.versions.get(number);
+        let step = bot.and_then(|bot| step_of(bot, &name));
+        step.ok_or_else(|| invalid("that is not a step"))
+    }
+
+    /// What `selector` finds right now.
+    async fn look_for(&mut self, selector: &Selector) -> Answer {
+        let queries = self.queries(selector)?;
+        let looked = timeout(LIMIT, select::find(&self.scope, &queries, SHOWN)).await;
+        let found = looked.map_err(|_| Error::new(Code::Timeout, "the page did not answer"))??;
+        if found.total == 0 {
+            let error = Error::new(Code::NotFound, "nothing matched");
+            let error = self.explain(error, selector).await;
+            let tried = error.facts.get("tried").cloned().unwrap_or_default();
+            return Ok(json!({ "matched": 0, "message": error.message, "tried": tried }));
+        }
+        let mut elements = Vec::new();
+        for element in &found.elements {
+            elements.push(self.describe(element, true).await);
+        }
+        Ok(json!({
+            "matched": found.total,
+            "selector": crate::run::written(selector)[found.selector],
+            "elements": elements,
+        }))
+    }
+
+    /// The HTML and text of an element, cut short.
+    async fn describe(&mut self, element: &Element, outline: bool) -> Value {
+        let show = if outline { OUTLINE } else { 0 };
+        let script = include_str!("describe.js");
+        let args = [show.into()];
+        let described = timeout(LIMIT, element.handle.evaluate::<Value>(script, &args));
+        let Ok(Ok(mut element)) = described.await else {
+            return json!({ "gone": true });
+        };
+        for (_, text) in element.as_object_mut().into_iter().flatten() {
+            // Before it is cut, since a part of a secret would not be recognized.
+            let whole = self.plan.secrets.mask(text.as_str().unwrap_or_default());
+            if let Some((end, _)) = whole.char_indices().nth(TEXT) {
+                *text = format!("{}...", &whole[..end]).into();
+            } else {
+                *text = whole.into();
+            }
+        }
+        element
     }
 }

@@ -9,6 +9,7 @@ mod clean;
 mod condition;
 mod convert;
 mod debug;
+mod edit;
 mod error;
 mod event;
 mod explain;
