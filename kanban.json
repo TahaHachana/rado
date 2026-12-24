@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T18:20:34.866369999Z",
+    "saved_at": "2026-12-24T18:31:35.432565822Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -78,29 +78,6 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 35,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T17:38:40.762306001Z",
-        "description": "Spec: section 10, M3 \"Done when\"\nAfter: all other M3 cards\n\nAn agent that has only rado's tools builds a list/detail bot for a site it has not seen. Write down where it got stuck and mend that. Add a guide for connecting an agent. Extend the test that every requirement is named by a test to M3.\n\nDone when: the bot gives the right rows, and every M3 requirement ID is named by a test.",
-        "due_date": null,
-        "id": "1bbe6a23-1ed7-48ea-859c-08a9d8b08749",
-        "labels": [
-          "M3",
-          "acceptance"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Accept milestone 3 with an agent",
-        "updated_at": "2026-12-24T18:20:34.866272793Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.464560785Z",
@@ -121,30 +98,6 @@
         "status": "Done",
         "title": "Copy and trim the browser driver from agito",
         "updated_at": "2026-12-24T13:55:26.464560672Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 34,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T17:38:40.753523490Z",
-        "description": "Spec: AGT-6\nAfter: Debug sessions over MCP\n\nText from pages is kept apart from what rado says itself, in the results of all tools and in errors.\n\nDone when: a page with instructions for agents in its text, attributes, URL, title and console is run, looked at and debugged, and all of it is only ever inside the marked parts, also when it contains the marks.",
-        "due_date": null,
-        "id": "049676f1-b394-41cb-acdf-4221ee1dd673",
-        "labels": [
-          "M3",
-          "mcp",
-          "security"
-        ],
-        "points": null,
-        "position": 2,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Mark page text as untrusted",
-        "updated_at": "2026-12-24T18:16:56.488889554Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -841,6 +794,53 @@
         "status": "Done",
         "title": "Show a page as a compact tree",
         "updated_at": "2026-12-24T18:20:34.855593125Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 34,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T18:26:12.186440045Z",
+        "created_at": "2026-12-24T17:38:40.753523490Z",
+        "description": "Spec: AGT-6\nAfter: Debug sessions over MCP\n\nText from pages is kept apart from what rado says itself, in the results of all tools and in errors.\n\nDone when: a page with instructions for agents in its text, attributes, URL, title and console is run, looked at and debugged, and all of it is only ever inside the marked parts, also when it contains the marks.",
+        "due_date": null,
+        "id": "049676f1-b394-41cb-acdf-4221ee1dd673",
+        "labels": [
+          "M3",
+          "mcp",
+          "security"
+        ],
+        "points": null,
+        "position": 33,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Mark page text as untrusted",
+        "updated_at": "2026-12-24T18:26:12.186439952Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 35,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T18:31:35.432475393Z",
+        "created_at": "2026-12-24T17:38:40.762306001Z",
+        "description": "Spec: section 10, M3 \"Done when\"\nAfter: all other M3 cards\n\nAn agent that has only rado's tools builds a list/detail bot for a site it has not seen. Write down where it got stuck and mend that. Add a guide for connecting an agent. Extend the test that every requirement is named by a test to M3.\n\nDone when: the bot gives the right rows, and every M3 requirement ID is named by a test.",
+        "due_date": null,
+        "id": "1bbe6a23-1ed7-48ea-859c-08a9d8b08749",
+        "labels": [
+          "M3",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 34,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Accept milestone 3 with an agent",
+        "updated_at": "2026-12-24T18:31:35.432475345Z"
       }
     ],
     "columns": [
