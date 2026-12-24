@@ -4,10 +4,11 @@ use std::pin::Pin;
 use std::time::Duration;
 
 use rado_bot::{Condition, Selector};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::error::{Code, Error};
 use crate::run::{Result, Run, Wait};
+use crate::script::Want;
 use crate::select;
 
 impl Run<'_> {
@@ -47,7 +48,10 @@ impl Run<'_> {
                 Condition::Missing(selector) => !self.exists(selector).await?,
                 Condition::Equals((a, b)) => equal(&self.data(a)?, &self.data(b)?),
                 Condition::Matches((text, pattern)) => pattern.0.is_match(&self.text(text)?),
-                Condition::Js(code) => self.is_true(&code.0).await?,
+                Condition::Js(code) => {
+                    let scope = self.scope.clone();
+                    self.script(&code.0, Want::Truth, &scope).await? == true
+                }
                 Condition::All(conditions) => {
                     for condition in conditions {
                         if !self.holds(condition).await? {
@@ -73,25 +77,6 @@ impl Run<'_> {
         let queries = self.queries(selector)?;
         Ok(select::find(&self.scope, &queries, 0).await?.total > 0)
     }
-
-    async fn is_true(&mut self, code: &str) -> Result<bool> {
-        let expression = format!("async () => (\n{code}\n)");
-        let result = self.call_true(&expression).await;
-        // An expression may hold a function with a `return` of its own, so it is tried first.
-        match result {
-            Err(e) if code.contains("return") && e.message.contains("SyntaxError") => {
-                self.call_true(&format!("async () => {{\n{code}\n}}")).await
-            }
-            result => result,
-        }
-    }
-
-    async fn call_true(&mut self, function: &str) -> Result<bool> {
-        let function =
-            format!("async function(input, row, vars) {{ return !!(await ({function})()); }}");
-        let args = [json!(self.plan.inputs()), json!(self.row), json!(self.vars)];
-        Ok(self.scope.call(&function, &args).await? == true)
-    }
 }
 
 /// Whether two values are equal. Values from a page are texts, so a text equals a number or
@@ -110,6 +95,8 @@ fn equal(a: &Value, b: &Value) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]

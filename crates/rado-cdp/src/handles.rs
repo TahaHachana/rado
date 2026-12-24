@@ -295,7 +295,13 @@ pub(crate) fn evaluation_error(details: &runtime::ExceptionDetails) -> Error {
     let description = details
         .exception
         .as_ref()
-        .and_then(|e| e.description.clone())
+        .and_then(|e| match (&e.description, &e.value) {
+            (Some(description), _) => Some(description.clone()),
+            // Something else than an error was thrown.
+            (None, Some(Value::String(text))) => Some(text.clone()),
+            (None, Some(value)) => Some(value.to_string()),
+            (None, None) => None,
+        })
         .unwrap_or_else(|| details.text.clone());
     ErrorKind::Evaluation {
         message: format!("Evaluation failed: {description}"),

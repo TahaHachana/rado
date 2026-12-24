@@ -94,7 +94,6 @@ impl<'b> Plan<'b> {
     /// Checks `inputs` against what the bot declares, and reports everything wrong with them.
     pub fn new(bot: &'b Bot, inputs: &Map<String, Value>) -> std::result::Result<Self, Vec<Error>> {
         let mut errors = Vec::new();
-        unsupported(&bot.steps, &mut errors);
         let now = jiff::Timestamp::now();
         // Runs may start in the same second.
         let random = RandomState::new().build_hasher().finish() as u16;
@@ -183,6 +182,7 @@ impl<'b> Plan<'b> {
                 places: Vec::new(),
             },
             drawn: false,
+            scripts: HashMap::new(),
             message: None,
             rows: 0,
             absorbed: 0,
@@ -204,41 +204,6 @@ fn in_text(reference: &Reference, value: Value) -> std::result::Result<String, S
         Value::Null => Err(format!("{reference} has no value")),
         Value::String(text) => Ok(text),
         other => Ok(other.to_string()),
-    }
-}
-
-/// Reports the steps this version cannot run yet, so a run does not stop halfway.
-fn unsupported(steps: &[Step], errors: &mut Vec<Error>) {
-    for step in steps {
-        match &step.action {
-            Action::Goto(_)
-            | Action::Set(_)
-            | Action::Emit(_)
-            | Action::Extract(_)
-            | Action::Click(_)
-            | Action::Fill(_)
-            | Action::Select(_)
-            | Action::Check(_)
-            | Action::Press(_)
-            | Action::Back(_)
-            | Action::Reload(_)
-            | Action::Wait(_)
-            | Action::Scroll(_)
-            | Action::LoadMore(_)
-            | Action::Stop(_)
-            | Action::Fail(_) => {}
-            Action::Each(bot::Each { steps, .. })
-            | Action::Within(bot::Within { steps, .. })
-            | Action::Visit(bot::Visit { steps, .. })
-            | Action::Paginate(bot::Paginate { steps, .. }) => {
-                unsupported(steps, errors);
-            }
-            other => {
-                let message = format!("{:?} steps cannot be run yet", other.name());
-                let error = Error::new(Code::InvalidBot, message);
-                errors.push(error.at(&step.common.id.0, String::new));
-            }
-        }
     }
 }
 
@@ -286,6 +251,8 @@ pub(crate) struct Run<'r> {
     pub(crate) trail: Trail,
     /// Whether a step changed the page in place, so that going back may not bring it back.
     pub(crate) drawn: bool,
+    /// The scripts that ran, by their code: whether they are expressions.
+    pub(crate) scripts: HashMap<String, bool>,
     message: Option<String>,
     rows: usize,
     absorbed: usize,
@@ -473,6 +440,29 @@ impl<'r> Run<'r> {
                 let max = self.max(max)?;
                 return self.paginate(step, next, max, steps).await;
             }
+            Action::If(bot::If {
+                when,
+                steps,
+                r#else,
+            }) => {
+                let steps = if self.holds(when).await? {
+                    steps
+                } else {
+                    r#else
+                };
+                return self.steps(steps).await;
+            }
+            Action::Try(bot::Try { any }) => return self.first_of(any).await,
+            Action::Js(bot::Js { code, at, to }) => {
+                let limit = timeout(settings.timeout);
+                let value = self.js(&code.0, at.as_ref(), to.is_some(), limit, step);
+                let value = value.await?;
+                match to {
+                    Some(bot::Target::Row(name)) => self.row.insert(name.clone(), value),
+                    Some(bot::Target::Var(name)) => self.vars.insert(name.clone(), value),
+                    None => None,
+                };
+            }
             Action::Back(_) => self.back(timeout(settings.navigation_timeout)).await?,
             Action::Reload(_) => self.reload(timeout(settings.navigation_timeout)).await?,
             Action::Wait(bot::Wait { r#for, ms }) => {
@@ -495,12 +485,32 @@ impl<'r> Run<'r> {
                 };
                 return Err(Error::new(Code::BotFailed, message));
             }
-            other => {
-                let message = format!("{:?} steps cannot be run yet", other.name());
-                return Err(Error::new(Code::InvalidBot, message));
-            }
         }
         Ok(Flow::Next)
+    }
+
+    /// Runs the alternatives of `try` until one succeeds (STP-9).
+    async fn first_of(&mut self, any: &'r [Vec<Step>]) -> Result<Flow> {
+        let here = self.here();
+        let before = (self.row.clone(), self.vars.clone());
+        let depth = self.loops.len();
+        let mut errors = Vec::new();
+        for steps in any {
+            let error = match self.steps(steps).await {
+                Ok(flow) => return Ok(flow),
+                Err(error) if error.is_final() => return Err(error),
+                Err(error) => error,
+            };
+            errors.push(error);
+            self.loops.truncate(depth);
+            self.put_back(&here);
+            self.row.clone_from(&before.0);
+            self.vars.clone_from(&before.1);
+        }
+        let messages: Vec<_> = errors.iter().map(ToString::to_string).collect();
+        let message = format!("no alternative worked: {}", messages.join("; "));
+        let errors: Vec<_> = errors.iter().map(Error::to_json).collect();
+        Err(Error::new(Code::AllFailed, message).fact("errors", errors))
     }
 
     /// The elements `at` found, to find them again.

@@ -299,6 +299,22 @@ impl Frame {
         decode_value(self.evaluate_raw(&expression, true).await?)
     }
 
+    /// Checks the syntax of a script without running it: `None`, or what is wrong and the line,
+    /// from 0.
+    pub async fn check_syntax(&self, script: &str) -> Result<Option<(String, i64)>> {
+        let params = runtime::CompileScriptParams {
+            expression: script.to_owned(),
+            source_url: String::new(),
+            persist_script: false,
+            execution_context_id: None,
+        };
+        let details = self.session().send(&params).await?.exception_details;
+        Ok(details.map(|details| {
+            let exception = details.exception.and_then(|e| e.description);
+            (exception.unwrap_or(details.text), details.line_number)
+        }))
+    }
+
     /// Evaluates a JavaScript expression in this frame and decodes its value. A function
     /// expression (`() => document.title`) is called; a promise is awaited.
     pub async fn evaluate<T: DeserializeOwned>(&self, expression: &str) -> Result<T> {

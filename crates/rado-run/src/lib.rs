@@ -12,6 +12,7 @@ mod extract;
 mod pages;
 mod place;
 mod run;
+mod script;
 pub mod select;
 
 pub use browser::{Session, SessionOptions};

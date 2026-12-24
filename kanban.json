@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T15:05:53.650131298Z",
+    "saved_at": "2026-12-24T15:10:06.503065587Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,13 +55,13 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 14,
+        "card_number": 15,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.628971718Z",
-        "description": "Spec: STP-7\nAfter: Add each and within; Add page action steps and wait\n\nDone when: paginate works with both full page loads and in-page updates, each reason for stopping is tested and reported, and load_more and scroll stop when nothing new appears or at max.",
+        "created_at": "2026-12-24T13:11:28.632605066Z",
+        "description": "Spec: STP-5, ROW-3\nAfter: Add page action steps and wait\n\nDone when: if and else both run correctly for every condition type, try uses the first alternative that succeeds, and it reports all errors when none does.",
         "due_date": null,
-        "id": "ef3153d2-3b3c-4f72-a13a-58b044de0ef8",
+        "id": "40248675-ebf5-471f-a9b0-e846c7ed842e",
         "labels": [
           "M1",
           "steps"
@@ -69,12 +69,12 @@
         "points": null,
         "position": 0,
         "prefix": "task",
-        "priority": "High",
+        "priority": "Medium",
         "sprint_id": null,
         "sprint_logs": [],
         "status": "InProgress",
-        "title": "Add paginate, load_more and scroll to end",
-        "updated_at": "2026-12-24T15:05:53.650075881Z"
+        "title": "Add if and try",
+        "updated_at": "2026-12-24T15:10:06.494493761Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -98,6 +98,29 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 16,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.636814973Z",
+        "description": "Spec: STP-6, SAF-2, VAL-3\nAfter: Build the selector engine; Build the runner core\n\nDone when: scripts can read input, row, vars and el, the return value reaches the field or variable in `to`, promises are awaited, and script errors show the message and line.",
+        "due_date": null,
+        "id": "4872e271-fb10-4012-b3e6-9fcf2d3c1452",
+        "labels": [
+          "M1",
+          "steps"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Add the js step",
+        "updated_at": "2026-12-24T15:10:06.503011902Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -357,49 +380,26 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 15,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.632605066Z",
-        "description": "Spec: STP-5, ROW-3\nAfter: Add page action steps and wait\n\nDone when: if and else both run correctly for every condition type, try uses the first alternative that succeeds, and it reports all errors when none does.",
+        "card_number": 14,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T15:10:06.485271669Z",
+        "created_at": "2026-12-24T13:11:28.628971718Z",
+        "description": "Spec: STP-7\nAfter: Add each and within; Add page action steps and wait\n\nDone when: paginate works with both full page loads and in-page updates, each reason for stopping is tested and reported, and load_more and scroll stop when nothing new appears or at max.",
         "due_date": null,
-        "id": "40248675-ebf5-471f-a9b0-e846c7ed842e",
+        "id": "ef3153d2-3b3c-4f72-a13a-58b044de0ef8",
         "labels": [
           "M1",
           "steps"
         ],
         "points": null,
-        "position": 14,
+        "position": 13,
         "prefix": "task",
-        "priority": "Medium",
+        "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "Todo",
-        "title": "Add if and try",
-        "updated_at": "2026-12-24T13:11:28.632605066Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 16,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.636814973Z",
-        "description": "Spec: STP-6, SAF-2, VAL-3\nAfter: Build the selector engine; Build the runner core\n\nDone when: scripts can read input, row, vars and el, the return value reaches the field or variable in `to`, promises are awaited, and script errors show the message and line.",
-        "due_date": null,
-        "id": "4872e271-fb10-4012-b3e6-9fcf2d3c1452",
-        "labels": [
-          "M1",
-          "steps"
-        ],
-        "points": null,
-        "position": 15,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Add the js step",
-        "updated_at": "2026-12-24T13:11:28.636814973Z"
+        "status": "Done",
+        "title": "Add paginate, load_more and scroll to end",
+        "updated_at": "2026-12-24T15:10:06.485271566Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

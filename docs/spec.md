@@ -238,9 +238,15 @@ When an action such as `click` or `press` makes the page open another, the step 
   A condition is an object with one key: `{ "exists": selector }`, `{ "missing": selector }`, `{ "equals": [a, b] }`,
   `{ "matches": [text, regex] }`, `{ "js": code }`, `{ "all": [conditions] }`, `{ "any": [conditions] }`, `{ "not": condition }`.
   `exists` does not need the element to be visible: use `:visible`. `equals` compares a text with a number or `true`/`false` by how
-  they are written, so `"5"` equals `5`. `js` is an expression, or a function body with `return`.
+  they are written, so `"5"` equals `5`. `js` is as in STP-6, with the current element
+  as `el`. `if` looks once and does not wait; put a `wait` before it if the page is still loading.
 - **STP-6 (M1)** `js` sees `input`, `row` and `vars` as read-only copies, and `el` when `at` is given. Its return value goes to the
-  field or variable named in `to`, written `row.NAME` or `var.NAME`.
+  field or variable named in `to`, written `row.NAME` or `var.NAME`. The code is an expression, or a function body with
+  `return`; promises are awaited, for `timeout` at most. Errors give the line in the code. A step whose code opens another
+  page waits for it, as STP-2 says of actions. Code with a syntax error fails with `invalid_value`, before any of it runs.
+- **STP-9 (M1)** `try` runs its alternatives in order until one ends without an error. Each starts with the row, the variables
+  and the current element as they were before `try`, but with the page as the one before left it; rows output by then
+  stay. If all fail, the error is `all_failed`, with their errors in `errors`. `skip`, `stop` and `fail` work through it.
 - **STP-7 (M1)** `paginate` stops when `next` is missing, hidden or disabled, at `max`, or when the click changes neither URL nor
   content. The trace records which. The rules in full:
   - `next` is disabled if it is in the way of HTML or ARIA, or if it or its parent has the class `disabled`.
@@ -327,7 +333,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 ### Errors
 
 - **ERR-1 (M1)** Errors have a stable `code`, step `id`, loop position, message, and facts. Codes: `not_found`, `not_actionable`,
-  `timeout`, `navigation_failed`, `http_error`, `invalid_value`, `loop_changed`, `script_error`, `browser_lost`, `browser_error`, `bot_failed`, `output_failed` (rows cannot be written), and for exit code 2 `invalid_bot`, `invalid_arguments`.
+  `timeout`, `navigation_failed`, `http_error`, `invalid_value`, `loop_changed`, `all_failed`, `script_error`, `browser_lost`, `browser_error`, `bot_failed`, `output_failed` (rows cannot be written), and for exit code 2 `invalid_bot`, `invalid_arguments`.
 - **ERR-2 (M2)** `not_found` says how far each selector got: for `div.list > a.item`, that `div.list` matched 1 and
   `a.item` matched 0, and whether it matches elsewhere on the page.
 
