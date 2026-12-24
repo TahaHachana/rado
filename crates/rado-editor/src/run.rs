@@ -56,6 +56,8 @@ pub struct Run {
     /// How many of them tabs know of.
     shown: usize,
     control: Option<Control>,
+    /// Whether a person chooses elements in the page.
+    picking: bool,
     /// Why it was ended before its end.
     cut: Option<&'static str>,
     /// The bot it has.
@@ -99,6 +101,7 @@ impl Run {
             },
             "place": self.place,
             "stale": self.stale,
+            "picking": self.picking,
             "errors": self.errors,
             "summary": self.summary,
             "total": self.total,
@@ -297,8 +300,10 @@ impl State {
                 });
                 self.tell_run(&now);
             }
+            Event::Picked(about) => self.tell(None, notification("picked", about)),
             Event::Resumed => {
                 now.run.state = Status::Running;
+                now.run.picking = false;
                 now.run.place = Value::Null;
                 self.tell_run(&now);
             }
@@ -385,6 +390,29 @@ impl State {
             return Err(Failure::Other(message.into()));
         }
         let control = self.now().run.control.clone();
+        if name == "pick" {
+            let control = control.ok_or_else(|| Failure::Other("the bot does not run".into()))?;
+            let on = params.get("on") == Some(&Value::Bool(true));
+            let done = control.pick(on).await.map_err(CommandError::from)?;
+            let mut now = self.now();
+            // It may have gone on meanwhile.
+            now.run.picking = on && now.run.state == Status::Paused;
+            self.tell_run(&now);
+            return Ok(done);
+        }
+        if name == "passed" {
+            let id = params.get("id").and_then(Value::as_str).unwrap_or_default();
+            let mut now = self.now();
+            let passed = match &now.run.control {
+                Some(control) => control.passed(id).map_err(CommandError::from)?,
+                None => false,
+            };
+            if passed {
+                now.run.place["step"] = id.into();
+                self.tell_run(&now);
+            }
+            return Ok(json!({ "passed": passed }));
+        }
         if name != "break" && name != "clear" {
             let control = control.ok_or_else(|| Failure::Other("the bot does not run".into()))?;
             if name == "stop" {

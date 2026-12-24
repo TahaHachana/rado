@@ -178,6 +178,8 @@ function selector(value, at, key) {
     const input = typed({ ...here, set: (given) => ((all[i] = given), set()) }, one, undefined, (text) => text, {
       name: i ? `${key?.name}, fallback ${i}` : key?.name,
     });
+    // What it matches is shown as it is typed.
+    input.dataset.selector = "";
     if (!one && !key?.required) input.placeholder = "not set";
     return make(
       "div",

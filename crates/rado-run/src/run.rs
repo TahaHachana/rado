@@ -346,6 +346,7 @@ impl<'r> Run<'r> {
             let (mut steps, mut next) = (steps, 0);
             let mut layout = self.layout;
             loop {
+                let mut passed = None;
                 let last = match steps.get(next) {
                     Some(step) => {
                         match self.step(step).await? {
@@ -369,6 +370,8 @@ impl<'r> Run<'r> {
                         }
                         // It was counted already.
                         next -= 1;
+                        // Some after it may have been run since.
+                        passed = debugger.map(Debugger::place);
                         last
                     }
                 };
@@ -377,12 +380,17 @@ impl<'r> Run<'r> {
                     layout = self.layout;
                     // Go on after the same step in the new version.
                     let now = list_in(self.bot(), self.around.iter().copied());
+                    let last = passed.as_ref().unwrap_or(&last.common.id.0);
                     let at = |steps: &&[Step]| {
                         let mut ids = steps.iter().map(|step| &step.common.id);
-                        ids.position(|id| *id == last.common.id)
+                        ids.position(|id| id.0 == *last)
                     };
                     if let Some((now, at)) = now.and_then(|now| Some((now, at(&now)?))) {
                         (steps, next) = (now, at + 1);
+                        // It paused at the end already, and nothing was added.
+                        if passed.is_some() && next == steps.len() {
+                            return Ok(Flow::Next);
+                        }
                     }
                 }
             }

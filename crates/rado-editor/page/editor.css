@@ -134,3 +134,7 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 #values label { min-width: 120px; font-weight: 600; }
 #break-list { list-style: none; padding: 0; margin: 8px 0; }
 @media (max-width: 700px) { #bot { grid-template-rows: none; } #bot > #run { min-height: 400px; } }
+#pick[aria-pressed=true] { background: #e60073; color: #fff; }
+.matches { margin: 0; color: var(--quiet); }
+#pick-selectors { display: grid; gap: 2px; margin: 0 0 4px; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
+[data-panel=picked] p { margin: 4px 0; }

@@ -251,6 +251,23 @@ async fn edt_2_the_person_chooses_between_lists_of_steps() {
     open.end().await;
 }
 
+/// The news of the other change comes while the page's own is on its way.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_2_a_change_that_crosses_another_is_sent_again() {
+    let open = start("cross").await;
+    let slow = "(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { setTimeout(() => send.call(this, data), 800); }; })()";
+    open.tab.evaluate::<Value>(slow).await.unwrap();
+    open.select("a").await;
+    open.set("in:steps[0].at", "mine").await;
+    open.elsewhere(|bot| bot["steps"][1]["at"] = "theirs".into());
+    let mut expected = steps();
+    expected[0]["at"] = "mine".into();
+    expected[1]["at"] = "theirs".into();
+    open.file_has(expected).await;
+    open.has("#saved", "Saved").await;
+    open.end().await;
+}
+
 /// The page's change and one elsewhere at the same moment.
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_2_changes_at_the_same_moment_are_both_kept() {

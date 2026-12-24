@@ -59,11 +59,13 @@
       <button type="button" data-command="skip" title="Go on after the failed step">Skip</button>
       <button type="button" data-command="pause" title="Pause before the next step">Pause</button>
       <button type="button" data-command="stop" title="End the run">Stop</button>
+      <button type="button" id="pick" aria-pressed="false" title="Choose an element in Chrome (F9)">Pick</button>
       <p id="run-state" role="status"></p>
     </div>
     <div id="views" role="tablist" aria-label="About the run">
       <button type="button" role="tab" data-view="rows">Rows</button>
       <button type="button" role="tab" data-view="here">Here</button>
+      <button type="button" role="tab" data-view="picked">Picked</button>
       <button type="button" role="tab" data-view="try">Try</button>
       <button type="button" role="tab" data-view="breaks">Breakpoints</button>
       <button type="button" role="tab" data-view="values">Values</button>
@@ -78,6 +80,7 @@
       <section data-command="row"><h3>Row</h3><pre></pre></section>
       <section data-command="vars"><h3>Variables and inputs</h3><pre></pre></section>
     </div>
+    <div data-panel="picked" role="tabpanel" aria-label="Picked"><p>Turn on Pick while the run is paused, and click an element in Chrome.</p></div>
     <div data-panel="try" role="tabpanel" aria-label="Try">
       <label for="find">A selector, from the current element</label>
       <div class="line"><input id="find" class="code" autocomplete="off" spellcheck="false"> <button type="button" data-command="find">Find</button></div>

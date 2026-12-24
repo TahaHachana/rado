@@ -131,6 +131,7 @@ async fn file(uri: Uri) -> Response {
         "/model.js" => ("text/javascript", include_str!("../page/model.js")),
         "/make.js" => ("text/javascript", include_str!("../page/make.js")),
         "/merge.js" => ("text/javascript", include_str!("../page/merge.js")),
+        "/pick.js" => ("text/javascript", include_str!("../page/pick.js")),
         "/run.js" => ("text/javascript", include_str!("../page/run.js")),
         "/form.js" => ("text/javascript", include_str!("../page/form.js")),
         "/tree.js" => ("text/javascript", include_str!("../page/tree.js")),

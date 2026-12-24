@@ -27,6 +27,7 @@ const DOMAINS: &[&str] = &[
     "Fetch",
     "Input",
     "Network",
+    "Overlay",
     "Page",
     "Runtime",
     "Security",

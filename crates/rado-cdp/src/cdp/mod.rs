@@ -29,6 +29,10 @@ pub mod io;
 /// Network domain allows tracking network activities of the page. It exposes information about http,
 /// file, data and other requests and responses, their headers, bodies, timing, etc.
 pub mod network;
+/// This domain provides various functionality related to drawing atop the inspected page.
+///
+/// **Experimental.**
+pub mod overlay;
 /// Actions and events related to the inspected page belong to the page domain.
 pub mod page;
 /// Runtime domain exposes JavaScript runtime by means of remote evaluation and mirror objects.

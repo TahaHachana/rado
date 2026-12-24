@@ -8,6 +8,7 @@ use std::time::Duration;
 use rado_bot::Bot;
 use rado_cdp::Page;
 use rado_editor::Editor;
+use rado_run::SessionOptions;
 use serde_json::Value;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
@@ -26,6 +27,16 @@ pub struct Open {
 
 impl Open {
     pub async fn new(name: &str, bot: Option<Value>, idle: Duration) -> Self {
+        Self::with(name, bot, idle, SessionOptions::default()).await
+    }
+
+    /// With the window for the site opened as `options` say.
+    pub async fn with(
+        name: &str,
+        bot: Option<Value>,
+        idle: Duration,
+        options: SessionOptions,
+    ) -> Self {
         let file = format!("rado-editor-{name}-{}.json", std::process::id());
         let file = std::env::temp_dir().join(file);
         let _ = std::fs::remove_file(&file);
@@ -47,7 +58,7 @@ impl Open {
         let stopped = stop.clone();
         let served = tokio::spawn(async move {
             let stop = async move { stopped.notified().await };
-            editor.serve(&runs, &Default::default(), idle, stop).await
+            editor.serve(&runs, &options, idle, stop).await
         });
         let tab = common::page().await.unwrap();
         tab.goto(&address).await.unwrap();

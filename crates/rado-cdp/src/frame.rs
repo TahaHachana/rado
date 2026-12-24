@@ -689,7 +689,7 @@ impl Frame {
     }
 
     /// The `<iframe>` element in `parent` that holds this frame.
-    async fn owner_element(&self, parent: &Frame) -> Result<ElementHandle> {
+    pub async fn owner_element(&self, parent: &Frame) -> Result<ElementHandle> {
         let session = parent.session();
         let owner = session
             .send(&dom::GetFrameOwnerParams {

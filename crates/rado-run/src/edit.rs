@@ -112,6 +112,10 @@ impl Draft {
         let name = names.find(|name| self.place(name).is_none());
         let name = name.unwrap_or_default();
         step.insert("id".into(), name.as_str().into());
+        let mut taken = BTreeSet::from([name.clone()]);
+        for (_, value) in step.iter_mut() {
+            self.name_steps_in(value, &mut taken);
+        }
         // A bot without output is for looking around, so any field will do.
         if json
             .get("output")
@@ -132,6 +136,34 @@ impl Draft {
             steps.insert(index, step.into());
         }
         Ok((parse(&json)?, name))
+    }
+
+    /// Gives the steps in `json` ids that no other step has, if they have none of their own. This is
+    /// only for trying them.
+    fn name_steps_in(&self, json: &mut Value, taken: &mut BTreeSet<String>) {
+        match json {
+            Value::Array(items) => {
+                for item in items {
+                    self.name_steps_in(item, taken);
+                }
+            }
+            Value::Object(object) => {
+                if let Some(Value::String(action)) = object.get("do") {
+                    let given = object.get("id").and_then(Value::as_str);
+                    let base = given.unwrap_or(action).to_owned();
+                    let more = (2..).map(|n| format!("{base}-{n}"));
+                    let mut names = std::iter::once(base.clone()).chain(more);
+                    let is_free = |id: &String| self.place(id).is_none() && !taken.contains(id);
+                    let name = names.find(is_free).unwrap_or_default();
+                    object.insert("id".into(), name.as_str().into());
+                    taken.insert(name);
+                }
+                for (_, value) in object.iter_mut() {
+                    self.name_steps_in(value, taken);
+                }
+            }
+            _ => {}
+        }
     }
 
     /// The step `id` as it is now.

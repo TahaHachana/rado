@@ -1,6 +1,7 @@
 //! Shows a page as a compact tree, with selectors for what is in it (AGT-4).
 
 use std::fmt::Write;
+use std::sync::LazyLock;
 
 use rado_cdp::ElementHandle;
 use serde::Deserialize;
@@ -18,6 +19,13 @@ const MORE_TEXT: usize = 500;
 const SHORT: usize = 60;
 /// How many options of a field are shown.
 const OPTIONS: usize = 6;
+
+static TREE: LazyLock<String> = LazyLock::new(|| with_selectors(include_str!("tree.js")));
+
+/// `script` with the code that makes selectors in it.
+pub(crate) fn with_selectors(script: &str) -> String {
+    script.replace("/* SELECTORS */", include_str!("selectors.js"))
+}
 
 /// What can be seen in an element.
 #[derive(Debug, Deserialize)]
@@ -72,8 +80,7 @@ impl Tree {
         limit: usize,
     ) -> Result<Self, rado_cdp::Error> {
         let root: Vec<_> = root.into_iter().collect();
-        let script = include_str!("tree.js");
-        shown.evaluate_with(script, &[limit.into()], &root).await
+        shown.evaluate_with(&TREE, &[limit.into()], &root).await
     }
 
     /// How many lines to read to show those from number `from`.

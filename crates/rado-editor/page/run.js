@@ -50,6 +50,7 @@ export class Run {
         F8: () => (paused ? this.go("continue") : this.canStart() && this.start("")),
         F10: () => paused && this.go("over"),
         F11: () => paused && this.go("step"),
+        F9: () => paused && $("pick").click(),
         "Shift+F11": () => paused && this.go("out"),
       };
       if (!keys[name] || event.ctrlKey || event.altKey || document.querySelector("dialog[open]") || $("bot").hidden) return;
@@ -57,6 +58,9 @@ export class Run {
       keys[name]();
     });
 
+    $("pick").addEventListener("click", () => this.command("pick", { on: !this.now.picking }));
+    $("form").addEventListener("focusin", ({ target }) => this.showMatches(target, 0));
+    $("form").addEventListener("input", ({ target }) => this.showMatches(target, 150));
     const find = () => this.attempt("find", () => ({ selector: this.typedSelector() }));
     document.querySelector("[data-command=find]").addEventListener("click", find);
     $("find").addEventListener("keydown", ({ key }) => key === "Enter" && find());
@@ -151,6 +155,32 @@ export class Run {
     if (name === "run") this.showHere();
   }
 
+  /** Shows what a selector that is being typed matches, and outlines it (EDT-6). */
+  showMatches(input, wait) {
+    clearTimeout(this.counting);
+    for (const old of $("form").querySelectorAll(".matches")) if (old.previousElementSibling !== input.closest(".item")) old.remove();
+    if (input.dataset.selector === undefined || this.now.state !== "paused") return;
+    this.counting = setTimeout(async () => {
+      const selector = input.value;
+      const text = selector.trim() ? await this.matches(selector) : "";
+      if (input.value !== selector || !input.isConnected) return;
+      const item = input.closest(".item");
+      let shown = item.nextElementSibling;
+      if (!shown?.classList.contains("matches")) item.after((shown = make("p", { class: "matches", role: "status" })));
+      shown.textContent = text;
+    }, wait);
+  }
+
+  /** How many elements a selector matches where the run is, for people. */
+  async matches(selector) {
+    try {
+      const { matched, message } = await this.ask("command", { name: "find", params: { selector } });
+      return matched ? `Matches ${matched} here` : `${message[0].toUpperCase()}${message.slice(1)}`;
+    } catch (error) {
+      return error.message;
+    }
+  }
+
   typedSelector() {
     const text = $("find").value.trim();
     return /^[[{]\s*["{]/.test(text) ? JSON.parse(text) : text;
@@ -174,6 +204,8 @@ export class Run {
       else element.disabled = !isPaused || (!failed && (command === "retry" || command === "skip"));
     }
     for (const name of ["find", "run"]) document.querySelector(`[data-panel] button[data-command=${name}]`).disabled = !isPaused;
+    $("pick").disabled = !isPaused;
+    $("pick").setAttribute("aria-pressed", Boolean(now.picking));
     const text = {
       none: () => "Not run yet",
       starting: () => "Starting",

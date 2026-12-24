@@ -18,6 +18,7 @@ mod extract;
 pub mod history;
 pub mod look;
 mod pages;
+mod pick;
 mod place;
 mod run;
 mod script;

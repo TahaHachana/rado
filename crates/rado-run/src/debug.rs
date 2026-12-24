@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use rado_bot::selector::Query;
 use rado_bot::{Action, Bot, Selector, Step};
+use rado_cdp::{Picked, Picker};
 use serde_json::{Map, Value, json};
 use tokio::sync::{Notify, oneshot};
 use tokio::time::{Instant, timeout};
@@ -73,6 +74,7 @@ enum Ask {
     Where,
     Find(Value),
     Look(Option<Value>, usize),
+    Pick(bool),
     Run(Value),
 }
 
@@ -169,6 +171,8 @@ struct State {
     place: (String, Vec<(String, &'static str, usize)>),
     /// Whether it is paused at an error.
     failed: bool,
+    /// Whether it is paused after the last step.
+    is_over: bool,
     redo: Option<Redo>,
     asked: VecDeque<(Ask, oneshot::Sender<Answer>)>,
     draft: Draft,
@@ -230,6 +234,7 @@ impl Debugger {
             at_end: false,
             place: Default::default(),
             failed: false,
+            is_over: false,
             redo: None,
             asked: VecDeque::new(),
             draft: Draft::new(bot, file),
@@ -268,6 +273,11 @@ impl Debugger {
     /// A version of the bot.
     pub(crate) fn version(&self, number: usize) -> Option<&Bot> {
         self.0.versions.get(number)
+    }
+
+    /// The step that it is paused at.
+    pub(crate) fn place(&self) -> String {
+        self.0.state().place.0.clone()
     }
 
     pub(crate) fn pauses_at_end(&self) -> bool {
@@ -420,6 +430,12 @@ impl Control {
         self.0.0.state().at_end = yes;
     }
 
+    /// Lets a person choose elements in the page, or no more. Each is told as [`Event::Picked`]
+    /// until the run goes on.
+    pub async fn pick(&self, on: bool) -> Result<Value, Error> {
+        self.ask(Ask::Pick(on)).await
+    }
+
     /// The fields of the row so far.
     pub async fn row(&self) -> Result<Value, Error> {
         self.ask(Ask::Row).await
@@ -510,6 +526,26 @@ impl Control {
         Ok(Replaced::GoesOn)
     }
 
+    /// Says that the step `id` was run already, with [`Control::run`]: a run that is paused after its
+    /// last step goes on after that one. Returns whether it is there and next.
+    pub fn passed(&self, id: &str) -> Result<bool, Error> {
+        let mut state = self.0.0.state();
+        state.check_paused()?;
+        if !state.is_over {
+            return Ok(false);
+        }
+        let bot = state.layout.and_then(|n| self.0.0.versions.get(n));
+        let steps = bot.map(|bot| &bot.steps[..]).unwrap_or_default();
+        let last = &state.place.0;
+        let at = steps.iter().position(|step| step.common.id.0 == *last);
+        let next = at.and_then(|at| steps.get(at + 1));
+        if next.is_none_or(|step| step.common.id.0 != id) {
+            return Ok(false);
+        }
+        state.place.0 = id.to_owned();
+        Ok(true)
+    }
+
     /// The step `id` as JSON, with its edits.
     pub fn step(&self, id: &str) -> Result<Value, Error> {
         self.0.0.state().draft.step(id)
@@ -546,6 +582,14 @@ impl Shared {
 
 pub(crate) fn invalid(message: &str) -> Error {
     Error::new(Code::InvalidArguments, message)
+}
+
+/// What is picked next, if picking is on.
+async fn next(picker: &mut Option<Picker>) -> Picked {
+    match picker {
+        Some(picker) => picker.next().await,
+        None => std::future::pending().await,
+    }
 }
 
 impl<'r> Run<'r> {
@@ -619,6 +663,7 @@ impl<'r> Run<'r> {
             }
             state.status = Status::Paused;
             state.failed = error.is_some();
+            state.is_over = reason == Reason::End;
             let around = self.around.iter();
             let around = around.map(|(id, name, list)| ((*id).to_owned(), *name, *list));
             state.place = (step.common.id.0.clone(), around.collect());
@@ -636,6 +681,7 @@ impl<'r> Run<'r> {
         if paused.is_break() {
             shared.stop();
         }
+        let mut picker: Option<Picker> = None;
         let goes_on = loop {
             let (asked, layout) = {
                 let mut state = shared.state();
@@ -643,7 +689,20 @@ impl<'r> Run<'r> {
             };
             self.adopt(layout);
             if let Some((ask, answer)) = asked {
-                let mut said = self.answer(ask, step, reason, error).await;
+                let mut said = match ask {
+                    Ask::Pick(on) => {
+                        let done = self.pick(&mut picker, on).await;
+                        done.map(|()| json!({ "picking": on }))
+                    }
+                    // The mouse is the step's then.
+                    Ask::Run(_) if picker.is_some() => {
+                        let _ = self.pick(&mut picker, false).await;
+                        let said = self.answer(ask, step, reason, error).await;
+                        let _ = self.pick(&mut picker, true).await;
+                        said
+                    }
+                    ask => self.answer(ask, step, reason, error).await,
+                };
                 if let Ok(said) = &mut said {
                     self.plan.secrets.mask_value(said);
                 }
@@ -669,8 +728,14 @@ impl<'r> Run<'r> {
                     break true;
                 }
             }
-            shared.resumed.notified().await;
+            tokio::select! {
+                () = shared.resumed.notified() => {}
+                picked = next(&mut picker) => self.picked(picked).await,
+            }
         };
+        if let Some(picker) = picker {
+            picker.stop().await;
+        }
         // It is no part of the time that a step took.
         self.uncounted = uncounted + since.elapsed();
         if (self.on_event)(Event::Resumed).is_break() {
@@ -689,6 +754,7 @@ impl<'r> Run<'r> {
     ) -> Answer {
         let id = &step.common.id.0;
         match ask {
+            Ask::Pick(_) => Err(invalid("that is not asked here")),
             Ask::Row => Ok(self.row.clone().into_value()),
             Ask::Vars => Ok(json!({ "vars": self.vars, "inputs": self.plan.inputs() })),
             Ask::Where => {

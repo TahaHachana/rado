@@ -52,6 +52,8 @@ pub enum Event<'e> {
     },
     /// A debugger paused the run.
     Paused(&'e Pause<'e>),
+    /// A person chose an element while the run was paused: what it is, and selectors for it.
+    Picked(&'e Value),
     /// The run goes on after a pause, or ends.
     Resumed,
 }

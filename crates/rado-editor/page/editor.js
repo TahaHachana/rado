@@ -5,6 +5,7 @@ import * as forms from "./form.js";
 import { make } from "./make.js";
 import { merge, same } from "./merge.js";
 import * as model from "./model.js";
+import { showPicked } from "./pick.js";
 import { Run } from "./run.js";
 import { Tree } from "./tree.js";
 
@@ -73,6 +74,7 @@ const told = {
   run: (now) => run.show(now),
   rows: (rows) => (rows.rows.length ? run.moreRows(rows) : run.allRows(rows)),
   log: (line) => run.log(line),
+  picked: (about) => showPick(about),
   breakpoints: (all) => run.setBreakpoints(all),
   values: (values) => run.setValues(values),
   bot({ bot, version: now }) {
@@ -192,6 +194,7 @@ async function save(replace = false) {
   isChanged = true;
   if (isSending || isChoosing) return;
   isSending = true;
+  let isRefused = false;
   try {
     while (isChanged && !isChoosing) {
       isChanged = false;
@@ -217,8 +220,65 @@ async function save(replace = false) {
     $("saved").textContent = "Not saved";
     // What somebody else made of it comes on its own, and then this is tried again.
     if (error.code !== 2) complain(error.message);
+    // That may have come before the answer did.
+    else isRefused = isChanged;
   }
   isSending = false;
+  if (isRefused) save();
+}
+
+// Picking.
+
+/** The extract steps that picking made. More fields are added to them, rather than a step for each. */
+const extracts = new Set();
+
+function showPick(about) {
+  run.view("picked");
+  showPicked(document.querySelector("[data-panel=picked]"), about, {
+    taken: () => new Set(Object.keys(draft.output ?? {})),
+    outline: (selector) => run.matches(selector),
+    add: addPicked,
+    use(selector) {
+      const step = selectedRow()?.step;
+      const key = step && ["at", "next"].find((key) => model.definition(step)?.keys.some(({ name }) => name === key));
+      if (!key) return "The selected step has no selector of its own";
+      step[key] = selector;
+      changed(undefined, true);
+      return `It is the selector of ${step.id} now`;
+    },
+  });
+}
+
+/** Adds a step where the run is, and runs it if `isRun`. Says how that went. */
+async function addPicked({ step, output, trial = step }, isRun) {
+  const { place } = run.now;
+  const all = model.rows(draft);
+  const isAfter = !place || place.reason === "end";
+  // At the end, after those that were added there before.
+  const here = !isAfter && all.find((row) => row.step?.id === place.step);
+  const row = here || all.filter((row) => row.depth === 0).at(-1);
+  const before = row.step && model.stepBefore(draft, row, isAfter);
+  if (output) Object.assign((draft.output ??= {}), output);
+  if (step.do === "extract" && before && extracts.has(before.id) && before.do === "extract") {
+    Object.assign(before.fields, step.fields);
+    selected = before.id;
+  } else {
+    selected = model.insertAt(draft, row, step, isAfter);
+    if (step.do === "extract") extracts.add(selected);
+  }
+  const { id } = selectedRow().step;
+  changed(undefined, true);
+  if (!isRun) return `Added ${id}${here ? ". This run goes on after it" : ""}`;
+  if (!place) return `Added ${id}. It was not run, since the run is not paused`;
+  await ready();
+  try {
+    const done = await ask("command", { name: "run", params: { step: trial } });
+    if (!done.error && isAfter) await ask("command", { name: "passed", params: { id } });
+    run.showHere();
+    return done.error ? `Added ${id}, but it failed: ${done.error.message}` : `Added ${id}, and it worked`;
+  } catch (error) {
+    return `Added ${id}, but it could not run: ${error.message}`;
+  }
 }
 
 /** Applies what is being typed, and waits until rado has it. */

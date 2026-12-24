@@ -431,7 +431,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   the step with the same id, and goes on with what follows that in the new version. Loops around it keep their
   elements and position. If the step is gone or is in other steps now, or the bot's inputs or settings changed, the run goes on
   unchanged and says that it must start again. Starting again keeps the browser window, with its cookies. A run can also be told
-  to pause after its last step, so that more can be added there. The trace keeps the bot that the run started with.
+  to pause after its last step, so that more can be added there; one that was tried there with `run` need not run again. The trace keeps the bot that the run started with.
 
 ## 7. Agents
 
@@ -486,13 +486,14 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 - **EDT-3 (M4)** Steps appear as a nested list beside a form for the selected step. Forms are generated from ARC-2 definitions, with their help
   and defaults, so a new step type needs no work in the editor. Steps can be added, moved into and out of others, copied, renamed and deleted. Renaming
   an input or an output field also changes the references to it. A step can be edited as JSON instead.
-- **EDT-4 (M4)** With picking on, moving over the page in Chrome outlines elements, and clicking one does nothing on the site: the editor
-  shows it, and offers fitting actions: extract, click, fill, loop over similar elements, paginate. The new step goes after the
-  one where the run is paused, and runs at once if the person wants. Iframes and open shadow roots work too. Outlines never change the document.
+- **EDT-4 (M4)** While the run is paused, picking can be turned on: moving over the page in Chrome outlines elements, and clicking one does nothing on the site. The editor
+  shows it, and offers fitting actions: extract, click, fill, loop over similar elements, paginate. The new step goes where the run is: before the
+  step it is paused at, or after the last one at the end. It runs at once if the person wants, a loop only for its first 3 elements or 2 pages.
+  Iframes and open shadow roots work too. Outlines never change the document. Picking ends when the run goes on.
 - **EDT-5 (M4)** "Extract table or list" builds the loop, `extract` and `emit` from one example element. It proposes a field for each text, link and image
   in the element, with a name, type and the first values, to keep, rename or drop.
-- **EDT-6 (M4)** Suggested selectors favour stable attributes and text over position, and are those of `look` (AGT-4). Several are offered, best first. A
-  selector shows its match count live as it is typed, and outlines what it matches.
+- **EDT-6 (M4)** Suggested selectors favour stable attributes and text over position, and are those of `look` (AGT-4). Several are offered, best first, for a new step
+  or in place of that of the selected one. While the run is paused, a selector shows live, as it is typed, how many elements it matches from the current one, and outlines the first.
 - **EDT-7 (M4)** Everything in DBG-1 to DBG-4 has a control, and breakpoints are set in the list of steps. A finished run can be browsed as a timeline:
   each step with what it did, its error, and the page as it was (TRC-3).
 - **EDT-8 (M4)** Inputs, output fields and settings have forms too. Values for a run are typed in the editor; a secret one is kept in

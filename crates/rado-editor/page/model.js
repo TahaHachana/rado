@@ -117,6 +117,18 @@ export function insert(bot, row, step) {
   return step.id;
 }
 
+/** Adds a step before or after another, and gives it and those in it ids. */
+export function insertAt(bot, row, step, isAfter) {
+  const taken = idsOf(bot);
+  const named = ({ do: type, ...rest }) => ({ id: freshId(type, taken), do: type, ...rest, ...(rest.steps && { steps: rest.steps.map(named) }) });
+  const added = named(step);
+  listAt(bot, row.keys, true).splice(row.step ? row.index + (isAfter ? 1 : 0) : 0, 0, added);
+  return added.id;
+}
+
+/** The step just before a place in the bot. */
+export const stepBefore = (bot, row, isAfter) => listAt(bot, row.keys)?.[row.index - (isAfter ? 0 : 1)];
+
 export function copy(bot, row) {
   const taken = idsOf(bot);
   const step = clone(row.step);

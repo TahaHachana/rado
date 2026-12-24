@@ -1777,6 +1777,19 @@ impl Page {
         self.sync_fetch().await
     }
 
+    /// The page's own session, and those of iframes in processes of their own.
+    pub(crate) fn sessions(&self) -> Vec<Arc<dyn Session>> {
+        let mut sessions = vec![self.inner.session.clone()];
+        let state = self.inner.state.lock().unwrap();
+        sessions.extend(state.child_sessions.values().cloned());
+        sessions
+    }
+
+    /// Lets a person choose elements with the mouse.
+    pub async fn pick(&self) -> Result<crate::picker::Picker> {
+        crate::picker::Picker::start(self).await
+    }
+
     /// Turns request interception on or off in every session of the page, to match whether
     /// any page or context route exists.
     pub(crate) async fn sync_fetch(&self) -> Result<()> {
