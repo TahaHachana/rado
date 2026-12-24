@@ -51,11 +51,11 @@ fn every_requirement_of_the_finished_milestones_has_a_test() {
     let ids: Vec<_> = spec
         .split("**")
         .filter_map(|bold| {
-            let id = bold.strip_suffix(" (M1)");
-            id.or_else(|| bold.strip_suffix(" (M2)"))
+            let mut finished = [" (M1)", " (M2)", " (M3)"].iter();
+            finished.find_map(|milestone| bold.strip_suffix(milestone))
         })
         .collect();
-    assert!(ids.len() > 55, "{ids:?}");
+    assert!(ids.len() > 60, "{ids:?}");
     let tests = tests();
     let is_named = |id: &str| {
         let name = format!("fn {}_", id.to_lowercase().replace('-', "_"));

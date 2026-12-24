@@ -409,7 +409,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   current element. `find <selector>` tests a selector from the current element: which one matched, how many, and the
   first 5 elements, which it also outlines in the page for 3 seconds, without changing the document. When nothing matches, it says what
   ERR-2 does. `run <json>` runs a step that is not in the bot, here, as if it stood before the current one. It pauses at nothing, and
-  its changes to the page, row and variables stay.
+  its changes to the page, row and variables stay. If the bot declares no `output`, the step can use any field.
 - **DBG-4 (M2)** Paused at an error, the page is as the step left it. `edit <step> <json>` replaces a step with one of the same id, once
   it is valid, and without the JSON shows the step; `retry` runs the failed step again, with the row and variables as they were before it, and `skip` goes on after it. Both pause before the next step. `continue` lets its `onError` decide.
   An edited loop applies from its next start; the steps in it from their next run. `save` writes the edited bot to its
@@ -443,7 +443,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 
 - **AGT-4 (M3)** `look` returns a compact tree, not raw HTML: headings, text, links, buttons, fields, and lists.
   - Each element has a selector that matches only it, and is likely to last: by id, name, role or class, rather than by position.
-  - Elements that repeat are shown as one group, with a selector for all, how many there are, and the first in full. That is what `each` needs.
+  - Elements that repeat are shown as one group, with a selector for all, how many there are, which classes only some of them have, and the first in full. That is what `each` needs.
     Selectors below a group start from its first item, as those of steps inside `each` do.
   - It shows the current element inside a loop or `within`, and else the page. All selectors work in a step at that place.
   - `selector` shows one part of the page in more depth, and `:page body` the whole page from inside a loop. Shadow roots are

@@ -240,7 +240,7 @@ steps! {
 
     /// Run JavaScript in the page.
     Js = "js" {
-        /// The body of a function. It can read `input`, `row`, `vars` and, with `at`, `el`.
+        /// The body of a function. It can read `input`, `row`, `vars` and, with `at`, `el`. It can return a promise, which is awaited.
         code: JavaScript,
         /// The element to give the code as `el`.
         at: Option<Selector> = None,
@@ -387,7 +387,7 @@ object! {
         get: Get = Get::Text,
         /// Read every matching element, into a list.
         all: bool = false,
-        /// Changes to the value, applied in order.
+        /// Changes to the value, applied in order. Null is left as it is.
         clean: Vec<Clean> = Vec::new(),
         /// Give null when there is no such element, instead of failing.
         optional: bool = false,
@@ -401,9 +401,9 @@ tagged! {
         Trim = "trim",
         /// Remove HTML tags.
         StripHtml = "strip_html",
-        /// Replace what a regular expression matches. `$1` in the replacement is the first group.
+        /// Replace what a regular expression matches. `$1` in the replacement is the first group. `(?i)` at the start of the expression ignores case.
         Replace((Pattern, String)) = "replace",
-        /// Keep the first group a regular expression matches, or the whole match without groups.
+        /// Keep the first group a regular expression matches, or the whole match without groups. An error when nothing matches, or null in an `optional` field.
         Match(Pattern) = "match",
         /// Add text at the start.
         Prefix(Text) = "prefix",

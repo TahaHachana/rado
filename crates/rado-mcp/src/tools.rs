@@ -23,7 +23,7 @@ const HERE: &str = "here";
 /// What `steps` adds to the list of step types: enough to write a first bot.
 const FORMAT: &str = r#"A bot: { "rado": 1, "name": "books", "inputs": { "pages": { "type": "integer", "default": 2 } }, "output": { "title": { "type": "string", "required": true }, "price": { "type": "number" } }, "steps": [ { "id": "open", "do": "goto", "url": "https://books.toscrape.com" }, { "id": "books", "do": "each", "at": "article", "steps": [ { "id": "card", "do": "extract", "fields": { "title": { "at": "h3 a", "get": "attr:title" }, "price": { "at": ".price_color", "clean": [{ "replace": ["[^0-9.]", ""] }] } } }, { "id": "save", "do": "emit" } ] } ] }
 Every step has an `id` of its own and its type in `do`. Rows are only output by `emit`. Fields must be declared in `output`; types are string, integer, number, boolean, date, datetime, url, list and object.
-Selectors are CSS, relative to the current element of `each`, `within` or `visit`. A list of selectors means the first that matches. Also: `:page h1` starts from the whole page, `li:text('new')` contains a text, `:visible`, `:first`, `:last`, `:parent`, `iframe >> a` goes into a frame or shadow root, `xpath=//a`.
+Selectors are CSS, relative to the current element of `each`, `within` or `visit`. A list of selectors means the first that matches. Also: `:page h1` starts from the whole page, `li:text('new')` contains a text, `td:text_is('Price')` is that text, and `td:text_is('Price'):next` the element after it; `:prev`, `:self`, `:closest(div)`, `:visible`, `:first`, `:last`, `:parent`, `iframe >> a` goes into a frame or shadow root, `xpath=//a`.
 Texts can have ${input.name}, ${row.field}, ${var.name} and ${loop.index} in them."#;
 
 /// What agents are told of `debug`.

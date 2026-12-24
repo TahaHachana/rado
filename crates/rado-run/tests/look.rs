@@ -149,13 +149,19 @@ async fn agt_4_repeats_are_one_group() {
         </div>
         <table><tr><th>Name<th>Age</tr><tr><td>Ann<td>30</tr><tr><td>Bob<td>40</tr></table>
         <form><div class="f"><input name="a"></div><div class="f"><input name="b"></div></form>
-        <p>One.</p><p>Two.</p><p>Three.</p>"#,
+        <p>One.</p><p>Two.</p><p>Three.</p>
+        <div id="pg"><a href="1">1</a><a href="2">2</a><a href="3">3</a><a href="2">Older &raquo;</a></div>"#,
     )
     .await;
     let found = groups(&tree);
     let expected = [("#menu > li", 3), ("div.card", 4), ("tr:has(> td)", 2)];
     let last = |s: &str| s.rsplit(" > tr").next().unwrap().to_owned();
     assert_eq!(found.len(), 3, "{found:?}");
+    // The one that `paginate` needs.
+    assert_eq!(
+        line(&tree, "link", "Older").selector,
+        "a:text_is('Older »')"
+    );
     assert_eq!(found[..2], expected[..2]);
     assert!(
         found[2].0.ends_with(&last("tr:has(> td)")) && found[2].1 == 2,
@@ -167,6 +173,7 @@ async fn agt_4_repeats_are_one_group() {
         .find(|line| line.selector == "div.card")
         .unwrap();
     assert_eq!((cards.unseen, cards.first), (1, 1));
+    assert_eq!(cards.kinds, [(".new".to_owned(), 1)]);
     assert_eq!(cards.others, ["Desk\n7", "Chair\n9"]);
     // Relative to the item.
     assert_eq!(line(&tree, "h2", "Lamp").selector, "h2");

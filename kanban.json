@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T18:16:56.489114523Z",
+    "saved_at": "2026-12-24T18:20:34.866369999Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -78,50 +78,26 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 32,
+        "card_number": 35,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
-        "created_at": "2026-12-24T17:38:40.738373896Z",
-        "description": "Spec: AGT-4, AGT-5\n\nIn rado-run, for a paused run: headings, text, links, buttons, fields and lists, each with a selector that matches only it. Elements that repeat become one group with a selector for all.\n\nDone when: on every example page and several awkward ones, each suggested selector matches exactly what it was suggested for, and the tree of a page with 1,000 items stays within the limit.",
+        "created_at": "2026-12-24T17:38:40.762306001Z",
+        "description": "Spec: section 10, M3 \"Done when\"\nAfter: all other M3 cards\n\nAn agent that has only rado's tools builds a list/detail bot for a site it has not seen. Write down where it got stuck and mend that. Add a guide for connecting an agent. Extend the test that every requirement is named by a test to M3.\n\nDone when: the bot gives the right rows, and every M3 requirement ID is named by a test.",
         "due_date": null,
-        "id": "a833db1c-2059-4b66-b3ad-4030a5be90d3",
+        "id": "1bbe6a23-1ed7-48ea-859c-08a9d8b08749",
         "labels": [
           "M3",
-          "runner"
+          "acceptance"
         ],
         "points": null,
         "position": 1,
         "prefix": "task",
-        "priority": "High",
+        "priority": "Medium",
         "sprint_id": null,
         "sprint_logs": [],
         "status": "InProgress",
-        "title": "Show a page as a compact tree",
-        "updated_at": "2026-12-24T18:00:24.472719254Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 33,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T17:38:40.744427298Z",
-        "description": "Spec: AGT-3, AGT-8, AGT-9\nAfter: Run bots and page through results over MCP; Show a page as a compact tree\n\nThe tools open, debug, look and close. A session starts with a bot file or only a URL. All debug commands use the names and parameters of `rado debug --json`.\n\nDone when: a test client mends a broken bot and saves it, explores a page from a URL, and idle, extra and abandoned sessions leave no Chrome behind.",
-        "due_date": null,
-        "id": "71fa6508-36c6-4b6d-bdb8-d32be6777ffa",
-        "labels": [
-          "M3",
-          "mcp",
-          "debug"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Debug sessions over MCP",
-        "updated_at": "2026-12-24T18:08:44.648546780Z"
+        "title": "Accept milestone 3 with an agent",
+        "updated_at": "2026-12-24T18:20:34.866272793Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -240,29 +216,6 @@
         "status": "Done",
         "title": "Add rado fmt, rado schema and rado steps",
         "updated_at": "2026-12-24T14:11:11.588444097Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 35,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T17:38:40.762306001Z",
-        "description": "Spec: section 10, M3 \"Done when\"\nAfter: all other M3 cards\n\nAn agent that has only rado's tools builds a list/detail bot for a site it has not seen. Write down where it got stuck and mend that. Add a guide for connecting an agent. Extend the test that every requirement is named by a test to M3.\n\nDone when: the bot gives the right rows, and every M3 requirement ID is named by a test.",
-        "due_date": null,
-        "id": "1bbe6a23-1ed7-48ea-859c-08a9d8b08749",
-        "labels": [
-          "M3",
-          "acceptance"
-        ],
-        "points": null,
-        "position": 5,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Accept milestone 3 with an agent",
-        "updated_at": "2026-12-24T17:38:40.762306001Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -841,6 +794,53 @@
         "status": "Done",
         "title": "Run bots and page through results over MCP",
         "updated_at": "2026-12-24T18:06:04.263398041Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 33,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T18:20:34.848210852Z",
+        "created_at": "2026-12-24T17:38:40.744427298Z",
+        "description": "Spec: AGT-3, AGT-8, AGT-9\nAfter: Run bots and page through results over MCP; Show a page as a compact tree\n\nThe tools open, debug, look and close. A session starts with a bot file or only a URL. All debug commands use the names and parameters of `rado debug --json`.\n\nDone when: a test client mends a broken bot and saves it, explores a page from a URL, and idle, extra and abandoned sessions leave no Chrome behind.",
+        "due_date": null,
+        "id": "71fa6508-36c6-4b6d-bdb8-d32be6777ffa",
+        "labels": [
+          "M3",
+          "mcp",
+          "debug"
+        ],
+        "points": null,
+        "position": 31,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Debug sessions over MCP",
+        "updated_at": "2026-12-24T18:20:34.848210801Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 32,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T18:20:34.855593162Z",
+        "created_at": "2026-12-24T17:38:40.738373896Z",
+        "description": "Spec: AGT-4, AGT-5\n\nIn rado-run, for a paused run: headings, text, links, buttons, fields and lists, each with a selector that matches only it. Elements that repeat become one group with a selector for all.\n\nDone when: on every example page and several awkward ones, each suggested selector matches exactly what it was suggested for, and the tree of a page with 1,000 items stays within the limit.",
+        "due_date": null,
+        "id": "a833db1c-2059-4b66-b3ad-4030a5be90d3",
+        "labels": [
+          "M3",
+          "runner"
+        ],
+        "points": null,
+        "position": 32,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Show a page as a compact tree",
+        "updated_at": "2026-12-24T18:20:34.855593125Z"
       }
     ],
     "columns": [

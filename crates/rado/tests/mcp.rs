@@ -243,6 +243,27 @@ fn agt_7_bots_stay_in_one_folder() {
     assert!(!outside.exists());
 }
 
+/// The guide for people who connect an agent.
+#[test]
+fn agt_3_the_guide_names_all_tools() {
+    let guide = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/agents.md");
+    let guide = std::fs::read_to_string(guide).unwrap();
+    let json = guide
+        .split("```json")
+        .nth(1)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap();
+    assert_eq!(json_of(json)["mcpServers"]["rado"]["args"][0], "mcp");
+    let mut client = Client::new("guide");
+    let tools = client.request("tools/list", json!({}));
+    for tool in tools["result"]["tools"].as_array().unwrap() {
+        let name = tool["name"].as_str().unwrap();
+        assert!(guide.contains(&format!("| `{name}` |")), "{name}");
+    }
+}
+
 #[test]
 fn agt_9_the_server_ends_with_its_client() {
     let mut client = Client::new("end");
@@ -687,6 +708,15 @@ mod with_chrome {
             );
             let part = call("look", json!({ "selector": ".item" })).unwrap();
             assert_eq!(part["matched"], 2);
+            // Any field will do, since there is no output yet.
+            let step = json!({ "do": "extract", "fields": { "cost": { "at": ".cost" } } });
+            call("debug", json!({ "command": "run", "step": step })).unwrap();
+            let step = json!({ "do": "set", "vars": { "both": "${row.cost} EUR" } });
+            call("debug", json!({ "command": "run", "step": step })).unwrap();
+            let row = call("debug", json!({ "command": "row" })).unwrap();
+            assert_eq!(row["answer"], json!({ "cost": "5" }));
+            let vars = call("debug", json!({ "command": "vars" })).unwrap();
+            assert_eq!(vars["answer"]["vars"]["both"], "5 EUR");
             // It can go on to other pages.
             let step = json!({ "do": "goto", "url": format!("{base}/slow") });
             let went = call("debug", json!({ "command": "run", "step": step }));

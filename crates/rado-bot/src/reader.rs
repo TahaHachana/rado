@@ -121,6 +121,8 @@ impl Reader {
         let expected = match &suggestion {
             Some(_) => String::new(),
             None if known.is_empty() => "; there are none".into(),
+            // Those that are there already may be right.
+            None if what == "key" => format!("; the other keys are {}", known.join(", ")),
             None => format!("; expected {}", known.join(", ")),
         };
         self.report(

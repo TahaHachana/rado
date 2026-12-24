@@ -61,7 +61,7 @@ fn bot_4_check_lists_every_problem() {
     assert_eq!(
         out,
         r#"-:5:5: steps[0]: missing key "url"
--:5:35: steps[0].link: unknown key "link"; expected url, note, onError, retry, timeout
+-:5:35: steps[0].link: unknown key "link"; the other keys are url, note, onError, retry, timeout
 -:6:7: steps[1].id: the id "open" is already used by steps[0]
 -:6:21: steps[1].do: unknown step type "clik"; did you mean "click"?
 -:7:35: steps[2].onError: "skip" is only for steps in a loop

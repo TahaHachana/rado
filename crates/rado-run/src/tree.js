@@ -167,12 +167,18 @@ function(limit, root) {
     const found = control(node);
     return found && (found.name || found.id);
   };
+  // Whether it leads to the next page. It is often among the numbers of the pages, but no such item.
+  const isNext = (node) => {
+    const text = squeeze(node.textContent.slice(0, 200));
+    const link = node.matches('a, button') ? node : node.querySelector('a, button');
+    return !!link && text.length <= 30 && (link.rel === 'next' || /^(next|older)\b|[›»→]$/i.test(text));
+  };
   // The children that repeat, in lists of two or more.
   const repeats = (nodes) => {
     const groups = [];
     for (const node of nodes) {
       const tag = node.localName;
-      if (SKIP.has(tag) || SINGLE.has(tag)) continue;
+      if (SKIP.has(tag) || SINGLE.has(tag) || isNext(node)) continue;
       const names = classes(node).filter(isLasting);
       const looks = shape(node);
       const group = groups.find(
@@ -302,6 +308,11 @@ function(limit, root) {
           unseen: members.length - shown.length,
           // The number of the first that can be seen.
           first: members.indexOf(node),
+          // Classes that only some of them have.
+          kinds: [...new Set(shown.flatMap((other) => classes(other).filter(isLasting)))]
+            .map((name) => ['.' + CSS.escape(name), shown.filter((other) => other.classList.contains(name)).length])
+            .filter(([, count]) => count < shown.length)
+            .slice(0, 4),
           others: others.map((other) => cut(other.innerText.trim())),
         };
         const at = lines.length;

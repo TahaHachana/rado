@@ -96,7 +96,7 @@ pub const COMMANDS: &[Command] = &[
     command(
         "find",
         "<selector>",
-        "show what a selector matches here",
+        "show what a selector matches here, with its HTML",
         &["selector"],
         false,
     ),

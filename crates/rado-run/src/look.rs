@@ -55,6 +55,9 @@ pub struct Line {
     /// Which of them is shown, from 0: the first that is not hidden.
     #[serde(default)]
     pub first: usize,
+    /// Classes that only some of those that are not hidden have, and how many.
+    #[serde(default)]
+    pub kinds: Vec<(String, usize)>,
     /// The texts of some of the others.
     #[serde(default)]
     pub others: Vec<String>,
@@ -129,6 +132,13 @@ impl Line {
             let _ = write!(out, "{count} × {} `{selector}`", self.tag);
             if self.unseen > 0 {
                 let _ = write!(out, ", {} hidden", self.unseen);
+            }
+            let kinds = self.kinds.iter();
+            let kinds: Vec<_> = kinds
+                .map(|(class, count)| format!("{count} with `{}`", clean(&mask(class))))
+                .collect();
+            if !kinds.is_empty() {
+                let _ = write!(out, ", {}", kinds.join(", "));
             }
             let others = self.others.iter().filter(|text| !text.is_empty());
             let others: Vec<_> = others.map(|s| format!("\"{}\"", short(s, SHORT))).collect();

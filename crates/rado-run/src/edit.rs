@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use rado_bot::{Bot, Step};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::debug::invalid;
 use crate::error::Error;
@@ -98,6 +98,22 @@ impl Draft {
         let name = names.find(|name| self.place(name).is_none());
         let name = name.unwrap_or_default();
         step.insert("id".into(), name.as_str().into());
+        // A bot without output is for looking around, so any field will do.
+        if json
+            .get("output")
+            .and_then(Value::as_object)
+            .is_none_or(Map::is_empty)
+        {
+            let mut fields = BTreeSet::new();
+            fields_in(&Value::from(step.clone()), &mut fields);
+            let fields = fields.into_iter();
+            let output: Map<_, _> = fields
+                .map(|name| (name, json!({ "type": "string" })))
+                .collect();
+            if !output.is_empty() {
+                json["output"] = output.into();
+            }
+        }
         if let (Some(Value::Array(steps)), Ok(index)) = (json.pointer_mut(list), index.parse()) {
             steps.insert(index, step.into());
         }
@@ -187,6 +203,32 @@ pub(crate) fn all_steps(bot: &Bot) -> Vec<&Step> {
         i += 1;
     }
     steps
+}
+
+/// The row fields that a step, or one in it, uses.
+fn fields_in(json: &Value, found: &mut BTreeSet<String>) {
+    match json {
+        Value::String(text) => {
+            let name = |text: &str| {
+                let is_name = |c: char| c.is_alphanumeric() || c == '_';
+                text.split(|c| !is_name(c))
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            found.extend(text.strip_prefix("row.").map(name));
+            found.extend(text.split("${row.").skip(1).map(name));
+            found.remove("");
+        }
+        Value::Array(items) => items.iter().for_each(|item| fields_in(item, found)),
+        Value::Object(object) => {
+            if let Some(Value::Object(fields)) = object.get("fields") {
+                found.extend(fields.keys().cloned());
+            }
+            object.values().for_each(|value| fields_in(value, found));
+        }
+        _ => {}
+    }
 }
 
 fn object(step: &Value) -> Result<Map<String, Value>, Error> {

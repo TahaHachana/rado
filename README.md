@@ -14,6 +14,7 @@ Rows go to standard output, one JSON object per line, or to a file with `--out r
 - `rado check bot.json` finds mistakes in a bot without running it
 - `rado fmt bot.json` formats it
 - `rado steps` lists the steps, and `rado steps click` explains one
+- `rado mcp` lets AI agents write, run and debug bots: see [connecting an agent](https://github.com/TahaHachana/rado/blob/main/examples/agents.md)
 - `rado schema` prints a JSON Schema for editors
 
 It needs Chrome or Chromium. [`books.json`](https://github.com/TahaHachana/rado/blob/main/examples/books.json) is one of the

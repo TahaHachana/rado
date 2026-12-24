@@ -274,7 +274,7 @@ impl Runs {
             said["next"] = format!("`results` with \"from\": {}", shown.len() + 1).into();
         }
         said["first"] = shown.into();
-        if said["ok"] == false {
+        if said["ok"] == false && said["interrupted"] != true {
             said["trace"] = "`results` with \"failed\": true shows the steps that failed".into();
         }
         Ok(said)
@@ -353,40 +353,45 @@ impl Runs {
 /// always one, if there are any.
 fn page(rows: &[Value], limit: usize) -> (Vec<Value>, bool) {
     let mut length = 0;
-    let fit = rows.iter().take_while(|row| {
+    let short = rows.iter().take_while(|row| {
         length += row.to_string().len() + 1;
         length <= limit
     });
-    let shown: Vec<_> = fit.cloned().collect();
+    let shown: Vec<_> = short.cloned().collect();
     match (shown.is_empty(), rows.first()) {
-        (true, Some(first)) => {
-            let mut first = first.clone();
-            shorten(&mut first);
-            if first.to_string().len() > limit {
-                first = cut(&first.to_string(), limit).into();
-            }
-            (vec![first], true)
-        }
+        (true, Some(first)) => (vec![fit(first.clone(), limit)], true),
         _ => (shown, false),
     }
 }
 
-/// `value`, with long texts cut if it would not fit in a result.
-pub fn fit(mut value: Value, limit: usize) -> Value {
-    if value.to_string().len() > limit {
-        shorten(&mut value);
-        if value.to_string().len() > limit {
-            return cut(&value.to_string(), limit).into();
+/// `value`, with long texts cut if it would not fit in a result. They say how much is missing.
+pub fn fit(value: Value, limit: usize) -> Value {
+    if value.to_string().len() <= limit {
+        return value;
+    }
+    for length in [limit * 3 / 4, limit / 4, TEXT] {
+        let mut short = value.clone();
+        shorten(&mut short, length);
+        if short.to_string().len() <= limit {
+            return short;
         }
     }
-    value
+    let mut short = value;
+    shorten(&mut short, TEXT);
+    cut(&short.to_string(), limit).into()
 }
 
-fn shorten(value: &mut Value) {
+fn shorten(value: &mut Value, length: usize) {
     match value {
-        Value::String(text) => *text = cut(text, TEXT),
-        Value::Array(items) => items.iter_mut().for_each(shorten),
-        Value::Object(fields) => fields.values_mut().for_each(shorten),
+        Value::String(text) if text.len() > length => {
+            let whole = text.chars().count();
+            let start = cut(text, length);
+            let start = start.trim_end_matches("...");
+            let missing = whole - start.chars().count();
+            *text = format!("{start}... ({missing} more characters)");
+        }
+        Value::Array(items) => items.iter_mut().for_each(|item| shorten(item, length)),
+        Value::Object(fields) => fields.values_mut().for_each(|field| shorten(field, length)),
         _ => {}
     }
 }
@@ -562,7 +567,13 @@ mod tests {
         let (shown, shortened) = page(&long, ROWS);
         assert!(shortened && shown.len() == 1);
         assert_eq!(shown[0]["b"], 1);
-        assert!(shown[0]["a"].as_str().unwrap().ends_with("é..."));
+        assert!(
+            shown[0]["a"]
+                .as_str()
+                .unwrap()
+                .ends_with(" more characters)")
+        );
+        assert!(fit(json!("x".repeat(7000)), ROWS).as_str().unwrap().len() > ROWS / 2);
         let many = [json!({ "a": vec!["text"; 5000] })];
         let (shown, _) = page(&many, ROWS);
         assert!(shown[0].to_string().len() < 8000);
