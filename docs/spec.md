@@ -153,9 +153,15 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
   - move: `:self`, `:parent`, `:next`, `:prev`, `:closest(css)`
   - pick: `:first`, `:last`, `:eq(n)`, `:visible`
   - text, ignoring case: `:text(x)`, `:text_is(x)`, `:text_contains(x)`, `:text_start(x)`, `:text_end(x)`, `:text_matches(regex)`
+
+  They work on everything matched so far: `li:first` is the first of all matching `li`, and `:eq(0)` equals `:first`. After
+  one, a selector goes on from what it gave: `h2:next > a`. In `a, b` each side is separate. They cannot be inside
+  another pseudo-class, such as `:not(:visible)`. `:text` is short for `:text_contains`. Text is that of the element and
+  everything in it, with runs of whitespace as one space; it can be quoted, and `text_matches` takes a JavaScript regex.
 - **SEL-3 (M1)** Inside `each` and `within`, selectors are relative to the current element. A leading `:page` searches
-  the whole page. Inside `visit`, they are relative to the new page.
+  the whole page: `:page h1`. A selector can start from the element itself: `> a`, `:self`, `:parent`. Inside `visit`, they are relative to the new page.
 - **SEL-4 (M1)** `>>` enters an iframe or shadow root: `iframe#pay >> input`. Crossing is always explicit.
+  It enters every match that has a document or an open shadow root. XPath does not work in shadow roots.
 - **SEL-5 (M1)** Steps act on the first match. When a step's selector matches several elements, the trace records how many.
 
 ## 4. Steps

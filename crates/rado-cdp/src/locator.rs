@@ -15,7 +15,8 @@ use crate::transport::Session;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
-const IS_VISIBLE: &str = include_str!("../js/is_visible.js");
+/// The JavaScript function that says whether an element, its `this`, can be seen.
+pub const IS_VISIBLE: &str = include_str!("../js/is_visible.js");
 const IS_ENABLED: &str = include_str!("../js/is_enabled.js");
 const IS_EDITABLE: &str = include_str!("../js/is_editable.js");
 const SCROLL_INTO_VIEW: &str = include_str!("../js/scroll_into_view_if_needed.js");

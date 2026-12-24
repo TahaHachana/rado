@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::format::{Format, Shape, StringKind};
 use crate::reader::Reader;
 use crate::scope::Use;
+use crate::selector::Query;
 
 /// A `${...}` reference (VAL-1).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -259,6 +260,17 @@ impl Format for Selector {
         if selectors.is_empty() || selectors.iter().any(|s| s.to_string().trim().is_empty()) {
             reader.problem("a selector cannot be empty");
             return None;
+        }
+        for (i, selector) in selectors.iter().enumerate() {
+            // One with references is only known when the bot runs.
+            if selector.references().next().is_none()
+                && let Err(e) = Query::parse(&selector.to_string())
+            {
+                match json {
+                    Value::Array(_) => reader.item(i, |r| r.problem(e)),
+                    _ => reader.problem(e),
+                }
+            }
         }
         Some(Self(selectors))
     }

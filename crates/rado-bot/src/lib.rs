@@ -18,6 +18,7 @@ mod position;
 mod reader;
 mod schema;
 mod scope;
+pub mod selector;
 mod step;
 mod text;
 mod value;

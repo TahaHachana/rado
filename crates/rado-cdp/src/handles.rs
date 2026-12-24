@@ -8,6 +8,8 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::error::{Error, ErrorKind, Result};
+use crate::frame::{Frame, content_frame_id};
+use crate::page::Page;
 use crate::transport::Session;
 use crate::transport::capabilities::{self, Capabilities};
 
@@ -62,6 +64,21 @@ impl ElementHandle {
         let result =
             call_function(&self.session, &self.object_id, function, args, true, true).await?;
         decode_value(result)
+    }
+
+    /// Calls a JavaScript function that selects elements, with this one as `this`. See
+    /// [`Selected`] for what it returns.
+    pub async fn select(&self, function: &str, args: &[Value]) -> Result<Selected> {
+        let result =
+            call_function(&self.session, &self.object_id, function, args, false, false).await?;
+        Selected::read(&self.session, result).await
+    }
+
+    /// The frame that this element, an `<iframe>` in `page`, holds. `None` when it is not one,
+    /// or the page has not heard of its frame yet.
+    pub async fn content_frame(&self, page: &Page) -> Result<Option<Frame>> {
+        let id = content_frame_id(self).await?;
+        Ok(id.and_then(|id| page.frame_by_id(&id)))
     }
 
     /// `textContent`.
@@ -128,6 +145,50 @@ impl ElementHandle {
     }
 }
 
+/// What a selecting function found. The function returns an array of elements, with a `total`
+/// property when it left some out, or a string saying why it cannot select.
+#[derive(Debug)]
+pub struct Selected {
+    /// The elements returned.
+    pub elements: Vec<ElementHandle>,
+    /// How many elements match, returned or not.
+    pub total: usize,
+    /// Why the function could not select.
+    pub problem: Option<String>,
+}
+
+impl Selected {
+    pub(crate) async fn read(
+        session: &Arc<dyn Session>,
+        result: runtime::RemoteObject,
+    ) -> Result<Self> {
+        if let Some(Value::String(problem)) = result.value {
+            return Ok(Self {
+                elements: Vec::new(),
+                total: 0,
+                problem: Some(problem),
+            });
+        }
+        // Nothing found is common while waiting, and needs no further calls.
+        let empty = result.description.as_deref() == Some("Array(0)");
+        let (elements, total) = if empty {
+            if let Some(object_id) = result.object_id {
+                let _ = session
+                    .send(&runtime::ReleaseObjectParams { object_id })
+                    .await;
+            }
+            (Vec::new(), None)
+        } else {
+            array_with_total(session, result).await?
+        };
+        Ok(Self {
+            total: total.unwrap_or(elements.len()),
+            elements,
+            problem: None,
+        })
+    }
+}
+
 /// `Runtime.callFunctionOn` with the object as `this`. Script exceptions become
 /// [`ErrorKind::Evaluation`].
 pub(crate) async fn call_function(
@@ -166,8 +227,16 @@ pub(crate) async fn array_to_handles(
     session: &Arc<dyn Session>,
     array: runtime::RemoteObject,
 ) -> Result<Vec<ElementHandle>> {
+    Ok(array_with_total(session, array).await?.0)
+}
+
+/// Splits a remote array of elements into handles, and reads its `total` property.
+async fn array_with_total(
+    session: &Arc<dyn Session>,
+    array: runtime::RemoteObject,
+) -> Result<(Vec<ElementHandle>, Option<usize>)> {
     let Some(object_id) = array.object_id else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     };
     let props = session
         .send(&runtime::GetPropertiesParams {
@@ -176,6 +245,12 @@ pub(crate) async fn array_to_handles(
             ..Default::default()
         })
         .await?;
+    let total = props
+        .result
+        .iter()
+        .find(|p| p.name == "total")
+        .and_then(|p| p.value.as_ref()?.value.as_ref()?.as_u64())
+        .and_then(|total| usize::try_from(total).ok());
     let mut indexed: Vec<(usize, ElementHandle)> = props
         .result
         .into_iter()
@@ -189,7 +264,7 @@ pub(crate) async fn array_to_handles(
     let _ = session
         .send(&runtime::ReleaseObjectParams { object_id })
         .await;
-    Ok(indexed.into_iter().map(|(_, h)| h).collect())
+    Ok((indexed.into_iter().map(|(_, h)| h).collect(), total))
 }
 
 /// Decodes a by-value remote object into `T`; `undefined` and `null` decode as JSON `null`,

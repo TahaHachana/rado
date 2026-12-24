@@ -1017,6 +1017,14 @@ dependencies = [
 [[package]]
 name = "rado-run"
 version = "0.1.0"
+dependencies = [
+ "rado-bot",
+ "rado-cdp",
+ "regex",
+ "serde_json",
+ "thiserror",
+ "tokio",
+]
 
 [[package]]
 name = "rand"

@@ -483,3 +483,17 @@ fn arc_2_everything_defined_has_help() {
         check_object(def, &mut seen);
     }
 }
+
+#[test]
+fn bot_4_mistakes_in_selectors_are_reported() {
+    assert_eq!(
+        problems(json!([
+            { "id": "a", "do": "click", "at": "a:text_contain(x)" },
+            { "id": "b", "do": "click", "at": ["a:first", "a:eq(x)", "${input.x}:eq("] },
+        ])),
+        [
+            "steps[0].at: unknown :text_contain; did you mean :text_contains?",
+            "steps[1].at[1]: :eq needs a whole number, 0 for the first, and not \"x\"",
+        ]
+    );
+}

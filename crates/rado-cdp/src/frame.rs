@@ -8,7 +8,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::error::{Error, ErrorKind, Result};
-use crate::handles::{ElementHandle, call_function, decode_value, evaluation_error, to_arg};
+use crate::handles::{
+    ElementHandle, Selected, call_function, decode_value, evaluation_error, to_arg,
+};
 use crate::locator::Locator;
 use crate::page::{NavigateOptions, Page, PageEvent, Response, UrlMatcher, WaitUntil};
 use crate::transport::Session;
@@ -265,6 +267,15 @@ impl Frame {
     pub async fn query_all(&self, expression: &str) -> Result<Vec<ElementHandle>> {
         let array = self.evaluate_raw(expression, false).await?;
         crate::handles::array_to_handles(&self.session(), array).await
+    }
+
+    /// Calls a JavaScript function that selects elements, with the document as `this`. See
+    /// [`Selected`] for what it returns.
+    pub async fn select(&self, function: &str, args: &[serde_json::Value]) -> Result<Selected> {
+        let args: String = args.iter().map(|arg| format!(", {arg}")).collect();
+        let expression = format!("({function}).call(document{args})");
+        let result = self.evaluate_raw(&expression, false).await?;
+        Selected::read(&self.session(), result).await
     }
 
     /// Evaluates a JavaScript expression in this frame and decodes its value. A function

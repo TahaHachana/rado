@@ -217,7 +217,7 @@ fn describe(json: &Value) -> String {
 }
 
 /// The word in `known` that `found` was probably meant to be.
-fn closest(found: &str, known: &[&str]) -> Option<String> {
+pub(crate) fn closest(found: &str, known: &[&str]) -> Option<String> {
     let plain = |s: &str| s.to_lowercase().replace(['_', '-'], "");
     let found = plain(found);
     known

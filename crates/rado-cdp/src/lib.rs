@@ -38,7 +38,7 @@ pub use context::{BrowserContext, ColorScheme, ContextOptions, Cookie, HttpCrede
 pub use error::{Error, ErrorKind, Result};
 pub use files::{Download, FileChooser, FilePayload, InputFiles};
 pub use frame::{Frame, FrameLocator};
-pub use handles::{BoundingBox, ElementHandle};
+pub use handles::{BoundingBox, ElementHandle, Selected};
 pub use input::{ClickOptions, Keyboard, Mouse, MouseButton};
 pub use launch::{BrowserChannel, ConnectOptions, LaunchOptions, connect, launch};
 pub use locator::{ElementState, Locator};
