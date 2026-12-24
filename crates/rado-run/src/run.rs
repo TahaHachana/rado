@@ -5,6 +5,7 @@ use std::hash::{BuildHasher, Hasher, RandomState};
 use std::num::NonZeroU32;
 use std::ops::ControlFlow;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 use indexmap::IndexMap;
@@ -18,6 +19,7 @@ use url::Url;
 
 use crate::action::OnElement;
 use crate::browser::prepare;
+use crate::capture::{Capture, Log, PageFiles};
 use crate::convert;
 use crate::error::{Code, Error};
 use crate::event::{Event, Outcome, Row, StepEnd, StepStart};
@@ -55,6 +57,8 @@ pub struct Options {
     pub allow_file: bool,
     /// Runs every step on its own, instead of reading ahead (PERF-2). The results are the same.
     pub one_by_one: bool,
+    /// When to keep what the page shows, for [`StepEnd::files`].
+    pub capture: Capture,
 }
 
 /// How a run went.
@@ -187,6 +191,15 @@ impl<'b> Plan<'b> {
             started: 0,
             current: 0,
             facts: Map::new(),
+            log: match options.capture {
+                Capture::Never => Log::default(),
+                _ => Log::of(page),
+            },
+            files: None,
+            kept: HashMap::new(),
+            capturing: Duration::ZERO,
+            absorbers: 0,
+            last_attempt: false,
             rows: 0,
             absorbed: 0,
         };
@@ -240,7 +253,7 @@ struct Loop<'r> {
 /// A run under way.
 pub(crate) struct Run<'r> {
     pub(crate) plan: &'r Plan<'r>,
-    options: &'r Options,
+    pub(crate) options: &'r Options,
     /// The tab that steps act in.
     pub(crate) page: Page,
     pub(crate) on_event: &'r mut (dyn FnMut(Event<'_>) -> Next + Send),
@@ -271,6 +284,18 @@ pub(crate) struct Run<'r> {
     pub(crate) current: usize,
     /// What the event of the current step will say.
     pub(crate) facts: Map<String, Value>,
+    /// The requests and messages of the page.
+    pub(crate) log: Log,
+    /// What the page showed when the current step failed.
+    pub(crate) files: Option<Arc<PageFiles>>,
+    /// How many errors had the page kept, by the id of the step.
+    pub(crate) kept: HashMap<String, u32>,
+    /// How long keeping pages took.
+    pub(crate) capturing: Duration,
+    /// How many of the steps around may let the run go on after an error, the current included.
+    pub(crate) absorbers: usize,
+    /// Whether the current step will not be tried again.
+    pub(crate) last_attempt: bool,
     rows: usize,
     absorbed: usize,
 }
@@ -308,6 +333,7 @@ impl<'r> Run<'r> {
         };
         let outer = std::mem::replace(&mut self.current, start.n);
         let outer_facts = std::mem::take(&mut self.facts);
+        let captured = self.capturing;
         let go_on = match step.action {
             Action::Each(_)
             | Action::Visit(_)
@@ -330,10 +356,16 @@ impl<'r> Run<'r> {
             (_, OnError::Continue) => Some(Flow::Next),
             (_, OnError::Skip) => Some(Flow::Skip),
         };
+        let time = self.since.elapsed().saturating_sub(start.at);
+        let time = time.saturating_sub(self.capturing.saturating_sub(captured));
+        if self.options.capture == Capture::Always && self.files.is_none() {
+            self.capture().await;
+        }
+        let files = self.files.take();
         let error = result.as_ref().err();
         let error = error.map(|error| self.plan.secrets.mask_error(error.clone()));
         let end = StepEnd {
-            time: self.since.elapsed().saturating_sub(start.at),
+            time,
             start: &start,
             outcome: match (&result, absorbed) {
                 (_, Some(_)) => Outcome::Absorbed,
@@ -345,6 +377,7 @@ impl<'r> Run<'r> {
             attempts,
             facts: &facts,
             error: error.as_ref(),
+            files: files.as_ref(),
         };
         let mut go_on = (self.on_event)(Event::Ended(&end));
         let flow = match absorbed {
@@ -371,10 +404,25 @@ impl<'r> Run<'r> {
         let before = (common.retry > 0).then(|| (self.row.clone(), self.vars.clone()));
         let mut attempt = 1;
         loop {
-            let error = match self.act(step).await {
-                Ok(flow) => return (Ok(flow), attempt),
-                Err(error) => error.at(&common.id.0, || self.position()),
+            let absorbers = self.absorbers;
+            self.last_attempt = attempt > common.retry;
+            if !self.last_attempt || common.on_error != OnError::Fail {
+                self.absorbers += 1;
+            }
+            let result = self.act(step).await;
+            let error = match result {
+                Ok(flow) => {
+                    self.absorbers = absorbers;
+                    return (Ok(flow), attempt);
+                }
+                Err(error) if error.step.is_some() => error,
+                Err(error) => {
+                    self.last_attempt = attempt > common.retry;
+                    self.keep_page(step, &error).await;
+                    error.at(&common.id.0, || self.position())
+                }
             };
+            self.absorbers = absorbers;
             self.loops.truncate(depth);
             self.put_back(&here);
             if error.is_final() || attempt > common.retry {
@@ -457,7 +505,7 @@ impl<'r> Run<'r> {
                 };
                 let url = self.address(&url)?;
                 return self
-                    .visit(url, timeout(settings.navigation_timeout), steps)
+                    .visit(url, timeout(settings.navigation_timeout), step, steps)
                     .await;
             }
             Action::Within(bot::Within { at, steps }) => {
@@ -590,7 +638,10 @@ impl<'r> Run<'r> {
         let depth = self.loops.len();
         let mut errors = Vec::new();
         for (i, steps) in any.iter().enumerate() {
-            let error = match self.steps(steps).await {
+            self.absorbers += 1;
+            let result = self.steps(steps).await;
+            self.absorbers -= 1;
+            let error = match result {
                 Ok(flow) => {
                     self.note("alternative", i);
                     return Ok(flow);
@@ -721,21 +772,37 @@ impl<'r> Run<'r> {
     }
 
     /// Runs `steps` with `url` open in a tab of its own (NAV-1).
-    async fn visit(&mut self, url: Url, timeout: Duration, steps: &'r [Step]) -> Result<Flow> {
+    async fn visit(
+        &mut self,
+        url: Url,
+        timeout: Duration,
+        step: &Step,
+        steps: &'r [Step],
+    ) -> Result<Flow> {
         let from = Url::parse(&self.page.url()).ok();
         let referer = from.filter(|from| from.scheme().starts_with("http"));
         let page = self.page.context().new_page().await?;
         let here = self.here();
         let outer = std::mem::replace(&mut self.page, page.clone());
         let drawn = self.drawn;
+        let outer_log = self.log.clone();
+        if self.options.capture != Capture::Never {
+            self.log = Log::of(&page);
+        }
         let result = async {
             prepare(self.plan, &page).await?;
-            self.goto(url, referer.map(String::from), timeout).await?;
+            let opened = self.goto(url, referer.map(String::from), timeout).await;
+            if let Err(error) = opened {
+                // Soon the page is gone.
+                self.keep_page(step, &error).await;
+                return Err(error);
+            }
             self.steps(steps).await
         };
         let result = result.await;
         let _ = page.close().await;
         self.page = outer;
+        self.log = outer_log;
         self.drawn = drawn;
         self.put_back(&here);
         result

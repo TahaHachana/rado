@@ -462,6 +462,15 @@ async fn saf_1_secrets_are_in_no_output() {
             let text = std::fs::read_to_string(run.join(name)).unwrap();
             assert!(!text.contains("hunter"), "{name}: {text}");
         }
+        for file in std::fs::read_dir(run.join("files")).unwrap() {
+            // A picture cannot be searched, so there is none: the password is on every page.
+            let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
+            assert!(!text.contains("hunter"), "{text}");
+        }
+        let events = lines(&std::fs::read_to_string(run.join("events.jsonl")).unwrap());
+        let failed = events.iter().filter(|e| e["error"].is_object());
+        let why: Vec<_> = failed.map(|e| &e["noScreenshot"]).collect();
+        assert_eq!(why, [&json!("a secret is on the page"); 4]);
     }
 
     // Missing, and given where others can see it.
@@ -582,4 +591,142 @@ async fn trc_1_a_run_goes_on_without_a_trace() {
         err.starts_with("warning: cannot keep a trace of this run: "),
         "{err}"
     );
+}
+
+/// Runs a bot, and gives the folder of its run and its events that ended a step.
+async fn traced(folder: &Folder, bot: &Value, args: &[&str]) -> (PathBuf, Vec<Value>) {
+    let file = folder.write("bot.json", bot);
+    let mut all = vec![file.as_str(), "--keep", "1"];
+    all.extend(args);
+    let (_, _, err) = rado(&all).await;
+    let run = folder.runs().pop().unwrap_or_else(|| panic!("{err}"));
+    let mut events = lines(&std::fs::read_to_string(run.join("events.jsonl")).unwrap());
+    events.retain(|event| event["event"] == "step");
+    (run, events)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trc_3_the_page_is_kept_at_errors() {
+    let folder = Folder::new("page");
+    let item = "<h1>Item</h1><div id=host></div><script>
+        host.attachShadow({ mode: 'open' }).innerHTML = '<i>shade</i>';
+        console.warn('careful', 5); fetch('/gone'); setTimeout(() => { throw new Error('oops') })
+        </script>";
+    let base = common::serve(&[
+        ("/", 200, "<h1>List</h1><a href=/item>x</a>"),
+        ("/item", 200, item),
+        ("/gone", 404, "<h1>No such page</h1>"),
+    ])
+    .await;
+    let mut bot = bot(&base, json!([]));
+    bot["settings"] = json!({ "timeout": 400 });
+    bot["steps"] = json!([
+        { "id": "open", "do": "goto", "url": base },
+        { "id": "look", "do": "visit", "at": "a", "onError": "continue", "steps": [
+            { "id": "title", "do": "extract", "fields": { "tags": { "at": "h1", "all": true } } },
+            { "id": "buy", "do": "click", "at": "#buy", "retry": 1 } ] },
+        { "id": "dead", "do": "visit", "url": "/gone", "onError": "continue", "steps": [
+            { "id": "never", "do": "wait", "ms": 1 }] },
+        { "id": "end", "do": "fail" },
+    ]);
+    let (run, events) = traced(&folder, &bot, &[]).await;
+    let event = |id: &str| events.iter().find(|e| e["step"] == id).unwrap();
+    let read = |id: &str, kind: &str| {
+        let name = event(id)["files"][kind]
+            .as_str()
+            .unwrap_or_else(|| panic!("{}", event(id)));
+        std::fs::read(run.join(name)).unwrap()
+    };
+    let text = |id: &str, kind: &str| String::from_utf8(read(id, kind)).unwrap();
+
+    // The visited tab, though it closed soon after.
+    assert!(read("buy", "screenshot").starts_with(b"\x89PNG"));
+    assert!(text("buy", "html").contains("<h1>Item</h1>"));
+    let log: Value = serde_json::from_str(&text("buy", "log")).unwrap();
+    assert_eq!(log["url"], format!("{base}/item"));
+    let requests = log["requests"].as_array().unwrap();
+    assert_eq!(requests[0]["url"], format!("{base}/item"));
+    let gone = requests.iter().find(|r| r["url"] == format!("{base}/gone"));
+    assert_eq!(gone.unwrap()["status"], 404, "{log}");
+    let console = log["console"].to_string();
+    assert!(
+        console.contains("careful") && console.contains("oops"),
+        "{log}"
+    );
+    // The page of a visit that failed itself, and the first page at the end.
+    assert!(text("dead", "html").contains("No such page"));
+    assert!(text("end", "html").contains("<h1>List</h1>"));
+    // Only those that failed themselves have files.
+    for id in ["open", "title", "look"] {
+        assert_eq!(event(id).get("files"), None, "{id}");
+    }
+    assert_eq!(std::fs::read_dir(run.join("files")).unwrap().count(), 9);
+
+    let (run, events) = traced(&folder, &bot, &["--trace", "full"]).await;
+    for event in &events {
+        assert!(event["files"]["screenshot"].is_string(), "{event}");
+        let name = event["files"]["html"].as_str().unwrap();
+        assert!(run.join(name).is_file(), "{event}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trc_3_only_the_first_errors_of_a_step_have_files() {
+    let folder = Folder::new("limit");
+    let base = common::serve(&[("/", 200, &"<li>x".repeat(12))]).await;
+    let bad =
+        |on_error: &str| json!({ "id": "bad", "do": "click", "at": "b", "onError": on_error });
+    let mut bot = bot(&base, json!([bad("continue")]));
+    bot["settings"] = json!({ "timeout": 20 });
+    // It fails 14 more times, and only the last ends the run.
+    let last = json!({ "id": "last", "do": "within", "at": "li", "retry": 13, "steps": [
+        { "id": "worse", "do": "click", "at": "b" }] });
+    bot["steps"].as_array_mut().unwrap().push(last);
+    let (_, events) = traced(&folder, &bot, &[]).await;
+    let kept = |id: &str| -> Vec<_> {
+        let events = events.iter().filter(|e| e["step"] == id);
+        events.map(|e| e.get("files").is_some()).collect()
+    };
+    let first = |n: usize, all: usize| -> Vec<_> { (0..all).map(|i| i < n).collect() };
+    assert_eq!(kept("bad"), first(10, 12));
+    let mut worse = first(10, 14);
+    worse[13] = true;
+    assert_eq!(kept("worse"), worse);
+}
+
+/// A password that is only in a field, or in a frame, is not in the page's HTML.
+#[tokio::test(flavor = "multi_thread")]
+async fn saf_1_no_screenshot_while_a_secret_is_on_the_page() {
+    let folder = Folder::new("screenshot");
+    let base = common::serve(&[
+        ("/", 200, "<input type=password><iframe src=/frame></iframe><button onclick=\"document.querySelector('input').value = ''\">x</button>"),
+        ("/frame", 200, "<input id=in>"),
+    ])
+    .await;
+    let mut bot = bot(&base, json!([]));
+    bot["inputs"] = json!({ "p": { "type": "string", "secret": true } });
+    bot["output"] = json!({});
+    bot["settings"] = json!({ "timeout": 100 });
+    let bad = |id: &str| json!({ "id": id, "do": "click", "at": "b", "onError": "continue" });
+    bot["steps"] = json!([
+        { "id": "open", "do": "goto", "url": base },
+        bad("before"),
+        { "id": "fill", "do": "fill", "at": "input", "value": "${input.p}" },
+        bad("field"),
+        { "id": "clear", "do": "click", "at": "button" },
+        bad("cleared"),
+        { "id": "inner", "do": "fill", "at": "iframe >> #in", "value": "${input.p}", "timeout": 5000 },
+        bad("frame"),
+    ]);
+    let (_, events) = traced(&folder, &bot, &["--input", "p=hunter22"]).await;
+    for (id, shown) in [
+        ("before", true),
+        ("field", false),
+        ("cleared", true),
+        ("frame", false),
+    ] {
+        let event = events.iter().find(|e| e["step"] == id).unwrap();
+        assert_eq!(event["files"]["screenshot"].is_string(), shown, "{event}");
+        assert_eq!(event["noScreenshot"].is_string(), !shown, "{event}");
+    }
 }

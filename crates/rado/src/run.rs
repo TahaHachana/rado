@@ -6,7 +6,9 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use rado_bot::{Bot, Type};
-use rado_run::{Error, Event, Next, Options, Plan, Session, SessionOptions, Summary, Trace};
+use rado_run::{
+    Capture, Error, Event, Next, Options, Plan, Session, SessionOptions, Summary, Trace,
+};
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -193,6 +195,12 @@ async fn execute(args: &Args, plan: &Plan<'_>, source: &str, output: &mut Output
     let mut write_error = None;
     let options = Options {
         allow_file: args.allow_file,
+        capture: match args.trace {
+            _ if report.trace.is_none() => Capture::Never,
+            Level::Off => Capture::Never,
+            Level::Basic => Capture::Errors,
+            Level::Full => Capture::Always,
+        },
         ..Default::default()
     };
     let mut on_event = |event: Event<'_>| {

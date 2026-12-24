@@ -4,6 +4,7 @@
 
 mod action;
 mod browser;
+mod capture;
 mod clean;
 mod condition;
 mod convert;
@@ -19,6 +20,7 @@ pub mod select;
 mod trace;
 
 pub use browser::{Session, SessionOptions};
+pub use capture::{Capture, PageFiles};
 pub use error::{Code, Error};
 pub use event::{Event, Outcome, StepEnd, StepStart};
 pub use pages::LoopEnd;

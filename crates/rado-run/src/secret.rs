@@ -87,6 +87,11 @@ impl Secrets {
         self.0.is_empty()
     }
 
+    /// Whether a secret is in `text`.
+    pub fn are_in(&self, text: &str) -> bool {
+        self.0.iter().any(|secret| text.contains(secret.as_str()))
+    }
+
     pub fn mask(&self, text: &str) -> String {
         let mut text = Cow::from(text);
         for secret in &self.0 {

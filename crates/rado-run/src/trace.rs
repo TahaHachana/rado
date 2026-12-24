@@ -1,19 +1,23 @@
 //! Keeps what happened in a run in a folder of its own (TRC-1).
 
 use std::fs::{self, File};
-use std::io::{self, BufWriter, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use serde::{Serialize, Serializer};
 use serde_json::{Map, Value, json};
 
-use crate::event::Event;
+use crate::capture::PageFiles;
+use crate::event::{Event, key, write as write_json};
 use crate::run::Plan;
 
 /// Where runs are kept, from the folder rado runs in.
 pub const RUNS: &str = ".rado/runs";
+/// How long events may wait to be written.
+const PAUSE: Duration = Duration::from_millis(100);
 /// How long a run that did not end is left alone, since it may still be going.
 const ABANDONED: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -23,15 +27,26 @@ pub struct Trace {
     folder: PathBuf,
     /// What `summary.json` says from the start.
     about: Map<String, Value>,
-    lines: Sender<Line>,
+    shared: Arc<Mutex<Shared>>,
     writer: JoinHandle<io::Result<()>>,
 }
 
-/// A line to write.
-#[derive(Debug)]
-enum Line {
-    Event(Value),
-    Row(Map<String, Value>),
+/// What the run and the writer share.
+#[derive(Debug, Default)]
+struct Shared {
+    pending: Pending,
+    /// Whether nothing more will come.
+    is_over: bool,
+}
+
+/// What is still to be written.
+#[derive(Debug, Default)]
+struct Pending {
+    /// Lines of the files.
+    events: Vec<u8>,
+    rows: Vec<u8>,
+    /// Pages after steps, with the numbers of those.
+    pages: Vec<(usize, Arc<PageFiles>)>,
 }
 
 impl Trace {
@@ -71,14 +86,19 @@ impl Trace {
 
         let events = File::create_new(folder.join("events.jsonl"))?;
         let rows = File::create_new(folder.join("rows.jsonl"))?;
-        let (lines, received) = channel();
+        let shared = Arc::<Mutex<Shared>>::default();
         let writer = std::thread::Builder::new()
             .name("rado-trace".into())
-            .spawn(move || write(&received, events, rows))?;
+            .spawn({
+                let files = folder.join("files");
+                // The writer ends when the trace is gone, even if nobody ended it.
+                let shared = Arc::downgrade(&shared);
+                move || write(&shared, events, rows, &files)
+            })?;
         Ok(Self {
             folder,
             about,
-            lines,
+            shared,
             writer,
         })
     }
@@ -90,32 +110,50 @@ impl Trace {
 
     /// Keeps an event. It is written in the background; [`Trace::end`] tells if that failed.
     pub fn event(&self, event: &Event<'_>) {
-        let line = match event {
-            Event::Started(start) => start.to_json(),
-            Event::Ended(end) => end.to_json(),
+        if self.writer.is_finished() {
+            // It could not write, and what nobody takes would only pile up.
+            return;
+        }
+        let mut shared = self.shared.lock().unwrap();
+        let Pending {
+            events,
+            rows,
+            pages,
+        } = &mut shared.pending;
+        match event {
+            Event::Started(start) => start.write(events),
+            Event::Ended(end) => {
+                if let Some(files) = end.files {
+                    pages.push((end.start.n, files.clone()));
+                }
+                end.write(events);
+            }
             Event::Row {
                 row,
                 number,
                 step,
                 from,
             } => {
-                let from = row.keys().filter_map(|name| from.get_key_value(name));
-                let from: Map<_, _> = from
-                    .map(|(name, steps)| (name.clone(), steps.as_slice().into()))
-                    .collect();
-                let _ = self.lines.send(Line::Row((*row).clone()));
-                json!({ "event": "row", "n": step, "row": number, "from": from })
+                write_json(rows, row);
+                rows.push(b'\n');
+                events.extend(b"{\"event\":\"row\"");
+                key(events, "n", step);
+                key(events, "row", number);
+                let from: Vec<_> = row.keys().filter_map(|k| from.get_key_value(k)).collect();
+                key(events, "from", &InOrder(from));
+                events.push(b'}');
             }
             // The events of their steps say the same.
             Event::Absorbed(_) | Event::LoopEnded { .. } => return,
-        };
-        let _ = self.lines.send(Line::Event(line));
+        }
+        events.push(b'\n');
     }
 
     /// Finishes the trace with how the run went, and deletes older runs of the same bot but for
     /// the last `keep`, this one included (TRC-5).
     pub fn end(self, summary: &Map<String, Value>, keep: usize) -> io::Result<()> {
-        drop(self.lines);
+        self.shared.lock().unwrap().is_over = true;
+        self.writer.thread().unpark();
         let written = self.writer.join();
         let mut about = self.about;
         for (key, value) in summary {
@@ -137,28 +175,56 @@ fn write_summary(folder: &Path, about: &Map<String, Value>) -> io::Result<()> {
     fs::rename(new, folder.join("summary.json"))
 }
 
-/// Writes lines until there are no more to come. Nothing stays in memory while it waits, so a run
-/// that is killed leaves all but its last moment.
-fn write(lines: &Receiver<Line>, events: File, rows: File) -> io::Result<()> {
-    let mut events = BufWriter::new(events);
-    let mut rows = BufWriter::new(rows);
-    while let Ok(first) = lines.recv() {
-        // Rows are few enough to go with the events that came before them.
-        for line in std::iter::once(first).chain(lines.try_iter().take(1000)) {
-            let file = match line {
-                Line::Event(_) => &mut events,
-                Line::Row(_) => &mut rows,
-            };
-            match line {
-                Line::Event(event) => serde_json::to_writer(&mut *file, &event)?,
-                Line::Row(row) => serde_json::to_writer(&mut *file, &row)?,
-            }
-            file.write_all(b"\n")?;
+/// Writes what comes until the trace is over. It looks now and then, since waking it for each of
+/// many events would slow the run down. A run that is killed leaves all but its last moment.
+fn write(
+    shared: &Weak<Mutex<Shared>>,
+    mut events: File,
+    mut rows: File,
+    folder: &Path,
+) -> io::Result<()> {
+    loop {
+        std::thread::park_timeout(PAUSE);
+        let Some(shared) = shared.upgrade() else {
+            return Ok(());
+        };
+        let (pending, is_over) = {
+            let mut shared = shared.lock().unwrap();
+            (std::mem::take(&mut shared.pending), shared.is_over)
+        };
+        drop(shared);
+        // An event comes last, so that what it tells of is there.
+        for (n, page) in pending.pages {
+            write_files(folder, n, &page)?;
         }
-        events.flush()?;
-        rows.flush()?;
+        rows.write_all(&pending.rows)?;
+        events.write_all(&pending.events)?;
+        if is_over {
+            return Ok(());
+        }
     }
-    Ok(())
+}
+
+/// An object from pairs, in their order.
+struct InOrder<'a>(Vec<(&'a String, &'a Vec<usize>)>);
+
+impl Serialize for InOrder<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self.0.iter().copied())
+    }
+}
+
+/// Writes what a page showed, under the names that the step's event has.
+fn write_files(folder: &Path, n: usize, page: &PageFiles) -> io::Result<()> {
+    fs::create_dir_all(folder)?;
+    if let Ok(image) = &page.screenshot {
+        fs::write(folder.join(format!("{n}.png")), image)?;
+    }
+    if let Some(html) = &page.html {
+        fs::write(folder.join(format!("{n}.html")), html)?;
+    }
+    let log = format!("{:#}\n", page.log);
+    fs::write(folder.join(format!("{n}.json")), log)
 }
 
 /// Deletes the oldest runs of the bot that `about` tells of. What cannot be deleted stays.

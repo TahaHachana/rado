@@ -9,7 +9,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use rado_bot::Bot;
-use rado_run::{Event, Next, Options, Plan, Session, SessionOptions, Trace};
+use rado_run::{Capture, Event, Next, Options, Plan, Session, SessionOptions, Trace};
 use serde_json::{Map, Value, json};
 
 /// The middle of this many runs counts.
@@ -22,7 +22,7 @@ fn table() -> String {
     let rows = (0..1000).map(|i| {
         format!(
             "<tr class=item><td class=a><a href=/item/{i}>Item {i}</a><td class=b>{i}.50 EUR\
-             <td class=c>Blue<td class=d>in stock<td class=e><img src=/img/{i}.png></tr>"
+             <td class=c>Blue<td class=d>in stock<td class=e><img loading=lazy src=/img/{i}.png></tr>"
         )
     });
     let rows: String = rows.collect();
@@ -53,6 +53,10 @@ async fn rows(url: &str, steps: &Value, one_by_one: bool, traced: bool) -> Durat
     let page = common::page().await.unwrap();
     let options = Options {
         one_by_one,
+        capture: match traced {
+            true => Capture::Errors,
+            false => Capture::Never,
+        },
         ..Default::default()
     };
     let none = Map::new();

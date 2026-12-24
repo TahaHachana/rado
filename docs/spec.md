@@ -313,8 +313,8 @@ Appendix A maps every dexi step to its rado equivalent.
 ### Speed
 
 Targets are proposals until measured. Benchmarks use local pages, so the network does not count:
-`cargo bench -p rado-run --features integration`. On a Linux desktop in December 2026, PERF-1 took 0.3 s, with one
-`extract` step or five (0.8 s and 1.9 s one by one), and PERF-3 0.3 s. The trace of PERF-4 made no difference that could be told from noise (3%).
+`cargo bench -p rado-run --features integration`. On a Linux desktop in December 2026, PERF-1 took 0.14 s, with one
+`extract` step or five, PERF-3 took 0.2 s, and the trace of PERF-4 added up to 5%, about as much as runs differ.
 
 - **PERF-1 (M1)** Extracting 1,000 rows of 5 fields from a loaded page takes under 1 second.
 - **PERF-2 (M1)** To reach that, an `each` whose steps only read the page (`extract`, `set` and `emit`) reads 100 elements
@@ -356,7 +356,9 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 - **TRC-3 (M2)** Levels, with `--trace`: `off`, `basic` (default: all events, and files at errors) and `full` (files after
   every step). The files are a screenshot, the page's HTML, and its last 50 requests and console messages. They are taken
   when a step has no attempts left, before anything else changes the page. A step that keeps failing gets files for its first 10
-  errors; the error that ends the run always does.
+  errors; the error that ends the run always does. Only the step that failed has them, not those around it. The screenshot
+  is of what the window shows; the HTML has no iframes or shadow roots. A page that does not answer is given up after 3
+  seconds for each file, and keeping a page does not count in the step's `ms`.
 - **TRC-4 (M2)** `rado trace [run]` shows a run as a tree. The run is an id, the start of one, or a folder, and by default the
   latest. Of a long loop it shows the first 3 iterations and those with errors, and says how many it left out.
   - `--step id`, `--at position`, `--failed` and `--row n` show only what they name, with the steps around it. `--row` shows
@@ -443,7 +445,8 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   - The protocol log (`RADO_PROTOCOL_LOG`) is for work on rado itself, and may hold secrets.
 
   Screenshots cannot be masked reliably, so they are not taken while a filled secret is on the page: in a field, or in
-  its text. The trace says that one was left out. The copy of the bot needs no masking, since it cannot hold a secret.
+  its text. rado reads the page and looks for the secret itself, since asking the page would tell it.
+  The trace says that one was left out (`noScreenshot`). The copy of the bot needs no masking, since it cannot hold a secret.
 - **SAF-2 (M1)** Bot JavaScript runs only in the page. Bots cannot run programs, or read or write files outside the run's folder.
 - **SAF-3 (M1)** `goto` and `visit` open only `http` and `https`, unless `--allow-file` is given.
 - **SAF-4 (M4)** The editor listens on the local machine only, and requires a per-session token.

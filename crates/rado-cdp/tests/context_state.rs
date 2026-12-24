@@ -11,7 +11,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 /// A server whose every page needs Basic credentials `user:pass`. Returns its origin and a
-/// count of the requests it answered with `401`.
+/// count of the requests for its page that it answered with `401`.
 async fn serve_protected() -> (String, Arc<AtomicUsize>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
@@ -26,10 +26,6 @@ async fn serve_protected() -> (String, Arc<AtomicUsize>) {
             tokio::spawn(async move {
                 let mut buf = vec![0u8; 8192];
                 let n = socket.read(&mut buf).await.unwrap_or(0);
-                if n == 0 {
-                    // Chrome sometimes opens a connection that it does not use.
-                    return;
-                }
                 let request = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
                 // base64("user:pass")
                 let response = if request.contains("authorization: basic dxnlcjpwyxnz") {
@@ -39,7 +35,10 @@ async fn serve_protected() -> (String, Arc<AtomicUsize>) {
                         body.len()
                     )
                 } else {
-                    count.fetch_add(1, Ordering::SeqCst);
+                    // Chrome may also ask for an icon, or open a connection and not use it.
+                    if request.starts_with("get / ") {
+                        count.fetch_add(1, Ordering::SeqCst);
+                    }
                     let body = "<title>refused</title>";
                     format!(
                         "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"test\"\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",

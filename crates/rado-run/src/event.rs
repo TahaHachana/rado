@@ -2,10 +2,13 @@
 
 use std::collections::HashMap;
 use std::ops::Deref;
+use std::sync::Arc;
 use std::time::Duration;
 
+use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use crate::capture::PageFiles;
 use crate::error::Error;
 use crate::pages::LoopEnd;
 use crate::run::Run;
@@ -79,6 +82,8 @@ pub struct StepEnd<'e> {
     pub facts: &'e Map<String, Value>,
     /// Why it failed.
     pub error: Option<&'e Error>,
+    /// What the page showed, if that was to be kept.
+    pub files: Option<&'e Arc<PageFiles>>,
 }
 
 /// How a step ended.
@@ -112,46 +117,90 @@ impl Outcome {
 impl StepStart<'_> {
     /// The event as a trace has it.
     pub fn to_json(&self) -> Value {
-        self.json("start")
+        parsed(|out| self.write(out))
     }
 
-    fn json(&self, event: &str) -> Value {
-        let mut json = json!({ "event": event, "n": self.n });
-        if let Some(parent) = self.parent {
-            json["parent"] = parent.into();
+    /// Writes the event as a trace has it. Runs have many, so nothing is copied for it.
+    pub(crate) fn write(&self, out: &mut Vec<u8>) {
+        self.write_keys("start", out);
+        out.push(b'}');
+    }
+
+    fn write_keys(&self, event: &str, out: &mut Vec<u8>) {
+        out.extend(b"{\"event\":");
+        write(out, event);
+        key(out, "n", &self.n);
+        if let Some(parent) = &self.parent {
+            key(out, "parent", parent);
         }
-        json["step"] = self.step.into();
-        json["do"] = self.action.into();
+        key(out, "step", self.step);
+        key(out, "do", self.action);
         if !self.position.is_empty() {
-            json["position"] = self.position.as_str().into();
+            key(out, "position", &self.position);
         }
-        json["at"] = milliseconds(self.at);
-        json
+        key(out, "at", &milliseconds(self.at));
     }
 }
 
 impl StepEnd<'_> {
     /// The event as a trace has it.
     pub fn to_json(&self) -> Value {
-        let mut json = self.start.json("step");
-        json["ms"] = milliseconds(self.time);
-        json["outcome"] = self.outcome.name().into();
+        parsed(|out| self.write(out))
+    }
+
+    /// Writes the event as a trace has it.
+    pub(crate) fn write(&self, out: &mut Vec<u8>) {
+        self.start.write_keys("step", out);
+        key(out, "ms", &milliseconds(self.time));
+        key(out, "outcome", self.outcome.name());
         if self.attempts > 1 {
-            json["attempts"] = self.attempts.into();
+            key(out, "attempts", &self.attempts);
         }
         if !self.facts.is_empty() {
-            json["facts"] = self.facts.clone().into();
+            key(out, "facts", self.facts);
         }
         if let Some(error) = self.error {
-            json["error"] = error.to_json();
+            key(out, "error", &error.to_json());
         }
-        json
+        if let Some(files) = self.files {
+            let name = |kind: &str| Value::from(format!("files/{}.{kind}", self.start.n));
+            let mut names = json!({ "log": name("json") });
+            if files.html.is_some() {
+                names["html"] = name("html");
+            }
+            match &files.screenshot {
+                Ok(_) => names["screenshot"] = name("png"),
+                Err(why) => key(out, "noScreenshot", why),
+            }
+            key(out, "files", &names);
+        }
+        out.push(b'}');
     }
 }
 
+/// Writes a value as JSON.
+pub(crate) fn write<T: Serialize + ?Sized>(out: &mut Vec<u8>, value: &T) {
+    // Only a map without text keys or a failing writer could be an error.
+    serde_json::to_writer(out, value).expect("plain values can be written");
+}
+
+/// Writes one more key of an object.
+pub(crate) fn key<T: Serialize + ?Sized>(out: &mut Vec<u8>, name: &str, value: &T) {
+    out.push(b',');
+    write(out, name);
+    out.push(b':');
+    write(out, value);
+}
+
+fn parsed(write: impl FnOnce(&mut Vec<u8>)) -> Value {
+    let mut out = Vec::new();
+    write(&mut out);
+    serde_json::from_slice(&out).expect("events are written as JSON")
+}
+
 /// Milliseconds, with two decimals: many steps take less than one.
-fn milliseconds(time: Duration) -> Value {
-    ((time.as_secs_f64() * 100_000.0).round() / 100.0).into()
+fn milliseconds(time: Duration) -> f64 {
+    (time.as_secs_f64() * 100_000.0).round() / 100.0
 }
 
 /// The current row, and which steps set its fields.

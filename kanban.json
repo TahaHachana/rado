@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T16:14:27.556554579Z",
+    "saved_at": "2026-12-24T16:24:00.200421294Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,29 +55,6 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 22,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T15:55:41.615334268Z",
-        "description": "Spec: TRC-1, TRC-3 (levels), TRC-5, RUN-2, SAF-1, PERF-4\nAfter: Report every step from the runner\n\nWrite .rado/runs/<run id>/ with bot.json, events.jsonl, rows.jsonl and summary.json, add --trace and --keep, and delete old runs. Secrets are masked. Add the cost of the trace to the benchmark.\n\nDone when: a killed run leaves a readable trace, no secret is in any file, only finished runs of the same bot are deleted, and the benchmark meets PERF-4 or the spec is changed.",
-        "due_date": null,
-        "id": "76944d4d-d624-4eb8-ae8e-b5aacbd960b2",
-        "labels": [
-          "M2",
-          "trace"
-        ],
-        "points": null,
-        "position": 0,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Write the trace of a run",
-        "updated_at": "2026-12-24T16:14:27.556456174Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 2,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.459147838Z",
@@ -101,6 +78,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 23,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T15:55:41.623885636Z",
+        "description": "Spec: TRC-3, SAF-1\nAfter: Write the trace of a run\n\nSave a screenshot, the HTML, and the last requests and console messages when a step fails for good, and after every step at level full. Limit it to 10 errors per step, plus the one that ends the run. Mask secrets in the HTML and logs, and take no screenshot while a filled secret is on the page.\n\nDone when: a failing bot leaves the page as it was at the error, also in a visited tab, and a login bot's password is in none of the files.",
+        "due_date": null,
+        "id": "57d0484e-e7ad-4767-9662-8938fb895152",
+        "labels": [
+          "M2",
+          "trace"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Keep the page at errors",
+        "updated_at": "2026-12-24T16:22:29.692654148Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.464560785Z",
@@ -121,29 +121,6 @@
         "status": "Done",
         "title": "Copy and trim the browser driver from agito",
         "updated_at": "2026-12-24T13:55:26.464560672Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 23,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T15:55:41.623885636Z",
-        "description": "Spec: TRC-3, SAF-1\nAfter: Write the trace of a run\n\nSave a screenshot, the HTML, and the last requests and console messages when a step fails for good, and after every step at level full. Limit it to 10 errors per step, plus the one that ends the run. Mask secrets in the HTML and logs, and take no screenshot while a filled secret is on the page.\n\nDone when: a failing bot leaves the page as it was at the error, also in a visited tab, and a login bot's password is in none of the files.",
-        "due_date": null,
-        "id": "57d0484e-e7ad-4767-9662-8938fb895152",
-        "labels": [
-          "M2",
-          "trace"
-        ],
-        "points": null,
-        "position": 2,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Keep the page at errors",
-        "updated_at": "2026-12-24T15:55:41.623885636Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -701,6 +678,29 @@
         "status": "Done",
         "title": "Report every step from the runner",
         "updated_at": "2026-12-24T16:14:27.543984923Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 22,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T16:24:00.200350405Z",
+        "created_at": "2026-12-24T15:55:41.615334268Z",
+        "description": "Spec: TRC-1, TRC-3 (levels), TRC-5, RUN-2, SAF-1, PERF-4\nAfter: Report every step from the runner\n\nWrite .rado/runs/<run id>/ with bot.json, events.jsonl, rows.jsonl and summary.json, add --trace and --keep, and delete old runs. Secrets are masked. Add the cost of the trace to the benchmark.\n\nDone when: a killed run leaves a readable trace, no secret is in any file, only finished runs of the same bot are deleted, and the benchmark meets PERF-4 or the spec is changed.",
+        "due_date": null,
+        "id": "76944d4d-d624-4eb8-ae8e-b5aacbd960b2",
+        "labels": [
+          "M2",
+          "trace"
+        ],
+        "points": null,
+        "position": 21,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Write the trace of a run",
+        "updated_at": "2026-12-24T16:24:00.200350364Z"
       }
     ],
     "columns": [
