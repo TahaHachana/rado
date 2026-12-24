@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T19:55:05.968078825Z",
+    "saved_at": "2026-12-24T20:03:51.056300987Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -98,6 +98,29 @@
         "status": "InProgress",
         "title": "Pick elements in Chrome",
         "updated_at": "2026-12-24T19:47:18.127304268Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 43,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-24T18:47:02.896326919Z",
+        "description": "Spec: EDT-5\nAfter: Pick elements in Chrome\n\nFrom one picked item: the loop, the proposed fields with names, types and first values, `extract` and `emit`.\n\nDone when: on the example pages for tables, products and quotes, one click and the proposed fields give the right rows.",
+        "due_date": null,
+        "id": "27342e75-e567-4931-bf93-d0c67b96c393",
+        "labels": [
+          "M4",
+          "editor"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Extract a table or list from one example",
+        "updated_at": "2026-12-24T20:03:51.056168248Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -238,29 +261,6 @@
         "status": "Done",
         "title": "Build the runner core",
         "updated_at": "2026-12-24T14:27:14.794650632Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 43,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T18:47:02.896326919Z",
-        "description": "Spec: EDT-5\nAfter: Pick elements in Chrome\n\nFrom one picked item: the loop, the proposed fields with names, types and first values, `extract` and `emit`.\n\nDone when: on the example pages for tables, products and quotes, one click and the proposed fields give the right rows.",
-        "due_date": null,
-        "id": "27342e75-e567-4931-bf93-d0c67b96c393",
-        "labels": [
-          "M4",
-          "editor"
-        ],
-        "points": null,
-        "position": 7,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Extract a table or list from one example",
-        "updated_at": "2026-12-24T18:47:02.896326919Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

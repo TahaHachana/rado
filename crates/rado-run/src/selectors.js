@@ -94,7 +94,9 @@
     const { tag, lasting, texts, other } = describe(node);
     const only = (ones) => ones.filter((one) => isOnly(root, '', one, node)).map((one) => write('', one));
     yield* lazily(lasting, root, node);
-    if (/^(a|button|td|dd)$/.test(tag)) yield* only(texts);
+    // Those for alike elements in other places too have nothing of this one.
+    const isGeneral = context.isGeneral;
+    if (!isGeneral && /^(a|button|td|dd)$/.test(tag)) yield* only(texts);
     const tries = [...lasting.slice(0, 5), { css: tag }];
     let above = node.parentElement;
     for (let i = 0; i < 8 && above && above !== root && above.localName !== 'body'; i++) {
@@ -109,8 +111,10 @@
       }
       above = above.parentElement;
     }
-    yield* only(texts);
-    yield* only(other);
+    if (!isGeneral) {
+      yield* only(texts);
+      yield* only(other);
+    }
     // Where it is, as the last resort.
     const parent = node.parentElement;
     const alike = parent || node.parentNode ? [...(parent || node.parentNode).children].filter((n) => n.localName === node.localName) : [node];
@@ -174,8 +178,9 @@
     const link = node.matches('a, button') ? node : node.querySelector('a, button');
     return !!link && text.length <= 30 && (link.rel === 'next' || /^(next|older)\b|[›»→]$/i.test(text));
   };
-  // The children that repeat, in lists of two or more.
-  const repeats = (nodes) => {
+  // The children that repeat, in lists of two or more. When a person `chose` one of them, two with something in them are
+  // enough even without a class.
+  const repeats = (nodes, chose) => {
     const groups = [];
     for (const node of nodes) {
       const tag = node.localName;
@@ -191,8 +196,8 @@
       if (group) group.members.push(node);
       else if (groups.length < 30) groups.push({ tag, names: new Set(names), looks, members: [node] });
     }
-    return groups.filter(({ tag, names, members }) => {
-      if (members.length < (ITEMS.has(tag) || names.size ? 2 : 3)) return false;
+    return groups.filter(({ tag, names, looks, members }) => {
+      if (members.length < (ITEMS.has(tag) || names.size || (chose && looks.size) ? 2 : 3)) return false;
       if (tag === 'p' && !names.size) return false;
       // The fields of a form are not items.
       const fields = members.slice(0, 2).map(controlName);

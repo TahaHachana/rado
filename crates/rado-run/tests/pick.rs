@@ -39,7 +39,11 @@ struct Shop {
 
 impl Shop {
     async fn open() -> Self {
-        let base = common::serve(&[("/", 200, SHOP), ("/inner", 200, INNER)]).await;
+        Self::with(SHOP).await
+    }
+
+    async fn with(html: &str) -> Self {
+        let base = common::serve(&[("/", 200, html), ("/inner", 200, INNER)]).await;
         let bot = json!({ "rado": 1, "name": "pick",
             "inputs": { "key": { "type": "string", "secret": true } },
             "output": { "a": { "type": "string" } },
@@ -166,8 +170,14 @@ async fn edt_6_every_selector_that_is_offered_matches_what_was_picked() {
     assert_eq!(told["options"], json!(["Small", "Big"]));
 
     let told = shop.check(&one(".book:nth-child(2) .price")).await;
-    let list = json!([{ "selector": "li.book", "tag": "li", "count": 3, "inner": "i.price" }]);
-    assert_eq!(told["lists"], list);
+    let list = &told["lists"][0];
+    let about = [
+        &list["selector"],
+        &list["tag"],
+        &list["inner"],
+        &list["count"],
+    ];
+    assert_eq!(json!(about), json!(["li.book", "li", "i.price", 3]));
     let told = shop.check(&one(".book:nth-child(3) img")).await;
     assert_eq!(
         (&told["kind"], &told["lists"][0]["inner"]),
@@ -315,4 +325,125 @@ async fn dbg_8_a_step_that_was_tried_at_the_end_is_passed() {
     assert_eq!(did, "a b x d ");
     control.resume(Resume::Continue).unwrap();
     assert_eq!(ran.await.unwrap(), None);
+}
+
+const AWKWARD: &str = "<!doctype html><html lang=de><title>a</title><style>.x { display: none }</style>
+<div class=grid>
+<article class='card mt-4'><a href=/a><img src=data:image/gif;base64,R0lGODlhAQABAAAAACw= data-src=/a.png width=9 height=9></a>
+  <h3 class='css-1x2y3z'>Alpha 12</h3><span class=price>1.136,75 €</span><span class=stock>3</span><span class=x>secret</span>
+  <div class=tags><span class=tag>new</span><span class=tag>red</span></div><a href=/a class=more>Mehr</a><button>Kaufen</button></article>
+<article class='card mt-4'><a href=/b><img src=data:image/gif;base64,R0lGODlhAQABAAAAACw= data-src=/b.png width=9 height=9></a>
+  <h3 class='css-1x2y3z'>Beta 7</h3><span class=price>99 €</span><span class='sale'>-10%</span><span class=stock>12</span>
+  <div class=tags><span class=tag>red</span></div><a href=/b class=more>Mehr</a><button>Kaufen</button></article>
+<article class='card mt-4'><a href=/c><img src=data:image/gif;base64,R0lGODlhAQABAAAAACw= data-src=/c.png width=9 height=9></a>
+  <h3 class='css-1x2y3z'>Gamma 007</h3><span class=price></span><span class=stock>0</span>
+  <div class=tags></div><a href=/c class=more>Mehr</a><button>Kaufen</button></article>
+</div>
+<table><tr><th>Time</th><th>Fare</th><th>Room</th></tr>
+<tr><td>09:32</td><td>58.00 CHF</td><td>Room 1</td></tr><tr><td>07:02</td><td>1'074.50 CHF</td><td>Room 2</td></tr></table>
+<ul class=plain><li>One</li><li>Two</li></ul>
+<div class=quote><span>by <small class=author>Ada</small> <a href=/ada>(about)</a></span> <a class=full title='A long title' href=/ada>A long...</a>
+  <div class=topics>Tags: <meta content=x><a class=topic href=/t1>one</a> <a class=topic href=/t2>two</a></div></div>
+<div class=quote><span>by <small class=author>Bob</small> <a href=/bob>(about)</a></span> <a class=full title='Short' href=/bob>Short</a>
+  <div class=topics>Tags: <meta content=x><a class=topic href=/t3>three</a></div></div>";
+
+/// Fields fit all the elements, not only the one that was picked.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_5_fields_are_proposed_for_all_alike_elements() {
+    let mut shop = Shop::with(AWKWARD).await;
+    shop.control.pick(true).await.unwrap();
+    let told = shop.pick("document.querySelector('h3')").await;
+    let list = &told["lists"][0];
+    assert_eq!(
+        (&list["selector"], &list["count"]),
+        (&json!("article.card"), &json!(3))
+    );
+    let field = |name: &str| {
+        let fields = list["fields"].as_array().unwrap();
+        let found = fields.iter().find(|field| field["names"][0] == name);
+        found
+            .unwrap_or_else(|| panic!("no {name}: {list:#}"))
+            .clone()
+    };
+    let is = |name: &str, expected: Value| {
+        let mut found = field(name);
+        found.as_object_mut().unwrap().remove("names");
+        assert_eq!(found, expected, "{name}");
+    };
+    is(
+        "title",
+        json!({ "at": "h3", "type": "string", "keep": true, "values": ["Alpha 12", "Beta 7", "Gamma 007"] }),
+    );
+    is(
+        "price",
+        json!({ "at": "span.price", "type": "number", "keep": true, "optional": true, "clean": [{ "number": "," }], "values": ["1.136,75 €", "99 €", ""] }),
+    );
+    is(
+        "stock",
+        json!({ "at": "span.stock", "type": "integer", "keep": true, "values": ["3", "12", "0"] }),
+    );
+    // Only one has it.
+    is(
+        "sale",
+        json!({ "at": "span.sale", "type": "integer", "keep": true, "optional": true, "clean": [{ "number": "." }], "values": [null, "-10%", null] }),
+    );
+    is(
+        "tags",
+        json!({ "at": "div.tags > span.tag", "all": true, "type": "list", "keep": true, "optional": true, "values": ["new, red", "red", ""] }),
+    );
+    is(
+        "more",
+        json!({ "at": "a.more", "type": "string", "keep": false, "values": ["Mehr", "Mehr", "Mehr"] }),
+    );
+    let image = field("image");
+    assert_eq!(
+        (&image["at"], &image["get"], &image["type"]),
+        (&json!("img"), &json!("attr:data-src"), &json!("url"))
+    );
+    let all = list["fields"].to_string();
+    assert!(!all.contains("Kaufen") && !all.contains("secret"), "{all}");
+
+    let told = shop.pick("document.querySelector('td')").await;
+    let list = &told["lists"][0];
+    let found = shop.control.find(list["selector"].clone()).await.unwrap();
+    assert_eq!(
+        (&list["count"], &found["matched"]),
+        (&json!(2), &json!(2)),
+        "the header is no row"
+    );
+    let fields: Vec<_> = list["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|field| json!([field["names"][0], field["type"], field["clean"]]))
+        .collect();
+    assert_eq!(
+        json!(fields),
+        json!([["Time", "string", null], ["Fare", "number", [{ "number": "." }]], ["Room", "string", null]])
+    );
+
+    let told = shop.pick("document.querySelector('.plain li')").await;
+    assert_eq!(
+        told["lists"][0]["fields"],
+        json!([{ "names": ["text"], "at": ":self", "type": "string", "keep": true, "values": ["One", "Two"] }])
+    );
+
+    // A label beside a list, a text that was cut, and a link that is there twice.
+    let told = shop.pick("document.querySelector('.author')").await;
+    let fields = told["lists"][0]["fields"].as_array().unwrap();
+    let kept = fields.iter().filter(|field| field["keep"] == true);
+    let kept: Vec<_> = kept
+        .map(|field| json!([field["at"], field["get"], field["all"], field["values"]]))
+        .collect();
+    let base = shop.page.url();
+    let url = |page: &str| format!("{}{page}", base.trim_end_matches('/'));
+    assert_eq!(
+        json!(kept),
+        json!([
+            ["small.author", null, null, ["Ada", "Bob"]],
+            ["span > a", "attr:href", null, [url("/ada"), url("/bob")]],
+            ["a.full", "attr:title", null, ["A long title", "Short"]],
+            ["div.topics > a.topic", null, true, ["one, two", "three"]],
+        ])
+    );
 }

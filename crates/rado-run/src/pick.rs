@@ -11,7 +11,10 @@ use crate::look::with_selectors;
 use crate::run::Run;
 use crate::select::Scope;
 
-static PICK: LazyLock<String> = LazyLock::new(|| with_selectors(include_str!("pick.js")));
+static PICK: LazyLock<String> = LazyLock::new(|| {
+    let script = include_str!("pick.js").replace("/* FIELDS */", include_str!("fields.js"));
+    with_selectors(&script)
+});
 
 impl Run<'_> {
     /// Turns picking on or off.

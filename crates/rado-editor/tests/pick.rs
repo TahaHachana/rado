@@ -52,7 +52,13 @@ async fn join(address: &str, base: &str) -> ((Browser, BrowserContext), Page) {
 
 impl Site {
     async fn new(name: &str, steps: Value) -> Self {
-        let base = serve(&[("/", 200, SHOP), ("/two", 200, "<h1>Two</h1>")]).await;
+        let pages = [("/", 200, SHOP), ("/two", 200, "<h1>Two</h1>")];
+        Self::at(name, &pages, "", steps).await
+    }
+
+    /// Opens `path` of a site.
+    async fn at(name: &str, pages: &[(&str, u16, &str)], path: &str, steps: Value) -> Self {
+        let base = serve(pages).await;
         let options = rado_cdp::LaunchOptions::default();
         let chrome =
             rado_cdp::launch::finder::resolve(None, options.executable_path.as_deref()).unwrap();
@@ -78,7 +84,7 @@ impl Site {
             }
         };
         tokio::spawn(async move { while let Ok(Some(_)) = log.next_line().await {} });
-        let mut all = vec![json!({ "id": "open", "do": "goto", "url": base })];
+        let mut all = vec![json!({ "id": "open", "do": "goto", "url": format!("{base}{path}") })];
         all.extend(steps.as_array().unwrap().iter().cloned());
         let mut bot = json!({ "rado": 1, "name": "shop", "steps": all });
         if bot.to_string().contains("extract") {
@@ -344,4 +350,103 @@ async fn edt_6_a_selector_shows_what_it_matches_as_it_is_typed() {
         .await
         .unwrap();
     site.end().await;
+}
+
+/// Card 43's aim: one click and the proposed fields give the right rows.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_5_one_click_extracts_the_example_pages() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/pages");
+    let files = std::fs::read_dir(folder).unwrap().map(|file| {
+        let path = file.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+        (format!("/{name}"), std::fs::read_to_string(path).unwrap())
+    });
+    let files: Vec<_> = files.collect();
+    let pages: Vec<_> = files
+        .iter()
+        .map(|(path, body)| (&**path, 200, &**body))
+        .collect();
+    let country = |name: &str, capital: &str, population: u32, languages: &[&str], id: &str| json!({ "name": name, "link": format!("/table.html#{id}"), "capital": capital, "population": population, "languages": languages });
+    let story =
+        |i: u32| json!({ "title": format!("Story {i}"), "date": format!("2026-12-{}", 25 - i) });
+    let cases = [
+        (
+            "table",
+            "tr:nth-child(2) td:nth-child(2)",
+            vec![
+                country(
+                    "Switzerland",
+                    "Bern",
+                    9_050_000,
+                    &["German", "French", "Italian", "Romansh"],
+                    "ch",
+                ),
+                country("Iceland", "Reykjavík", 390_000, &["Icelandic"], "is"),
+                country("Nauru", "", 12_000, &["Nauruan", "English"], "nr"),
+            ],
+        ),
+        (
+            "products",
+            ".product h2",
+            vec![
+                json!({ "title": "Lamp", "link": "/product-1.html" }),
+                json!({ "title": "Chair", "link": "/product-2.html" }),
+                json!({ "title": "Clock", "link": "/product-3.html" }),
+            ],
+        ),
+        (
+            "quotes-1",
+            "cite",
+            vec![
+                json!({ "text": "Well begun is half done.", "author": "Aristotle" }),
+                json!({ "text": "Simplicity is the ultimate sophistication.", "author": "Unknown" }),
+            ],
+        ),
+        (
+            "load-more",
+            "#news li:nth-child(2) time",
+            vec![story(1), story(2), story(3)],
+        ),
+    ];
+    let run = async |(page, css, expected): (&str, &str, Vec<Value>)| {
+        let path = format!("/{page}.html");
+        let site = Site::at(&format!("list-{page}"), &pages, &path, json!([])).await;
+        let first = site.page.locator(css).first();
+        expect(&first).to_be_visible().await.unwrap();
+        let middle = first.bounding_box().await.unwrap().unwrap().center();
+        site.page
+            .mouse()
+            .click(middle.0, middle.1, Default::default())
+            .await
+            .unwrap();
+        let list = site.open.tab.locator("[data-list]").first();
+        list.click().await.unwrap();
+        site.open.tab.locator("#pick-build").click().await.unwrap();
+        site.open
+            .has("#pick-said", "Added each, and it worked")
+            .await;
+        let mut rows = Vec::new();
+        for _ in 0..50 {
+            let runs = std::fs::read_dir(site.open.folder.join(".rado/runs")).unwrap();
+            let run = runs.last().unwrap().unwrap().path();
+            let text = std::fs::read_to_string(run.join("rows.jsonl")).unwrap();
+            rows = text
+                .lines()
+                .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                .collect();
+            if rows.len() == expected.len() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let rows = Value::from(rows).to_string().replace(&site.base, "");
+        assert_eq!(
+            serde_json::from_str::<Value>(&rows).unwrap(),
+            Value::from(expected),
+            "{page}"
+        );
+        site.open.saved().await;
+        site.end().await;
+    };
+    futures::future::join_all(cases.map(run)).await;
 }

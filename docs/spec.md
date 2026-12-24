@@ -491,7 +491,8 @@ The editor is two windows: a web page with the bot, in the person's own browser,
   step it is paused at, or after the last one at the end. It runs at once if the person wants, a loop only for its first 3 elements or 2 pages.
   Iframes and open shadow roots work too. Outlines never change the document. Picking ends when the run goes on.
 - **EDT-5 (M4)** "Extract table or list" builds the loop, `extract` and `emit` from one example element. It proposes a field for each text, link and image
-  in the element, with a name, type and the first values, to keep, rename or drop.
+  in the element, with a name, type and the first values, to keep, rename or drop. What only some of the elements have becomes optional, what can be
+  there several times a list, and prices and counts numbers (STP-10). What is the same in all, such as "Read more", is proposed as dropped. Header rows of tables name the fields, and are no rows.
 - **EDT-6 (M4)** Suggested selectors favour stable attributes and text over position, and are those of `look` (AGT-4). Several are offered, best first, for a new step
   or in place of that of the selected one. While the run is paused, a selector shows live, as it is typed, how many elements it matches from the current one, and outlines the first.
 - **EDT-7 (M4)** Everything in DBG-1 to DBG-4 has a control, and breakpoints are set in the list of steps. A finished run can be browsed as a timeline:

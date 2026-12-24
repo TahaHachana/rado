@@ -71,6 +71,52 @@ export function showPicked(panel, about, { taken, add, use, outline }) {
     });
     return make("label", {}, input, " ", make("code", {}, one));
   });
+  // The fields that are proposed for a list, to choose from.
+  const table = make("div", { id: "pick-fields" });
+  const propose = (list) => {
+    const names = taken();
+    const lines = list.fields.map((field) => {
+      const name = nameOf({ names: field.names, text: "", kind: "text" }, names);
+      if (field.keep) names.add(name);
+      const kept = make("input", { type: "checkbox", "aria-label": `Keep ${name}` });
+      kept.checked = field.keep;
+      const input = make("input", { value: name, class: "field-name", "aria-label": "Name", autocomplete: "off", spellcheck: "false" });
+      const types = make("select", { "aria-label": `Type of ${name}` }, ...[...new Set([field.type, ...(field.type === "list" ? [] : ["string", "number", "integer", "url"])])].map((type) => make("option", {}, type)));
+      const values = make("ul", {}, ...field.values.map((value) => make("li", {}, value === null ? "nothing" : value || "no text")));
+      const row = make("tr", {}, make("td", {}, kept), make("td", {}, input), make("td", {}, types), make("td", {}, values), make("td", {}, make("code", {}, `${field.at}${field.get ? ` ${field.get}` : ""}`)));
+      return { field, kept, input, types, row };
+    });
+    const build = async () => {
+      const chosen = lines.filter(({ kept }) => kept.checked);
+      const all = chosen.map(({ input }) => input.value.trim());
+      const twice = all.find((name, i) => !name || all.indexOf(name) !== i || taken().has(name));
+      if (!chosen.length) return (said.textContent = "Keep at least one field");
+      if (twice !== undefined) return (said.textContent = twice ? `There is a field ${twice} already` : "Each field needs a name");
+      const fields = {};
+      const output = {};
+      for (const { field, input, types } of chosen) {
+        const { at, get, all, clean, optional } = field;
+        const type = types.value;
+        // Without its number, a text must not be read as one.
+        const cleaned = clean && (type === "number" || type === "integer") ? { clean } : {};
+        fields[input.value.trim()] = { ...(at !== ":self" && { at }), ...(get && { get }), ...(all && { all }), ...cleaned, ...(optional && { optional }) };
+        output[input.value.trim()] = type === "list" ? { type, items: { type: "string" } } : { type };
+      }
+      const step = { do: "each", at: list.selector, steps: [{ do: "extract", fields }, { do: "emit" }] };
+      said.textContent = now.checked ? "Running it" : "";
+      said.textContent = await add({ step, output }, now.checked);
+    };
+    const head = ["Keep", "Name", "Type", "First values", "From"].map((text) => make("th", { scope: "col" }, text));
+    table.replaceChildren(
+      make("table", {}, make("thead", {}, make("tr", {}, ...head)), make("tbody", {}, ...lines.map(({ row }) => row))),
+      make("button", { type: "button", id: "pick-build", onclick: build }, `Extract these from all ${list.count}`),
+    );
+    lines[0]?.input.focus();
+    outline(list.selector);
+  };
+  const lists = about.lists.filter((list) => list.fields.length).map((list) =>
+    make("button", { type: "button", "data-list": list.selector, onclick: () => propose(list) }, `Extract the list of ${list.count} ${list.tag}`));
+
   const isField = stepsFor(about, selector, "", taken()).some(({ step }) => step.do === "fill" || step.do === "select");
   let value;
   if (about.options) value = make("select", { id: "pick-value" }, ...about.options.map((option) => make("option", {}, option)));
@@ -90,6 +136,7 @@ export function showPicked(panel, about, { taken, add, use, outline }) {
     make("p", {}, make("strong", {}, about.kind), name ? ` “${name.length > 120 ? `${name.slice(0, 120)}...` : name}”` : ""),
     make("fieldset", { id: "pick-selectors" }, make("legend", {}, "Selector"), ...offered),
     ...(value ? [make("div", { class: "line" }, make("label", { for: "pick-value" }, about.options ? "Option" : "Value"), value)] : []),
+    ...(lists.length ? [make("div", { class: "line" }, ...lists), table] : []),
     make("div", { class: "line" }, ...buttons, make("button", { type: "button", id: "pick-use", onclick: async () => (said.textContent = await use(selector)) }, "Put the selector in the selected step")),
     make("label", {}, now, " Run a new step at once"),
     said,

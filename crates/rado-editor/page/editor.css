@@ -138,3 +138,7 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 .matches { margin: 0; color: var(--quiet); }
 #pick-selectors { display: grid; gap: 2px; margin: 0 0 4px; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
 [data-panel=picked] p { margin: 4px 0; }
+#pick-fields table { border-collapse: collapse; margin-bottom: 8px; }
+#pick-fields :is(td, th) { padding: 3px 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+#pick-fields ul { margin: 0; padding: 0; list-style: none; max-width: 360px; overflow-wrap: anywhere; }
+#pick-fields li + li { border-top: 1px dotted var(--line); }

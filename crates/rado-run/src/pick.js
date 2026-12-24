@@ -2,6 +2,7 @@
 // it is in, or without one the document. Those of an element outside of `root` start from the document.
 function(root) {
 /* SELECTORS */
+/* FIELDS */
   const MANY = 6;
 
   // The hosts of the shadow roots that it is in, the outermost first.
@@ -39,15 +40,20 @@ function(root) {
   for (let node = this; node && node !== context.root && lists.length < 3; node = node.parentElement) {
     const holder = node.parentNode;
     if (!holder?.children) break;
-    const repeat = repeats(holder.children).find(({ members }) => members.includes(node));
-    const selector = repeat && selectAll(repeat.members, holder.nodeType === 1 ? holder : null, context);
+    const repeat = repeats(holder.children, true).find(({ members }) => members.includes(node));
+    if (!repeat) continue;
+    // The header of a table is no row of it.
+    const isHeader = (row) => node.localName === 'tr' && !row.querySelector('td');
+    const members = repeat.members.filter((other) => other === node || !isHeader(other));
+    const selector = selectAll(members, holder.nodeType === 1 ? holder : null, context);
     if (!selector) continue;
     lists.push({
       selector: prefix + selector,
       tag: node.localName,
-      count: repeat.members.length,
+      count: members.length,
       // What was chosen, from its item.
-      inner: waysTo(this, { root: node, known: new Map() })[0],
+      inner: waysTo(this, { root: node, known: new Map(), isGeneral: true })[0],
+      fields: propose(members),
     });
   }
 
