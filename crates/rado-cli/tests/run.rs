@@ -375,3 +375,79 @@ async fn run_5_a_joined_browser_stays_open() {
     );
     chrome.kill().await.unwrap();
 }
+
+/// A login bot's password appears nowhere, whether the bot works or fails.
+#[tokio::test(flavor = "multi_thread")]
+async fn saf_1_secrets_are_in_no_output() {
+    let folder = Folder::new("secret");
+    let secret = "hunter2 &\"<ü";
+    let login = "<form action=/echo><input name=user><input name=password type=password>
+        <button>in</button></form><p id=p></p><script>
+        document.querySelector('[name=password]').oninput = (e) => p.textContent = e.target.value
+        </script>";
+    let base = common::serve(&[("/", 200, login)]).await;
+    let mut bot = bot(&base, json!([]));
+    bot["inputs"] = json!({ "password": { "type": "string", "required": true, "secret": true } });
+    bot["output"] = json!({ "t": { "type": "string" }, "url": { "type": "string" } });
+    bot["settings"] = json!({ "timeout": 300 });
+    bot["steps"] = json!([
+        { "id": "open", "do": "goto", "url": base },
+        { "id": "fill", "do": "fill", "at": "[name=password]", "value": "${input.password}" },
+        { "id": "read", "do": "extract", "fields": {
+            "t": { "at": "#p", "get": "html" }, "url": { "at": "#p" } } },
+        { "id": "one", "do": "emit" },
+        { "id": "text", "do": "click", "at": "p:text_is('${input.password}!')", "onError": "continue" },
+        { "id": "throw", "do": "js", "code": "throw new Error(input.password)", "onError": "continue" },
+        { "id": "send", "do": "press", "key": "Enter", "at": "[name=password]" },
+        { "id": "url", "do": "js", "code": "location.href + document.body.textContent", "to": "row.url" },
+        { "id": "two", "do": "emit" },
+        // The error has the page's URL, and that has the password.
+        { "id": "gone", "do": "click", "at": "#gone", "onError": "continue" },
+        { "id": "end", "do": "fail", "message": "with ${input.password}" },
+    ]);
+    let file = folder.write("bot.json", &bot);
+    let password = folder.path("password");
+    std::fs::write(&password, format!("{secret}\n")).unwrap();
+    let run = async |variable: (&str, &str), args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_rado"))
+            .args(["run", &file])
+            .args(args)
+            .env(variable.0, variable.1)
+            .output()
+            .await
+            .unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        (out.status.code(), text(out.stdout), text(out.stderr))
+    };
+    let password = password.to_string();
+    for (variable, args) in [
+        (("RADO_SECRET_PASSWORD", secret), &[][..]),
+        (
+            ("RADO_SECRET_PASSWORD_FILE", password.as_str()),
+            &["--json"],
+        ),
+    ] {
+        let (code, out, err) = run(variable, args).await;
+        assert_eq!(code, Some(1), "{err}");
+        assert_eq!(out.lines().count(), 2, "{err}");
+        assert!(
+            out.contains("***") && err.contains("with ***"),
+            "{out} {err}"
+        );
+        let has_url = err.contains("password=***");
+        assert_eq!(has_url, args.contains(&"--json"), "{err}");
+        assert!(
+            !out.contains("hunter") && !err.contains("hunter"),
+            "{out} {err}"
+        );
+    }
+
+    // Missing, and given where others can see it.
+    let (code, _, err) = run(("OTHER", ""), &[]).await;
+    assert_eq!(code, Some(2));
+    assert!(err.contains("RADO_SECRET_PASSWORD"), "{err}");
+    let given = format!("password={secret}");
+    let (_, _, err) = run(("OTHER", ""), &["--input", &given]).await;
+    assert!(err.contains("warning: other programs can see"), "{err}");
+    assert!(!err.contains("hunter"), "{err}");
+}

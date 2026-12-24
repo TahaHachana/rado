@@ -22,6 +22,7 @@ use crate::convert;
 use crate::error::{Code, Error};
 use crate::pages::LoopEnd;
 use crate::place::{List, Place, Trail};
+use crate::secret::Secrets;
 use crate::select::{self, Element, Found, Scope};
 
 pub(crate) type Result<T> = std::result::Result<T, Error>;
@@ -32,6 +33,7 @@ pub struct Plan<'b> {
     pub(crate) bot: &'b Bot,
     pub(crate) settings: Settings,
     inputs: Map<String, Value>,
+    pub(crate) secrets: Secrets,
     id: String,
     time: String,
 }
@@ -101,11 +103,13 @@ impl<'b> Plan<'b> {
             bot,
             settings: Settings::default(),
             inputs: Map::new(),
+            secrets: Secrets::default(),
             id: format!("{}-{random:04x}", now.strftime("%Y%m%d-%H%M%S")),
             time: format!("{now:.0}"),
         };
         match convert::inputs(bot, inputs) {
             Ok(inputs) => {
+                plan.secrets = Secrets::new(bot, &inputs);
                 plan.inputs = inputs;
                 match plan.settings() {
                     Ok(settings) => plan.settings = settings,
@@ -119,6 +123,11 @@ impl<'b> Plan<'b> {
         } else {
             Err(errors)
         }
+    }
+
+    /// The bot to run.
+    pub fn bot(&self) -> &'b Bot {
+        self.bot
     }
 
     pub(crate) fn inputs(&self) -> &Map<String, Value> {
@@ -190,8 +199,8 @@ impl<'b> Plan<'b> {
         let result = run.steps(&self.bot.steps).await;
         Summary {
             id: self.id.clone(),
-            error: result.err(),
-            message: run.message,
+            error: result.err().map(|e| self.secrets.mask_error(e)),
+            message: run.message.map(|message| self.secrets.mask(&message)),
             rows: run.rows,
             absorbed: run.absorbed,
         }
@@ -311,6 +320,7 @@ impl<'r> Run<'r> {
             OnError::Continue => Flow::Next,
             OnError::Skip => Flow::Skip,
         };
+        let error = self.plan.secrets.mask_error(error);
         self.absorbed += 1;
         Ok(match (self.on_event)(Event::Absorbed(&error)) {
             Next::Continue(()) => flow,
@@ -672,11 +682,12 @@ impl<'r> Run<'r> {
     }
 
     fn emit(&mut self) -> Result<Flow> {
-        let row = convert::row(&self.row, &self.plan.bot.output).map_err(|e| {
+        let mut row = convert::row(&self.row, &self.plan.bot.output).map_err(|e| {
             Error::invalid_value(format!("{}: {}", e.path, e.message))
                 .fact("field", e.path)
                 .fact("value", e.value)
         })?;
+        self.plan.secrets.mask_all(&mut row);
         self.rows += 1;
         Ok(match (self.on_event)(Event::Row(&row)) {
             Next::Continue(()) => Flow::Next,

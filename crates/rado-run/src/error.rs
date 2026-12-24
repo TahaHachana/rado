@@ -102,6 +102,17 @@ impl Error {
         self
     }
 
+    /// Changes the message and the facts.
+    pub(crate) fn map(
+        mut self,
+        text: impl FnOnce(&str) -> String,
+        facts: impl FnOnce(&mut Map<String, Value>),
+    ) -> Self {
+        self.0.message = text(&self.0.message);
+        facts(&mut self.0.facts);
+        self
+    }
+
     /// Whether it ends the run whatever `onError` says.
     pub(crate) fn is_final(&self) -> bool {
         matches!(self.0.code, Code::BotFailed | Code::BrowserLost)

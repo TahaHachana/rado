@@ -504,3 +504,12 @@ fn bot_4_mistakes_in_selectors_are_reported() {
         ]
     );
 }
+
+#[test]
+fn saf_1_a_secret_has_no_default() {
+    let mut json = bot(json!([]));
+    json["inputs"] = json!({ "key": { "type": "string", "secret": true, "default": "k" } });
+    let problems = parse(&json).unwrap_err();
+    assert_eq!(problems.len(), 1);
+    assert_eq!(problems[0].path, "inputs.key.default");
+}

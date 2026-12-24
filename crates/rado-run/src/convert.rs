@@ -5,6 +5,7 @@ use rado_bot::{Bot, Field, Type};
 use serde_json::{Map, Number, Value};
 
 use crate::error::{Code, Error};
+use crate::secret;
 
 /// A value that does not have its declared type.
 #[derive(Debug, PartialEq)]
@@ -45,6 +46,20 @@ pub fn inputs(bot: &Bot, given: &Map<String, Value>) -> Result<Map<String, Value
         match convert(value, &field, name) {
             Ok(value) => {
                 inputs.insert(name.clone(), value);
+            }
+            // The message may show the value, or a part of it.
+            Err(_) if input.secret && !value.is_null() => {
+                let expected = rado_bot::Format::write(&input.r#type);
+                let expected = expected.as_str().unwrap_or_default();
+                errors.push(error(name, format!("input {name}: not a valid {expected}")));
+            }
+            Err(e) if input.secret => {
+                let variable = secret::variable(name);
+                let message = format!(
+                    "input {}: {}; it can be given as {variable}",
+                    e.path, e.message
+                );
+                errors.push(error(name, message));
             }
             Err(e) => errors.push(error(name, format!("input {}: {}", e.path, e.message))),
         }

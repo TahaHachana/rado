@@ -16,8 +16,8 @@ fn everything() -> Value {
         "rado": 1,
         "name": "everything",
         "inputs": {
-            "q": { "type": "string", "default": "a", "secret": true },
-            "n": { "type": "integer" },
+            "q": { "type": "string", "default": "a" },
+            "n": { "type": "integer", "secret": true },
         },
         "output": {
             "t": { "type": "string", "required": true },

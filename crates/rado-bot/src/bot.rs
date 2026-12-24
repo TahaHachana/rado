@@ -129,6 +129,10 @@ impl Input {
                 required: false,
             };
             reader.key("default", |r| field.check_value(default, r));
+            if self.secret {
+                let message = "a secret cannot have a default, since the bot's file is not secret";
+                reader.key("default", |r| r.problem(message));
+            }
         }
     }
 }

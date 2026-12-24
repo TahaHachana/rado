@@ -38,6 +38,12 @@ pub struct Session {
 impl Session {
     /// Starts or joins the browser, and opens a page in it.
     pub async fn open(plan: &Plan<'_>, options: &SessionOptions) -> Result<Self, Error> {
+        let opened = Self::open_browser(plan, options).await;
+        // The address of a proxy may have a password in it.
+        opened.map_err(|e| plan.secrets.mask_error(e))
+    }
+
+    async fn open_browser(plan: &Plan<'_>, options: &SessionOptions) -> Result<Self, Error> {
         let settings = &plan.settings;
         let viewport = &plan.bot.settings.viewport;
         let context_options = ContextOptions {

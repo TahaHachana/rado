@@ -98,6 +98,10 @@ impl Args {
                 }
             }
         };
+        let given =
+            |name: &str| inputs.contains_key(name) || self.input.iter().any(|(n, _)| n == name);
+        let secrets = rado_run::read_secrets(bot, given, |name| std::env::var(name).ok())?;
+        inputs.extend(secrets);
         for (name, value) in &self.input {
             let kind = bot.inputs.get(name).map(|input| input.r#type);
             let value = match kind {
@@ -108,6 +112,13 @@ impl Args {
             inputs.insert(name.clone(), value);
         }
         Ok(inputs)
+    }
+
+    /// The secrets given in the command line.
+    fn exposed_secrets<'a>(&'a self, plan: &Plan<'a>) -> impl Iterator<Item = &'a str> {
+        let inputs = &plan.bot().inputs;
+        let names = self.input.iter().map(|(name, _)| name.as_str());
+        names.filter(move |name| inputs.get(*name).is_some_and(|input| input.secret))
     }
 
     fn output(&self, bot: &Bot) -> Result<Output, String> {
@@ -151,6 +162,12 @@ async fn execute(args: &Args, plan: &Plan<'_>, output: &mut Output) -> u8 {
             Err(error) => return report.end(plan, started, Outcome::Failed(error)),
         },
     };
+    for name in args.exposed_secrets(plan) {
+        report.warn(&format!(
+            "other programs can see the secret {name} in the command line; use {} instead",
+            rado_run::secret_variable(name)
+        ));
+    }
     if !session.ignored_settings.is_empty() {
         let names = session.ignored_settings.join(", ");
         report.warn(&format!(

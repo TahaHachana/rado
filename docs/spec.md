@@ -371,7 +371,17 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 ## 9. Safety
 
 - **SAF-1 (M1)** `secret` inputs can come from environment variables or a file. They are masked in output and errors, and
-  from M2 in events and saved HTML. Screenshots cannot be masked reliably, so they are not taken while a filled secret is on the page.
+  from M2 in events and saved HTML. In full:
+  - A secret that is not given with `--inputs` or `--input` is read from `RADO_SECRET_NAME`, or from the file that
+    `RADO_SECRET_NAME_FILE` names, less a final line break. NAME is the input's name in upper snake case: `API_KEY` for
+    `apiKey`. `--input` works, with a warning, since other programs can see command lines.
+  - A secret cannot have a `default`, since the bot's file is not secret.
+  - The value becomes `***` wherever it appears in rows, messages and facts: as it is, and as written in URLs, JSON and HTML.
+    A list or object is masked value by value. `true` and `false` are not masked. Text that a bot makes out of a secret,
+    such as a part of it, is not recognized.
+  - The protocol log (`RADO_PROTOCOL_LOG`) is for work on rado itself, and may hold secrets.
+
+  Screenshots cannot be masked reliably, so they are not taken while a filled secret is on the page.
 - **SAF-2 (M1)** Bot JavaScript runs only in the page. Bots cannot run programs, or read or write files outside the run's folder.
 - **SAF-3 (M1)** `goto` and `visit` open only `http` and `https`, unless `--allow-file` is given.
 - **SAF-4 (M4)** The editor listens on the local machine only, and requires a per-session token.
