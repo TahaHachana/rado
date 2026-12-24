@@ -314,7 +314,7 @@ Appendix A maps every dexi step to its rado equivalent.
 
 Targets are proposals until measured. Benchmarks use local pages, so the network does not count:
 `cargo bench -p rado-run --features integration`. On a Linux desktop in December 2026, PERF-1 took 0.3 s, with one
-`extract` step or five (0.8 s and 1.9 s one by one), and PERF-3 0.3 s.
+`extract` step or five (0.8 s and 1.9 s one by one), and PERF-3 0.3 s. The trace of PERF-4 made no difference that could be told from noise (3%).
 
 - **PERF-1 (M1)** Extracting 1,000 rows of 5 fields from a loaded page takes under 1 second.
 - **PERF-2 (M1)** To reach that, an `each` whose steps only read the page (`extract`, `set` and `emit`) reads 100 elements
@@ -338,7 +338,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   | `files/` | Screenshots, HTML and page logs, named after the event: `17.png`, `17.html`, `17.json` |
 
   `.rado` ignores itself in git. Events are on disk within a second, so a killed run can still be read. If the trace
-  cannot be written, the run goes on and a warning says so.
+  cannot be written, the run goes on and a warning says so. After a run with errors, `rado run` prints where the trace is.
 - **TRC-2 (M2)** Each step that runs is one event, written when it ends:
   - `n`, its number in the order steps started, `parent`, the number of the step it is in, `step`, `do` and `position`
     (`pages[1].books[4]`)
@@ -364,7 +364,8 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   - `--event n` shows all about one event, and where its files are. `--list` lists the runs.
   - `--json` prints the events, one per line.
 - **TRC-5 (M2)** When a run ends, older runs of the same bot file are deleted, but for the last 20 (`--keep n`). Only folders
-  that rado made are deleted, and never one of a run that may still be going.
+  that rado made are deleted, and never one of a run that may still be going: one without an end
+  in its summary, that wrote something in the last day. Bots from standard input go by their name.
 
 ### Errors
 

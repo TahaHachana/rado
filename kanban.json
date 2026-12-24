@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T16:02:27.789542714Z",
+    "saved_at": "2026-12-24T16:14:27.556554579Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,16 +55,16 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 21,
+        "card_number": 22,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
-        "created_at": "2026-12-24T15:55:41.606873527Z",
-        "description": "Spec: TRC-2, SEL-1, SEL-5\nAfter: Accept milestone 1 with example bots\n\nAdd events to rado-run for the start and end of each step: number, parent, position, time, outcome, attempts and facts, and for each row the events that set its fields. Steps that were read ahead report the same as those run one by one.\n\nDone when: tests check the events of every step type, and reading ahead and one by one give the same events apart from times.",
+        "created_at": "2026-12-24T15:55:41.615334268Z",
+        "description": "Spec: TRC-1, TRC-3 (levels), TRC-5, RUN-2, SAF-1, PERF-4\nAfter: Report every step from the runner\n\nWrite .rado/runs/<run id>/ with bot.json, events.jsonl, rows.jsonl and summary.json, add --trace and --keep, and delete old runs. Secrets are masked. Add the cost of the trace to the benchmark.\n\nDone when: a killed run leaves a readable trace, no secret is in any file, only finished runs of the same bot are deleted, and the benchmark meets PERF-4 or the spec is changed.",
         "due_date": null,
-        "id": "5d103653-1ab6-4161-b5fe-e5376fa2f302",
+        "id": "76944d4d-d624-4eb8-ae8e-b5aacbd960b2",
         "labels": [
           "M2",
-          "runner"
+          "trace"
         ],
         "points": null,
         "position": 0,
@@ -73,8 +73,8 @@
         "sprint_id": null,
         "sprint_logs": [],
         "status": "InProgress",
-        "title": "Report every step from the runner",
-        "updated_at": "2026-12-24T16:02:27.789449252Z"
+        "title": "Write the trace of a run",
+        "updated_at": "2026-12-24T16:14:27.556456174Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -98,29 +98,6 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 22,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T15:55:41.615334268Z",
-        "description": "Spec: TRC-1, TRC-3 (levels), TRC-5, RUN-2, SAF-1, PERF-4\nAfter: Report every step from the runner\n\nWrite .rado/runs/<run id>/ with bot.json, events.jsonl, rows.jsonl and summary.json, add --trace and --keep, and delete old runs. Secrets are masked. Add the cost of the trace to the benchmark.\n\nDone when: a killed run leaves a readable trace, no secret is in any file, only finished runs of the same bot are deleted, and the benchmark meets PERF-4 or the spec is changed.",
-        "due_date": null,
-        "id": "76944d4d-d624-4eb8-ae8e-b5aacbd960b2",
-        "labels": [
-          "M2",
-          "trace"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Write the trace of a run",
-        "updated_at": "2026-12-24T15:55:41.615334268Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -701,6 +678,29 @@
         "status": "Done",
         "title": "Publish 0.1.0 on crates.io",
         "updated_at": "2026-12-24T15:47:14.748538635Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 21,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T16:14:27.543984990Z",
+        "created_at": "2026-12-24T15:55:41.606873527Z",
+        "description": "Spec: TRC-2, SEL-1, SEL-5\nAfter: Accept milestone 1 with example bots\n\nAdd events to rado-run for the start and end of each step: number, parent, position, time, outcome, attempts and facts, and for each row the events that set its fields. Steps that were read ahead report the same as those run one by one.\n\nDone when: tests check the events of every step type, and reading ahead and one by one give the same events apart from times.",
+        "due_date": null,
+        "id": "5d103653-1ab6-4161-b5fe-e5376fa2f302",
+        "labels": [
+          "M2",
+          "runner"
+        ],
+        "points": null,
+        "position": 20,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Report every step from the runner",
+        "updated_at": "2026-12-24T16:14:27.543984923Z"
       }
     ],
     "columns": [

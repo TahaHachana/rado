@@ -1,12 +1,12 @@
 //! `rado run`: runs a bot.
 
 use std::io::{IsTerminal, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use rado_bot::{Bot, Type};
-use rado_run::{Error, Event, Next, Options, Plan, Session, SessionOptions, Summary};
+use rado_run::{Error, Event, Next, Options, Plan, Session, SessionOptions, Summary, Trace};
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -46,9 +46,23 @@ pub struct Args {
     /// Fail if any step failed, even if its onError let the run go on.
     #[arg(long)]
     strict: bool,
+    /// What to keep of the run in .rado/runs: off; basic, for all events, and the page at errors;
+    /// or full, for the page after every step.
+    #[arg(long, value_name = "LEVEL", default_value = "basic")]
+    trace: Level,
+    /// How many runs of this bot to keep in .rado/runs.
+    #[arg(long, value_name = "N", default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..))]
+    keep: u32,
     /// Let the bot open file: URLs.
     #[arg(long)]
     allow_file: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum Level {
+    Off,
+    Basic,
+    Full,
 }
 
 fn name_and_value(text: &str) -> Result<(String, String), String> {
@@ -61,7 +75,7 @@ pub fn run(mut args: Args) -> Result<ExitCode, ExitCode> {
     args.bot.errors_to_stderr = true;
     let invalid = |message: String| args.bot.fail("invalid_arguments", &message);
 
-    let (bot, _) = args.bot.read()?;
+    let (bot, source) = args.bot.read()?;
     let inputs = args.inputs(&bot).map_err(invalid)?;
     let plan = Plan::new(&bot, &inputs).map_err(|errors| {
         let json: Vec<_> = errors.iter().map(Error::to_json).collect();
@@ -76,7 +90,7 @@ pub fn run(mut args: Args) -> Result<ExitCode, ExitCode> {
 
     let runtime = tokio::runtime::Runtime::new()
         .map_err(|e| invalid(format!("cannot start the runtime: {e}")))?;
-    let code = runtime.block_on(execute(&args, &plan, &mut output));
+    let code = runtime.block_on(execute(&args, &plan, &source, &mut output));
     // Nothing that is left is worth waiting for.
     runtime.shutdown_background();
     Ok(ExitCode::from(code))
@@ -145,9 +159,10 @@ impl Args {
 }
 
 /// Runs the bot, and returns the exit code.
-async fn execute(args: &Args, plan: &Plan<'_>, output: &mut Output) -> u8 {
+async fn execute(args: &Args, plan: &Plan<'_>, source: &str, output: &mut Output) -> u8 {
     let started = Instant::now();
     let mut report = Report::new(args);
+    report.start_trace(args, plan, source);
     let mut interruptions = interruptions();
     let session = SessionOptions {
         headed: args.headed,
@@ -181,6 +196,9 @@ async fn execute(args: &Args, plan: &Plan<'_>, output: &mut Output) -> u8 {
         ..Default::default()
     };
     let mut on_event = |event: Event<'_>| {
+        if let Some(trace) = &report.trace {
+            trace.event(&event);
+        }
         match event {
             Event::Row { row, .. } => {
                 if let Err(e) = output.row(row) {
@@ -260,6 +278,8 @@ struct Report {
     /// Whether to keep a line with the number of rows on the screen.
     counts: bool,
     counted: Option<Instant>,
+    trace: Option<Trace>,
+    keep: usize,
 }
 
 impl Report {
@@ -272,6 +292,32 @@ impl Report {
             absorbed: 0,
             counts: !args.bot.json && !screen_has_rows && std::io::stderr().is_terminal(),
             counted: None,
+            trace: None,
+            keep: args.keep as usize,
+        }
+    }
+
+    fn start_trace(&mut self, args: &Args, plan: &Plan<'_>, source: &str) {
+        if args.trace == Level::Off {
+            return;
+        }
+        let file = (args.bot.file != "-").then(|| Path::new(&args.bot.file));
+        match Trace::create(Path::new(""), plan, source, file) {
+            Ok(trace) => self.trace = Some(trace),
+            Err(e) => self.warn(&format!("cannot keep a trace of this run: {e}")),
+        }
+    }
+
+    /// Finishes the trace, and returns its folder.
+    fn end_trace(&mut self, summary: &Map<String, Value>) -> Option<PathBuf> {
+        let trace = self.trace.take()?;
+        let folder = trace.folder().to_owned();
+        match trace.end(summary, self.keep) {
+            Ok(()) => Some(folder),
+            Err(e) => {
+                self.warn(&format!("the trace of this run is not complete: {e}"));
+                None
+            }
         }
     }
 
@@ -347,27 +393,32 @@ impl Report {
             () => 0,
         };
 
+        let mut summary = Map::new();
+        summary.insert("ok".into(), (code == 0).into());
+        summary.insert("run".into(), plan.id().into());
+        summary.insert("rows".into(), self.rows.into());
+        summary.insert("absorbed".into(), self.absorbed.into());
+        let seconds = started.elapsed().as_millis() as f64 / 1000.0;
+        summary.insert("seconds".into(), seconds.into());
+        if interrupted {
+            summary.insert("interrupted".into(), true.into());
+        }
+        if let Some(message) = message {
+            summary.insert("message".into(), message.into());
+        }
+        if let Some((_, error)) = &error {
+            summary.insert("error".into(), error.clone());
+        }
+        let trace = self.end_trace(&summary);
+
         if self.json {
-            let mut summary = json!({
-                "event": "summary",
-                "ok": code == 0,
-                "run": plan.id(),
-                "rows": self.rows,
-                "absorbed": self.absorbed,
-                "seconds": started.elapsed().as_millis() as f64 / 1000.0,
-            });
-            if interrupted {
-                summary["interrupted"] = true.into();
-            }
-            if let Some(message) = message {
-                summary["message"] = message.into();
-            }
-            if let Some((_, error)) = error {
-                summary["error"] = error;
-            }
-            self.line(&summary.to_string());
+            let mut event = Map::new();
+            event.insert("event".into(), "summary".into());
+            event.extend(summary);
+            self.line(&Value::from(event).to_string());
             return code;
         }
+        let failed = error.is_some() || self.absorbed > 0;
         if let Some((error, _)) = error {
             self.line(&format!("error: {error}"));
         }
@@ -389,6 +440,9 @@ impl Report {
             "{how}{}{absorbed} in {seconds:.1} s",
             rows(self.rows)
         ));
+        if let (true, Some(trace)) = (failed, trace) {
+            self.line(&format!("trace: {}", trace.display()));
+        }
         code
     }
 }

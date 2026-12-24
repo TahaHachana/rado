@@ -10,6 +10,7 @@ fn examples() -> PathBuf {
 fn rado(args: &[&str]) -> (Option<i32>, String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_rado"))
         .args(args)
+        .current_dir(env!("CARGO_TARGET_TMPDIR"))
         .output()
         .unwrap();
     let text = |bytes| String::from_utf8(bytes).unwrap();

@@ -5,14 +5,17 @@
 #[path = "../../rado-cdp/tests/common/mod.rs"]
 mod common;
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use rado_bot::Bot;
-use rado_run::{Event, Next, Options, Plan, Session, SessionOptions};
+use rado_run::{Event, Next, Options, Plan, Session, SessionOptions, Trace};
 use serde_json::{Map, Value, json};
 
 /// The middle of this many runs counts.
-const RUNS: usize = 7;
+const RUNS: usize = 15;
+/// The same for what has no target.
+const SLOW_RUNS: usize = 3;
 
 /// 1,000 rows of 5 fields.
 fn table() -> String {
@@ -44,7 +47,7 @@ fn bot(steps: &Value) -> Bot {
 }
 
 /// The time from the first row of `steps` being asked for to the end, after the page is open.
-async fn rows(url: &str, steps: &Value, one_by_one: bool) -> Duration {
+async fn rows(url: &str, steps: &Value, one_by_one: bool, traced: bool) -> Duration {
     let open = bot(&json!([{ "id": "open", "do": "goto", "url": url }]));
     let read = bot(steps);
     let page = common::page().await.unwrap();
@@ -59,10 +62,21 @@ async fn rows(url: &str, steps: &Value, one_by_one: bool) -> Duration {
         .await;
     assert!(summary.error.is_none(), "{:?}", summary.error);
     let plan = Plan::new(&read, &none).unwrap();
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let started = Instant::now();
-    let summary = plan
-        .run(&page, &options, &mut |_: Event<'_>| Next::Continue(()))
-        .await;
+    let trace = traced.then(|| Trace::create(folder, &plan, "", None).unwrap());
+    let mut on_event = |event: Event<'_>| {
+        if let Some(trace) = &trace {
+            trace.event(&event);
+        }
+        Next::Continue(())
+    };
+    let summary = plan.run(&page, &options, &mut on_event).await;
+    if let Some(trace) = trace {
+        let mut ended = Map::new();
+        ended.insert("ok".into(), true.into());
+        trace.end(&ended, 1).unwrap();
+    }
     let time = started.elapsed();
     assert!(summary.error.is_none(), "{:?}", summary.error);
     assert_eq!(summary.rows, 1000);
@@ -88,7 +102,7 @@ async fn start(url: &str) -> Duration {
     time
 }
 
-fn report(name: &str, mut times: Vec<Duration>, target: Option<f64>) {
+fn report(name: &str, mut times: Vec<Duration>, target: Option<f64>) -> f64 {
     times.sort();
     let ms = |time: Duration| time.as_secs_f64() * 1000.0;
     let middle = ms(times[times.len() / 2]);
@@ -102,6 +116,7 @@ fn report(name: &str, mut times: Vec<Duration>, target: Option<f64>) {
         ms(times[0]),
         ms(times[times.len() - 1])
     );
+    middle
 }
 
 #[tokio::main]
@@ -126,22 +141,33 @@ async fn main() {
     });
     let five = each(split.collect());
 
-    let mut times = vec![Vec::new(); 5];
-    for _ in 0..RUNS {
-        times[0].push(start(&base).await);
-        times[1].push(rows(&base, &one, false).await);
-        times[2].push(rows(&base, &five, false).await);
-        times[3].push(rows(&base, &one, true).await);
-        times[4].push(rows(&base, &five, true).await);
+    let mut times = vec![Vec::new(); 7];
+    for i in 0..RUNS {
+        times[1].push(rows(&base, &one, false, false).await);
+        times[2].push(rows(&base, &one, false, true).await);
+        times[3].push(rows(&base, &five, false, false).await);
+        times[4].push(rows(&base, &five, false, true).await);
+        if i < SLOW_RUNS {
+            times[0].push(start(&base).await);
+            times[5].push(rows(&base, &one, true, false).await);
+            times[6].push(rows(&base, &five, true, false).await);
+        }
     }
     let names = [
         ("PERF-3: start Chrome and open a page", Some(1000.0)),
         ("PERF-1: 1,000 rows, 1 extract step", Some(1000.0)),
+        ("  the same, traced", None),
         ("PERF-1: 1,000 rows, 5 extract steps", Some(1000.0)),
-        ("  the same, 1 step, one by one", None),
-        ("  the same, 5 steps, one by one", None),
+        ("  the same, traced", None),
+        ("  1 step, one by one", None),
+        ("  5 steps, one by one", None),
     ];
+    let mut middles = Vec::new();
     for ((name, target), times) in names.into_iter().zip(times) {
-        report(name, times, target);
+        middles.push(report(name, times, target));
+    }
+    for (name, i) in [("1 step", 1), ("5 steps", 3)] {
+        let added = (middles[i + 1] / middles[i] - 1.0) * 100.0;
+        println!("PERF-4: the trace adds {added:.0}% with {name}, target 10%");
     }
 }

@@ -16,6 +16,7 @@ mod run;
 mod script;
 mod secret;
 pub mod select;
+mod trace;
 
 pub use browser::{Session, SessionOptions};
 pub use error::{Code, Error};
@@ -23,3 +24,4 @@ pub use event::{Event, Outcome, StepEnd, StepStart};
 pub use pages::LoopEnd;
 pub use run::{Next, Options, Plan, Summary};
 pub use secret::{read_secrets, variable as secret_variable};
+pub use trace::{RUNS, Trace};

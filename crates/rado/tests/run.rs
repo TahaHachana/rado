@@ -4,7 +4,7 @@
 #[path = "../../rado-cdp/tests/common/mod.rs"]
 mod common;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use serde_json::{Value, json};
@@ -30,6 +30,16 @@ impl Folder {
     fn write(&self, name: &str, content: &Value) -> String {
         std::fs::write(self.0.join(name), content.to_string()).unwrap();
         self.path(name)
+    }
+
+    /// The folders of the runs in this folder, oldest first.
+    fn runs(&self) -> Vec<PathBuf> {
+        let Ok(runs) = std::fs::read_dir(self.0.join(".rado/runs")) else {
+            return Vec::new();
+        };
+        let mut runs: Vec<_> = runs.map(|run| run.unwrap().path()).collect();
+        runs.sort();
+        runs
     }
 
     fn read(&self, name: &str) -> String {
@@ -72,8 +82,11 @@ fn emit_all() -> Value {
     ])
 }
 
+/// Runs in the folder of the bot, the first argument, so that traces go there.
 fn start(args: &[&str]) -> Child {
+    let folder = Path::new(args[0]).parent().filter(|folder| folder.is_dir());
     Command::new(env!("CARGO_BIN_EXE_rado"))
+        .current_dir(folder.unwrap_or(Path::new(env!("CARGO_TARGET_TMPDIR"))))
         .arg("run")
         .args(args)
         .stdin(Stdio::null())
@@ -410,6 +423,7 @@ async fn saf_1_secrets_are_in_no_output() {
     std::fs::write(&password, format!("{secret}\n")).unwrap();
     let run = async |variable: (&str, &str), args: &[&str]| {
         let out = Command::new(env!("CARGO_BIN_EXE_rado"))
+            .current_dir(&folder.0)
             .args(["run", &file])
             .args(args)
             .env(variable.0, variable.1)
@@ -441,6 +455,14 @@ async fn saf_1_secrets_are_in_no_output() {
             "{out} {err}"
         );
     }
+    let runs = folder.runs();
+    assert_eq!(runs.len(), 2);
+    for run in runs {
+        for name in ["bot.json", "events.jsonl", "rows.jsonl", "summary.json"] {
+            let text = std::fs::read_to_string(run.join(name)).unwrap();
+            assert!(!text.contains("hunter"), "{name}: {text}");
+        }
+    }
 
     // Missing, and given where others can see it.
     let (code, _, err) = run(("OTHER", ""), &[]).await;
@@ -450,4 +472,114 @@ async fn saf_1_secrets_are_in_no_output() {
     let (_, _, err) = run(("OTHER", ""), &["--input", &given]).await;
     assert!(err.contains("warning: other programs can see"), "{err}");
     assert!(!err.contains("hunter"), "{err}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trc_1_every_run_leaves_a_trace() {
+    let folder = Folder::new("trace");
+    let base = common::serve(&[("/", 200, LIST), ("/gone", 404, "")]).await;
+    let mut steps = emit_all();
+    let gone = json!({ "id": "gone", "do": "goto", "url": "/gone" });
+    let last = json!({ "id": "last", "do": "if", "when": { "equals": ["${loop.index}", 1] }, "steps": [gone] });
+    steps.as_array_mut().unwrap().push(last);
+    let file = folder.write("bot.json", &bot(&base, steps));
+    let out = folder.path("rows.csv");
+    let (code, _, err) = rado(&[&file, "--out", &out, "--input", "n=4"]).await;
+    assert_eq!(code, 1, "{err}");
+
+    let runs = folder.runs();
+    assert_eq!(runs.len(), 1);
+    let id = runs[0].file_name().unwrap().to_str().unwrap();
+    let shown = Path::new(".rado/runs").join(id);
+    assert!(
+        err.ends_with(&format!("trace: {}\n", shown.display())),
+        "{err}"
+    );
+    let read = |name: &str| std::fs::read_to_string(runs[0].join(name)).unwrap();
+    assert_eq!(read("bot.json"), folder.read("bot.json"));
+    assert_eq!(lines(&read("rows.jsonl")).len(), 2);
+    assert_eq!(
+        lines(&read("rows.jsonl"))[1],
+        json!({ "i": 1, "n": 4, "tags": null })
+    );
+    let summary: Value = serde_json::from_str(&read("summary.json")).unwrap();
+    assert_eq!(
+        (&summary["run"], &summary["bot"]),
+        (&json!(id), &json!("test"))
+    );
+    assert_eq!(
+        (&summary["ok"], &summary["rows"]),
+        (&json!(false), &json!(2))
+    );
+    assert_eq!(summary["inputs"], json!({ "n": 4, "tags": null }));
+    assert_eq!(summary["error"]["code"], "http_error");
+    let events = lines(&read("events.jsonl"));
+    let kinds = |kind: &str| events.iter().filter(|e| e["event"] == kind).count();
+    // Two iterations of three steps, and what is around them.
+    assert_eq!((kinds("start"), kinds("step"), kinds("row")), (3, 9, 2));
+    let row = events.iter().find(|e| e["event"] == "row").unwrap();
+    let set = events.iter().find(|e| e["step"] == "set").unwrap();
+    assert_eq!(
+        row["from"],
+        json!({ "i": [set["n"]], "n": [set["n"]], "tags": [set["n"]] })
+    );
+
+    let (_, _, err) = rado(&[&file, "--trace", "off"]).await;
+    assert!(!err.contains("trace"), "{err}");
+    assert_eq!(folder.runs(), runs);
+    // TRC-5
+    rado(&[&file, "--keep", "1"]).await;
+    let left = folder.runs();
+    assert_eq!(left.len(), 1);
+    assert_ne!(left, runs);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trc_1_a_killed_run_can_be_read() {
+    let folder = Folder::new("killed");
+    let base = common::serve(&[("/", 200, LIST)]).await;
+    let mut steps = emit_all();
+    let wait = json!({ "id": "wait", "do": "wait", "ms": 60000 });
+    steps.as_array_mut().unwrap().push(wait);
+    let file = folder.write("bot.json", &bot(&base, steps));
+    let mut child = start(&[&file]);
+    let pid = child.id().unwrap();
+    let mut rows = BufReader::new(child.stdout.take().unwrap()).lines();
+    rows.next_line().await.unwrap().unwrap();
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    child.kill().await.unwrap();
+
+    let run = folder.runs().remove(0);
+    let read = |name: &str| std::fs::read_to_string(run.join(name)).unwrap();
+    let events = lines(&read("events.jsonl"));
+    let steps: Vec<_> = events.iter().map(|e| e["step"].clone()).collect();
+    assert_eq!(
+        Value::from(steps),
+        json!(["open", "items", "set", null, "save"])
+    );
+    assert_eq!(lines(&read("rows.jsonl")).len(), 1);
+    let summary: Value = serde_json::from_str(&read("summary.json")).unwrap();
+    assert_eq!(summary.get("ok"), None);
+
+    // It could not remove its profile.
+    let profile = format!("rado-profile-{pid}-");
+    for entry in std::fs::read_dir(std::env::temp_dir()).unwrap().flatten() {
+        if entry.file_name().to_string_lossy().starts_with(&profile) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trc_1_a_run_goes_on_without_a_trace() {
+    let folder = Folder::new("no-trace");
+    let base = common::serve(&[("/", 200, LIST)]).await;
+    let file = folder.write("bot.json", &bot(&base, emit_all()));
+    std::fs::write(folder.path(".rado"), "").unwrap();
+    let (code, out, err) = rado(&[&file]).await;
+    assert_eq!((code, out.lines().count()), (0, 3), "{err}");
+    assert!(
+        err.starts_with("warning: cannot keep a trace of this run: "),
+        "{err}"
+    );
 }

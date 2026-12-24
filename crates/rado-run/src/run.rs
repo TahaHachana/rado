@@ -117,6 +117,11 @@ impl<'b> Plan<'b> {
         &self.inputs
     }
 
+    /// When the run was planned, in ISO 8601.
+    pub(crate) fn time(&self) -> &str {
+        &self.time
+    }
+
     /// The run's id.
     pub fn id(&self) -> &str {
         &self.id
