@@ -9,10 +9,12 @@ mod condition;
 mod convert;
 mod error;
 mod extract;
+mod pages;
 mod place;
 mod run;
 pub mod select;
 
 pub use browser::{Session, SessionOptions};
 pub use error::{Code, Error};
+pub use pages::LoopEnd;
 pub use run::{Event, Next, Options, Plan, Summary};

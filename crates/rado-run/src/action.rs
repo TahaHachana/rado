@@ -25,7 +25,7 @@ pub enum OnElement {
 }
 
 /// The documents that an action may replace, from before it.
-struct Documents {
+pub(crate) struct Documents {
     main: Option<DocumentId>,
     /// The frame acted in, when it is not the main one.
     inner: Option<(Frame, Option<DocumentId>)>,
@@ -78,7 +78,7 @@ impl Run<'_> {
         self.follow(documents, step).await
     }
 
-    fn documents(&self, frame: &Frame) -> Documents {
+    pub(crate) fn documents(&self, frame: &Frame) -> Documents {
         Documents {
             main: self.page.main_frame().document_id(),
             inner: (!frame.is_main()).then(|| (frame.clone(), frame.document_id())),
@@ -86,7 +86,7 @@ impl Run<'_> {
     }
 
     /// Waits for the page that an action opened, if it did, and goes on in it.
-    async fn follow(&mut self, before: Documents, step: &Step) -> Result<()> {
+    pub(crate) async fn follow(&mut self, before: Documents, step: &Step) -> Result<()> {
         let timeout = step
             .common
             .timeout

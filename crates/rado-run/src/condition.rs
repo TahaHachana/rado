@@ -90,10 +90,7 @@ impl Run<'_> {
         let function =
             format!("async function(input, row, vars) {{ return !!(await ({function})()); }}");
         let args = [json!(self.plan.inputs()), json!(self.row), json!(self.vars)];
-        Ok(match &self.scope.element {
-            Some(element) => element.evaluate(&function, &args).await?,
-            None => self.scope.frame.call(&function, &args).await?,
-        })
+        Ok(self.scope.call(&function, &args).await? == true)
     }
 }
 

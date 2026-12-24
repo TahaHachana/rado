@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::hash::{BuildHasher, Hasher, RandomState};
+use std::num::NonZeroU32;
 use std::ops::ControlFlow;
 use std::pin::Pin;
 use std::time::Duration;
@@ -19,6 +20,7 @@ use crate::action::OnElement;
 use crate::browser::prepare;
 use crate::convert;
 use crate::error::{Code, Error};
+use crate::pages::LoopEnd;
 use crate::place::{List, Place, Trail};
 use crate::select::{self, Element, Found, Scope};
 
@@ -58,6 +60,16 @@ pub enum Event<'e> {
     Row(&'e Map<String, Value>),
     /// A step failed, and its `onError` let the run go on.
     Absorbed(&'e Error),
+    /// A `paginate`, `load_more` or `scroll` step came to its end.
+    LoopEnded {
+        /// The step's id.
+        step: &'e str,
+        /// Where the loops around it are.
+        position: &'e str,
+        reason: LoopEnd,
+        /// How many pages, clicks or scrolls it took.
+        times: usize,
+    },
 }
 
 /// How a run went.
@@ -170,6 +182,7 @@ impl<'b> Plan<'b> {
                 frame: page.main_frame(),
                 places: Vec::new(),
             },
+            drawn: false,
             message: None,
             rows: 0,
             absorbed: 0,
@@ -210,12 +223,14 @@ fn unsupported(steps: &[Step], errors: &mut Vec<Error>) {
             | Action::Back(_)
             | Action::Reload(_)
             | Action::Wait(_)
-            | Action::Scroll(bot::Scroll { until: None, .. })
+            | Action::Scroll(_)
+            | Action::LoadMore(_)
             | Action::Stop(_)
             | Action::Fail(_) => {}
             Action::Each(bot::Each { steps, .. })
             | Action::Within(bot::Within { steps, .. })
-            | Action::Visit(bot::Visit { steps, .. }) => {
+            | Action::Visit(bot::Visit { steps, .. })
+            | Action::Paginate(bot::Paginate { steps, .. }) => {
                 unsupported(steps, errors);
             }
             other => {
@@ -229,7 +244,7 @@ fn unsupported(steps: &[Step], errors: &mut Vec<Error>) {
 
 /// What to do after a step that did not fail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Flow {
+pub(crate) enum Flow {
     /// Go to the next step.
     Next,
     /// End this iteration of the loop.
@@ -257,18 +272,20 @@ pub(crate) struct Run<'r> {
     options: &'r Options,
     /// The tab that steps act in.
     pub(crate) page: Page,
-    on_event: &'r mut (dyn FnMut(Event<'_>) -> Next + Send),
+    pub(crate) on_event: &'r mut (dyn FnMut(Event<'_>) -> Next + Send),
     pub(crate) row: Map<String, Value>,
     /// The declared fields of the row.
     pub(crate) fields: &'r IndexMap<String, Field>,
     pub(crate) vars: Map<String, Value>,
     last_navigation: Option<Instant>,
     /// The loops around the current step, outermost first: their ids and positions.
-    loops: Vec<(&'r str, usize)>,
+    pub(crate) loops: Vec<(&'r str, usize)>,
     /// Where selectors search.
     pub(crate) scope: Scope,
     /// How the current element was found.
     pub(crate) trail: Trail,
+    /// Whether a step changed the page in place, so that going back may not bring it back.
+    pub(crate) drawn: bool,
     message: Option<String>,
     rows: usize,
     absorbed: usize,
@@ -276,7 +293,7 @@ pub(crate) struct Run<'r> {
 
 impl<'r> Run<'r> {
     /// Runs steps in order. Boxed, since steps hold steps.
-    fn steps<'f>(
+    pub(crate) fn steps<'f>(
         &'f mut self,
         steps: &'r [Step],
     ) -> Pin<Box<dyn Future<Output = Result<Flow>> + Send + 'f>>
@@ -369,10 +386,7 @@ impl<'r> Run<'r> {
                 let skip = self.setting(skip)? as usize;
                 let skip_last = self.setting(skip_last)? as usize;
                 let every = self.setting(every)?.get() as usize;
-                let max = match max {
-                    Some(max) => self.setting(max)?.get() as usize,
-                    None => usize::MAX,
-                };
+                let max = self.max(max)?;
                 let limit = timeout(settings.timeout);
                 let found = self.find(at, usize::MAX, limit).await?;
                 let end = found.elements.len().saturating_sub(skip_last);
@@ -444,6 +458,20 @@ impl<'r> Run<'r> {
             }
             Action::Scroll(bot::Scroll { at: Some(at), .. }) => {
                 self.on_element(at, OnElement::Scroll, step).await?;
+            }
+            Action::Scroll(bot::Scroll { max, pause, .. }) => {
+                let max = self.max(max)?;
+                let pause = Duration::from_millis(self.setting(pause)?.into());
+                return self.scroll_to_end(step, max, pause).await;
+            }
+            Action::LoadMore(bot::LoadMore { at, max, pause }) => {
+                let max = self.max(max)?;
+                let pause = Duration::from_millis(self.setting(pause)?.into());
+                return self.load_more(step, at, max, pause).await;
+            }
+            Action::Paginate(bot::Paginate { next, max, steps }) => {
+                let max = self.max(max)?;
+                return self.paginate(step, next, max, steps).await;
             }
             Action::Back(_) => self.back(timeout(settings.navigation_timeout)).await?,
             Action::Reload(_) => self.reload(timeout(settings.navigation_timeout)).await?,
@@ -569,6 +597,7 @@ impl<'r> Run<'r> {
         let page = self.page.context().new_page().await?;
         let here = self.here();
         let outer = std::mem::replace(&mut self.page, page.clone());
+        let drawn = self.drawn;
         let result = async {
             prepare(self.plan, &page).await?;
             self.goto(url, referer.map(String::from), timeout).await?;
@@ -577,6 +606,7 @@ impl<'r> Run<'r> {
         let result = result.await;
         let _ = page.close().await;
         self.page = outer;
+        self.drawn = drawn;
         self.put_back(&here);
         result
     }
@@ -626,6 +656,7 @@ impl<'r> Run<'r> {
     /// Goes on in a page that was just opened, unless its server answered with an error.
     pub(crate) fn opened(&mut self, response: Option<Response>) -> Result<()> {
         // The current element went away with its page.
+        self.drawn = false;
         self.start_in(self.page.main_frame());
         check_status(response)
     }
@@ -684,7 +715,7 @@ impl<'r> Run<'r> {
     }
 
     /// Where the loops are, such as `pages[1].books[4]`.
-    fn position(&self) -> String {
+    pub(crate) fn position(&self) -> String {
         let loops: Vec<_> = self
             .loops
             .iter()
@@ -728,6 +759,13 @@ impl<'r> Run<'r> {
         setting
             .fill(|r| Ok(self.value(r)))
             .map_err(Error::invalid_value)
+    }
+
+    fn max(&self, max: &Option<Templated<NonZeroU32>>) -> Result<usize> {
+        Ok(match max {
+            Some(max) => self.setting(max)?.get() as usize,
+            None => usize::MAX,
+        })
     }
 
     pub(crate) fn data(&self, data: &Data) -> Result<Value> {

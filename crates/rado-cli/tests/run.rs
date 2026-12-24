@@ -155,6 +155,25 @@ async fn run_2_rows_go_to_a_file() {
     );
 }
 
+#[tokio::test]
+async fn run_1_loops_say_why_they_ended() {
+    let folder = Folder::new("loop-end");
+    let base = common::serve(&[("/", 200, LIST)]).await;
+    let mut bot = bot(&base, json!([]));
+    bot["steps"] = json!([
+        { "id": "open", "do": "goto", "url": base },
+        { "id": "pages", "do": "paginate", "next": "#next", "max": 1, "steps": [
+            { "id": "save", "do": "emit" },
+        ] },
+    ]);
+    let (code, _, err) = rado(&[&folder.write("bot.json", &bot), "--json"]).await;
+    assert_eq!(code, 0, "{err}");
+    let expected = json!({
+        "event": "loop_end", "step": "pages", "position": "", "reason": "max", "times": 1,
+    });
+    assert_eq!(lines(&err)[0], expected, "{err}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn run_4_exit_codes() {
     let folder = Folder::new("codes");

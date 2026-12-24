@@ -175,6 +175,12 @@ async fn execute(args: &Args, plan: &Plan<'_>, output: &mut Output) -> u8 {
                 }
             }
             Event::Absorbed(error) => report.absorbed(error),
+            Event::LoopEnded {
+                step,
+                position,
+                reason,
+                times,
+            } => report.loop_ended(step, position, reason.name(), times),
             _ => {}
         }
         Next::Continue(())
@@ -283,6 +289,20 @@ impl Report {
         match self.json {
             true => self.line(&json!({ "event": "error", "error": error.to_json() }).to_string()),
             false => self.line(&format!("went on after: {error}")),
+        }
+    }
+
+    fn loop_ended(&mut self, step: &str, position: &str, reason: &str, times: usize) {
+        // People see what came of it in the rows.
+        if self.json {
+            let event = json!({
+                "event": "loop_end",
+                "step": step,
+                "position": position,
+                "reason": reason,
+                "times": times,
+            });
+            self.line(&event.to_string());
         }
     }
 

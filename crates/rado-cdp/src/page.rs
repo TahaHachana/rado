@@ -1348,6 +1348,22 @@ impl Page {
         Ok(())
     }
 
+    /// The ids of requests that may still change what the page shows: documents, scripts and
+    /// data. Images and connections that stay open are left out.
+    pub fn loading(&self) -> HashSet<String> {
+        let network = self.inner.network.lock().unwrap();
+        let requests = network.requests.iter();
+        requests
+            .filter(|(_, request)| {
+                matches!(
+                    request.resource_type(),
+                    "Document" | "Script" | "XHR" | "Fetch"
+                )
+            })
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
     /// Closes the page.
     pub async fn close(&self) -> Result<()> {
         if self.is_closed() {

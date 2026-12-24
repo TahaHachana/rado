@@ -7,6 +7,7 @@ use rado_cdp::{DocumentId, Frame, HistoryEntry, NavigateOptions, WaitUntil};
 use serde_json::json;
 
 use crate::error::{Code, Error};
+use crate::pages::{Look, look};
 use crate::run::{Result, Run, Wait, check_status};
 use crate::select::{self, Element, Scope};
 
@@ -46,6 +47,8 @@ pub(crate) struct Here {
 pub(crate) struct Start {
     /// Where to go back to; `None` to stay.
     entry: Option<HistoryEntry>,
+    /// What the page shows, if going back may not bring it back.
+    look: Option<Look>,
     seen: Seen,
 }
 
@@ -94,8 +97,12 @@ impl Run<'_> {
             true => Some(self.page.history_entry().await?),
             false => None,
         };
+        let look = match self.drawn {
+            true => Some(look(&self.page.main_frame()).await?),
+            false => None,
+        };
         let seen = self.seen(elements);
-        Ok(Start { entry, seen })
+        Ok(Start { entry, look, seen })
     }
 
     fn seen(&self, elements: &[Element]) -> Seen {
@@ -146,7 +153,11 @@ impl Run<'_> {
         let mut wait = Wait::new(timeout);
         let (scope, found) = loop {
             // The page may still be adding elements, or replacing them.
-            let error = match self.retrace(&here.trail, list).await {
+            let found = match self.same_look(start).await {
+                Ok(()) => self.retrace(&here.trail, list).await,
+                Err(e) => Err(e),
+            };
+            let error = match found {
                 Ok(found) => break found,
                 Err(e) if e.is_final() || e.code == Code::InvalidValue => return Err(e),
                 Err(e) => e,
@@ -161,6 +172,21 @@ impl Run<'_> {
         *elements = found;
         start.seen = self.seen(elements);
         Ok(())
+    }
+
+    /// An error if a page that was changed in place shows something else in a new document.
+    async fn same_look(&mut self, start: &Start) -> Result<()> {
+        let main = self.page.main_frame();
+        let Some(before) = &start.look else {
+            return Ok(());
+        };
+        let same_document = start.seen.documents[0].1 == main.document_id();
+        if same_document || look(&main).await? == *before {
+            return Ok(());
+        }
+        let message = "the page shows other content after going back, since it had been changed \
+                       in place; open its links with `visit` instead";
+        Err(Error::new(Code::LoopChanged, message))
     }
 
     fn base(&self, trail: &Trail) -> Frame {

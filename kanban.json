@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T14:59:05.156792055Z",
+    "saved_at": "2026-12-24T15:05:53.650131298Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,13 +55,13 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 13,
+        "card_number": 14,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.623602403Z",
-        "description": "Spec: NAV-1, ROW-3, SEL-3\nAfter: Add each and within\n\nOpens a URL or a link's target in a new tab, runs its steps there and closes the tab.\n\nDone when: a list/detail bot works with the list page untouched, detail fields reach the list's row, and the tab closes even when a step fails.",
+        "created_at": "2026-12-24T13:11:28.628971718Z",
+        "description": "Spec: STP-7\nAfter: Add each and within; Add page action steps and wait\n\nDone when: paginate works with both full page loads and in-page updates, each reason for stopping is tested and reported, and load_more and scroll stop when nothing new appears or at max.",
         "due_date": null,
-        "id": "f601ea27-68a4-4ddc-a279-79ffb7f61890",
+        "id": "ef3153d2-3b3c-4f72-a13a-58b044de0ef8",
         "labels": [
           "M1",
           "steps"
@@ -73,8 +73,8 @@
         "sprint_id": null,
         "sprint_logs": [],
         "status": "InProgress",
-        "title": "Add the visit step",
-        "updated_at": "2026-12-24T14:59:05.156628154Z"
+        "title": "Add paginate, load_more and scroll to end",
+        "updated_at": "2026-12-24T15:05:53.650075881Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -334,26 +334,26 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 14,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.628971718Z",
-        "description": "Spec: STP-7\nAfter: Add each and within; Add page action steps and wait\n\nDone when: paginate works with both full page loads and in-page updates, each reason for stopping is tested and reported, and load_more and scroll stop when nothing new appears or at max.",
+        "card_number": 13,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T15:05:53.638251574Z",
+        "created_at": "2026-12-24T13:11:28.623602403Z",
+        "description": "Spec: NAV-1, ROW-3, SEL-3\nAfter: Add each and within\n\nOpens a URL or a link's target in a new tab, runs its steps there and closes the tab.\n\nDone when: a list/detail bot works with the list page untouched, detail fields reach the list's row, and the tab closes even when a step fails.",
         "due_date": null,
-        "id": "ef3153d2-3b3c-4f72-a13a-58b044de0ef8",
+        "id": "f601ea27-68a4-4ddc-a279-79ffb7f61890",
         "labels": [
           "M1",
           "steps"
         ],
         "points": null,
-        "position": 13,
+        "position": 12,
         "prefix": "task",
         "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "Todo",
-        "title": "Add paginate, load_more and scroll to end",
-        "updated_at": "2026-12-24T13:11:28.628971718Z"
+        "status": "Done",
+        "title": "Add the visit step",
+        "updated_at": "2026-12-24T15:05:53.638251469Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

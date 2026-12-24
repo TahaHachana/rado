@@ -242,7 +242,15 @@ When an action such as `click` or `press` makes the page open another, the step 
 - **STP-6 (M1)** `js` sees `input`, `row` and `vars` as read-only copies, and `el` when `at` is given. Its return value goes to the
   field or variable named in `to`, written `row.NAME` or `var.NAME`.
 - **STP-7 (M1)** `paginate` stops when `next` is missing, hidden or disabled, at `max`, or when the click changes neither URL nor
-  content. The trace records which.
+  content. The trace records which. The rules in full:
+  - `next` is disabled if it is in the way of HTML or ARIA, or if it or its parent has the class `disabled`.
+  - After a click that opens a page, its steps start from the whole page. After one that changes the page in place, they
+    start once the content is new, its requests have ended and it stays the same for a moment.
+  - A button that is missing and a page that does not change are given until nothing has loaded for a second, or until
+    `timeout`. Content is all text, links and images in the document of `next`, so a page with a clock needs `max`.
+  - If steps leave a page, the runner returns to it before it clicks, as in NAV-2.
+  - `load_more` ends for the same reasons. `scroll` with `until: "end"` ends when the page grows no more; it scrolls the
+    page, or its largest scrollable element if the page itself does not scroll. For both, `max` counts clicks or scrolls.
 - **STP-8 (M1)** `select` waits for the option too. With `closest` it takes the most similar one, ignoring case. `click` with
   `js` works on hidden and covered elements. `back` without a page to go back to is an error.
 
@@ -256,7 +264,9 @@ dexi restores the page after each iteration. Chrome cannot snapshot a live page,
 - **NAV-2 (M1)** If an iteration of `each` leaves its page anyway, the runner goes back in history and finds the elements
   again by position before the next one. It also goes back after the last, so the steps after the loop see the list. A
   page whose URL and document stay the same was not left.
-- **NAV-3 (M1)** If the number of elements then differs, the loop fails with `loop_changed` instead of guessing.
+- **NAV-3 (M1)** If the number of elements then differs, the loop fails with `loop_changed` instead of guessing. It
+  also does when `paginate`, `load_more` or `scroll` had changed the page in place, and it shows other content after
+  going back: Chrome could not keep it, and the loop would go on in the first page of the list. Use `visit` there.
 - **NAV-4 (M1)** `"restore": "none"` on `each` turns this off, for pages the bot restores itself. The
   elements are still found again if they are in a new document.
 
@@ -273,7 +283,8 @@ Appendix A maps every dexi step to its rado equivalent.
 
 - **RUN-1 (M1)** `rado run bot.json` runs headless, writes rows to standard output as JSON Lines, and progress to standard error.
   With `--json`, standard error has one JSON object per line instead: `{ "event": "error", "error": {...} }` for each absorbed
-  error, and at the end `{ "event": "summary", "ok", "run", "rows", "absorbed", "error" }`. An invalid bot or argument gives
+  error, `{ "event": "loop_end", "step", "position", "reason", "times" }` when `paginate`, `load_more` or `scroll` ends (`missing`,
+  `hidden`, `disabled`, `max` or `unchanged`), and at the end `{ "event": "summary", "ok", "run", "rows", "absorbed", "error" }`. An invalid bot or argument gives
   `{ "ok": false, "errors": [...] }`, there too.
 - **RUN-2 (M1)** Options: `--input name=value`, `--inputs file.json`, `--out file` (`.jsonl`, `.json`, `.csv`), `--headed`,
   `--connect url`, `--profile dir`, `--max-rows n`, `--strict`, `--allow-file`, and from M2 `--trace level`. With `--out`, rows go to the file, which is
