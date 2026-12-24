@@ -1361,6 +1361,9 @@ impl Page {
             })
             .await;
         self.inner.mark_closed();
+        let mut opened = self.inner.context.inner.opened.lock().unwrap();
+        opened.remove(&self.inner.target_id);
+        drop(opened);
         match result {
             Err(e) if !e.is_browser_lost() => Err(e),
             _ => Ok(()),

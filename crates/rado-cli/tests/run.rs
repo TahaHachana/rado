@@ -274,7 +274,12 @@ async fn run_5_an_interrupted_run_ends_cleanly() {
 #[tokio::test(flavor = "multi_thread")]
 async fn run_5_a_joined_browser_stays_open() {
     let folder = Folder::new("connect");
-    let base = common::serve(&[("/", 200, LIST), ("/mine", 200, "<h1>mine</h1>")]).await;
+    let base = common::serve(&[
+        ("/", 200, LIST),
+        ("/mine", 200, "<h1>mine</h1>"),
+        ("/popup", 200, "<a href=/mine target=_blank>open</a>"),
+    ])
+    .await;
     let chrome = rado_cdp::launch::finder::resolve(
         None,
         rado_cdp::LaunchOptions::default()
@@ -312,6 +317,30 @@ async fn run_5_a_joined_browser_stays_open() {
         assert_eq!(code, 0, "{err}");
         assert_eq!(out.lines().count(), 3);
         assert!(err.contains("--connect: locale\n"), "{err}");
+    }
+
+    // Interrupted in a tab of its own, after a click opened another.
+    #[cfg(unix)]
+    {
+        let steps = json!([
+            { "id": "open", "do": "goto", "url": "/popup" },
+            { "id": "popup", "do": "click", "at": "a" },
+            { "id": "tab", "do": "visit", "at": "a", "steps": [
+                { "id": "save", "do": "emit" },
+                { "id": "long", "do": "wait", "ms": 60000 },
+            ] },
+        ]);
+        let mut interrupted = self::bot(&base, steps.clone());
+        interrupted["steps"] = steps;
+        interrupted["steps"][0]["url"] = json!(format!("{base}/popup"));
+        let file = folder.write("interrupted.json", &interrupted);
+        let mut child = start(&[&file, "--connect", &address]);
+        let pid = child.id().unwrap().to_string();
+        let mut rows = BufReader::new(child.stdout.take().unwrap()).lines();
+        rows.next_line().await.unwrap().expect("a row");
+        let kill = Command::new("kill").args(["-INT", &pid]).status().await;
+        assert!(kill.unwrap().success());
+        assert_eq!(child.wait().await.unwrap().code(), Some(130));
     }
 
     let browser = rado_cdp::connect(&address, Default::default())

@@ -250,7 +250,9 @@ When an action such as `click` or `press` makes the page open another, the step 
 
 dexi restores the page after each iteration. Chrome cannot snapshot a live page, so rado does this instead:
 
-- **NAV-1 (M1)** `visit` is the normal way to open a detail page. The list stays untouched in its own tab.
+- **NAV-1 (M1)** `visit` is the normal way to open a detail page. The list stays untouched in its own tab. With
+  `at` it opens the address of the link, without clicking it; for links that only work by JavaScript, use `click` in
+  `each`. Settings such as `block` and `initScript` apply in the new tab too.
 - **NAV-2 (M1)** If an iteration of `each` leaves its page anyway, the runner goes back in history and finds the elements
   again by position before the next one. It also goes back after the last, so the steps after the loop see the list. A
   page whose URL and document stay the same was not left.
@@ -282,7 +284,7 @@ Appendix A maps every dexi step to its rado equivalent.
 - **RUN-4 (M1)** Exit codes: 0 finished, 1 failed, 2 invalid bot or arguments, 130 interrupted. Errors absorbed by `continue` or `skip` are counted
   in the summary; `--strict` makes them exit 1.
 - **RUN-5 (M1)** Ctrl-C ends the run cleanly, closing any Chrome that rado started. A browser joined with `--connect` stays open.
-  The bot gets a new tab in it, closed at the end, and shares its logins. `viewport`, `userAgent`, `locale`, `headers` and
+  The bot gets a new tab in it, closed at the end with any others the run opened, and shares its logins. `viewport`, `userAgent`, `locale`, `headers` and
   `proxy` do not apply there, since they would change the person's own tabs; the run says so.
 - **RUN-6 (M5)** An inputs file with a list of objects runs the bot once per entry, `--parallel n` at a time, sharing one Chrome
   with isolated contexts.

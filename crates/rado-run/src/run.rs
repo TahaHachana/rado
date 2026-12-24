@@ -13,8 +13,10 @@ use rado_bot::{Action, Bot, Data, Field, OnError, Reference, Selector, Step, Tem
 use rado_cdp::{NavigateOptions, Page, Response, WaitUntil};
 use serde_json::{Map, Value};
 use tokio::time::Instant;
+use url::Url;
 
 use crate::action::OnElement;
+use crate::browser::prepare;
 use crate::convert;
 use crate::error::{Code, Error};
 use crate::place::{List, Place, Trail};
@@ -156,7 +158,7 @@ impl<'b> Plan<'b> {
         let mut run = Run {
             plan: self,
             options,
-            page,
+            page: page.clone(),
             on_event,
             row: Map::new(),
             fields: &self.bot.output,
@@ -211,7 +213,9 @@ fn unsupported(steps: &[Step], errors: &mut Vec<Error>) {
             | Action::Scroll(bot::Scroll { until: None, .. })
             | Action::Stop(_)
             | Action::Fail(_) => {}
-            Action::Each(bot::Each { steps, .. }) | Action::Within(bot::Within { steps, .. }) => {
+            Action::Each(bot::Each { steps, .. })
+            | Action::Within(bot::Within { steps, .. })
+            | Action::Visit(bot::Visit { steps, .. }) => {
                 unsupported(steps, errors);
             }
             other => {
@@ -251,7 +255,8 @@ struct Loop<'r> {
 pub(crate) struct Run<'r> {
     pub(crate) plan: &'r Plan<'r>,
     options: &'r Options,
-    pub(crate) page: &'r Page,
+    /// The tab that steps act in.
+    pub(crate) page: Page,
     on_event: &'r mut (dyn FnMut(Event<'_>) -> Next + Send),
     pub(crate) row: Map<String, Value>,
     /// The declared fields of the row.
@@ -336,7 +341,8 @@ impl<'r> Run<'r> {
         match &step.action {
             Action::Goto(bot::Goto { url }) => {
                 let url = self.text(url)?;
-                self.goto(&url, timeout(settings.navigation_timeout))
+                let url = self.address(&url)?;
+                self.goto(url, None, timeout(settings.navigation_timeout))
                     .await?;
             }
             Action::Set(bot::Set { fields, vars }) => {
@@ -381,6 +387,17 @@ impl<'r> Run<'r> {
                     steps,
                 };
                 return self.each(each, found.elements).await;
+            }
+            Action::Visit(bot::Visit { url, at, steps }) => {
+                let url = match (url, at) {
+                    (Some(url), _) => self.text(url)?,
+                    (None, Some(at)) => self.link(at, timeout(settings.timeout)).await?,
+                    (None, None) => String::new(),
+                };
+                let url = self.address(&url)?;
+                return self
+                    .visit(url, timeout(settings.navigation_timeout), steps)
+                    .await;
             }
             Action::Within(bot::Within { at, steps }) => {
                 let found = self.find(at, 1, timeout(settings.timeout)).await?;
@@ -531,11 +548,45 @@ impl<'r> Run<'r> {
         result
     }
 
-    async fn goto(&mut self, url: &str, timeout: Duration) -> Result<()> {
+    /// The URL that a link opens.
+    async fn link(&mut self, at: &Selector, timeout: Duration) -> Result<String> {
+        let found = self.find(at, 1, timeout).await?;
+        let script = "function() { return this.closest('a[href], area[href]')?.href ?? null; }";
+        let link: Option<String> = found.elements[0].handle.evaluate(script, &[]).await?;
+        link.ok_or_else(|| {
+            let written = written(at);
+            let message = format!("{} is not a link", written[found.selector]);
+            Error::invalid_value(message)
+                .fact("selector", written)
+                .fact("url", self.page.url())
+        })
+    }
+
+    /// Runs `steps` with `url` open in a tab of its own (NAV-1).
+    async fn visit(&mut self, url: Url, timeout: Duration, steps: &'r [Step]) -> Result<Flow> {
+        let from = Url::parse(&self.page.url()).ok();
+        let referer = from.filter(|from| from.scheme().starts_with("http"));
+        let page = self.page.context().new_page().await?;
+        let here = self.here();
+        let outer = std::mem::replace(&mut self.page, page.clone());
+        let result = async {
+            prepare(self.plan, &page).await?;
+            self.goto(url, referer.map(String::from), timeout).await?;
+            self.steps(steps).await
+        };
+        let result = result.await;
+        let _ = page.close().await;
+        self.page = outer;
+        self.put_back(&here);
+        result
+    }
+
+    /// The URL to open for one written in a bot, if it may be opened (SAF-3).
+    fn address(&self, url: &str) -> Result<Url> {
         let from = self.page.url();
         // Links are often relative to the page they are on.
-        let url = url::Url::parse(url)
-            .or_else(|_| url::Url::parse(&from)?.join(url))
+        let url = Url::parse(url)
+            .or_else(|_| Url::parse(&from)?.join(url))
             .map_err(|_| Error::invalid_value(format!("{url:?} is not a URL")).fact("url", url))?;
         let error = |code, message: String| Error::new(code, message).fact("url", url.as_str());
         match url.scheme() {
@@ -550,10 +601,14 @@ impl<'r> Run<'r> {
                 return Err(error(Code::InvalidValue, message));
             }
         }
+        Ok(url)
+    }
+
+    async fn goto(&mut self, url: Url, referer: Option<String>, timeout: Duration) -> Result<()> {
         let options = NavigateOptions {
             wait_until: WaitUntil::DomContentLoaded,
             timeout: Some(timeout),
-            ..Default::default()
+            referer,
         };
         let delay = Duration::from_millis(self.plan.bot.settings.delay.into());
         if let Some(last) = self.last_navigation {

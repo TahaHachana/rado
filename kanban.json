@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T14:49:55.296303772Z",
+    "saved_at": "2026-12-24T14:59:05.156792055Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -55,13 +55,13 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 11,
+        "card_number": 13,
         "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
         "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.610676989Z",
-        "description": "Spec: STP-2, STP-5\nAfter: Build the selector engine; Build the runner core\n\nSteps: click, fill, select, check, press, scroll to an element, back, reload, wait. Includes the shared conditions: exists, missing, equals, matches, js, all, any, not.\n\nDone when: a form like dexi's complex form demo can be filled and submitted, and actions wait for elements that appear late, move or are covered.",
+        "created_at": "2026-12-24T13:11:28.623602403Z",
+        "description": "Spec: NAV-1, ROW-3, SEL-3\nAfter: Add each and within\n\nOpens a URL or a link's target in a new tab, runs its steps there and closes the tab.\n\nDone when: a list/detail bot works with the list page untouched, detail fields reach the list's row, and the tab closes even when a step fails.",
         "due_date": null,
-        "id": "efe720c7-f138-4979-b4c4-13d05e3bfe34",
+        "id": "f601ea27-68a4-4ddc-a279-79ffb7f61890",
         "labels": [
           "M1",
           "steps"
@@ -73,8 +73,8 @@
         "sprint_id": null,
         "sprint_logs": [],
         "status": "InProgress",
-        "title": "Add page action steps and wait",
-        "updated_at": "2026-12-24T14:37:41.324801856Z"
+        "title": "Add the visit step",
+        "updated_at": "2026-12-24T14:59:05.156628154Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -98,29 +98,6 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 12,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.617786621Z",
-        "description": "Spec: ROW-2, ROW-3, ROW-4, SEL-3, NAV-2, NAV-3, NAV-4\nAfter: Add the extract step\n\nAlready done with the runner core: `each` with skip, skipLast, every, max and into, and the row rules (ROW-2, ROW-4).\n\nLeft: `within`, and going back to find the elements again if an iteration left the page (`restore`, which is ignored until then).\n\nDone when: values never leak between iterations, `into` builds nested lists, a click that navigates away recovers, and a changed list fails with loop_changed.",
-        "due_date": null,
-        "id": "4bbd102c-40c2-4283-bb90-b4d235816d34",
-        "labels": [
-          "M1",
-          "steps"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Add each and within",
-        "updated_at": "2026-12-24T14:49:55.296198056Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -311,26 +288,49 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 13,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T13:11:28.623602403Z",
-        "description": "Spec: NAV-1, ROW-3, SEL-3\nAfter: Add each and within\n\nOpens a URL or a link's target in a new tab, runs its steps there and closes the tab.\n\nDone when: a list/detail bot works with the list page untouched, detail fields reach the list's row, and the tab closes even when a step fails.",
+        "card_number": 11,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T14:59:05.135535157Z",
+        "created_at": "2026-12-24T13:11:28.610676989Z",
+        "description": "Spec: STP-2, STP-5\nAfter: Build the selector engine; Build the runner core\n\nSteps: click, fill, select, check, press, scroll to an element, back, reload, wait. Includes the shared conditions: exists, missing, equals, matches, js, all, any, not.\n\nDone when: a form like dexi's complex form demo can be filled and submitted, and actions wait for elements that appear late, move or are covered.",
         "due_date": null,
-        "id": "f601ea27-68a4-4ddc-a279-79ffb7f61890",
+        "id": "efe720c7-f138-4979-b4c4-13d05e3bfe34",
         "labels": [
           "M1",
           "steps"
         ],
         "points": null,
-        "position": 12,
+        "position": 10,
         "prefix": "task",
         "priority": "High",
         "sprint_id": null,
         "sprint_logs": [],
-        "status": "Todo",
-        "title": "Add the visit step",
-        "updated_at": "2026-12-24T13:11:28.623602403Z"
+        "status": "Done",
+        "title": "Add page action steps and wait",
+        "updated_at": "2026-12-24T14:59:05.135535014Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 12,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-24T14:59:05.149115558Z",
+        "created_at": "2026-12-24T13:11:28.617786621Z",
+        "description": "Spec: ROW-2, ROW-3, ROW-4, SEL-3, NAV-2, NAV-3, NAV-4\nAfter: Add the extract step\n\nAlready done with the runner core: `each` with skip, skipLast, every, max and into, and the row rules (ROW-2, ROW-4).\n\nLeft: `within`, and going back to find the elements again if an iteration left the page (`restore`, which is ignored until then).\n\nDone when: values never leak between iterations, `into` builds nested lists, a click that navigates away recovers, and a changed list fails with loop_changed.",
+        "due_date": null,
+        "id": "4bbd102c-40c2-4283-bb90-b4d235816d34",
+        "labels": [
+          "M1",
+          "steps"
+        ],
+        "points": null,
+        "position": 11,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Add each and within",
+        "updated_at": "2026-12-24T14:59:05.149115489Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

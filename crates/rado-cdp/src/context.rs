@@ -1,6 +1,6 @@
 //! Browser contexts: isolated sessions (cookies, storage, cache) holding pages.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -267,6 +267,8 @@ pub(crate) struct ContextInner {
     /// For an adopted context, the tabs that were open when it was adopted: nothing else
     /// asked for them, and pages live only while something holds them.
     held: Mutex<Vec<Page>>,
+    /// The targets of pages that `new_page` opened, and of those that they opened, by id.
+    pub(crate) opened: Mutex<HashSet<String>>,
     page_events: broadcast::Sender<Page>,
     page_handlers: Mutex<Vec<PageHandler>>,
     /// Where this context's downloads land, named by download id; removed with the context.
@@ -335,6 +337,7 @@ impl BrowserContext {
             creating: tokio::sync::Mutex::new(()),
             claims: Mutex::new(HashMap::new()),
             held: Mutex::new(Vec::new()),
+            opened: Mutex::new(HashSet::new()),
             page_events: broadcast::channel(64).0,
             page_handlers: Mutex::new(Vec::new()),
             download_dir,
@@ -375,6 +378,8 @@ impl BrowserContext {
                     ..Default::default()
                 })
                 .await?;
+            let id = created.target_id.clone();
+            self.inner.opened.lock().unwrap().insert(id);
             self.inner
                 .claims
                 .lock()
@@ -416,6 +421,12 @@ impl BrowserContext {
             let _gate = self.inner.creating.lock().await;
             self.inner.claims.lock().unwrap().remove(&info.target_id)
         };
+        if let Some(opener) = &info.opener_id {
+            let mut opened = self.inner.opened.lock().unwrap();
+            if opened.contains(opener) {
+                opened.insert(info.target_id.clone());
+            }
+        }
         let registry = self.inner.browser.registry().clone();
         let session = registry.create_session(&session_id);
         let opener = info
@@ -827,6 +838,23 @@ impl BrowserContext {
         .await;
         let _ = page.close().await;
         written
+    }
+
+    /// Closes the pages that [`BrowserContext::new_page`] opened and the popups of those, even
+    /// if nothing holds them any more. Tabs that were open before stay.
+    pub async fn close_opened(&self) {
+        let opened = std::mem::take(&mut *self.inner.opened.lock().unwrap());
+        for page in self.pages() {
+            if opened.contains(page.target_id()) {
+                page.inner.mark_closed();
+            }
+        }
+        let session = &self.inner.browser.browser_session();
+        let closing = opened.into_iter().map(|target_id| async move {
+            // Most of the time an error says that it is gone already.
+            let _ = session.send(&target::CloseTargetParams { target_id }).await;
+        });
+        futures::future::join_all(closing).await;
     }
 
     /// Closes every page in the context and the context itself.

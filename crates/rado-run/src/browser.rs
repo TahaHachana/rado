@@ -29,7 +29,7 @@ pub struct SessionOptions {
 pub struct Session {
     browser: Browser,
     // Its pages go when it is dropped.
-    _context: BrowserContext,
+    context: BrowserContext,
     page: Page,
     /// The bot's settings that do not apply in this browser.
     pub ignored_settings: Vec<&'static str>,
@@ -89,7 +89,7 @@ impl Session {
         match opened.await {
             Ok((context, page)) => Ok(Self {
                 browser,
-                _context: context,
+                context,
                 page,
                 ignored_settings,
             }),
@@ -105,16 +105,16 @@ impl Session {
         &self.page
     }
 
-    /// Closes the browser, or only the page in a browser that was joined (RUN-5).
+    /// Closes the browser, or only the tabs that rado opened in one that was joined (RUN-5).
     pub async fn close(self) {
-        let _ = self.page.close().await;
+        self.context.close_opened().await;
         let _ = self.browser.disconnect().await;
     }
 }
 
 /// Applies the settings that belong to a page. The context is not used for them, since it may
 /// hold a person's own tabs.
-async fn prepare(plan: &Plan<'_>, page: &Page) -> rado_cdp::Result<()> {
+pub(crate) async fn prepare(plan: &Plan<'_>, page: &Page) -> rado_cdp::Result<()> {
     let settings = &plan.bot.settings;
     if let Some(script) = &settings.init_script {
         page.add_init_script(script.0.clone()).await?;

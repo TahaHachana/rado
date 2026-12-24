@@ -114,7 +114,7 @@ impl Run<'_> {
     }
 
     pub(crate) async fn back(&mut self, timeout: Duration) -> Result<()> {
-        let page = self.page;
+        let page = self.page.clone();
         let before = page.history_entry().await?;
         let response = page.go_back_with(until_parsed(timeout)).await?;
         if page.history_entry().await? == before {
