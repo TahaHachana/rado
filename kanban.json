@@ -1,0 +1,527 @@
+{
+  "version": 18,
+  "metadata": {
+    "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
+    "saved_at": "2026-12-24T13:11:28.658805974Z",
+    "writer_version": "0.13.1",
+    "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
+  },
+  "data": {
+    "archived_boards": [],
+    "archived_cards": [],
+    "boards": [
+      {
+        "active_sprint_id": null,
+        "card_prefix": null,
+        "created_at": "2026-12-24T12:33:01.951688411Z",
+        "description": null,
+        "id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "name": "rado",
+        "next_sprint_number": 1,
+        "position": 0,
+        "sprint_duration_days": null,
+        "sprint_name_used_count": 0,
+        "sprint_names": [],
+        "sprint_prefix": null,
+        "task_list_view": "Flat",
+        "task_sort_field": "Default",
+        "task_sort_order": "Ascending",
+        "updated_at": "2026-12-24T12:33:01.951688411Z"
+      }
+    ],
+    "cards": [
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 1,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.529831595Z",
+        "description": "Spec: ARC-1\n\nCargo workspace with rado-cdp, rado-bot, rado-run and rado-cli. CI runs format, lint, tests, and browser tests against Chrome.\n\nDone when: CI is green, `rado --version` works, and CI fails if rado-bot gains a browser or I/O dependency.",
+        "due_date": null,
+        "id": "fbad3ff9-7438-4258-add5-645542bfabb0",
+        "labels": [
+          "M1",
+          "infra"
+        ],
+        "points": null,
+        "position": 0,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Set up the workspace and CI",
+        "updated_at": "2026-12-24T13:11:28.529831595Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 2,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.547494151Z",
+        "description": "Spec: ARC-4, ARC-6\nAfter: Set up the workspace and CI\n\nCopy agito-protocol, its protocol JSON files and the xtask generator, from agito commit 3992845aa5cfef1b20d3f8ee4311ed715e40ad01. Generate only the domains rado uses. Keep agito's MIT notice and record the commit.\n\nDone when: regenerating gives no diff, CI checks that, and the round-trip test passes.",
+        "due_date": null,
+        "id": "f4d1f4fa-4048-40cc-80f0-d7eb7640347c",
+        "labels": [
+          "M1",
+          "driver"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Copy the CDP types and their generator from agito",
+        "updated_at": "2026-12-24T13:11:28.547494151Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 3,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.555053788Z",
+        "description": "Spec: ARC-4, ARC-5, ARC-6, SAF-5\nAfter: Copy the CDP types and their generator from agito\n\nTake the modules listed in spec section 1, with their page scripts and tests. Cut the links from page, context and locator to coverage, accessibility, video, plugin and tracing.\n\nFix the endpoint bug: `get` in launch/endpoint.rs reads to end of stream, but Chrome 159 keeps the connection open. Stop after Content-Length.\n\nDone when: the copied tests pass on real Chrome, connecting to an http:// debugging address works, and launching uses a temporary profile that is removed afterwards.",
+        "due_date": null,
+        "id": "fe2bb68c-2250-4a0f-a71e-73a2c3ada3e8",
+        "labels": [
+          "M1",
+          "driver"
+        ],
+        "points": null,
+        "position": 2,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Copy and trim the browser driver from agito",
+        "updated_at": "2026-12-24T13:11:28.555053788Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 4,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.561781303Z",
+        "description": "Spec: ARC-1, ARC-2, BOT-1, BOT-2, BOT-3, BOT-7, BOT-8, BOT-9\nAfter: Set up the workspace and CI\n\nTypes for bots, settings, inputs, outputs, selectors, conditions and every M1 step. Each step type is defined once, with field names, types, defaults and help, so everything else can be derived from it.\n\nDone when: the example bot in spec section 2 parses and survives a round trip, and an unknown format version is refused.",
+        "due_date": null,
+        "id": "04dd8589-8f88-4f9e-89d4-3e234c578f9e",
+        "labels": [
+          "M1",
+          "format"
+        ],
+        "points": null,
+        "position": 3,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Define the bot format and step definitions",
+        "updated_at": "2026-12-24T13:11:28.561781303Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 5,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.566888940Z",
+        "description": "Spec: BOT-3, BOT-4, VAL-2, STP-1, AGT-1\nAfter: Define the bot format and step definitions\n\nReport every problem at once with JSON path, line and a suggestion when one is close. Covers unknown keys, wrong types, duplicate ids, undeclared references, and `skip` outside a loop.\n\nDone when: a file with several mistakes lists all of them, as text and with --json, and exits 2.",
+        "due_date": null,
+        "id": "97c59ae2-1006-4835-a363-28d80a1ea104",
+        "labels": [
+          "M1",
+          "format",
+          "cli"
+        ],
+        "points": null,
+        "position": 4,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Validate bots: rado check",
+        "updated_at": "2026-12-24T13:11:28.566888940Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 6,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.574160710Z",
+        "description": "Spec: ARC-2, BOT-5, BOT-6, AGT-1, AGT-2\nAfter: Define the bot format and step definitions\n\nAll three are generated from the step definitions.\n\nDone when: formatting twice changes nothing and removes defaults, the schema accepts the example bot and rejects broken ones, and `rado steps <name>` documents every key of every M1 step.",
+        "due_date": null,
+        "id": "d932fe51-9ef6-4317-b4ae-e057518a991f",
+        "labels": [
+          "M1",
+          "format",
+          "cli"
+        ],
+        "points": null,
+        "position": 5,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add rado fmt, rado schema and rado steps",
+        "updated_at": "2026-12-24T13:11:28.574160710Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 7,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.581002364Z",
+        "description": "Spec: SEL-1, SEL-2, SEL-3, SEL-4, SEL-5\nAfter: Copy and trim the browser driver from agito\n\nCSS with the move, pick and text extensions, XPath, fallback lists, scoping with :self and :page, and >> into iframes and shadow roots. Reports which selector matched and how many elements it found.\n\nDone when: every extension has a test alone and chained, including `span:text_contains(\"RAM\"):parent:next > span` and a cross-origin iframe.",
+        "due_date": null,
+        "id": "bf1f8605-7664-49e6-8497-cdb73acbbf01",
+        "labels": [
+          "M1",
+          "runner"
+        ],
+        "points": null,
+        "position": 6,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Build the selector engine",
+        "updated_at": "2026-12-24T13:11:28.581002364Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 8,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.589984083Z",
+        "description": "Spec: STP-1, VAL-1, VAL-3, ROW-1, ROW-5, ERR-1, SAF-3\nAfter: Define the bot format and step definitions; Copy and trim the browser driver from agito\n\nRuns steps in order with onError, retry and timeout. Resolves ${...} values, holds the row, and converts types on emit. Steps: goto, set, emit, stop, fail.\n\nDone when: each onError mode and retry is tested, errors carry code, step id and loop position, and file:// URLs are refused by default.",
+        "due_date": null,
+        "id": "4c28f845-10f2-4533-a085-77a38e96a671",
+        "labels": [
+          "M1",
+          "runner"
+        ],
+        "points": null,
+        "position": 7,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Build the runner core",
+        "updated_at": "2026-12-24T13:11:28.589984083Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 9,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.597291548Z",
+        "description": "Spec: RUN-1, RUN-2, RUN-3, RUN-4, RUN-5, AGT-1, SAF-5, BOT-8\nAfter: Build the runner core\n\nInputs, output files (jsonl, json, csv), headed mode, connect, profile, max rows, strict, and the bot's settings. The --trace option arrives with M2.\n\nDone when: rows stream as they are emitted, Ctrl-C keeps them and closes only a Chrome that rado started, and all exit codes are tested.",
+        "due_date": null,
+        "id": "02edb1f5-eaa0-404a-a017-ec63ec8e8013",
+        "labels": [
+          "M1",
+          "cli",
+          "runner"
+        ],
+        "points": null,
+        "position": 8,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add rado run",
+        "updated_at": "2026-12-24T13:11:28.597291548Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 10,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.604125633Z",
+        "description": "Spec: STP-3, STP-4, ROW-6\nAfter: Build the selector engine; Build the runner core\n\nAll `get` modes in M1, `all`, `optional`, and the `clean` operations.\n\nDone when: every get mode and clean operation is tested, a missing element fails unless optional, and relative links become absolute.",
+        "due_date": null,
+        "id": "f0c1a416-5fb3-45ec-99d0-77bd33ed5d41",
+        "labels": [
+          "M1",
+          "steps"
+        ],
+        "points": null,
+        "position": 9,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add the extract step",
+        "updated_at": "2026-12-24T13:11:28.604125633Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 11,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.610676989Z",
+        "description": "Spec: STP-2, STP-5\nAfter: Build the selector engine; Build the runner core\n\nSteps: click, fill, select, check, press, scroll to an element, back, reload, wait. Includes the shared conditions: exists, missing, equals, matches, js, all, any, not.\n\nDone when: a form like dexi's complex form demo can be filled and submitted, and actions wait for elements that appear late, move or are covered.",
+        "due_date": null,
+        "id": "efe720c7-f138-4979-b4c4-13d05e3bfe34",
+        "labels": [
+          "M1",
+          "steps"
+        ],
+        "points": null,
+        "position": 10,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add page action steps and wait",
+        "updated_at": "2026-12-24T13:11:28.610676989Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 12,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.617786621Z",
+        "description": "Spec: ROW-2, ROW-3, ROW-4, SEL-3, NAV-2, NAV-3, NAV-4\nAfter: Add the extract step\n\nLoop options skip, skipLast, every, max and into. Goes back and finds elements again if an iteration left the page.\n\nDone when: values never leak between iterations, `into` builds nested lists, a click that navigates away recovers, and a changed list fails with loop_changed.",
+        "due_date": null,
+        "id": "4bbd102c-40c2-4283-bb90-b4d235816d34",
+        "labels": [
+          "M1",
+          "steps"
+        ],
+        "points": null,
+        "position": 11,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add each and within",
+        "updated_at": "2026-12-24T13:11:28.617786621Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 13,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.623602403Z",
+        "description": "Spec: NAV-1, ROW-3, SEL-3\nAfter: Add each and within\n\nOpens a URL or a link's target in a new tab, runs its steps there and closes the tab.\n\nDone when: a list/detail bot works with the list page untouched, detail fields reach the list's row, and the tab closes even when a step fails.",
+        "due_date": null,
+        "id": "f601ea27-68a4-4ddc-a279-79ffb7f61890",
+        "labels": [
+          "M1",
+          "steps"
+        ],
+        "points": null,
+        "position": 12,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add the visit step",
+        "updated_at": "2026-12-24T13:11:28.623602403Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 14,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.628971718Z",
+        "description": "Spec: STP-7\nAfter: Add each and within; Add page action steps and wait\n\nDone when: paginate works with both full page loads and in-page updates, each reason for stopping is tested and reported, and load_more and scroll stop when nothing new appears or at max.",
+        "due_date": null,
+        "id": "ef3153d2-3b3c-4f72-a13a-58b044de0ef8",
+        "labels": [
+          "M1",
+          "steps"
+        ],
+        "points": null,
+        "position": 13,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add paginate, load_more and scroll to end",
+        "updated_at": "2026-12-24T13:11:28.628971718Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 15,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.632605066Z",
+        "description": "Spec: STP-5, ROW-3\nAfter: Add page action steps and wait\n\nDone when: if and else both run correctly for every condition type, try uses the first alternative that succeeds, and it reports all errors when none does.",
+        "due_date": null,
+        "id": "40248675-ebf5-471f-a9b0-e846c7ed842e",
+        "labels": [
+          "M1",
+          "steps"
+        ],
+        "points": null,
+        "position": 14,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add if and try",
+        "updated_at": "2026-12-24T13:11:28.632605066Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 16,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.636814973Z",
+        "description": "Spec: STP-6, SAF-2, VAL-3\nAfter: Build the selector engine; Build the runner core\n\nDone when: scripts can read input, row, vars and el, the return value reaches the field or variable in `to`, promises are awaited, and script errors show the message and line.",
+        "due_date": null,
+        "id": "4872e271-fb10-4012-b3e6-9fcf2d3c1452",
+        "labels": [
+          "M1",
+          "steps"
+        ],
+        "points": null,
+        "position": 15,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add the js step",
+        "updated_at": "2026-12-24T13:11:28.636814973Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 17,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.645263141Z",
+        "description": "Spec: SAF-1\nAfter: Add rado run; Add page action steps and wait\n\nRead secrets from environment variables or a file, and mask them in output and errors. Masking in traces, saved HTML and screenshots is part of M2, when those exist.\n\nDone when: a login bot's password appears nowhere in standard output, standard error or error JSON, including when a step fails.",
+        "due_date": null,
+        "id": "d9abc8b8-4cf2-4090-a75f-c619a7e3aead",
+        "labels": [
+          "M1",
+          "runner"
+        ],
+        "points": null,
+        "position": 16,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Handle secret inputs",
+        "updated_at": "2026-12-24T13:11:28.645263141Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 18,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.652378758Z",
+        "description": "Spec: PERF-1, PERF-2, PERF-3\nAfter: Add each and within; Add rado run\n\nMeasure first, then run neighbouring read-only steps as one call into the page.\n\nDone when: benchmarks run on local pages, the results are compared with the targets in the spec, and batched and unbatched runs give the same rows and errors. If a target is wrong, change the spec.",
+        "due_date": null,
+        "id": "891a7860-3974-414e-b7a5-91e9a6992ca0",
+        "labels": [
+          "M1",
+          "runner"
+        ],
+        "points": null,
+        "position": 17,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Batch page reads and add benchmarks",
+        "updated_at": "2026-12-24T13:11:28.652378758Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 19,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-24T13:11:28.658675145Z",
+        "description": "Spec: section 10, M1 \"Done when\"\nAfter: all other M1 cards\n\nWrite local test pages and bots for: table, list/detail, pagination, load more, infinite scroll and form. Keep the bots as examples.\n\nDone when: all six pass in CI against the local pages, the books bot from spec section 2 runs on the real site, and every M1 requirement ID is named by a test.",
+        "due_date": null,
+        "id": "ab862c8a-e751-4b06-b13f-03d4d5aabe78",
+        "labels": [
+          "M1",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 18,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Accept milestone 1 with example bots",
+        "updated_at": "2026-12-24T13:11:28.658675145Z"
+      }
+    ],
+    "columns": [
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "created_at": "2026-12-24T12:33:01.951733075Z",
+        "default_status": "Todo",
+        "id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "name": "TODO",
+        "position": 0,
+        "updated_at": "2026-12-24T12:33:01.951733075Z",
+        "wip_limit": null
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "created_at": "2026-12-24T12:33:01.951735876Z",
+        "default_status": "InProgress",
+        "id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "name": "Doing",
+        "position": 1,
+        "updated_at": "2026-12-24T12:33:01.951735876Z",
+        "wip_limit": null
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "created_at": "2026-12-24T12:33:01.951736061Z",
+        "default_status": "Done",
+        "id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "name": "Complete",
+        "position": 2,
+        "updated_at": "2026-12-24T12:33:01.951736061Z",
+        "wip_limit": null
+      }
+    ],
+    "graph": {
+      "blocks": {
+        "edges": []
+      },
+      "relates": {
+        "edges": []
+      },
+      "spawns": {
+        "edges": []
+      }
+    },
+    "labels": [],
+    "prefixes": [
+      {
+        "card_counter": 19,
+        "name": "task",
+        "sprint_counter": 0
+      }
+    ],
+    "sprints": []
+  }
+}

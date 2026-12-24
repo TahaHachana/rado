@@ -1,0 +1,388 @@
+# rado specification
+
+Status: **draft 2**, 2026-12-24. Nothing here is built yet.
+Background: [dexi.io study notes](research/dexi.md).
+
+rado is a web scraping tool in Rust. A **bot** is a JSON file describing what to do in a browser. A **runner**
+executes it in Chrome and produces rows. An **editor** helps people build and debug bots. AI agents get the
+same abilities through a command line and MCP.
+
+Goals, in order when they conflict:
+
+1. **Debuggable:** any failure can be explained from what the run recorded, without running it again.
+2. **Usable by people and agents alike:** same file, same operations, same errors.
+3. **Fast:** time goes to the website, not to rado.
+
+Not goals for now: hosted service, scheduling, user accounts, browsers other than Chromium, solving CAPTCHAs,
+evading bot detection.
+
+## 0. How we work
+
+1. **Spec:** read it, and change it first when behaviour changes.
+2. **Board:** create or update cards in `kanban.json`. Each card names the requirement IDs it covers.
+3. **Code:** build the card. Each requirement gets at least one test that names its ID.
+
+- IDs (`BOT-3`) are permanent. A dropped requirement is marked *removed*, and its number is not reused.
+- The spec says what is true when done. Progress lives only on the board.
+- If code and spec disagree, that is a bug in one of them. Decide which, and fix it in the same change.
+- `(M1)` is the milestone a requirement belongs to; see section 10.
+
+## 1. Architecture
+
+| Crate | Holds | Milestone |
+|---|---|---|
+| `rado-cdp` | Chrome driver: launch, connect, pages, frames, input, network | M1 |
+| `rado-bot` | Bot format: types, step definitions, validation, JSON Schema, formatting | M1 |
+| `rado-run` | Runner: executes a bot, emits rows and events, debug control | M1 |
+| `rado-cli` | The `rado` command | M1 |
+| `rado-mcp` | MCP server for agents | M3 |
+| `rado-editor` | Local web server and UI | M4 |
+
+- **ARC-1 (M1)** `rado-bot` does no I/O and does not depend on the browser, so bots can be validated anywhere.
+- **ARC-2 (M1)** Each step type is defined once, in `rado-bot`: name, fields, types, defaults, help. The
+  validator, JSON Schema, CLI help, MCP and editor forms are all derived from that definition.
+- **ARC-3 (M2)** CLI, MCP and editor control runs through one debug interface (section 6). None has private abilities.
+
+### What we take from agito
+
+agito will no longer be maintained, so `rado-cdp` is where this code lives from now on.
+
+- **ARC-4 (M1)** `rado-cdp` is a trimmed copy of agito, not a dependency. It records the source commit and keeps
+  agito's MIT notice.
+- **ARC-6 (M1)** The driver can be maintained from this repository alone: the CDP type generator, its protocol files, and
+  agito's tests for the modules we take are copied too.
+
+| Take | Leave |
+|---|---|
+| `transport`, `launch`, `browser`, `context`, `page`, `frame`, `handles`, `locator`, `selectors`, `input`, `network`, `files`, `storage`, `bindings`, `error`, the fake socket in `testing` | `harness`, `expect`, macros, `plugin`, `coverage`, `accessibility`, `performance`, `video`, `tracing_recorder`, `permissions`, `config`, recorder and codegen |
+
+The modules we take are about 13,500 of the engine's 21,200 lines, before trimming. `page`, `context` and `locator`
+use some of the modules we leave, so those links must be cut. From `agito-protocol` we keep only the CDP
+domains in use.
+
+Later milestones can copy from agito's other crates: page snapshots from `agito-mcp` (AGT-4), and element capture and
+selector inference from `agito-recorder` (EDT-4, EDT-6).
+
+- **ARC-5 (M1)** Connecting to an `http://` debugging address works with current Chrome. agito's version waits for
+  the connection to close and times out; it must stop after `Content-Length`.
+
+## 2. Bot format
+
+```json
+{
+  "rado": 1,
+  "name": "books",
+  "inputs": {
+    "maxPages": { "type": "integer", "default": 2 }
+  },
+  "output": {
+    "title": { "type": "string", "required": true },
+    "price": { "type": "number" },
+    "url": { "type": "url" },
+    "description": { "type": "string" }
+  },
+  "steps": [
+    { "id": "open", "do": "goto", "url": "https://books.toscrape.com/" },
+    { "id": "pages", "do": "paginate", "next": "li.next a", "max": "${input.maxPages}", "steps": [
+      { "id": "books", "do": "each", "at": "article.product_pod", "steps": [
+        { "id": "card", "do": "extract", "fields": {
+          "title": { "at": "h3 a", "get": "attr:title" },
+          "price": { "at": ".price_color", "clean": [{ "replace": ["[^0-9.]", ""] }] },
+          "url": { "at": "h3 a", "get": "attr:href" }
+        } },
+        { "id": "detail", "do": "visit", "url": "${row.url}", "onError": "continue", "steps": [
+          { "id": "desc", "do": "extract", "fields": {
+            "description": { "at": "#product_description:next", "optional": true }
+          } }
+        ] },
+        { "id": "save", "do": "emit" }
+      ] }
+    ] }
+  ]
+}
+```
+
+- **BOT-1 (M1)** One bot is one UTF-8 JSON file. `rado` is the format version, and a runner refuses versions it
+  does not know.
+- **BOT-2 (M1)** Steps run in the order written. Loops and conditions contain their steps in `steps`; there are no
+  `next` pointers.
+- **BOT-3 (M1)** Every step has an `id` that is unique in the bot and matches `[a-z][a-z0-9_-]*`. Logs, breakpoints
+  and errors refer to it.
+- **BOT-4 (M1)** Unknown keys, wrong types and unknown step types are errors. All problems are reported at once, each
+  with its JSON path, line, and a suggestion when one is close.
+- **BOT-5 (M1)** Settings left at their default are omitted. `rado fmt` writes one canonical form, and formatting twice
+  changes nothing.
+- **BOT-6 (M1)** `rado schema` prints a JSON Schema for the format.
+- **BOT-7 (M1)** `inputs` and `output` declare fields by type: `string`, `integer`, `number`, `boolean`, `datetime`, `url`,
+  `file`, `list` (with `items`) and `object` (with `fields`). Inputs can have `default`, `required` and `secret`.
+- **BOT-8 (M1)** Optional `settings`: `viewport`, `userAgent`, `locale`, `headers`, `timeout`, `navigationTimeout`, `delay`
+  between navigations, `block` (URL patterns and resource types), `initScript`, `proxy`.
+- **BOT-9 (M1)** Any step may have `note`, a comment that has no effect.
+
+### Values
+
+- **VAL-1 (M1)** Strings may contain `${...}`: `input.x`, `row.x`, `var.x`, `loop.index` (from 0), `run.id`, `run.time`.
+  `$${` is a literal `${`. A string that is only one reference keeps the value's type.
+- **VAL-2 (M1)** References to undeclared inputs or fields are validation errors, not run-time surprises.
+- **VAL-3 (M1)** There is no expression language. Anything beyond substitution uses a `js` step.
+
+### Rows
+
+- **ROW-1 (M1)** `extract`, `set` and similar steps put fields in the current row. `emit` outputs a copy of the row.
+- **ROW-2 (M1)** Each loop iteration starts with a copy of the row as it was before the loop, and its changes are
+  dropped when it ends. Fields set before a loop therefore appear in every row; nothing leaks between items.
+- **ROW-3 (M1)** Only loops do this. `visit`, `within`, `if` and `try` write to the surrounding row.
+- **ROW-4 (M1)** `each` with `"into": "variants"` adds one object per iteration to that list field instead.
+- **ROW-5 (M1)** `emit` converts values to their declared types. A missing required field or a failed conversion is an
+  error on the `emit` step that names the field and value.
+- **ROW-6 (M1)** Relative URLs extracted into a `url` field become absolute.
+
+## 3. Selectors
+
+- **SEL-1 (M1)** A selector is a CSS string, `xpath=...`, or a list of these tried in order. The trace records which one
+  matched.
+- **SEL-2 (M1)** dexi's CSS extensions work and can be chained:
+  - move: `:self`, `:parent`, `:next`, `:prev`, `:closest(css)`
+  - pick: `:first`, `:last`, `:eq(n)`, `:visible`
+  - text, ignoring case: `:text(x)`, `:text_is(x)`, `:text_contains(x)`, `:text_start(x)`, `:text_end(x)`, `:text_matches(regex)`
+- **SEL-3 (M1)** Inside `each` and `within`, selectors are relative to the current element. A leading `:page` searches
+  the whole page. Inside `visit`, they are relative to the new page.
+- **SEL-4 (M1)** `>>` enters an iframe or shadow root: `iframe#pay >> input`. Crossing is always explicit.
+- **SEL-5 (M1)** Steps act on the first match. When a step's selector matches several elements, the trace records how many.
+
+## 4. Steps
+
+**STP-1 (M1)** Every step accepts:
+
+| Key | Meaning | Default |
+|---|---|---|
+| `onError` | `fail` ends the run; `continue` goes to the next step; `skip` ends this loop iteration | `fail` |
+| `retry` | Extra attempts before `onError` applies | 0 |
+| `timeout` | Milliseconds to wait for what the step needs | 10000; navigation 30000 |
+
+`skip` outside a loop is a validation error.
+
+**STP-2 (M1)** Steps wait for what they need: the element exists and, for actions, is visible, enabled, still and
+uncovered. There is no general "wait until the page is idle".
+
+### Milestone 1
+
+| Step | Does | Keys |
+|---|---|---|
+| `goto` | Open a URL in this page | `url` |
+| `visit` | Open a link or URL in a new tab, run `steps` there, close it | `url` or `at`, `steps` |
+| `back` `reload` | History back; reload | |
+| `click` | Click | `at`, `button`, `js` |
+| `fill` | Set a text field | `at`, `value` |
+| `select` | Choose a `<select>` option | `at`, `option`, `closest` |
+| `check` | Tick or untick | `at`, `checked` |
+| `press` | Press a key | `key`, `at` |
+| `extract` | Read values into fields | `fields` |
+| `set` | Set fields or variables | `fields`, `vars` |
+| `js` | Run JavaScript in the page | `code`, `at`, `to` |
+| `emit` | Output the row | |
+| `each` | Repeat for each element | `at`, `steps`, `skip`, `skipLast`, `every`, `max`, `into` |
+| `paginate` | Run `steps`, click next, repeat until there is no next | `next`, `max`, `steps` |
+| `load_more` | Click a button until it is gone | `at`, `max`, `pause` |
+| `scroll` | To an element, or down until nothing new loads | `at` or `until: "end"`, `max`, `pause` |
+| `within` | Make an element the scope for `steps` | `at`, `steps` |
+| `if` | Choose by condition | `when`, `steps`, `else` |
+| `try` | Run alternatives in order until one succeeds | `any`: list of step lists |
+| `wait` | Wait for a condition or a time | `for` or `ms` |
+| `fail` `stop` | End the run as failed / as successful | `message` |
+
+- **STP-3 (M1)** `extract` fields take `at` (default: current element), `get`, `all`, `clean` and `optional`.
+  `get` is `text` (default), `html`, `value`, `attr:NAME`, `css:NAME`, `count` or `exists`. `all` returns a list. A missing element is
+  an error unless `optional`, which gives null.
+- **STP-4 (M1)** `clean` is a list applied in order: `trim`, `strip_html`, `replace`, `match`, `prefix`, `suffix`, `lower`, `upper`,
+  `cut_before`, `cut_after`, `round`, `floor`, `ceil`, `date`. Text from `get: "text"` is already trimmed.
+- **STP-5 (M1)** Conditions, for `if` and `wait`: `exists`, `missing`, `equals`, `matches`, `js`, combined with `all`, `any`, `not`.
+- **STP-6 (M1)** `js` sees `input`, `row` and `vars` as read-only copies, and `el` when `at` is given. Its return value goes to the
+  field or variable named in `to`.
+- **STP-7 (M1)** `paginate` stops when `next` is missing, hidden or disabled, at `max`, or when the click changes neither URL nor
+  content. The trace records which.
+
+### Returning to a list
+
+dexi restores the page after each iteration. Chrome cannot snapshot a live page, so rado does this instead:
+
+- **NAV-1 (M1)** `visit` is the normal way to open a detail page. The list stays untouched in its own tab.
+- **NAV-2 (M1)** If an iteration of `each` leaves its page anyway, the runner goes back in history and finds the elements
+  again by position before the next one.
+- **NAV-3 (M1)** If the number of elements then differs, the loop fails with `loop_changed` instead of guessing.
+- **NAV-4 (M1)** `"restore": "none"` on `each` turns this off, for pages the bot restores itself.
+
+### Later
+
+| Milestone | Steps |
+|---|---|
+| M5 | `hover`, `while`, `each_option`, `forward`, `screenshot`, `pdf`, `download`, `remove`, `style`, `cookies`, `session` (save, load), `upload`; `get: "text_nodes"`, `get: "range"` |
+| Undecided | OCR, WARC, address lookup, CAPTCHA |
+
+Appendix A maps every dexi step to its rado equivalent.
+
+## 5. Running
+
+- **RUN-1 (M1)** `rado run bot.json` runs headless, writes rows to standard output as JSON Lines, and progress to standard error.
+- **RUN-2 (M1)** Options: `--input name=value`, `--inputs file.json`, `--out file` (`.jsonl`, `.json`, `.csv`), `--headed`,
+  `--connect url`, `--profile dir`, `--max-rows n`, and from M2 `--trace level`.
+- **RUN-3 (M1)** Rows are written as they are emitted. An interrupted run keeps every row so far.
+- **RUN-4 (M1)** Exit codes: 0 finished, 1 failed, 2 invalid bot or arguments. Errors absorbed by `continue` or `skip` are counted
+  in the summary; `--strict` makes them exit 1.
+- **RUN-5 (M1)** Ctrl-C ends the run cleanly, closing any Chrome that rado started. A browser joined with `--connect` stays open.
+- **RUN-6 (M5)** An inputs file with a list of objects runs the bot once per entry, `--parallel n` at a time, sharing one Chrome
+  with isolated contexts.
+- **RUN-7 (M5)** `each` can run its `visit` steps in parallel with `"parallel": n`. Rows keep list order.
+
+### Speed
+
+Targets are proposals until measured. Benchmarks use local pages, so the network does not count.
+
+- **PERF-1 (M1)** Extracting 1,000 rows of 5 fields from a loaded page takes under 1 second.
+- **PERF-2 (M1)** To reach that, neighbouring steps that only read the page run as one call into it. Results, errors and the
+  trace are the same as running them one by one.
+- **PERF-3 (M1)** From command to first navigation takes under 1 second.
+- **PERF-4 (M2)** The default trace adds under 10% to run time.
+
+## 6. Debugging
+
+### Trace
+
+- **TRC-1 (M2)** Every run writes `.rado/runs/<run id>/`: a copy of the bot, `events.jsonl`, `rows.jsonl`, `summary.json`, `files/`.
+- **TRC-2 (M2)** An event has the step `id`, the loop position (`pages[1].books[4]`), start time, duration, outcome, and what
+  happened: selector and match count, URL, values read, attempts.
+- **TRC-3 (M2)** Levels: `off`, `basic` (default: all events, plus screenshot, HTML, console and recent requests at each error), and
+  `full` (screenshot and HTML at every step).
+- **TRC-4 (M2)** `rado trace <run>` shows a run as a tree, and filters by step, loop position, outcome or row. A row can be traced
+  back to the steps that filled it.
+- **TRC-5 (M2)** Old runs are deleted automatically; the last 20 per bot are kept by default.
+
+### Errors
+
+- **ERR-1 (M1)** Errors have a stable `code`, step `id`, loop position, message, and facts. Codes: `not_found`, `not_actionable`,
+  `timeout`, `navigation_failed`, `http_error`, `invalid_value`, `loop_changed`, `script_error`, `browser_lost`, `bot_failed`.
+- **ERR-2 (M2)** `not_found` says how far each selector got: for `div.list > a.item`, that `div.list` matched 1 and
+  `a.item` matched 0, and whether it matches elsewhere on the page.
+
+### Debug sessions
+
+- **DBG-1 (M2)** `rado debug bot.json` opens a visible Chrome, pauses before the first step, and accepts: continue, step, step over,
+  step out, run to step, pause, stop.
+- **DBG-2 (M2)** Breakpoints are set on a step, optionally at a loop index or on error. They are never saved in the bot.
+- **DBG-3 (M2)** While paused: view the row, variables and scope, test a selector on the live page, and run a single step.
+- **DBG-4 (M2)** After an error, the step can be edited and tried again on the live page without restarting.
+- **DBG-5 (M2)** There is no "step back" in a live page. Looking back means browsing the trace.
+- **DBG-6 (M2)** All of this is available as JSON-RPC, which the editor and MCP server use.
+
+## 7. Agents
+
+- **AGT-1 (M1)** Every command that prints for people also accepts `--json`, with errors in the ERR-1 form.
+- **AGT-2 (M1)** `rado steps` and `rado steps <name>` document the step types, so an agent can write a bot without other sources.
+- **AGT-3 (M3)** `rado mcp` provides tools to: list step types, validate, run, control a debug session, inspect the page, test a
+  selector, and query traces.
+- **AGT-4 (M3)** Page inspection returns a compact tree with a suggested selector per element, not raw HTML.
+- **AGT-5 (M3)** Tool results are small by default and say how to get more. Rows and events are paged.
+- **AGT-6 (M3)** Text from web pages is marked as untrusted content in tool results.
+
+## 8. Editor
+
+- **EDT-1 (M4)** `rado edit bot.json` serves a local web page and opens a visible Chrome window for the site being scraped.
+- **EDT-2 (M4)** The JSON file is the only source of truth. The editor saves in `rado fmt` form and picks up changes made
+  elsewhere, so a person and an agent can work on one bot. It never overwrites an outside change silently.
+- **EDT-3 (M4)** Steps appear as a nested list beside a form for the selected step. Forms are generated from ARC-2 definitions.
+- **EDT-4 (M4)** Clicking an element in Chrome offers fitting actions: extract, click, fill, loop over similar elements, paginate.
+- **EDT-5 (M4)** "Extract table or list" builds the loop, `extract` and `emit` from one example element.
+- **EDT-6 (M4)** Suggested selectors favour stable attributes and text over position, and show their match count live.
+- **EDT-7 (M4)** Everything in DBG-1 to DBG-4 has a control, and a finished run can be browsed as a timeline.
+
+## 9. Safety
+
+- **SAF-1 (M1)** `secret` inputs can come from environment variables or a file. They are masked in output and errors, and
+  from M2 in events and saved HTML. Screenshots cannot be masked reliably, so they are not taken while a filled secret is on the page.
+- **SAF-2 (M1)** Bot JavaScript runs only in the page. Bots cannot run programs, or read or write files outside the run's folder.
+- **SAF-3 (M1)** `goto` and `visit` open only `http` and `https`, unless `--allow-file` is given.
+- **SAF-4 (M4)** The editor listens on the local machine only, and requires a per-session token.
+- **SAF-5 (M1)** Each run uses a fresh, temporary browser profile unless `--profile` or `--connect` is given.
+
+## 10. Milestones
+
+| | Delivers | Done when |
+|---|---|---|
+| **M1 Runner** | Driver, format, validation, M1 steps, `run` `check` `fmt` `schema` `steps` | The section 2 bot runs, and dexi's demo robots for table, list/detail, pagination, load more, infinite scroll and form are rebuilt and pass against local copies |
+| **M2 Debugging** | Traces, `trace`, `debug` | A bot with a broken selector is diagnosed from the trace alone and fixed in a debug session without a restart |
+| **M3 Agents** | MCP server | An agent builds a working list/detail bot for an unfamiliar site using only rado's tools |
+| **M4 Editor** | Editor | A person builds the same bot without writing JSON |
+| **M5 Breadth** | Remaining steps, parallel runs | Every "M5" row in appendix A works |
+| **M6 Pipes** | Section 11 | To be specified |
+
+`rado check bot.json` validates without running **(BOT-4)**.
+
+## 11. Pipes (outline)
+
+A pipe connects bots and data operations: run a bot, feed its rows to another, transform, filter, store. dexi has 50 core
+actions. Pipes will be a separate file type run by the same command, and get their own spec section before work starts.
+
+Two choices now keep this open: bots have typed inputs and outputs (BOT-7), and rows stream (RUN-3).
+Until then, `rado run` output can be piped to other tools.
+
+## 12. Decisions and open questions
+
+Decided 2026-12-24:
+
+| | Decision |
+|---|---|
+| Q1 | Bots are nested steps, not a flat list with pointers. An editor may still draw a graph from them |
+| Q2 | Copy agito's code. agito will no longer be maintained, so there are no fixes to port between the two |
+| Q6 | Agents (M3) come before the editor (M4) |
+
+Open:
+
+| | Question | Proposed answer |
+|---|---|---|
+| Q3 | Live page in the editor: a real Chrome window, or streamed into the editor? | Real window: simpler, and logging in works normally |
+| Q4 | What is the editor UI built with? | Decide at M4 |
+| Q5 | Import dexi robots? | Not planned. A one-way converter is possible, since the steps map closely |
+| Q7 | Respect `robots.txt`? | Warn by default when a page is disallowed, with a setting to enforce it |
+
+## Appendix A. dexi steps in rado
+
+| dexi | rado | When |
+|---|---|---|
+| `VISIT` | `goto` | M1 |
+| `HISTORY_BACK` `RELOAD` | `back`, `reload` | M1 |
+| `PAGING` | `paginate` | M1 |
+| `SCROLL_INFINITE` `SCROLL_TO` | `scroll` | M1 |
+| `CLICK_FOREVER` | `load_more` | M1 |
+| `INPUT` | `fill`, `select`, `check` | M1 |
+| `KEYPRESS` | `press` | M1 |
+| `CLICK` | `click` | M1 |
+| `CLICK_IF` `CLICK_IFNOT` | `if` with `click` | M1 |
+| `EXTRACT` `EXTRACT_LIST` `EXTRACTATTRIBUTE` `EXTRACT_STYLE` `HTML_GRAB` | `extract` with `get`, `all`, `clean` | M1 |
+| `EXTRACT_JS` `EXECJS` | `js` | M1 |
+| `EXTRACT_LOCATION` `EXTRACT_REQUEST` | `js` reading `location`; form-body parameters are not covered | M1 |
+| `FLUSH` | `emit` | M1 |
+| `FLUSH_ARRAY` | `each` with `into` | M1 |
+| `ASSIGN` `ASSIGN_EXECUTIONID` `RECORD_TIMESTAMP` `IN2OUT` `OUT2IN` | `set` with `${...}` | M1 |
+| `COUNTER` | `${loop.index}`, or `set` with `vars` and `js` | M1 |
+| `EACH` | `each` | M1 |
+| `IF` `IFNOT` `HTML_CONTAINS` `INPUT_EQUALS` `OUTPUT_EQUALS` | `if` | M1 |
+| `WAITFOR` | `wait` | M1 |
+| `STOP_ALL` `THROW` | `stop`, `fail` | M1 |
+| `SCOPE` `SCOPE_POP` `SCOPE_CLEAR` | `within`, `:page` | M1 |
+| `JOIN` `NEXT` | Not needed: steps are nested, and `try` replaces "first branch that works" | M1 |
+| `NONE` | Not needed: `note` | M1 |
+| `HISTORY_FORWARD` | `forward` | M5 |
+| `MOUSE_OVER` `MOUSE_OUT` | `hover` | M5 |
+| `ITERATE_OPTIONS` | `each_option` | M5 |
+| `WHILE` `DOWHILE` | `while` | M5 |
+| `EXTRACT_IMAGE` `EXTRACT_FILE` `CLICK_DOWNLOAD` | `download` | M5 |
+| `EXTRACT_SCREENSHOT` `SCREEN` | `screenshot` | M5 |
+| `EXTRACT_PDF` | `pdf` | M5 |
+| `EXTRACT_CLICK_DESTINATION` | `extract` of `href`, or `visit` and read its URL | M1 |
+| `EXTRACT_RANGE` | `get: "range"` | M5 |
+| `HTMLIFY` | `get: "text_nodes"` | M5 |
+| `DETACH` `FORCE_STYLE` | `remove`, `style` | M5 |
+| `EXTRACT_COOKIE` `INSERT_COOKIE` `REMOVE_COOKIE` `CLEAR_COOKIES` | `cookies` | M5 |
+| `SESSION_SAVE` `SESSION_LOAD` | `session` | M5 |
+| `EXTRACT_OCR` `EXTRACT_WARC` `EXTRACT_ADDRESS` `CAPTCHA_RESOLVE` | Undecided | |
+| `ANGULAR_EXTRACT_NGMODEL` `ANGULAR_EXTRACT_SCOPE_PROPERTY` `ANGULAR_INPUT_NGMODEL` `ANGULAR_INPUT_SCOPE_PROPERTY` | No: `js` can do it | |
