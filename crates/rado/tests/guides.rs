@@ -7,8 +7,10 @@ mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
+use tokio::sync::Semaphore;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
@@ -28,6 +30,10 @@ async fn serve_pages() -> String {
         .map(|(at, page)| (&**at, 200, &**page))
         .collect();
     routes.push(("/refused", 403, "no"));
+    let late = std::fs::read_to_string(format!("{ROOT}/examples/pages/late.html")).unwrap();
+    assert!(late.contains("1000"));
+    let later = late.replace("1000", "60000");
+    routes.push(("/later.html", 200, &later));
     common::serve(&routes).await
 }
 
@@ -156,6 +162,7 @@ async fn doc_4_common_problems_happen_and_are_solved() {
     let guide = guide("problems.md");
     let blocks = blocks(&guide);
     let mut runs = Vec::new();
+    let turns = Arc::new(Semaphore::new(4));
     for (i, (language, block)) in blocks.iter().enumerate() {
         if *language != "json" {
             continue;
@@ -178,9 +185,18 @@ async fn doc_4_common_problems_happen_and_are_solved() {
         }
         let shown = blocks[i + 1].1.replace("10000 ms", "3000 ms");
         let folder = Folder::new(&format!("problem-{i}"), &site);
-        folder.write("bot.json", &bot.to_string());
-        runs.push(tokio::task::spawn_blocking(move || {
-            assert_eq!(folder.rado(&["run", "bot.json"]), shown, "{bot:#}");
+        let mut text = bot.to_string();
+        if shown.contains("null") {
+            // On a slow computer, the price could come before the bot looks for it.
+            text = text.replace("late.html", "later.html");
+        }
+        folder.write("bot.json", &text);
+        let turns = turns.clone();
+        runs.push(tokio::spawn(async move {
+            let _turn = turns.acquire_owned().await.unwrap();
+            tokio::task::block_in_place(|| {
+                assert_eq!(folder.rado(&["run", "bot.json"]), shown, "{bot:#}")
+            });
             shown.starts_with("error: ")
         }));
     }
