@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T16:38:44.389289420Z",
+    "saved_at": "2026-12-25T17:07:11.229502395Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -101,6 +101,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 60,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T17:07:11.123909993Z",
+        "description": "Spec: RUN-8, STP-11, SAF-2, SAF-7\n\nThe files folder with `--files`, safe names, numbers instead of replacing, paths in rows, and the `download` step: by address, by link or picture, and by click.\n\nDone when: tests save a picture, a linked PDF and a file made by JavaScript from an example page, byte for byte; names from a hostile site never leave the folder; and a file that is too large, breaks off or answers 404 leaves nothing behind.",
+        "due_date": null,
+        "id": "8d662d12-c978-41a1-9191-9a7631a5de3e",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Save files from a run, and add download",
+        "updated_at": "2026-12-25T17:07:11.123909993Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.464560785Z",
@@ -121,6 +144,29 @@
         "status": "Done",
         "title": "Copy and trim the browser driver from agito",
         "updated_at": "2026-12-24T13:55:26.464560672Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 61,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T17:07:11.133554612Z",
+        "description": "Spec: STP-12, RUN-8, SAF-1\nAfter: Save files from a run, and add download\n\nDone when: tests check the size and colours of pictures of the window, the whole page and an element, and the paper and text of a PDF; both work with `--headed` too, or say plainly why not; and with a filled secret on the page they fail and write nothing.",
+        "due_date": null,
+        "id": "b70e882a-62e0-46d9-9c19-895036850645",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 2,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add the screenshot and pdf steps",
+        "updated_at": "2026-12-25T17:07:11.133554612Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -147,6 +193,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 62,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T17:07:11.140942493Z",
+        "description": "Spec: STP-14, SAF-7\n\nThe `session` step and `--session file`, for `run`, `debug` and the MCP server.\n\nDone when: on the example login, the first run signs in and the second does not have to; local storage comes back too; only the owner can read the file; nothing of it is in the trace or in an agent's results; and `--connect` and `--profile` with it are refused.",
+        "due_date": null,
+        "id": "125d1cb5-dae5-4e17-b215-38a05789fa04",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 3,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Keep a login with session",
+        "updated_at": "2026-12-25T17:07:11.140942493Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 5,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:04:27.190069958Z",
@@ -168,6 +237,29 @@
         "status": "Done",
         "title": "Validate bots: rado check",
         "updated_at": "2026-12-24T14:04:27.190069912Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 63,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T17:07:11.149547043Z",
+        "description": "Spec: RUN-10, BOT-8, ERR-1\n\nReading `robots.txt` as RFC 9309 says, and the setting `robots`: `warn`, `obey` or `ignore`.\n\nDone when: the examples in the RFC pass as tests; a disallowed page gives one warning per site and the bot goes on; with `obey` the site is never asked for it, by `goto`, `visit` or `download`; an unreadable file is handled as specified; and PERF-3 still holds.",
+        "due_date": null,
+        "id": "1bf188ff-89fa-4c50-b35d-ea0597228a90",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 4,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Warn when robots.txt disallows a page",
+        "updated_at": "2026-12-25T17:07:11.149547043Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -218,6 +310,30 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 64,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T17:07:11.157569318Z",
+        "description": "Spec: RUN-6, RUN-9\n\n`--inputs` with a JSON list or a CSV file, and `--parallel n`.\n\nDone when: tests run ten entries one by one and four at a time with the same rows; one that fails does not stop the others and gives exit code 1; entries do not share cookies; `delay` holds between all requests to one site; and Ctrl-C ends everything and keeps the rows so far.",
+        "due_date": null,
+        "id": "1925188e-d71a-4c2d-8890-9228bec9cc2e",
+        "labels": [
+          "M5",
+          "runner",
+          "cli"
+        ],
+        "points": null,
+        "position": 5,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Run a bot for a list of inputs",
+        "updated_at": "2026-12-25T17:07:11.157569318Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 7,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:16:48.770438480Z",
@@ -241,6 +357,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 65,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T17:07:11.167797196Z",
+        "description": "Spec: RUN-7, RUN-9, VAL-4\nAfter: Run a bot for a list of inputs\n\n`\"parallel\": n` on `each`, the validation of what such a loop may hold, and rows in list order.\n\nDone when: with detail pages that answer after 200 ms, 40 of them with `\"parallel\": 8` take at most a quarter of the time; rows, errors and trace equal those of one by one, with failures, `skip` and `onError` among them; and `rado debug` runs the same bot one by one.",
+        "due_date": null,
+        "id": "8b3bf814-163d-48da-b1d1-eade7f2d4d25",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 6,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Visit detail pages in parallel",
+        "updated_at": "2026-12-25T17:07:11.167797196Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 8,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:27:14.794650739Z",
@@ -261,6 +400,29 @@
         "status": "Done",
         "title": "Build the runner core",
         "updated_at": "2026-12-24T14:27:14.794650632Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 66,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T17:07:11.175660603Z",
+        "description": "Spec: STP-13, SAF-7, AGT-7\nAfter: Save files from a run, and add download\n\nDone when: a test server receives a file given as an input and one saved earlier in the run, through a plain field and through a button that opens the chooser; and every other way to name a file is refused by `rado check` or at the step, also over MCP.",
+        "due_date": null,
+        "id": "92fb5ba3-d4d8-445e-9dd6-eace41c4e20d",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 7,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add the upload step",
+        "updated_at": "2026-12-25T17:07:11.175660603Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -288,6 +450,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 67,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T17:07:11.184550020Z",
+        "description": "Spec: STP-15\n\nDone when: tests read a cookie that scripts cannot see, set one before the first `goto` and find it in the request, and remove and clear them without touching those of another site.",
+        "due_date": null,
+        "id": "71ba4c4a-ffa1-4a6d-a6e5-2ee99353f2a4",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 8,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add the cookies step",
+        "updated_at": "2026-12-25T17:07:11.184550020Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 10,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:37:41.316015019Z",
@@ -308,6 +493,29 @@
         "status": "Done",
         "title": "Add the extract step",
         "updated_at": "2026-12-24T14:37:41.316014930Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 68,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T17:07:11.192313174Z",
+        "description": "Spec: STP-16\n\nDone when: tests click in a menu that opens only under the mouse, go back and forward, and remove or restyle all matches; and a missing element is an error unless `optional`.",
+        "due_date": null,
+        "id": "e7687af1-2899-4111-bebc-9127418775a9",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 9,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add hover, forward, remove and style",
+        "updated_at": "2026-12-25T17:07:11.192313174Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -334,6 +542,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 69,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T17:07:11.199901442Z",
+        "description": "Spec: STP-17, STP-18, VAL-1, NAV-2\n\nDone when: tests cover `while` with each way to end, `loop_limit` among them; `each_option` gives the right rows on a page that changes in place and on one that opens another; and both can be stepped through and edited in a debug session like the other loops.",
+        "due_date": null,
+        "id": "58123f6c-dff4-4e8a-9476-cec345ec12cc",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 10,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Add while and each_option",
+        "updated_at": "2026-12-25T17:07:11.199901442Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 12,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:59:05.149115558Z",
@@ -354,6 +585,29 @@
         "status": "Done",
         "title": "Add each and within",
         "updated_at": "2026-12-24T14:59:05.149115489Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 70,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T17:07:11.207647600Z",
+        "description": "Spec: STP-19, PERF-2\n\n`get: \"text_nodes\"` and `get: \"range\"` with `until`.\n\nDone when: tests read both on awkward pages (nested elements, no end, an end before the start), and give the same results when 100 elements are read in one call.",
+        "due_date": null,
+        "id": "effac618-ab19-46a3-b7b9-dc2fd484c0fc",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 11,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Read text nodes and ranges",
+        "updated_at": "2026-12-25T17:07:11.207647600Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -380,6 +634,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 71,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T17:07:11.215449734Z",
+        "description": "Spec: EDT-18, EDT-15\nAfter: all cards that add M5 steps\n\nPicking offers saving, options, uploading and removing where they fit. Saved files and the session file in the run bar. Icons and help for the new steps.\n\nDone when: a test builds, by buttons alone, a bot that saves the picture of each product, and runs it; and every new step has a form, an icon and a place in the graph.",
+        "due_date": null,
+        "id": "b7c28c42-ba46-4de4-93dd-4612a4b045cc",
+        "labels": [
+          "M5",
+          "editor"
+        ],
+        "points": null,
+        "position": 12,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Offer the new steps in the editor",
+        "updated_at": "2026-12-25T17:07:11.215449734Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 14,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T15:10:06.485271669Z",
@@ -403,6 +680,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 72,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T17:07:11.223844395Z",
+        "description": "Spec: DOC-7, DOC-3, DOC-4\nAfter: Offer the new steps in the editor\n\nTwo guides, and in \"Common problems\" how to keep a login with `session` and what a warning about `robots.txt` means. The reference has an example for each new step.\n\nDone when: tests run every bot in them and get the rows and files that they show.",
+        "due_date": null,
+        "id": "e7b2ed3c-63c4-458a-8007-4dee7826ca2d",
+        "labels": [
+          "M5",
+          "docs"
+        ],
+        "points": null,
+        "position": 13,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Write the guides to files and to running many at once",
+        "updated_at": "2026-12-25T17:07:11.223844395Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 15,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T15:14:35.535622641Z",
@@ -423,6 +723,29 @@
         "status": "Done",
         "title": "Add if and try",
         "updated_at": "2026-12-24T15:14:35.535622594Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 73,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T17:07:11.229345833Z",
+        "description": "Spec: section 10, M5 \"Done when\"\nAfter: all other M5 cards\n\nA bot that signs in, goes through a list for each of several inputs in parallel, and saves a file from each detail page. It becomes one of the examples. Extend the test that every requirement is named by a test to M5.\n\nDone when: its rows and files are right, every \"M5\" row in appendix A has a test, and every M5 requirement ID is named by a test.",
+        "due_date": null,
+        "id": "c767fe9a-c1b0-43ac-af95-78b9b744e38f",
+        "labels": [
+          "M5",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 14,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Accept milestone 5 with one large bot",
+        "updated_at": "2026-12-25T17:07:11.229345833Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1446,7 +1769,7 @@
     "labels": [],
     "prefixes": [
       {
-        "card_counter": 59,
+        "card_counter": 73,
         "name": "task",
         "sprint_counter": 0
       }

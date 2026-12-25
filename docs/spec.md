@@ -128,7 +128,7 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
 - **BOT-7 (M1)** `inputs` and `output` declare fields by type: `string`, `integer`, `number`, `boolean`, `datetime`, `url`,
   `file`, `list` (with `items`) and `object` (with `fields`). Inputs can have `default`, `required` and `secret`.
 - **BOT-8 (M1)** Optional `settings`: `viewport`, `userAgent`, `locale`, `headers`, `timeout`, `navigationTimeout`, `delay`
-  between navigations, `block` (`urls`: patterns; `types`: `image`, `media`, `font`, `stylesheet`, `script`), `initScript`, `proxy`.
+  between navigations, `block` (`urls`: patterns; `types`: `image`, `media`, `font`, `stylesheet`, `script`), `initScript`, `proxy`, and from M5 `robots` (RUN-10).
 - **BOT-9 (M1)** Any step may have `note`, a comment that has no effect.
 
 ### Values
@@ -273,6 +273,55 @@ while it still loads, as when a login is asked for, is followed to the page that
 - **STP-8 (M1)** `select` waits for the option too. With `closest` it takes the most similar one, ignoring case. `click` with
   `js` works on hidden and covered elements. `back` without a page to go back to is an error.
 
+### Milestone 5
+
+| Step | Does | Keys |
+|---|---|---|
+| `download` | Save a file that the page links to, shows or offers | `at` or `url`, `click`, `name`, `max`, `to` |
+| `screenshot` | Save a picture of the window, the whole page or an element | `at` or `full`, `name`, `to` |
+| `pdf` | Save the page as a PDF | `paper`, `landscape`, `name`, `to` |
+| `upload` | Put files in a file field | `at`, `files` |
+| `session` | Load, save or clear a login | `action` |
+| `cookies` | Read, set, remove or clear cookies | one of `read`, `set`, `remove`, `clear`; `url`, `to` |
+| `hover` | Move the mouse over an element | `at` |
+| `forward` | History forward | |
+| `remove` | Take elements out of the page | `at`, `optional` |
+| `style` | Set CSS properties of elements | `at`, `set`, `optional` |
+| `while` | Repeat while a condition holds | `when`, `steps`, `max`, `first`, `into` |
+| `each_option` | Repeat for each option of a `<select>` | `at`, `steps`, `skip`, `max`, `into` |
+
+- **STP-11 (M5)** `download` saves one file in the run's files folder (RUN-8).
+  - With `at`, it saves what the element's `href` or `src` leads to; with `url`, that address. With `"click": true` it clicks the element instead,
+    and saves the file that the page then offers, for links that work only by JavaScript.
+  - The site gets the same cookies and referrer as when a person follows the link. SAF-3 applies. A status of 400 or more is an `http_error`.
+  - `timeout` counts until the file starts to arrive, and again whenever nothing arrives. `max` is the most megabytes, 100 by default; a
+    larger file is `too_large`, and nothing of it is kept. Nor is a part of a file that broke off, which is `download_failed`.
+- **STP-12 (M5)** `screenshot` writes a PNG: what the window shows, the whole page with `full`, or the element `at`. `pdf` prints the page on `paper` (`A4` by default,
+  or `A3`, `A5`, `letter`, `legal`) with its backgrounds. Neither is taken while a filled secret is on the page (SAF-1): that is an error,
+  `secret_visible`, since the bot asked for a file that it does not get.
+- **STP-13 (M5)** `upload` puts files in a file field, or in the one that opens when the element `at` is clicked. `files` is one or a list, and each is `${input.NAME}`, an input of
+  the type `file`, or `${row.NAME}` or `${var.NAME}` with a file that this run saved. Everything else is an error, so a bot cannot name a file on the
+  computer itself (SAF-7).
+- **STP-14 (M5)** `session` keeps a login from one run to the next, in the file that the person names with `--session file`. It holds the cookies, and the local storage of the sites that
+  the run opened. `"action": "load"` puts them in the browser, `save` replaces the file with what the browser has now, and `clear` empties the
+  browser and leaves the file. If there is no such file yet, `load` does nothing. The file is replaced at once, so runs in parallel can share it. So a bot loads, opens the page, signs in only `if` it has to, and saves.
+  Without `--session`, `load` and `save` do nothing, and the run says so.
+- **STP-15 (M5)** `cookies` works on the site of the current page, or that of `url`, which a bot needs to set a cookie before its first `goto`. `"read": name` gives the value to
+  `to`, or null; `"set": { name: value }` sets them until the run ends; `"remove": name` removes one, and `"clear": true` all of that site. It never touches
+  other sites.
+- **STP-16 (M5)** `hover` waits as `click` does, and leaves the mouse there, so that a menu stays open for the next step. `forward` without a page to go to is an
+  error, like `back`. `remove` and `style` change every match, not only the first, and only until the page is loaded again. They wait for one and fail
+  without it, unless `optional`. `style` wins over the style sheets of the page.
+- **STP-17 (M5)** `while` looks at `when` (STP-5) before each time, or with `"first": true` runs once before it looks. With `max`, it ends there like the other
+  loops. Without, it fails with `loop_limit` after 1,000 times, since a loop that long is more likely a mistake, and ending quietly would hide
+  that rows are missing.
+- **STP-18 (M5)** `each_option` chooses each option in turn and runs its steps. `${loop.option}` is the text of the option, and `${loop.value}` its value. Options that are
+  disabled or have an empty value, such as "Please choose", are left out. After choosing, it waits as `paginate` does after its click (STP-7), whether the page
+  opens another or changes in place. If the page was left, NAV-2 applies. The options are those at the start; one that is gone is `loop_changed`.
+- **STP-19 (M5)** `get` has two more ways to read. `text_nodes` gives a list of the texts that stand directly in the element, not those in elements inside it, for pages such as
+  `<b>Size</b> 40 <b>Colour</b> red`; empty ones are left out. `range` gives the text from the element `at` up to the one that the key `until` names, for pages in which a section has no
+  element of its own. The first is included and the last is not. Without a match for `until` after it, it is an error, or null if the field is `optional`.
+
 ### Returning to a list
 
 dexi restores the page after each iteration. Chrome cannot snapshot a live page, so rado does this instead:
@@ -293,7 +342,6 @@ dexi restores the page after each iteration. Chrome cannot snapshot a live page,
 
 | Milestone | Steps |
 |---|---|
-| M5 | `hover`, `while`, `each_option`, `forward`, `screenshot`, `pdf`, `download`, `remove`, `style`, `cookies`, `session` (save, load), `upload`; `get: "text_nodes"`, `get: "range"` |
 | Undecided | OCR, WARC, address lookup, CAPTCHA |
 
 Appendix A maps every dexi step to its rado equivalent.
@@ -316,9 +364,34 @@ Appendix A maps every dexi step to its rado equivalent.
 - **RUN-5 (M1)** Ctrl-C ends the run cleanly, closing any Chrome that rado started. A browser joined with `--connect` stays open.
   The bot gets a new tab in it, closed at the end with any others the run opened, and shares its logins. `viewport`, `userAgent`, `locale`, `headers` and
   `proxy` do not apply there, since they would change the person's own tabs; the run says so.
-- **RUN-6 (M5)** An inputs file with a list of objects runs the bot once per entry, `--parallel n` at a time, sharing one Chrome
-  with isolated contexts.
-- **RUN-7 (M5)** `each` can run its `visit` steps in parallel with `"parallel": n`. Rows keep list order.
+- **RUN-6 (M5)** An inputs file with a list of objects runs the bot once per entry, `--parallel n` at a time (1 by default, 16 at most), sharing one Chrome
+  with isolated contexts. In full:
+  - The file can also be CSV, whose first line names the inputs. An empty cell is an input that is not given. All entries are checked before the first runs.
+  - Each entry is a run of its own, with its own trace; its summary has the `entry`, from 0, and the `batch` that they share. `rado trace --list` shows both.
+  - Rows go to one output as they are emitted, so with `--parallel` those of several entries mix. `--max-rows` counts for all together.
+  - An entry that fails does not end the others. The summary counts them, and the exit code is then 1. Ctrl-C ends all.
+  - With `--profile` or `--connect` all entries share the logins, so there `--parallel` is an error.
+- **RUN-7 (M5)** `each` can run its `visit` steps in parallel with `"parallel": n`, 16 at most. Rows keep list order. In full:
+  - The steps of such a loop are those that only read or work in a tab of their own: `extract`, `set`, `visit` and `emit`, and `if` and `try` with those in them. Others
+    would act on the one list at the same time, and are a validation error. In `visit`, all are allowed.
+  - Every iteration starts with the variables as they were before the loop, and its changes to them are dropped.
+  - Rows, results, errors and the trace are the same as one by one, apart from times. If an iteration ends the run, the rows before it are output, and those after it are not.
+  - A debug session runs such a loop one by one.
+- **RUN-8 (M5)** Files that a bot saves go to the folder of `--files dir`, or else to `files` in the current directory, in a folder with the id of the run. They are the person's, so
+  `--keep` does not remove them. The end of the run says how many there are and where.
+  - `name` is the file's name, and can have `${...}`; otherwise it is the one that the site gives, or the step's id. What cannot be in a file name on any system becomes `_`, and a name
+    cannot lead to another folder. A second file with the same name gets a number: `photo-2.jpg`. No file is ever replaced.
+  - `to` puts the path into a field of the type `file` or a variable, relative to the folder of `--files`, with `/`. So rows and files can be moved together.
+  - Traces have the path and size as facts. Agents get the paths, not what is in the files.
+- **RUN-9 (M5)** `delay` (BOT-8) counts between all navigations and downloads of the command to one site, however many run in parallel. So going parallel does not make a bot less polite
+  than it was told to be.
+- **RUN-10 (M5)** The setting `robots` says what a site's `robots.txt` means to the bot: `warn` (default), `obey` or `ignore`. In full:
+  - It is read once per site and command, for `rado` or else for `*`, as RFC 9309 says. A site without one allows everything.
+  - Looked at are the addresses that the bot opens or downloads, and pages that a click opens, not what a page loads by itself.
+  - With `warn`, the run says once per site which address is disallowed first, and goes on. Reading the file holds nothing up. One that cannot be read is no warning.
+  - With `obey`, such a step fails with `robots_disallowed` before anything is asked of the site; for a page that a click opens, once it is known. A file that cannot be read, because of a status of 500 or more or no answer, disallows
+    everything, as the RFC says.
+  - `file:` addresses and this computer have none.
 
 ### Speed
 
@@ -386,7 +459,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 ### Errors
 
 - **ERR-1 (M1)** Errors have a stable `code`, step `id`, loop position, message, and facts. Codes: `not_found`, `not_actionable`,
-  `timeout`, `navigation_failed`, `http_error`, `invalid_value`, `loop_changed`, `all_failed`, `script_error`, `browser_lost`, `browser_error`, `bot_failed`, `output_failed` (rows cannot be written), and for exit code 2 `invalid_bot`, `invalid_arguments`.
+  `timeout`, `navigation_failed`, `http_error`, `invalid_value`, `loop_changed`, `all_failed`, `script_error`, `browser_lost`, `browser_error`, `bot_failed`, `output_failed` (rows cannot be written), from M5 `download_failed`, `too_large`, `secret_visible`, `loop_limit` and `robots_disallowed`, and for exit code 2 `invalid_bot`, `invalid_arguments`.
 - **ERR-2 (M2)** `not_found` says how far each selector got: for `div.list > a.item`, that `div.list` matched 1 and
   `> a.item` matched 0. Selectors come apart at combinators, at the extensions of SEL-2, at `>>`, at the steps of an XPath, and at
   commas, which make several of one. If a selector relative to an element matches elsewhere on the page, it says how many
@@ -552,6 +625,8 @@ Editor 2, from what the first person who used the editor said:
   - The menu opens with a right click, the ⋯ on the step, or the menu key, and says the keys for each action. It can also run the bot to that step, and set a breakpoint.
   - Several steps can be selected: with Ctrl and a click one more or less, with Shift and a click or the arrows all in between, and with Ctrl+A all. They are cut, copied, duplicated, moved, dragged, deleted and given breakpoints together, with one undo. The form is that of the last one, and says so.
   - Inputs, output and settings are tabs beside the form of the step (EDT-8), and no steps. The step stays selected meanwhile.
+- **EDT-18 (M5)** Picking also offers the steps of M5 where they fit: a picture or a link to a file offers to save it, a `<select>` to go through its options, a file field to upload, and anything to be
+  removed. The run bar says how many files were saved and shows them, and a session file can be chosen for the run.
 - **EDT-15 (M4b)** A form shows first what the step needs and what is set, and the rest folded away under "More". The run bar shows only what can be done now. Step types have icons and
   colours, which are never the only sign of something. There is a light and a dark look, and both have enough contrast (WCAG AA).
   - A few keys that people often want show too, though they are not set. "More" names what is in it, and opens by itself for a problem or for what is being typed.
@@ -575,6 +650,7 @@ Editor 2, from what the first person who used the editor said:
   its text. rado reads the page and looks for the secret itself, since asking the page would tell it.
   The trace says that one was left out (`noScreenshot`). The copy of the bot needs no masking, since it cannot hold a secret.
 - **SAF-2 (M1)** Bot JavaScript runs only in the page. Bots cannot run programs, or read or write files outside the run's folder.
+  From M5 they can also save new files in the files folder, and use files that the person names when starting the run (SAF-7).
 - **SAF-3 (M1)** `goto` and `visit` open only `http` and `https`, unless `--allow-file` is given.
 - **SAF-4 (M4)** The editor listens on the local machine only, and requires a per-session token. In full:
   - It listens on 127.0.0.1 at a free port. The token is random, and is in the address that is opened, after the `#`, which browsers send to nobody.
@@ -586,6 +662,12 @@ Editor 2, from what the first person who used the editor said:
 - **SAF-5 (M1)** Each run uses a fresh, temporary browser profile unless `--profile` or `--connect` is given.
 - **SAF-6 (M1)** Chrome runs with its sandbox on, since bots open arbitrary websites. `RADO_CHROMIUM_SANDBOX=0` turns it
   off for machines that cannot start it, such as some containers and CI. (agito has it off by default.)
+- **SAF-7 (M5)** A bot from a stranger can be run without reading it first for what it does to the computer. In full:
+  - It writes only new files, in the files folder (RUN-8), and never opens or runs them.
+  - It reads only files that the person gives as inputs of the type `file`. Such an input cannot have a `default` if `upload` uses it, since the bot would then choose the file.
+  - The session file (STP-14) is named only on the command line. It holds logins, so only its owner can read it, and it is never in a trace. `--session` together with `--connect` is an error,
+    since it would copy the logins of the person's own browser; with `--profile` too, which keeps them already.
+  - An agent (AGT-7) can give files and a session only from the server's folder, and the server never shows what is in a session.
 
 ## 10. Milestones
 
@@ -597,7 +679,7 @@ Editor 2, from what the first person who used the editor said:
 | **M4 Editor** | Editor, reading numbers in one step | A person builds the list/detail bot of M3 without writing JSON |
 | **M4b Editor 2** | The site in the editor, steps as a graph, a new look | A person builds a list/detail bot for a site they choose in one window, without help or the guide |
 | **M4c Documentation** | Section 13 | A person who has not used rado installs it and gets rows from a site they choose, with the documentation alone |
-| **M5 Breadth** | Remaining steps, parallel runs | Every "M5" row in appendix A works |
+| **M5 Breadth** | Remaining steps, files, logins, parallel runs, `robots.txt` | Every "M5" row in appendix A works, and a bot saves a file from each detail page of a list, signed in, for a list of inputs in parallel |
 | **M6 Pipes** | Section 11 | To be specified |
 
 `rado check bot.json` validates without running **(BOT-4)**.
@@ -622,6 +704,7 @@ Decided 2026-12-24:
 | Q3 | The site is shown in a real Chrome window beside the editor, not streamed into it. Logging in works normally (EDT-1). Changed for M4b: it is streamed into the editor (EDT-11), and the window stays as an option. Measured with a prototype: a change shows after 20 to 40 ms, and scrolling gives 52 to 60 pictures a second |
 | Q4 | The editor is plain HTML, CSS and JavaScript (EDT-10), served with `axum`. `cargo install rado` stays all there is to install |
 | Q9 | The documentation is a site made with mdBook on GitHub Pages (section 13), decided 2026-12-25. It is Markdown in this repository, has search, and is what people who write Rust know |
+| Q7 | rado warns by default when `robots.txt` disallows a page, and a setting makes it obey (RUN-10), decided 2026-12-25 |
 | Q8 | The editor saves at once, with undo (EDT-2), so an agent always sees the same bot as the person |
 
 Open:
@@ -629,7 +712,6 @@ Open:
 | | Question | Proposed answer |
 |---|---|---|
 | Q5 | Import dexi robots? | Not planned. A one-way converter is possible, since the steps map closely |
-| Q7 | Respect `robots.txt`? | Warn by default when a page is disallowed, with a setting to enforce it |
 
 ## 13. Documentation
 
@@ -647,6 +729,7 @@ This specification is for building rado. The documentation is for people who use
 - **DOC-4 (M4c)** Every bot in the documentation is valid, and those for the example pages give the rows that the text shows. Tests run them, and follow the guides to the editor button by button.
 - **DOC-5 (M4c)** The pictures of the editor are taken by a command, `cargo xtask pictures`, from the example pages, in both looks. So they are renewed when the editor changes, and show nothing private. Each has a text for people who cannot see it. The site shows the one that fits the reader's look.
 - **DOC-6 (M4c)** The readme stays short: what rado is ("A web scraping tool for humans and AI agents", which the site, crates.io, GitHub and `rado --help` say too), one picture, how to install it, and where the documentation is.
+- **DOC-7 (M5)** Two more guides: saving files, and running a bot for many inputs and pages at once. "Common problems" tells how to keep a login with `session`, and what a warning about `robots.txt` means.
 
 ## Appendix A. dexi steps in rado
 
