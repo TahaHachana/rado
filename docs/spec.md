@@ -199,7 +199,8 @@ error still names the innermost step. Each attempt starts with the row and varia
 uncovered. There is no general "wait until the page is idle": `goto` is done when the document is parsed, and fails with
 `http_error` on a status of 400 or more. An `each` that finds no elements in time fails with `not_found`.
 When an action such as `click` or `press` makes the page open another, the step waits for it in the same way, with
-`navigationTimeout`. A page that only navigates later, after a request of its own, needs a `wait`.
+`navigationTimeout`. A page that only navigates later, after a request of its own, needs a `wait`. One that a script leaves
+while it still loads, as when a login is asked for, is followed to the page that it goes to.
 
 ### Milestone 1
 

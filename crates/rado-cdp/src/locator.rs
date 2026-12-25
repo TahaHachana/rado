@@ -647,9 +647,7 @@ impl Locator {
             if let Some(covering) = point.covering {
                 return Ok(Err((
                     "receivesEvents",
-                    Some(format!(
-                        "element was found but is covered at its center point by <{covering}> which intercepts pointer events"
-                    )),
+                    Some(format!("element was found but is covered by <{covering}>")),
                 )));
             }
         }

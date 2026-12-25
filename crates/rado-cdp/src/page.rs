@@ -274,7 +274,6 @@ struct NetworkHandlers {
 pub(crate) enum PageEvent {
     Lifecycle {
         frame_id: String,
-        loader_id: String,
         name: String,
     },
     /// A frame committed a document (`loader_id`), or moved within one (`None`).
@@ -1077,7 +1076,8 @@ impl Page {
             }
         };
         let remaining = deadline.saturating_duration_since(Instant::now());
-        self.wait_for_lifecycle(events, &loader_id, name, url, remaining)
+        let loader_id = self
+            .wait_for_lifecycle(events, &main, &loader_id, name, url, remaining)
             .await?;
         Ok(self.inner.state.lock().unwrap().take_response(&loader_id))
     }
@@ -1098,26 +1098,40 @@ impl Page {
         }
     }
 
-    /// Waits until the document `loader_id` has fired lifecycle event `name`.
+    /// Waits until the document `loader_id` of a frame has fired lifecycle event `name`. One that
+    /// goes on to another page while it loads never does, so then that page is waited for. Returns
+    /// the document that got there.
     pub(crate) async fn wait_for_lifecycle(
         &self,
         events: &mut broadcast::Receiver<PageEvent>,
+        frame_id: &str,
         loader_id: &str,
         name: &str,
         url: &str,
         timeout: Duration,
-    ) -> Result<()> {
-        if self.inner.state.lock().unwrap().reached(loader_id, name) {
-            return Ok(());
-        }
+    ) -> Result<String> {
+        let mut loader_id = loader_id.to_owned();
         let deadline = Instant::now() + timeout;
         loop {
+            {
+                let state = self.inner.state.lock().unwrap();
+                if state.reached(&loader_id, name) {
+                    return Ok(loader_id);
+                }
+                let now = state
+                    .frames
+                    .get(frame_id)
+                    .and_then(|f| f.loader_id.as_ref());
+                // Until it has come, the frame still has the one before it.
+                if let Some(now) = now
+                    && *now != loader_id
+                    && state.reached(&loader_id, "init")
+                {
+                    loader_id.clone_from(now);
+                    continue;
+                }
+            }
             match self.next_event(events, deadline).await {
-                Some(PageEvent::Lifecycle {
-                    loader_id: l,
-                    name: n,
-                    ..
-                }) if n == name && l == loader_id => return Ok(()),
                 Some(PageEvent::Closed) => return Err(self.closed_error()),
                 Some(_) => {}
                 None => return Err(navigation_timeout(url, timeout)),
@@ -2135,7 +2149,6 @@ async fn event_pump(
                 }
                 let _ = inner.events.send(PageEvent::Lifecycle {
                     frame_id: e.frame_id,
-                    loader_id: e.loader_id,
                     name: e.name,
                 });
             }

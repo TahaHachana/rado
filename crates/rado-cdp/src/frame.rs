@@ -431,11 +431,12 @@ impl Frame {
         let response = match result.loader_id {
             // Same-document navigation: nothing more will load.
             None => None,
-            Some(loader_id) => {
+            Some(mut loader_id) => {
                 if let Some(name) = options.wait_until.lifecycle_name() {
                     let left = timeout.saturating_sub(started.elapsed());
-                    self.page
-                        .wait_for_lifecycle(&mut events, &loader_id, name, &url, left)
+                    loader_id = self
+                        .page
+                        .wait_for_lifecycle(&mut events, &self.id, &loader_id, name, &url, left)
                         .await
                         .map_err(|e| match e.kind() {
                             ErrorKind::NavigationTimeout { .. } => {
@@ -488,9 +489,9 @@ impl Frame {
             }
             let poll = (Instant::now() + Duration::from_millis(100)).min(deadline);
             match self.page.next_event(&mut events, poll).await {
-                Some(PageEvent::Lifecycle {
-                    frame_id, name: n, ..
-                }) if frame_id == self.id && n == name => {
+                Some(PageEvent::Lifecycle { frame_id, name: n })
+                    if frame_id == self.id && n == name =>
+                {
                     return Ok(());
                 }
                 Some(PageEvent::Closed) => return Err(self.page.closed_error()),

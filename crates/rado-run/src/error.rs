@@ -181,6 +181,22 @@ impl From<rado_cdp::Error> for Error {
             ErrorKind::Evaluation { .. } => Code::ScriptError,
             _ => Code::BrowserError,
         };
+        if let ErrorKind::ActionTimeout {
+            selector,
+            element_state: Some(state),
+            ..
+        } = error.kind()
+        {
+            // The driver also names the frame, by an id that tells nobody anything.
+            let selector = match selector.split_once("] >> ") {
+                Some((frame, rest)) if frame.starts_with("frame[") => rest,
+                _ => selector,
+            };
+            let state = state.replace("element was found but is ", "it is ");
+            let state = state.replace("element was ", "it was ");
+            let message = format!("{selector} was not ready in time: {state}");
+            return Self::new(code, message);
+        }
         Self::new(code, error.to_string())
     }
 }

@@ -169,7 +169,8 @@ async fn stp_2_an_element_that_never_gets_ready_is_an_error() {
     let (covered, missing) =
         tokio::join!(error(covered, vec![click.clone()]), error("", vec![click]));
     assert_eq!(covered.code, Code::NotActionable, "{covered:?}");
-    assert!(covered.message.contains("covered"), "{covered:?}");
+    let message = "button was not ready in time: it is covered by <div>";
+    assert_eq!(covered.message, message);
     assert_eq!(covered.facts["selector"], json!(["button"]));
     assert_eq!(missing.code, Code::NotFound, "{missing:?}");
 }

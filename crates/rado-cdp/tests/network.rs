@@ -390,3 +390,27 @@ async fn a_failed_navigation_is_over_when_goto_returns() -> rado_cdp::Result<()>
     }
     Ok(())
 }
+
+/// Such as a page for members that sends others to the login. Its own document never gets ready.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_that_goes_on_by_script_while_it_loads_is_followed() -> rado_cdp::Result<()> {
+    let page = common::page().await?;
+    let going = |to: &str| format!("<p>going</p><script>location.replace('{to}')</script>");
+    let (one, two, back) = (going("/two"), going("/login"), going("/one"));
+    let base = serve(&[
+        ("/one", 200, &one),
+        ("/two", 200, &two),
+        ("/login", 200, "<p>login</p>"),
+        ("/back", 200, &back),
+    ])
+    .await;
+    for path in ["/one", "/back"] {
+        let started = std::time::Instant::now();
+        let response = page.goto(&format!("{base}{path}")).await?.unwrap();
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(page.url(), format!("{base}/login"));
+        assert_eq!(response.url(), page.url());
+        expect(&page.locator("p")).to_have_text("login").await?;
+    }
+    Ok(())
+}
