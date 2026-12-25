@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "xtask"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.88"
 repository = "https://github.com/TahaHachana/rado"
@@ -19,11 +19,11 @@ futures = "0.3"
 getrandom = "0.4"
 indexmap = "2"
 jiff = { version = "1", default-features = false, features = ["std"] }
-rado-bot = { version = "0.4.0", path = "crates/rado-bot" }
-rado-cdp = { version = "0.4.0", path = "crates/rado-cdp" }
-rado-editor = { version = "0.4.0", path = "crates/rado-editor" }
-rado-mcp = { version = "0.4.0", path = "crates/rado-mcp" }
-rado-run = { version = "0.4.0", path = "crates/rado-run" }
+rado-bot = { version = "0.5.0", path = "crates/rado-bot" }
+rado-cdp = { version = "0.5.0", path = "crates/rado-cdp" }
+rado-editor = { version = "0.5.0", path = "crates/rado-editor" }
+rado-mcp = { version = "0.5.0", path = "crates/rado-mcp" }
+rado-run = { version = "0.5.0", path = "crates/rado-run" }
 regex = "1"
 rmcp = { version = "3", default-features = false, features = ["base64", "server", "transport-io"] }
 serde = { version = "1", features = ["derive"] }
