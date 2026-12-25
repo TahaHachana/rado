@@ -14,7 +14,7 @@ export class ListDrag {
       const item = event.target.closest("[role=treeitem]");
       const row = this.rows[[...list.children].indexOf(item)];
       // A finger scrolls.
-      if (!isOn() || event.button !== 0 || event.pointerType === "touch" || !row?.step || event.target.closest(".fold, .break")) return;
+      if (!isOn() || event.button !== 0 || event.pointerType === "touch" || !row?.step || event.target.closest(".fold, .break, .menu")) return;
       this.drag = { item, row, x: event.clientX, y: event.clientY };
     });
     list.addEventListener("pointermove", (event) => {
@@ -64,7 +64,6 @@ export class ListDrag {
     let at = boxes.findIndex((box) => clientY < box.bottom);
     if (at < 0) at = items.length - 1;
     let row = this.rows[at];
-    if (row.section) return undefined;
     const { top, bottom, height, left } = boxes[at];
     const isIn = (inner, outer) => inner !== undefined && (inner.holder === outer || isIn(inner.holder, outer));
     let place;

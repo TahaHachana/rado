@@ -105,7 +105,6 @@ async fn edt_3_every_key_of_every_step_type_has_a_control() {
         _ => false,
     };
     for def in Action::defs() {
-        open.select("Settings").await;
         open.tab
             .evaluate::<Value>("document.querySelector('#tree [aria-selected=true]').focus()")
             .await
@@ -407,14 +406,14 @@ async fn val_4_an_early_emit_is_warned_of_until_it_is_moved() {
         .await
         .unwrap();
     open.has("#tree [aria-selected=true] .id", "out").await;
-    open.tab.locator("[data-act=down]").click().await.unwrap();
+    open.act("down").await;
     expect(&open.tab.locator("#problems li"))
         .to_have_count(0)
         .await
         .unwrap();
     // It is valid either way.
     assert_eq!(open.saved().await["steps"][0]["steps"][1]["id"], "out");
-    open.tab.locator("[data-act=up]").click().await.unwrap();
+    open.act("up").await;
     open.has("#problems .warning", warning).await;
     open.has("#saved", "Saved").await;
     open.stop.notify_one();
@@ -531,9 +530,12 @@ async fn edt_3_steps_are_cut_copied_and_pasted() {
         IDLE,
     )
     .await;
-    let click = async |name: &str| {
-        let button = open.tab.locator(&format!("[data-act={name}]"));
-        button.click().await.unwrap();
+    let click = async |name: &str| match name {
+        "undo" => {
+            let undo = open.tab.locator("[data-act=undo]");
+            undo.click().await.unwrap();
+        }
+        _ => open.act(name).await,
     };
     let now = async || shape(&open.saved().await["steps"]);
     // Nothing was copied yet.

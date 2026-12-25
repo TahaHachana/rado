@@ -58,13 +58,26 @@ code, .code { font-family: ui-monospace, monospace; font-size: 13px; }
 #bot { flex: 1; min-height: 0; display: grid; position: relative; --left: 40%; --left-live: 60%; --steps: 60%; --steps-live: 40%; grid-template-columns: var(--left) minmax(0, 1fr); }
 #bot > section { overflow: auto; padding: 8px 16px 32px; background: var(--back); }
 #bot > section + section { border-left: 1px solid var(--line); }
+/* What is scrolled to is not under what stays at the top. */
+#bot > #steps { scroll-padding-top: 48px; }
+#bot > #step { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+#of-step { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px 32px; }
 @media (max-width: 700px) {
   body { height: auto; }
   #bot { grid-template-columns: minmax(0, 1fr); }
   #bot > section + section { border-left: 0; border-top: 1px solid var(--line); }
 }
-#toolbar { position: sticky; top: -8px; display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 0; background: var(--back); z-index: 1; }
-#toolbar > span:empty { flex: 1; }
+/* Over the steps: what plays them at the left, and at the right what is for all of them. */
+#bar { position: sticky; top: -8px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin: -8px -16px 8px; padding: 6px 16px; border-bottom: 1px solid var(--line); background: var(--back); z-index: 1; }
+#toolbar, #zoom { display: flex; align-items: center; gap: 2px; }
+#zoom { margin: 0 6px; padding: 0 6px; border: 1px solid var(--line); border-width: 0 1px; }
+.tool { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; background: none; }
+.tool svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#step-menu { position: fixed; margin: 0; padding: 4px; min-width: 240px; border: 1px solid var(--line); border-radius: 8px; color: inherit; background: var(--back); box-shadow: 0 4px 16px rgb(0 0 0 / 30%); }
+#step-menu button { display: flex; justify-content: space-between; gap: 24px; width: 100%; padding: 4px 10px; background: none; text-align: left; }
+#step-menu button:is(:hover, :focus):not(:disabled) { background: var(--chosen); outline: none; }
+#step-menu kbd { color: var(--quiet); font: inherit; font-size: 12px; }
+#step-menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 
 [role=treeitem] {
   display: flex;
@@ -80,11 +93,10 @@ code, .code { font-family: ui-monospace, monospace; font-size: 13px; }
 [role=treeitem].none .id, .summary, .word { color: var(--quiet); }
 [role=treeitem] code { font-weight: 600; }
 [role=treeitem] code:empty, .word:empty { display: none; }
-#steps:not(.graph) .section + [role=treeitem]:not(.section) { margin-top: 8px; }
 #tree { margin: 0 -8px; }
 #steps:not(.graph) :is(#graph-lines, #zoom) { display: none; }
 #bot > #steps.graph { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-.graph > #toolbar { padding: 8px 16px; }
+.graph > #bar { margin: 0; }
 .graph > #graph { flex: 1; background: var(--ground); min-height: 200px; overflow: auto; touch-action: pan-x pan-y; }
 #graph-plane { position: relative; }
 #drop-line { position: absolute; right: 0; height: 3px; border-radius: 2px; background: var(--main); pointer-events: none; }
@@ -101,23 +113,28 @@ code, .code { font-family: ui-monospace, monospace; font-size: 13px; }
 #graph-lines { position: absolute; width: 100%; height: 100%; }
 #graph-lines path { fill: none; stroke: var(--quiet); stroke-width: 1.5; }
 #graph-lines rect { rx: 10px; fill: light-dark(rgb(40 70 110 / 5%), rgb(160 190 230 / 7%)); stroke: var(--line); }
-.graph [role=treeitem] { position: absolute; display: grid; grid-template-columns: 10px 26px auto minmax(0, 1fr) 14px; align-content: center; gap: 0 6px; padding: 0 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--back); margin: 0; }
+.graph [role=treeitem] { position: absolute; display: grid; grid-template-columns: 10px 26px auto minmax(0, 1fr) 16px 14px; align-content: center; gap: 0 6px; padding: 0 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--back); margin: 0; }
 .graph [role=treeitem][aria-selected=true] { background: var(--chosen); border-color: var(--main); }
 .graph [role=treeitem].wrong { border-color: var(--bad); }
 .graph [role=treeitem].none { border-style: dashed; }
-.graph .fold { grid-area: 1 / 5; }
+.graph .fold { grid-area: 1 / 6; }
+.graph .menu { grid-area: 1 / 5; }
 .graph .break { grid-area: 1 / 1; }
 .graph [role=treeitem] .icon { grid-area: 1 / 2 / 3 / 3; align-self: center; width: 26px; height: 26px; }
 .graph [role=treeitem] code { grid-area: 2 / 3; font-size: 12px; font-weight: 400; line-height: 1.3; color: var(--quiet); }
 .graph .id { grid-area: 1 / 3 / 2 / 5; font-weight: 600; }
-.graph .summary { grid-area: 2 / 4 / 3 / 6; font-size: 12px; line-height: 1.3; }
-.graph :is(.section, .none) .id { grid-area: 1 / 2 / 2 / 6; font-weight: 400; }
-.graph :is(.section, .none) .icon { display: none; }
+.graph .summary { grid-area: 2 / 4 / 3 / 7; font-size: 12px; line-height: 1.3; }
+.graph .none .id { grid-area: 1 / 2 / 2 / 5; font-weight: 400; }
+.graph .none .icon { display: none; }
 .graph :is(.id, .summary) { overflow: hidden; text-overflow: ellipsis; }
-.graph :is(.section, .none) .summary { display: none; }
+.graph .none .summary { display: none; }
 .graph .word { position: absolute; left: 4px; height: 16px; font-size: 12px; line-height: 16px; }
 .fold { width: 12px; flex: none; color: var(--quiet); }
 .word { font-style: italic; }
+.menu { flex: none; width: 16px; text-align: center; border-radius: 4px; cursor: pointer; opacity: 0; }
+.menu::before { content: "⋯"; }
+.menu:hover { background: var(--softer); }
+[role=treeitem]:is(:hover, [aria-selected=true]) > .menu { opacity: 1; }
 .summary { overflow: hidden; text-overflow: ellipsis; }
 
 #json-switch { float: right; }
@@ -181,15 +198,17 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 .bad { color: var(--bad); }
 #bot { grid-template-rows: var(--steps) minmax(0, 1fr); }
 #bot > #run { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; padding: 0 16px 8px; overflow: hidden; }
-#run-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 0; }
+#run-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 #starts:not([popover]) { display: contents; }
 #starts[popover]:popover-open { display: grid; gap: 4px; margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; color: inherit; background: var(--back); box-shadow: 0 4px 16px rgb(0 0 0 / 25%); }
 #starts[popover] button { text-align: left; }
 #pick { margin-left: 8px; }
-#run-state { margin: 0; flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
-#views { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
-#views button { border: 0; background: none; border-bottom: 3px solid transparent; }
-#views button[aria-selected=true] { border-color: currentColor; font-weight: 600; }
+#run-state { margin: 0; padding: 8px 0 4px; overflow-wrap: anywhere; }
+[role=tablist] { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
+[role=tab] { border: 0; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; background: none; }
+[role=tab][aria-selected=true] { border-color: var(--main); font-weight: 600; }
+[role=tab].wrong { color: var(--bad); }
+#forms { padding: 4px 16px 0; }
 [data-panel] { flex: 1; min-height: 0; overflow: auto; padding: 8px 0; }
 [data-panel=rows] { display: flex; flex-direction: column; overflow: hidden; }
 [data-panel=here] { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 16px; }

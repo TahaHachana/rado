@@ -14,10 +14,10 @@ The editor opens in your browser. Give the bot a name and the first page, `http:
 type. F6 takes the keyboard back to the steps. If something does not work there, such as a login with
 a passkey, choose **Window** above the site: it moves to a Chrome window of its own, and **Show the site here** brings it back. Logins stay.
 
-Every change is saved at once, and Ctrl+Z takes it back. Steps are moved by dragging them, and **Cut**, **Copy** and **Paste** work between the editors of two bots too. The form of a step shows what it needs and what is set; the rest is under **More**. The
-buttons above the rows are those that can be used now. The button at the top right changes between a light and a dark look.
+Every change is saved at once, and Ctrl+Z takes it back. Steps are moved by dragging them. Everything else that can be done to a step is in its menu: click it with the right button, or choose the **⋯** on it. Steps that are copied with Ctrl+C can be pasted in the editor of another bot with Ctrl+V. The form of a step shows what it needs and what is set; the rest is under **More**. Beside **Step** are the **Inputs**, **Output** and **Settings** of the bot. The
+buttons above the steps run them, and are those that can be used now. The button at the top right changes between a light and a dark look.
 
-**Graph**, above the steps, shows them as a graph instead of a list. The wheel scrolls it, and with Ctrl it zooms. A **+** on a line adds a step there, and a step is moved by dragging it to one. The editor opens with the view that you used last. Drag the borders between the parts to give the steps more room.
+The last button above the steps shows them as a graph instead of a list. The wheel scrolls it, and with Ctrl it zooms. A **+** on a line adds a step there, and a step is moved by dragging it to one. The editor opens with the view that you used last. Drag the borders between the parts to give the steps more room.
 
 The steps show the run: **✓ 4** ran four times, **↻ 3** went round three times, **! 1** had an error that the run went on after, **✗** failed, and **▶** or **Ⅱ** is where the run is. Point at a sign for the words, such as why a step failed. Open an earlier run under **Runs** to see that one on the steps.
 
@@ -52,7 +52,7 @@ is still there to look at.
 
 `rado run shop.json` now gives the same rows without the editor.
 
-If the editor says that a row is output before something is put in it, move `emit` with **↓**, or **→** in the graph, until it is the last step of the loop.
+If the editor says that a row is output before something is put in it, drag `emit` until it is the last step of the loop.
 
 ## When it fails later
 

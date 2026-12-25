@@ -66,8 +66,8 @@ function signs({ ran = 0, rounds = 0, failed = 0, absorbed = 0, error } = {}, wa
 }
 
 export class Tree {
-  /** `keys` are functions by key combination; `select` is called with the key of a row. */
-  constructor(element, { keys, select, toggle, graph, drag }) {
+  /** `keys` are functions by key combination; `select` is called with the key of a row, and `menu` with a place for it. */
+  constructor(element, { keys, select, toggle, menu, graph, drag }) {
     this.element = element;
     this.rows = [];
     this.closed = new Set();
@@ -83,6 +83,19 @@ export class Tree {
       if (target.closest(".fold")) this.fold(this.shown[at]);
       else if (target.closest(".break") && this.shown[at].step) toggle(this.shown[at].step.id);
       else select(this.shown[at].key);
+      const dots = target.closest(".menu")?.getBoundingClientRect();
+      if (dots) menu(dots.left, dots.bottom + 4);
+    });
+    // Also what the menu key and Shift+F10 do.
+    element.addEventListener("contextmenu", (event) => {
+      const item = event.target.closest("[role=treeitem]");
+      const at = this.items().indexOf(item);
+      if (at < 0) return;
+      event.preventDefault();
+      select(this.shown[at].key);
+      const { left, bottom } = item.getBoundingClientRect();
+      if (event.button === 2) menu(event.clientX, event.clientY);
+      else menu(left, bottom + 4);
     });
     element.addEventListener("keydown", (event) => {
       const at = this.shown.findIndex((row) => row.key === this.selected);
@@ -176,6 +189,7 @@ export class Tree {
         make("span", { class: "id" }),
         " ",
         make("span", { class: "summary" }),
+        make("span", { class: "menu", "aria-hidden": "true", title: "What can be done to it (right click)" }),
         make("span", { class: "did", role: "img" }),
       ));
     }
@@ -190,14 +204,14 @@ export class Tree {
       else stop.removeAttribute("aria-label");
       set(fold, row.holds ? (isOpen ? "▾" : "▸") : "");
       set(word, row.word);
-      set(type, row.section ? "" : (row.step?.do ?? ""));
+      set(type, row.step?.do ?? "");
       if (item.dataset.type !== (row.step?.do ?? "")) {
         item.dataset.type = row.step?.do ?? "";
         drawn.replaceWith(row.step ? icon(row.step.do) : make("span", { class: "icon" }));
       }
-      set(id, row.section ?? row.step?.id ?? "No steps");
+      set(id, row.step?.id ?? "No steps");
       set(about, row.step ? summary(row.step) : "");
-      item.className = [row.section && "section", !row.step && !row.section && "none", wrong.has(row.key) && "wrong"].filter(Boolean).join(" ");
+      item.className = [!row.step && "none", wrong.has(row.key) && "wrong"].filter(Boolean).join(" ");
       item.style.setProperty("--depth", row.depth);
       item.setAttribute("aria-level", row.depth + 1);
       if (row.holds) item.setAttribute("aria-expanded", isOpen);

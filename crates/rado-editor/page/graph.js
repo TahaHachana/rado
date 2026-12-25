@@ -5,7 +5,7 @@ import { make } from "./make.js";
 
 const $ = (id) => document.getElementById(id);
 
-/** The size of a step, and of what is less than one: a section, or the place of the first step. */
+/** The size of a step, and of the place of the first one. */
 const [WIDTH, HEIGHT, LOW] = [212, 46, 28];
 /** Between steps, between branches, around steps in a box, and for the word above a branch. */
 const [GAP, APART, INSIDE, WORD] = [28, 12, 12, 18];
@@ -15,8 +15,6 @@ const AROUND = 16;
 const [END, NEAR] = [24, 12];
 /** How near a step must be dragged to a place, and how far to be dragged at all. */
 const [REACH, FAR] = [130, 5];
-/** How wide a section is, and between two of them. */
-const [NARROW, BETWEEN] = [90, 8];
 const [LEAST, MOST] = [0.2, 2];
 
 const heightOf = (row) => (row.step ? HEIGHT : LOW);
@@ -25,7 +23,6 @@ const heightOf = (row) => (row.step ? HEIGHT : LOW);
 function listsIn(rows) {
   const held = new Map();
   for (const row of rows) {
-    if (row.section) continue;
     if (!held.has(row.holder?.key)) held.set(row.holder?.key, new Map());
     const lists = held.get(row.holder?.key);
     const name = row.keys.join("\n");
@@ -101,15 +98,11 @@ export function lay(rows) {
     } };
   };
 
-  // The sections are before the first step, one below the other.
-  const sections = rows.filter((row) => row.section);
-  const pile = sections.length * LOW + Math.max(0, sections.length - 1) * BETWEEN;
   const [all] = listsOf(undefined).map(layList);
-  const middle = AROUND + Math.max(all?.up ?? 0, pile / 2);
-  sections.forEach((row, i) => places.set(row.key, { x: AROUND, y: middle - pile / 2 + i * (LOW + BETWEEN), width: NARROW, height: LOW }));
-  const start = AROUND + (sections.length ? NARROW + GAP : 0);
-  all?.put(start, middle);
-  return { places, boxes, lines, words, slots, width: start + (all?.width ?? 0) + END + AROUND, height: middle + Math.max(all?.down ?? 0, pile / 2) + AROUND };
+  // The place before the first step is left of it.
+  const start = AROUND + NEAR;
+  all.put(start, AROUND + all.up);
+  return { places, boxes, lines, words, slots, width: start + all.width + END + AROUND, height: all.up + all.down + 2 * AROUND };
 }
 
 export class Graph {
@@ -166,7 +159,7 @@ export class Graph {
     view.addEventListener("pointerdown", (event) => {
       const item = event.target.closest("[role=treeitem]");
       const row = this.rows?.[[...$("tree").children].indexOf(item)];
-      if (!this.isOn || event.button !== 0 || !row?.step || event.target.closest(".fold, .break")) return;
+      if (!this.isOn || event.button !== 0 || !row?.step || event.target.closest(".fold, .break, .menu")) return;
       this.drag = { item, row, from: at(event), pointer: event.pointerId };
     });
     view.addEventListener("pointermove", (event) => {
@@ -256,8 +249,9 @@ export class Graph {
       ? { up: ["←", "Move back"], down: ["→", "Move on"], in: ["↓", "Move into the step before"], out: ["↑", "Move out"] }
       : { up: ["↑", "Move up"], down: ["↓", "Move down"], in: ["→", "Move into the step before"], out: ["←", "Move out"] };
     for (const [act, [arrow, does]] of Object.entries(moves)) {
-      const button = document.querySelector(`#toolbar [data-act=${act}]`);
-      Object.assign(button, { textContent: arrow, title: `${does} (Alt+${arrow})`, ariaLabel: does });
+      const [name, keys] = document.querySelector(`#step-menu [data-act=${act}]`).children;
+      name.textContent = does;
+      keys.textContent = `Alt+${arrow}`;
     }
     this.shown = undefined;
   }

@@ -29,9 +29,6 @@ async fn edt_1_the_editor_shows_the_bot() {
     open.has("#name", evil).await;
     open.has("#window", "Chrome is open").await;
     let rows = [
-        "Inputs",
-        "Output",
-        "Settings",
         "goto open https://example.com",
         "▾each items li",
         "▾if check b exists",

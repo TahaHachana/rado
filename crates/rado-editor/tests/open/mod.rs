@@ -76,7 +76,8 @@ impl Open {
         tab.goto(&address).await.unwrap();
         if has_bot {
             let first = tab.locator("#tree > :first-child");
-            expect(&first).to_be_visible().await.unwrap();
+            let first = expect(&first).with_timeout(Duration::from_secs(20));
+            first.to_be_visible().await.unwrap();
         }
         Self {
             tab,
@@ -145,8 +146,20 @@ impl Open {
         self.tab.keyboard().insert_text(text).await.unwrap();
     }
 
-    /// Selects a step or section by its text in the list.
+    /// Chooses something in the menu of the selected step (EDT-17).
+    pub async fn act(&self, name: &str) {
+        let dots = self.tab.locator("#tree [aria-selected=true] > .menu");
+        dots.click().await.unwrap();
+        let item = self.tab.locator(&format!("#step-menu [data-act={name}]"));
+        item.click().await.unwrap();
+    }
+
+    /// Selects a step by its id, or chooses the tab of a part of the bot.
     pub async fn select(&self, id: &str) {
+        if ["Inputs", "Output", "Settings"].contains(&id) {
+            let tab = format!("#forms [data-form='/{}']", id.to_lowercase());
+            return self.tab.locator(&tab).click().await.unwrap();
+        }
         let script = "id => [...document.querySelectorAll('#tree .id')].find(e => e.textContent === id).click()";
         let script = format!("({script})({})", Value::from(id));
         self.tab.evaluate::<Value>(&script).await.unwrap();

@@ -2,6 +2,7 @@
 // for.
 
 import { button, make } from "./make.js";
+import { chooseTab, walkTabs } from "./tabs.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -39,14 +40,7 @@ export class Run {
       else if (command) this.go(command);
     });
     $("views").addEventListener("click", ({ target }) => target.dataset.view && this.view(target.dataset.view));
-    $("views").addEventListener("keydown", ({ key }) => {
-      const tabs = [...$("views").children].filter((tab) => tab.checkVisibility());
-      const step = { ArrowRight: 1, ArrowLeft: -1 }[key];
-      if (!step) return;
-      const next = tabs.at((tabs.indexOf(document.activeElement) + step) % tabs.length);
-      this.view(next.dataset.view);
-      next.focus();
-    });
+    walkTabs($("views"), (tab) => this.view(tab.dataset.view));
     document.addEventListener("keydown", (event) => {
       const name = `${event.shiftKey ? "Shift+" : ""}${event.key}`;
       const paused = this.now.state === "paused";
@@ -111,13 +105,19 @@ export class Run {
   }
 
   view(name) {
-    for (const tab of $("views").children) {
-      const isChosen = tab.dataset.view === name;
-      tab.setAttribute("aria-selected", isChosen);
-      tab.tabIndex = isChosen ? 0 : -1;
-    }
+    chooseTab($("views"), (tab) => tab.dataset.view === name);
     for (const panel of document.querySelectorAll("[data-panel]")) panel.hidden = panel.dataset.panel !== name;
     if (name === "past" && this.past) this.past.list();
+  }
+
+  /** Runs until the selected step is next, by starting the bot unless it is paused. */
+  toSelected() {
+    if (this.canRunTo()) (this.now.state === "paused" ? this.go("to") : this.start("to"));
+  }
+
+  canRunTo() {
+    const { state, place } = this.now;
+    return state === "paused" ? place.reason !== "end" : state !== "starting" && state !== "running";
   }
 
   // Asking.
@@ -506,6 +506,6 @@ export class Run {
       if (typed) again.value = typed;
       again.focus();
     }
-    if (!values?.length) $("values").append(make("p", {}, "The bot has no inputs. They are added in the list of steps, under Inputs."));
+    if (!values?.length) $("values").append(make("p", {}, "The bot has no inputs. They are added under Inputs, beside Step."));
   }
 }

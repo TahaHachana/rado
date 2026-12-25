@@ -6,12 +6,14 @@ import { ListDrag } from "./list-drag.js";
 import { make } from "./make.js";
 import { merge, same } from "./merge.js";
 import { icon, kindOf, kinds } from "./icons.js";
+import { Menu } from "./menu.js";
 import * as model from "./model.js";
 import { Past } from "./past.js";
 import { showPicked } from "./pick.js";
 import { Run } from "./run.js";
 import "./split.js";
 import { Site } from "./site.js";
+import { chooseTab, walkTabs } from "./tabs.js";
 import { Graph } from "./graph.js";
 import { Tree } from "./tree.js";
 
@@ -22,7 +24,10 @@ let draft = null;
 /** The bot as rado has it, which the draft was made from. */
 let base = null;
 let version = 0;
+/** The key of the selected step. */
 let selected = null;
+/** Which form shows: that of the selected step, or the key of a part of the bot. */
+let part = "step";
 let problems = [];
 /** What the bot does for nothing, though it is valid. */
 let warnings = [];
@@ -118,7 +123,7 @@ const told = {
       [draft, base, applied] = [bot, model.clone(bot), JSON.stringify(bot)];
       return show();
     }
-    const row = selectedRow();
+    const row = shownRow();
     const typing = document.activeElement;
     const isTyping = typing?.applied !== undefined && typing.value !== typing.applied;
     if (isTyping && row && isTouched(row, bot)) typing.dispatchEvent(new Event("change"));
@@ -216,7 +221,7 @@ function goBack(from, to, isUndo) {
   to.push(change);
   draft = merged;
   applied = JSON.stringify(draft);
-  if (isUndo) selected = change.selected;
+  if (isUndo) ({ selected, part } = change);
   show();
   save();
 }
@@ -321,6 +326,7 @@ function placeOf() {
 async function addPicked({ step, output, trial = step, isEntered }, isRun) {
   const { place } = run.now;
   const { row, isAfter } = placeOf();
+  part = "step";
   const before = row.step && model.stepBefore(draft, row, isAfter);
   if (output) Object.assign((draft.output ??= {}), output);
   if (step.do === "extract" && before && extracts.has(before.id) && before.do === "extract") {
@@ -366,13 +372,26 @@ const sections = [
   { section: "Settings", key: "/settings", path: "settings", keys: ["name", "settings"] },
 ].map((row) => ({ depth: 0, word: "", ...row }));
 
-const rows = () => [...sections, ...model.rows(draft)];
+const rows = () => model.rows(draft);
 const selectedRow = () => rows().find((row) => row.key === selected);
+/** What the form is of. */
+const shownRow = () => sections.find((row) => row.key === part) ?? selectedRow();
+
+$("forms").addEventListener("click", ({ target }) => target.dataset.form && showPart(target.dataset.form));
+walkTabs($("forms"), (tab) => showPart(tab.dataset.form));
+
+function showPart(name) {
+  if (name === part) return;
+  part = name;
+  showTree();
+  showForm();
+}
 
 /** Moves a step that was dragged. */
 function move(row, to, isAfter) {
   const before = JSON.stringify(draft);
   selected = model.moveTo(draft, row, to, isAfter);
+  part = "step";
   if (JSON.stringify(draft) !== before) changed(undefined, true);
   tree.focus();
 }
@@ -387,12 +406,13 @@ const tree = new Tree($("tree"), {
     tree.focus();
   },
   toggle: (id) => run.toggle(id),
+  menu: (x, y) => menu.open(x, y),
   keys: {
     Enter: () => focusForm(),
     F2: () => focusForm(),
     Insert: () => act("add"),
     "+": () => act("add"),
-    b: () => selectedRow().step && run.toggle(selectedRow().step.id),
+    b: () => act("break"),
     Delete: () => act("remove"),
     "Ctrl+d": () => act("duplicate"),
     "Ctrl+c": () => act("copy"),
@@ -401,6 +421,19 @@ const tree = new Tree($("tree"), {
     "Alt+ArrowDown": () => act("down"),
     "Alt+ArrowRight": () => act("in"),
     "Alt+ArrowLeft": () => act("out"),
+  },
+});
+
+const menu = new Menu({
+  act,
+  leave: () => tree.focus(),
+  prepare(menu) {
+    const { step } = selectedRow();
+    // Without a step, one can only be put there.
+    for (const item of menu.querySelectorAll("button")) item.disabled = !step && !["add", "paste"].includes(item.dataset.act);
+    const isBreak = step && run.breakpoints.some(({ id }) => id === step.id);
+    menu.querySelector("[data-act=break] > span").textContent = isBreak ? "Do not pause before it" : "Pause before it";
+    if (!run.canRunTo()) menu.querySelector("[data-act=here]").disabled = true;
   },
 });
 
@@ -440,22 +473,23 @@ const site = new Site({ ask, tell, send, complain, leave: () => document.querySe
 function show() {
   $("name").textContent = draft.name;
   document.title = `${draft.name} - rado`;
-  if (!selectedRow()) selected = model.rows(draft)[0].key;
+  if (!selectedRow()) selected = rows()[0].key;
   showTree();
   showForm();
 }
 
 function select(key) {
-  if (key === selected) return;
+  if (key === selected && part === "step") return;
   selected = key;
+  part = "step";
   showTree();
   showForm();
 }
 
 /** The rows that a problem is in: the innermost, and those around it. */
 function rowOf(path) {
-  const inside = rows().filter((row) => (row.section ? row.keys.some((key) => model.isIn(path, key)) : model.isIn(path, row.path)));
-  return inside.at(-1);
+  const section = sections.find(({ keys }) => keys.some((key) => model.isIn(path, key)));
+  return section ?? rows().filter((row) => model.isIn(path, row.path)).at(-1);
 }
 
 function showTree() {
@@ -468,11 +502,14 @@ function showTree() {
     else for (let around = row; around; around = around.holder) wrong.add(around.key);
   }
   tree.show(rows(), selected, wrong, warned);
+  chooseTab($("forms"), (tab) => tab.dataset.form === part);
+  for (const tab of $("forms").children) tab.classList.toggle("wrong", wrong.has(tab.dataset.form));
   $("saved").textContent = problems.length ? `Not saved: ${problems.length} problem${problems.length === 1 ? "" : "s"}` : "Saved";
   $("problems").replaceChildren(...all.map(({ path, message, suggestion, kind, row }) => {
     const text = `${message}${suggestion ? `; did you mean ${suggestion}?` : ""}`;
     const go = () => {
-      if (row) select(row.key);
+      if (row?.section) showPart(row.key);
+      else if (row) select(row.key);
       focusPath(path);
     };
     return make("li", {}, make("button", { type: "button", class: kind, onclick: go }, `${row?.step?.id ?? row?.section ?? "bot"}: ${text}`));
@@ -484,15 +521,16 @@ let isShowing = false;
 
 /** Where the step whose form is shown was then. */
 let shownPath = "";
-let shownKey = "";
+/** What was selected when the form was shown, to go back to when a change is undone. */
+let [wasSelected, wasPart] = [null, "step"];
 
 function showForm() {
   const { id = "", value, applied: before, selectionStart, selectionEnd } = document.activeElement ?? {};
-  const row = selectedRow();
+  const row = shownRow();
   // Steps before it may be new or gone.
   const now = id.replace(`:${shownPath}`, () => `:${row.path}`);
   shownPath = row.path;
-  shownKey = row.key;
+  [wasSelected, wasPart] = [selected, part];
   $("json-switch").hidden = !row.step;
   isShowing = true;
   $("form").replaceChildren(...formOf(row));
@@ -523,9 +561,9 @@ function formOf(row) {
   };
   if (row.section) {
     const keys = format().filter((key) => row.keys.includes(key.name));
-    return [make("h2", {}, row.section), ...forms.object({ name: "Bot", keys }, draft, at)];
+    return forms.object({ name: "Bot", keys }, draft, at);
   }
-  if (!row.step) return [make("h2", {}, "No steps"), make("p", {}, "Add the first with the button above, or with +.")];
+  if (!row.step) return [make("h2", {}, "No steps"), make("p", {}, "Add the first with the + in the graph, or the + key.")];
   const def = model.definition(row.step);
   const isJson = $("as-json").checked;
   const title = make("h2", {}, icon(row.step.do), make("code", {}, row.step.do));
@@ -589,7 +627,7 @@ function changed(row, anew = false) {
   if (!row?.section) model.connect(JSON.parse(applied), draft);
   const after = JSON.stringify(draft);
   if (after !== applied) {
-    done.push({ before: applied, after, selected: shownKey });
+    done.push({ before: applied, after, selected: wasSelected, part: wasPart });
     undone = [];
     applied = after;
   }
@@ -603,7 +641,7 @@ function changed(row, anew = false) {
 /** An input or an output field has another name. */
 function renamed(path, from, to) {
   if (path === model.pathTo("inputs", from)) return model.renameInput(draft, from, to);
-  const row = selectedRow();
+  const row = shownRow();
   if (row.step && path === model.pathTo(model.pathTo(row.path, "fields"), from)) return model.renameFill(draft, listsAround(row), from, to);
   const lists = listsOfField(path);
   if (lists) model.renameField(draft, lists, from, to);
@@ -665,14 +703,16 @@ function act(name) {
   if (name === "undo") return goBack(done, undone, true);
   if (name === "redo") return goBack(undone, done, false);
   if (name === "paste") return paste(copied);
+  if (name === "here") return run.toSelected();
+  if (name === "break") return row.step && run.toggle(row.step.id);
   if (name === "copy" || name === "cut") {
     if (!row.step) return;
     copy(row.step);
     if (name === "copy") return;
     name = "remove";
   }
-  if (row.section) return;
   const before = JSON.stringify(draft);
+  part = "step";
   selected = actions[name](draft, row);
   if (JSON.stringify(draft) === before) return;
   changed(undefined, true);
@@ -694,7 +734,8 @@ function paste(text) {
   const steps = model.stepsIn(text);
   if (!steps) return complain(text ? "What was copied is not a step" : "Copy or cut a step first");
   complain("");
-  selected = model.paste(draft, placeAfter(selectedRow()), steps);
+  part = "step";
+  selected = model.paste(draft, selectedRow(), steps);
   changed(undefined, true);
   tree.focus();
 }
@@ -704,9 +745,6 @@ document.addEventListener("paste", (event) => {
   event.preventDefault();
   paste(event.clipboardData.getData("text/plain") || copied);
 });
-
-/** The row that something new goes after. From a section, that is the last step. */
-const placeAfter = (row) => (row.section ? model.rows(draft).filter((row) => row.depth === 0).at(-1) : row);
 
 $("toolbar").addEventListener("click", ({ target }) => {
   const name = target.closest("button")?.dataset.act;
@@ -718,7 +756,8 @@ function pick(place) {
   const add = (type) => {
     $("types").close();
     const step = model.newStep(draft, type);
-    selected = place ? model.insertAt(draft, place.row, step, place.isAfter) : model.insert(draft, placeAfter(selectedRow()), step);
+    part = "step";
+    selected = place ? model.insertAt(draft, place.row, step, place.isAfter) : model.insert(draft, selectedRow(), step);
     changed(undefined, true);
     // The id is there already, so the first thing to fill in is after it.
     const fields = shownControls();

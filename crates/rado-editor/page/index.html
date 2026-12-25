@@ -48,26 +48,35 @@
     </div>
   </section>
   <section id="steps" aria-label="Steps">
-    <div id="toolbar" role="toolbar" aria-label="Change the steps">
-      <button type="button" data-act="add" title="Add a step after this one (+)">Add</button>
-      <button type="button" data-act="cut" title="Cut the step, with those in it (Ctrl+X)">Cut</button>
-      <button type="button" data-act="copy" title="Copy the step, with those in it (Ctrl+C). Ctrl+D copies and pastes it at once.">Copy</button>
-      <button type="button" data-act="paste" title="Paste after this step (Ctrl+V)">Paste</button>
-      <button type="button" data-act="remove" title="Delete the step (Delete)">Delete</button>
-      <button type="button" data-act="undo" title="Undo (Ctrl+Z)">Undo</button>
-      <button type="button" data-act="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
-      <span></span>
-      <button type="button" data-act="up" title="Move up (Alt+↑)" aria-label="Move up">↑</button>
-      <button type="button" data-act="down" title="Move down (Alt+↓)" aria-label="Move down">↓</button>
-      <button type="button" data-act="in" title="Move into the step before (Alt+→)" aria-label="Move into the step before">→</button>
-      <button type="button" data-act="out" title="Move out (Alt+←)" aria-label="Move out">←</button>
-      <span></span>
-      <span id="zoom">
-        <button type="button" data-zoom="0.8" title="Smaller (Ctrl and the wheel)" aria-label="Smaller">−</button>
-        <button type="button" data-zoom="1.25" title="Larger (Ctrl and the wheel)" aria-label="Larger">+</button>
-        <button type="button" data-zoom="fit" title="Show all steps">Fit</button>
-      </span>
-      <button type="button" id="as-graph" aria-pressed="false" title="Show the steps as a graph">Graph</button>
+    <div id="bar">
+      <div id="run-bar" role="toolbar" aria-label="Run the bot">
+        <span id="starts" role="group" aria-label="Start a run">
+          <button type="button" class="main" data-start="" title="Run the bot from the start (F8)">Run</button>
+          <button type="button" data-start="to" title="Start, and pause before the selected step">Run to selected</button>
+          <button type="button" data-start="paused" title="Start, and pause before the first step">Start paused</button>
+        </span>
+        <button type="button" class="main" data-command="continue" title="Run to the next breakpoint, error or the end (F8)">Continue</button>
+        <button type="button" class="main" data-command="retry" title="Run the failed step again">Retry</button>
+        <button type="button" data-command="skip" title="Go on after the failed step">Skip</button>
+        <button type="button" class="tool" data-command="step" title="Step: run to the next step, going into loops and conditions (F11)" aria-label="Step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v7M5 6.5l3 3 3-3M8 13.500h.01"/></svg></button>
+        <button type="button" class="tool" data-command="over" title="Over: run this step with everything in it (F10)" aria-label="Over"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.500 9a5.500 5.500 0 0 1 10.500-2M13.300 3v4.200H9.200M8 13.500h.01"/></svg></button>
+        <button type="button" class="tool" data-command="out" title="Out: run to the end of the steps this one is in (Shift+F11)" aria-label="Out"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 9.500v-7M5 5l3-3 3 3M8 13.500h.01"/></svg></button>
+        <button type="button" class="tool" data-command="pause" title="Pause before the next step" aria-label="Pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.500 3.500v9M10.500 3.500v9"/></svg></button>
+        <button type="button" class="tool" data-command="stop" title="Stop: end the run" aria-label="Stop"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4h8v8H4z"/></svg></button>
+        <button type="button" data-command="to" title="Run until the selected step is next">To selected</button>
+        <button type="button" id="pick" aria-pressed="false" title="Choose an element of the site (F9)">Pick</button>
+        <button type="button" id="again" popovertarget="starts" title="End this run, and start another">Run again ▾</button>
+      </div>
+      <div id="toolbar" role="toolbar" aria-label="The steps">
+        <button type="button" class="tool" data-act="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3 3 6l3 3M3 6h6.500a3.500 3.500 0 0 1 0 7H6"/></svg></button>
+        <button type="button" class="tool" data-act="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3l3 3-3 3M13 6H6.500a3.500 3.500 0 0 0 0 7H10"/></svg></button>
+        <span id="zoom">
+          <button type="button" class="tool" data-zoom="0.8" title="Smaller (Ctrl and the wheel)" aria-label="Smaller"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+          <button type="button" class="tool" data-zoom="1.25" title="Larger (Ctrl and the wheel)" aria-label="Larger"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
+          <button type="button" class="tool" data-zoom="fit" title="Show all steps" aria-label="Show all steps"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3"/></svg></button>
+        </span>
+        <button type="button" class="tool" id="as-graph" aria-pressed="false" title="Show the steps as a graph" aria-label="Graph"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h4v4H2zM10 2h4v4h-4zM10 10h4v4h-4zM6 8h2V4h2M8 8v4h2"/></svg></button>
+      </div>
     </div>
     <p id="past-did" hidden><span></span> <button type="button" title="Do not show that run on the steps any more">Clear</button></p>
     <div id="graph">
@@ -79,31 +88,21 @@
       </div>
     </div>
   </section>
-  <section id="step" aria-label="The selected step">
-    <ul id="problems" aria-label="Problems"></ul>
-    <label id="json-switch"><input type="checkbox" id="as-json"> Edit as JSON</label>
-    <div id="form"></div>
+  <section id="step" aria-label="The selected step and the bot">
+    <div id="forms" role="tablist" aria-label="What to change">
+      <button type="button" role="tab" data-form="step">Step</button>
+      <button type="button" role="tab" data-form="/inputs">Inputs</button>
+      <button type="button" role="tab" data-form="/output">Output</button>
+      <button type="button" role="tab" data-form="/settings">Settings</button>
+    </div>
+    <div id="of-step">
+      <ul id="problems" aria-label="Problems"></ul>
+      <label id="json-switch"><input type="checkbox" id="as-json"> Edit as JSON</label>
+      <div id="form"></div>
+    </div>
   </section>
   <section id="run" aria-label="The run">
-    <div id="run-bar" role="toolbar" aria-label="Run the bot">
-      <span id="starts" role="group" aria-label="Start a run">
-        <button type="button" class="main" data-start="" title="Run the bot from the start (F8)">Run</button>
-        <button type="button" data-start="to" title="Start, and pause before the selected step">Run to selected</button>
-        <button type="button" data-start="paused" title="Start, and pause before the first step">Start paused</button>
-      </span>
-      <button type="button" class="main" data-command="continue" title="Run to the next breakpoint, error or the end (F8)">Continue</button>
-      <button type="button" class="main" data-command="retry" title="Run the failed step again">Retry</button>
-      <button type="button" data-command="skip" title="Go on after the failed step">Skip</button>
-      <button type="button" data-command="step" title="Run to the next step, going into loops and conditions (F11)">Step</button>
-      <button type="button" data-command="over" title="Run this step with everything in it (F10)">Over</button>
-      <button type="button" data-command="out" title="Run to the end of the steps this one is in (Shift+F11)">Out</button>
-      <button type="button" data-command="to" title="Run until the selected step is next">To selected</button>
-      <button type="button" data-command="pause" title="Pause before the next step">Pause</button>
-      <button type="button" id="pick" aria-pressed="false" title="Choose an element of the site (F9)">Pick</button>
-      <button type="button" data-command="stop" title="End the run">Stop</button>
-      <button type="button" id="again" popovertarget="starts" title="End this run, and start another">Run again ▾</button>
-      <p id="run-state" role="status"></p>
-    </div>
+    <p id="run-state" role="status"></p>
     <div id="views" role="tablist" aria-label="About the run">
       <button type="button" role="tab" data-view="rows">Rows</button>
       <button type="button" role="tab" data-view="here">Here</button>
@@ -168,6 +167,23 @@
   <div id="split-down" role="separator" aria-orientation="horizontal" aria-label="Height of the steps" tabindex="0" title="Drag it to give the steps more or less room. A double click puts it back."></div>
   <div id="split-across" role="separator" aria-orientation="vertical" aria-label="Width of the left side" tabindex="0" title="Drag it to give the left side more or less room. A double click puts it back."></div>
 </main>
+<div id="step-menu" popover="manual" role="menu" aria-label="The step">
+  <button type="button" role="menuitem" data-act="add"><span>Add a step after it</span><kbd>+</kbd></button>
+  <button type="button" role="menuitem" data-act="here"><span>Run to here</span><kbd></kbd></button>
+  <button type="button" role="menuitem" data-act="break"><span>Pause before it</span><kbd>B</kbd></button>
+  <hr>
+  <button type="button" role="menuitem" data-act="cut"><span>Cut</span><kbd>Ctrl+X</kbd></button>
+  <button type="button" role="menuitem" data-act="copy"><span>Copy</span><kbd>Ctrl+C</kbd></button>
+  <button type="button" role="menuitem" data-act="paste"><span>Paste after it</span><kbd>Ctrl+V</kbd></button>
+  <button type="button" role="menuitem" data-act="duplicate"><span>Duplicate</span><kbd>Ctrl+D</kbd></button>
+  <hr>
+  <button type="button" role="menuitem" data-act="up"><span>Move up</span><kbd>Alt+↑</kbd></button>
+  <button type="button" role="menuitem" data-act="down"><span>Move down</span><kbd>Alt+↓</kbd></button>
+  <button type="button" role="menuitem" data-act="in"><span>Move into the step before</span><kbd>Alt+→</kbd></button>
+  <button type="button" role="menuitem" data-act="out"><span>Move out</span><kbd>Alt+←</kbd></button>
+  <hr>
+  <button type="button" role="menuitem" data-act="remove"><span>Delete</span><kbd>Delete</kbd></button>
+</div>
 <dialog id="types" aria-label="Add a step">
   <input id="type-filter" aria-label="Find a step type" placeholder="Find a step type" autocomplete="off" spellcheck="false">
   <div id="type-list"></div>

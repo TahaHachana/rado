@@ -60,7 +60,7 @@ impl Open {
 
     /// The buttons of the run that show.
     async fn buttons(&self) -> String {
-        let script = "[...document.querySelectorAll('#run-bar button')].filter((b) => b.checkVisibility()).map((b) => b.textContent).join(', ')";
+        let script = "[...document.querySelectorAll('#run-bar button')].filter((b) => b.checkVisibility()).map((b) => b.ariaLabel ?? b.textContent).join(', ')";
         self.tab.evaluate(script).await.unwrap()
     }
 
@@ -113,7 +113,7 @@ async fn edt_15_both_looks_have_enough_contrast() {
     let open = Open::new("contrast", Some(bot(&url)), IDLE).await;
     open.has("#window", "Chrome is open").await;
     open.stands_out("the list").await;
-    let summary = "#tree > :nth-child(9) .summary";
+    let summary = "#tree > :nth-child(6) .summary";
     open.has(summary, "p exists and not: li is missing").await;
     open.click("#as-graph").await;
     open.start("").await;
@@ -138,8 +138,11 @@ async fn edt_15_both_looks_have_enough_contrast() {
     open.set("in:steps[0].timeout", "soon").await;
     open.has("#saved", "Not saved: 1 problem").await;
     open.stands_out("a problem").await;
-    open.click("[data-act=add]").await;
+    open.act("add").await;
     open.stands_out("the step types").await;
+    open.press(&["Escape"]).await;
+    open.click("#tree [aria-selected=true] > .menu").await;
+    open.stands_out("the menu of a step").await;
     open.press(&["Escape"]).await;
     open.end().await;
 }
@@ -173,7 +176,7 @@ async fn edt_15_forms_are_short_and_the_bar_shows_what_can_be_done() {
     assert_eq!(open.buttons().await, "Run, Run to selected, Start paused");
     open.start("paused").await;
     open.runs_until("Paused before open").await;
-    let paused = "Continue, Step, Over, Out, To selected, Pick, Stop, Run again ▾";
+    let paused = "Continue, Step, Over, Out, Stop, To selected, Pick, Run again ▾";
     assert_eq!(open.buttons().await, paused);
     // The keyboard stays where it is, as steps go by.
     open.tab
@@ -190,7 +193,7 @@ async fn edt_15_forms_are_short_and_the_bar_shows_what_can_be_done() {
     }
     open.click("[data-command=continue]").await;
     open.runs_until("Failed at read").await;
-    let failed = "Continue, Retry, Skip, Step, Over, Out, To selected, Pick, Stop, Run again ▾";
+    let failed = "Continue, Retry, Skip, Step, Over, Out, Stop, To selected, Pick, Run again ▾";
     assert_eq!(open.buttons().await, failed);
     open.click("#again").await;
     expect(&open.tab.locator("[data-start=to]"))
@@ -216,7 +219,7 @@ async fn edt_15_every_step_type_has_its_own_icon() {
         IDLE,
     )
     .await;
-    open.click("[data-act=add]").await;
+    open.act("add").await;
     let script = "[...document.querySelectorAll('#type-list button')].map((b) => [b.querySelector('code').textContent, b.querySelector('path').getAttribute('d'), b.querySelector('.kind').textContent])";
     let types: Vec<(String, String, String)> = open.tab.evaluate(script).await.unwrap();
     assert_eq!(types.len(), Action::defs().len());
@@ -228,5 +231,89 @@ async fn edt_15_every_step_type_has_its_own_icon() {
     assert!(!drawings.iter().any(|drawing| *drawing == "M7 8h2"));
     assert!(types.iter().all(|(_, _, kind)| !kind.is_empty()));
     open.press(&["Escape"]).await;
+    open.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_17_a_step_has_a_menu_and_the_bot_has_tabs() {
+    let url = serve(&[("/", 200, "<ul><li><b>1</b></li></ul>")]).await;
+    let open = Open::new("menu", Some(bot(&url)), IDLE).await;
+    open.has("#window", "Chrome is open").await;
+    let menu = open.tab.locator("#step-menu");
+    let is_shown = async |is: bool| {
+        let menu = expect(&menu);
+        if is {
+            menu.to_be_visible().await.unwrap();
+        } else {
+            menu.to_be_hidden().await.unwrap();
+        }
+    };
+    // A right click selects the step too, and the menu stays when the button is let go.
+    for graph in [false, true] {
+        if graph {
+            open.click("#as-graph").await;
+        }
+        open.select("open").await;
+        let at = "(() => { const b = [...document.querySelectorAll('#tree > *')].find((e) => e.querySelector('.id').textContent === 'all').getBoundingClientRect(); return [b.left + 60, b.top + b.height / 2]; })()";
+        let (x, y): (f64, f64) = open.tab.evaluate(at).await.unwrap();
+        let mouse = open.tab.mouse();
+        mouse.move_to(x, y, 1).await.unwrap();
+        let right = rado_cdp::ClickOptions {
+            button: rado_cdp::MouseButton::Right,
+            ..Default::default()
+        };
+        mouse.down(right).await.unwrap();
+        mouse.up(right).await.unwrap();
+        is_shown(true).await;
+        open.has("#tree [aria-selected=true] .id", "all").await;
+        let is_whole = "(() => { const b = document.getElementById('step-menu').getBoundingClientRect(); return b.top >= 0 && b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; })()";
+        assert!(open.tab.evaluate::<bool>(is_whole).await.unwrap());
+        // A click elsewhere closes it.
+        open.click("#name").await;
+        is_shown(false).await;
+    }
+    open.click("#as-graph").await;
+
+    // With the keyboard, which goes back to the step.
+    open.select("wait").await;
+    open.press(&["Shift+F10"]).await;
+    is_shown(true).await;
+    open.press(&["End"]).await;
+    let chosen = "document.activeElement.dataset.act ?? document.activeElement.querySelector('.id').textContent";
+    let focus = async || open.tab.evaluate::<String>(chosen).await.unwrap();
+    assert_eq!(focus().await, "remove");
+    open.press(&["ArrowDown"]).await;
+    assert_eq!(focus().await, "add");
+    open.press(&["Escape"]).await;
+    is_shown(false).await;
+    assert_eq!(focus().await, "wait");
+    open.act("break").await;
+    open.has("#tree [aria-selected=true] .break", "●").await;
+    open.select("all").await;
+    open.act("here").await;
+    open.runs_until("Paused before all").await;
+    open.click("[data-command=stop]").await;
+
+    // The parts of the bot are beside the step, which stays selected.
+    open.select("Output").await;
+    let field = open.tab.locator("[id='name:output.a']");
+    expect(&field).to_be_visible().await.unwrap();
+    open.has("#tree [aria-selected=true] .id", "all").await;
+    open.set("name:output.a", "b").await;
+    // Undoing shows where that was changed.
+    open.click("[data-form=step]").await;
+    open.has("#form h2", "each").await;
+    open.click("[data-act=undo]").await;
+    expect(&field).to_be_visible().await.unwrap();
+    open.tab
+        .locator("[data-form='/output']")
+        .focus()
+        .await
+        .unwrap();
+    open.press(&["ArrowRight"]).await;
+    let chosen = open.tab.locator("#forms [aria-selected=true]");
+    expect(&chosen).to_have_text("Settings").await.unwrap();
+    open.select("read").await;
+    expect(&chosen).to_have_text("Step").await.unwrap();
     open.end().await;
 }

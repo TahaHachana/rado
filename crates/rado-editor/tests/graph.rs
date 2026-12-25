@@ -138,7 +138,7 @@ async fn edt_13_the_graph_is_used_with_the_keyboard() {
         "document.querySelectorAll('#tree[role=tree] > [role=treeitem][aria-level]').length";
     let count: usize = open.tab.evaluate(count).await.unwrap();
     assert!(count > 80, "{count}");
-    open.select("Inputs").await;
+    open.select("each").await;
     let visited = "(() => {
         const e = document.activeElement, a = e.getBoundingClientRect(), b = document.getElementById('graph').getBoundingClientRect();
         const isIn = a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
@@ -150,7 +150,7 @@ async fn edt_13_the_graph_is_used_with_the_keyboard() {
         open.press(&["ArrowRight"]).await;
     }
     open.press(&["Home"]).await;
-    let first = "document.activeElement.querySelector('.id').textContent === 'Inputs'";
+    let first = "document.activeElement.querySelector('.id').textContent === 'each'";
     assert!(open.tab.evaluate::<bool>(first).await.unwrap());
 
     // Folding, and what can be done to a step.

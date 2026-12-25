@@ -109,9 +109,9 @@ async fn edt_2_changes_made_elsewhere_show_within_a_second() {
     let other = common::page().await.unwrap();
     other.goto(&open.address).await.unwrap();
     let count = other.locator("#tree > *");
-    expect(&count).to_have_count(9).await.unwrap();
+    expect(&count).to_have_count(6).await.unwrap();
     open.press(&["Delete"]).await;
-    expect(&count).to_have_count(8).await.unwrap();
+    expect(&count).to_have_count(5).await.unwrap();
     open.end().await;
 }
 

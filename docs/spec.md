@@ -545,6 +545,9 @@ Editor 2, from what the first person who used the editor said:
   - The run under way or the last one shows. Opening another one under "Runs" shows that on the steps, says so, and can be cleared. The steps go back to the live run when one starts.
   - The signs change about ten times a second, however fast and long the run is.
 - **EDT-16 (M4b)** The borders between the steps and the parts around them can be dragged, and moved with the arrow keys. A double click puts them back. The sizes are kept for next time, apart for when the site is shown.
+- **EDT-17 (M4b)** The bar over the steps plays them, and has what is for all of them: undoing, zooming, and list or graph. What can be done to one step is in its menu.
+  - The menu opens with a right click, the ⋯ on the step, or the menu key, and says the keys for each action. It can also run the bot to that step, and set a breakpoint.
+  - Inputs, output and settings are tabs beside the form of the step (EDT-8), and no steps. The step stays selected meanwhile.
 - **EDT-15 (M4b)** A form shows first what the step needs and what is set, and the rest folded away under "More". The run bar shows only what can be done now. Step types have icons and
   colours, which are never the only sign of something. There is a light and a dark look, and both have enough contrast (WCAG AA).
   - A few keys that people often want show too, though they are not set. "More" names what is in it, and opens by itself for a problem or for what is being typed.
