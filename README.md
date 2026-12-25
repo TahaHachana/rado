@@ -8,6 +8,11 @@ rado edit books.json
 rado run books.json --out books.csv
 ```
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/TahaHachana/rado/raw/main/docs/guide/src/pictures/editor-dark.png">
+  <img src="https://github.com/TahaHachana/rado/raw/main/docs/guide/src/pictures/editor-light.png" alt="The editor of rado: the site, the steps of the bot below it, and the rows that it gave">
+</picture>
+
 `rado edit` opens an editor, where you make a bot by clicking on the site. `rado run` gives its rows: as JSON, one object per
 line, or as a CSV file. It needs Chrome or Chromium.
 

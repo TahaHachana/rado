@@ -48,13 +48,20 @@ pub fn html(body: &str) -> String {
 /// - a path ending `.js` is served as JavaScript and one ending `.css` as CSS;
 /// - a body starting `{` or `[` is served as JSON, anything else as HTML.
 pub async fn serve(routes: &[(&str, u16, &str)]) -> String {
+    serve_at(0, routes).await
+}
+
+/// As [`serve`], at a port that is known before.
+pub async fn serve_at(port: u16, routes: &[(&str, u16, &str)]) -> String {
     let routes: Arc<HashMap<String, (u16, String)>> = Arc::new(
         routes
             .iter()
             .map(|(p, s, b)| (p.to_string(), (*s, b.to_string())))
             .collect(),
     );
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let listener = TcpListener::bind(("127.0.0.1", port))
+        .await
+        .unwrap_or_else(|e| panic!("port {port}: {e}"));
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move {
         loop {

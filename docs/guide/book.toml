@@ -10,6 +10,8 @@ build-dir = "../../target/guide"
 create-missing = false
 
 [output.html]
+# Shows the pictures that fit the look.
+additional-css = ["looks.css"]
 site-url = "/rado/"
 git-repository-url = "https://github.com/TahaHachana/rado"
 edit-url-template = "https://github.com/TahaHachana/rado/edit/main/docs/guide/{path}"

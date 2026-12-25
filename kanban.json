@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T15:32:37.161869913Z",
+    "saved_at": "2026-12-25T15:41:38.981365150Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -98,29 +98,6 @@
         "status": "Done",
         "title": "Copy and trim the browser driver from agito",
         "updated_at": "2026-12-24T13:55:26.464560672Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 56,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-25T13:46:15.166862879Z",
-        "description": "Spec: DOC-5\nAfter: Set up the documentation site; Accept Editor 2 with a person\n\nA command opens the editor with the example pages, goes through the guide and saves its pictures, light and dark. The site shows the one that fits the reader's look.\n\nDone when: one command renews all pictures, each has a text for people who cannot see it, and none shows a path, name or site of whoever took it.",
-        "due_date": null,
-        "id": "43770e29-4a36-4ec6-b110-51c139953598",
-        "labels": [
-          "M4c",
-          "docs"
-        ],
-        "points": null,
-        "position": 2,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Take the pictures of the editor with a command",
-        "updated_at": "2026-12-25T13:46:15.166862879Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1398,6 +1375,29 @@
         "status": "Done",
         "title": "Generate the reference of steps and commands",
         "updated_at": "2026-12-25T15:32:37.161743087Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 56,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T15:41:38.981032300Z",
+        "created_at": "2026-12-25T13:46:15.166862879Z",
+        "description": "Spec: DOC-5\nAfter: Set up the documentation site; Accept Editor 2 with a person\n\nA command opens the editor with the example pages, goes through the guide and saves its pictures, light and dark. The site shows the one that fits the reader's look.\n\nDone when: one command renews all pictures, each has a text for people who cannot see it, and none shows a path, name or site of whoever took it.",
+        "due_date": null,
+        "id": "43770e29-4a36-4ec6-b110-51c139953598",
+        "labels": [
+          "M4c",
+          "docs"
+        ],
+        "points": null,
+        "position": 55,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Take the pictures of the editor with a command",
+        "updated_at": "2026-12-25T15:41:38.981032198Z"
       }
     ],
     "columns": [

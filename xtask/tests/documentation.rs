@@ -60,6 +60,7 @@ fn fault(page: &str, link: &str) -> Option<String> {
     } else if let Some(rest) = target.strip_prefix(REPOSITORY) {
         let path = rest
             .strip_prefix("blob/main/")
+            .or(rest.strip_prefix("raw/main/"))
             .or(rest.strip_prefix("tree/main/"));
         PathBuf::from(path?)
     } else if target.contains("://") {
@@ -102,7 +103,13 @@ fn doc_1_links_and_pictures_lead_somewhere() {
     let mut faults = Vec::new();
     for file in &files {
         let text = std::fs::read_to_string(root().join(file)).unwrap();
-        for link in links(&text) {
+        // The pictures of the readme are HTML, so that it has one for each look.
+        let html = ["src=\"", "srcset=\""].map(|start| text.split(start).skip(1));
+        let html = html
+            .into_iter()
+            .flatten()
+            .filter_map(|rest| rest.split('"').next());
+        for link in links(&text).into_iter().chain(html) {
             // A page of the guide that is still to be written.
             if link.is_empty() && file.ends_with("SUMMARY.md") {
                 continue;
@@ -176,4 +183,31 @@ fn doc_6_rado_is_described_the_same_everywhere() {
     }
     let readme = std::fs::read_to_string(root().join("README.md")).unwrap();
     assert!(readme.split_whitespace().count() < 250, "it stays short");
+}
+
+/// Each picture is there in both looks, with the same text for people who cannot see it.
+#[test]
+fn doc_5_pictures_come_in_both_looks_with_a_text() {
+    let mut used = Vec::new();
+    for page in pages(GUIDE) {
+        let text = std::fs::read_to_string(root().join(&page)).unwrap();
+        let pictures = prose(&text).filter_map(|line| line.trim().strip_prefix("!["));
+        let pictures: Vec<_> = pictures
+            .map(|line| line.strip_suffix(')').unwrap().split_once("](").unwrap())
+            .collect();
+        for pair in pictures.chunks(2) {
+            let [(text, light), (same, dark)] = pair else {
+                panic!("{page}: {pair:?} has no other look");
+            };
+            assert!(text.len() > 30 && text == same, "{page}: {light}");
+            assert_eq!(light.replace("-light.", "-dark."), *dark, "{page}");
+            used.extend([light, dark].map(|file| file.rsplit('/').next().unwrap().to_owned()));
+        }
+    }
+    let files = std::fs::read_dir(root().join(GUIDE).join("pictures")).unwrap();
+    for file in files {
+        let name = file.unwrap().file_name().into_string().unwrap();
+        assert!(used.contains(&name), "{name} is not used");
+    }
+    assert!(used.len() >= 12, "{used:?}");
 }

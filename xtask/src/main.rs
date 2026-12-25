@@ -5,6 +5,8 @@
 //!   `crates/rado-cdp/protocol`, or checks that they are current.
 //! - `cargo xtask docs [--check]` writes the reference of steps and commands in `docs/guide/src`,
 //!   or checks that it is current.
+//! - `cargo xtask pictures` takes the pictures of the editor for the documentation again. It needs
+//!   Chrome, and port 8000 for the example pages.
 //! - `cargo xtask update-protocol [--version <npm version>] [--dry-run]` vendors a
 //!   `devtools-protocol` release from npm (`latest` by default), shows how it differs, then
 //!   regenerates the bindings and checks that the workspace still builds.
@@ -40,6 +42,7 @@ const DOMAINS: &[&str] = &[
 
 const USAGE: &str = "usage: cargo xtask codegen [--check]
        cargo xtask docs [--check]
+       cargo xtask pictures
        cargo xtask update-protocol [--version <npm version>] [--dry-run]";
 
 fn main() -> ExitCode {
@@ -56,6 +59,13 @@ fn main() -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("docs failed: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        Some("pictures") => match take_pictures() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("pictures failed: {e}");
                 ExitCode::FAILURE
             }
         },
@@ -245,6 +255,24 @@ fn run_docs(check: bool) -> Result<(), String> {
     }
     let written = docs::write(&root, &pages).map_err(|e| e.to_string())?;
     println!("changed {} of {} pages", written.len(), pages.len());
+    Ok(())
+}
+
+fn take_pictures() -> Result<(), String> {
+    let root = workspace_root();
+    let folder = root.join("docs/guide/src/pictures");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let status = std::process::Command::new(env!("CARGO"))
+        .args(["test", "--quiet", "--package", "rado-editor"])
+        .args(["--features", "integration", "--test", "pictures"])
+        .env("RADO_PICTURES", &folder)
+        .current_dir(&root)
+        .status()
+        .map_err(|e| format!("could not run cargo: {e}"))?;
+    if !status.success() {
+        return Err("they could not all be taken; the errors are above".into());
+    }
+    println!("The pictures are in {}", folder.display());
     Ok(())
 }
 

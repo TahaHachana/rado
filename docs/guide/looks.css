@@ -1,0 +1,9 @@
+/* Each picture is there twice, and the one that fits the reader's look shows (DOC-5). */
+.content img[src*="pictures/"] {
+  border: 1px solid var(--table-border-color);
+  border-radius: 6px;
+}
+:is(.light, .rust) .content img[src$="-dark.png"],
+:is(.coal, .navy, .ayu) .content img[src$="-light.png"] {
+  display: none;
+}
