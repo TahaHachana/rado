@@ -234,12 +234,26 @@ object! {
         navigation_timeout: u32 = 30_000,
         /// Milliseconds to wait between navigations.
         delay: u32 = 0,
+        /// What it means to the bot if the `robots.txt` of a site asks bots not to open a page.
+        robots: Robots = Robots::Warn,
         /// Requests not to make.
         block: Block = Block::default(),
         /// JavaScript to run in every page before its own scripts.
         init_script: Option<JavaScript> = None,
         /// A proxy for all requests, such as `http://proxy:3128`.
         proxy: Option<Text> = None,
+    }
+}
+
+words! {
+    /// What the `robots.txt` of a site means to a bot.
+    pub enum Robots {
+        /// Tell once for each site, and go on.
+        Warn = "warn",
+        /// Fail instead of opening such a page.
+        Obey = "obey",
+        /// Do not read it.
+        Ignore = "ignore",
     }
 }
 

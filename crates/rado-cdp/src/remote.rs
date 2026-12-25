@@ -5,7 +5,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
-use crate::cdp::{browser as cdp_browser, fetch, network, page as cdp_page};
+use crate::cdp::{browser as cdp_browser, fetch, io, network, page as cdp_page};
 use crate::context::BrowserContext;
 use crate::error::{Error, ErrorKind, Result};
 use crate::files::Download;
@@ -20,6 +20,59 @@ pub struct Answer {
     pub status: u16,
     /// The file, which is on its way. Nothing for an answer that is an error or has no body.
     pub download: Option<Download>,
+}
+
+/// What a server answered with when it was asked for a text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Text {
+    /// The HTTP status, after redirects.
+    pub status: u16,
+    /// The start of the text, up to the limit.
+    pub body: Vec<u8>,
+}
+
+impl Page {
+    /// Reads what is at `url`, at most `limit` bytes of it, without opening it in a page. It is
+    /// asked for with the browser's proxy, and without cookies.
+    pub async fn read_url(&self, url: &str, limit: usize) -> Result<Text> {
+        let session = &self.inner.session;
+        let load = network::LoadNetworkResourceParams {
+            frame_id: Some(self.main_frame().id().to_owned()),
+            url: url.to_owned(),
+            options: network::LoadNetworkResourceOptions {
+                disable_cache: false,
+                include_credentials: false,
+            },
+        };
+        let resource = session.send(&load).await?.resource;
+        let Some(status) = resource.http_status_code else {
+            let reason = resource.net_error_name.unwrap_or_default();
+            return Err(failed(url, &reason));
+        };
+        let mut body = Vec::new();
+        if let Some(handle) = resource.stream {
+            while body.len() < limit {
+                let read = io::ReadParams {
+                    handle: handle.clone(),
+                    ..Default::default()
+                };
+                let part = session.send(&read).await?;
+                match part.base64_encoded {
+                    Some(true) => body.extend(crate::page::decode_base64(&part.data)?),
+                    _ => body.extend(part.data.into_bytes()),
+                }
+                if part.eof {
+                    break;
+                }
+            }
+            let _ = session.send(&io::CloseParams { handle }).await;
+        }
+        body.truncate(limit);
+        Ok(Text {
+            status: status as u16,
+            body,
+        })
+    }
 }
 
 impl BrowserContext {

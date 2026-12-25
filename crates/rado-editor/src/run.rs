@@ -334,6 +334,13 @@ impl State {
                 }
                 run.rows.push_back(json!({ "number": number, "row": row }));
             }
+            Event::Warning(message) => {
+                let message = fit(&format!("Warning: {message}"));
+                self.tell(
+                    None,
+                    notification("log", &json!({ "text": message, "bad": true })),
+                );
+            }
             Event::Absorbed(error) => {
                 let message = fit(&format!("{error}"));
                 self.tell(

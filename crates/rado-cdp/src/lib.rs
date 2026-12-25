@@ -52,7 +52,7 @@ pub use page::{
     PdfOptions, Place, Response, ScreenshotOptions, UrlMatcher, WaitUntil,
 };
 pub use picker::{Picked, Picker};
-pub use remote::Answer;
+pub use remote::{Answer, Text};
 
 /// A CDP command: the parameters type, tied to its method name and response type.
 pub trait Command: Serialize {

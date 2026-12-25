@@ -111,7 +111,7 @@ impl Run<'_> {
         if main.document_id() == before.main {
             return Ok(());
         }
-        self.opened(response)
+        self.opened(response).await
     }
 
     pub(crate) async fn back(&mut self, timeout: Duration) -> Result<()> {
@@ -122,12 +122,12 @@ impl Run<'_> {
             let message = "there is no page to go back to";
             return Err(Error::new(Code::NavigationFailed, message).fact("url", page.url()));
         }
-        self.opened(response)
+        self.opened(response).await
     }
 
     pub(crate) async fn reload(&mut self, timeout: Duration) -> Result<()> {
         let response = self.page.reload_with(until_parsed(timeout)).await?;
-        self.opened(response)
+        self.opened(response).await
     }
 }
 

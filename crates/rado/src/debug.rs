@@ -114,6 +114,11 @@ async fn debug(args: &Args, plan: &Plan<'_>, source: &str) -> u8 {
                 notify("error", &json!({ "error": error.to_json() }));
             }
             Event::Absorbed(error) => report.absorbed(error),
+            Event::Warning(message) if json => {
+                report.warnings.push(message.into());
+                notify("warning", &json!({ "message": message }));
+            }
+            Event::Warning(message) => report.warning(message),
             _ => {}
         }
         Next::Continue(())

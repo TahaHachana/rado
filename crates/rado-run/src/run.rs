@@ -28,6 +28,7 @@ use crate::event::{Event, Outcome, Row, StepEnd, StepStart};
 use crate::extract::Ahead;
 use crate::files::Files;
 use crate::place::{List, Place, Trail};
+use crate::robots::Sites;
 use crate::secret::Secrets;
 use crate::select::{self, Element, Found, Scope};
 
@@ -192,6 +193,7 @@ impl<'b> Plan<'b> {
             fields: &self.bot.output,
             vars: Map::new(),
             last_navigation: None,
+            sites: Sites::default(),
             loops: Vec::new(),
             around: Vec::new(),
             lists: Vec::new(),
@@ -232,6 +234,7 @@ impl<'b> Plan<'b> {
         };
         let _ends = Ends(options.debugger.as_ref());
         let result = run.steps(&self.bot.steps).await;
+        run.finish_robots().await;
         Summary {
             id: self.id.clone(),
             error: result.err().map(|e| self.secrets.mask_error(e)),
@@ -289,6 +292,8 @@ pub(crate) struct Run<'r> {
     pub(crate) fields: &'r IndexMap<String, Field>,
     pub(crate) vars: Map<String, Value>,
     last_navigation: Option<Instant>,
+    /// What sites ask of bots.
+    pub(crate) sites: Sites,
     /// The loops around the current step, outermost first: their ids and positions.
     pub(crate) loops: Vec<(&'r str, usize)>,
     /// The lists of steps around the current step, outermost first.
@@ -565,6 +570,7 @@ impl<'r> Run<'r> {
             self.ended = Some(end.to_json());
         }
         let mut go_on = (self.on_event)(Event::Ended(&end));
+        self.tell_robots();
         let flow = match absorbed {
             Some(flow) => flow,
             None => result?,
@@ -1067,13 +1073,14 @@ impl<'r> Run<'r> {
             timeout: Some(timeout),
             referer,
         };
+        self.may_open(&url).await?;
         self.pace().await;
         let response = self
             .page
             .goto_with(url.as_str(), options)
             .await
             .map_err(|e| Error::from(e).fact("url", url.as_str()))?;
-        self.opened(response)
+        self.opened(response).await
     }
 
     /// Waits until the site may be asked again, as the setting `delay` says.
@@ -1086,11 +1093,12 @@ impl<'r> Run<'r> {
     }
 
     /// Goes on in a page that was just opened, unless its server answered with an error.
-    pub(crate) fn opened(&mut self, response: Option<Response>) -> Result<()> {
+    pub(crate) async fn opened(&mut self, response: Option<Response>) -> Result<()> {
         // The current element went away with its page.
         self.drawn = false;
         self.start_in(self.page.main_frame());
         self.note("url", self.page.url());
+        self.may_stay().await?;
         check_status(response)
     }
 

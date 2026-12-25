@@ -272,9 +272,14 @@ impl Windows<'_> {
         };
         let since = Instant::now();
         let mut saved = 0;
+        let mut warnings = Vec::new();
         let mut on_event = |event: Event<'_>| {
             trace.event(&event);
-            saved += usize::from(matches!(event, Event::Saved { .. }));
+            match event {
+                Event::Saved { .. } => saved += 1,
+                Event::Warning(message) => warnings.push(Value::from(message)),
+                _ => {}
+            }
             state.hear(&event, start);
             Next::Continue(())
         };
@@ -322,6 +327,9 @@ impl Windows<'_> {
             let folder = Path::new(FILES).join(plan.id());
             let files = json!({ "saved": saved, "folder": folder.to_string_lossy() });
             told.insert("files".into(), files);
+        }
+        if !warnings.is_empty() {
+            told.insert("warnings".into(), warnings.into());
         }
         if let Some(message) = summary.message {
             told.insert("message".into(), message.into());

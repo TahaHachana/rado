@@ -25,6 +25,7 @@ mod pick;
 mod picture;
 mod place;
 mod replace;
+mod robots;
 mod run;
 mod script;
 mod secret;

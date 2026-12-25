@@ -48,6 +48,8 @@ pub enum Event<'e> {
     },
     /// A step failed, and its `onError` let the run go on.
     Absorbed(&'e Error),
+    /// Something that people should know, and that does not stop the run.
+    Warning(&'e str),
     /// A `paginate`, `load_more` or `scroll` step came to its end.
     LoopEnded {
         /// The step's id.

@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T18:54:55.798431716Z",
+    "saved_at": "2026-12-25T19:05:05.464593780Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -168,29 +168,6 @@
         "status": "Done",
         "title": "Validate bots: rado check",
         "updated_at": "2026-12-24T14:04:27.190069912Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 63,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-25T17:07:11.149547043Z",
-        "description": "Spec: RUN-10, BOT-8, ERR-1\n\nReading `robots.txt` as RFC 9309 says, and the setting `robots`: `warn`, `obey` or `ignore`.\n\nDone when: the examples in the RFC pass as tests; a disallowed page gives one warning per site and the bot goes on; with `obey` the site is never asked for it, by `goto`, `visit` or `download`; an unreadable file is handled as specified; and PERF-3 still holds.",
-        "due_date": null,
-        "id": "1bf188ff-89fa-4c50-b35d-ea0597228a90",
-        "labels": [
-          "M5",
-          "runner"
-        ],
-        "points": null,
-        "position": 4,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Warn when robots.txt disallows a page",
-        "updated_at": "2026-12-25T17:07:11.149547043Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -539,6 +516,29 @@
         "status": "Todo",
         "title": "Read text nodes and ranges",
         "updated_at": "2026-12-25T17:07:11.207647600Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 74,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T18:57:14.583487782Z",
+        "description": "Spec: EDT-2\n\nThe test `edt_2_changes_are_undone_and_redone` failed once on 2026-12-25 (\"b shows b, not theirs\") and then passed eight times in a row. The suspected cause, not proven: another program writes the bot file just as the editor saves, between the editor's look at the file and its replacement, so one of the two changes is lost. The test itself reads and writes the file in two steps, so it may be at fault too.\n\nDone when: the cause is known; if the editor can lose a change, it cannot any more, or says so, and a test shows it; and the test does not depend on timing.",
+        "due_date": null,
+        "id": "da2cf00f-9cdd-4285-953c-0ea085666c7c",
+        "labels": [
+          "M5",
+          "editor"
+        ],
+        "points": null,
+        "position": 11,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Never lose a change made while the editor saves",
+        "updated_at": "2026-12-25T18:57:14.583487782Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1721,6 +1721,29 @@
         "status": "Done",
         "title": "Keep a login with session",
         "updated_at": "2026-12-25T18:54:55.798006273Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 63,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T19:05:05.464437842Z",
+        "created_at": "2026-12-25T17:07:11.149547043Z",
+        "description": "Spec: RUN-10, BOT-8, ERR-1\n\nReading `robots.txt` as RFC 9309 says, and the setting `robots`: `warn`, `obey` or `ignore`.\n\nDone when: the examples in the RFC pass as tests; a disallowed page gives one warning per site and the bot goes on; with `obey` the site is never asked for it, by `goto`, `visit` or `download`; an unreadable file is handled as specified; and PERF-3 still holds.",
+        "due_date": null,
+        "id": "1bf188ff-89fa-4c50-b35d-ea0597228a90",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 60,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Warn when robots.txt disallows a page",
+        "updated_at": "2026-12-25T19:05:05.464437805Z"
       }
     ],
     "columns": [
@@ -1769,7 +1792,7 @@
     "labels": [],
     "prefixes": [
       {
-        "card_counter": 73,
+        "card_counter": 74,
         "name": "task",
         "sprint_counter": 0
       }

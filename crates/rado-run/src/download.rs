@@ -64,7 +64,16 @@ impl Run<'_> {
             Saving::At(url) => self.fetch(url, timeout).await?,
         };
         self.note("url", file.url());
-        if let Err(error) = arrive(&file, most, timeout).await {
+        // One that a click offered is known only now.
+        let may = match Url::parse(file.url()) {
+            Ok(url) => self.may_open(&url).await,
+            Err(_) => Ok(()),
+        };
+        let arrived = match may {
+            Ok(()) => arrive(&file, most, timeout).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = arrived {
             let _ = file.cancel().await;
             let _ = file.delete().await;
             return Err(error.fact("url", file.url()));
@@ -96,6 +105,7 @@ impl Run<'_> {
         let from = Url::parse(&self.page.url()).ok();
         let referrer = from.filter(|from| from.scheme().starts_with("http"));
         let referrer = referrer.map(String::from);
+        self.may_open(&url).await?;
         self.pace().await;
         let context = self.page.context().clone();
         let asked = context.download(url.as_str(), referrer.as_deref(), timeout);

@@ -262,6 +262,7 @@ async fn execute(args: &Args, plan: &Plan<'_>, source: &str, output: &mut Output
             }
             Event::Saved { .. } => report.saved += 1,
             Event::Absorbed(error) => report.absorbed(error),
+            Event::Warning(message) => report.warning(message),
             Event::LoopEnded {
                 step,
                 position,
@@ -335,6 +336,7 @@ pub struct Report {
     strict: bool,
     pub rows: u64,
     pub absorbed: usize,
+    pub warnings: Vec<Value>,
     /// How many files were saved, and where they go.
     pub saved: usize,
     files: PathBuf,
@@ -352,6 +354,7 @@ impl Report {
             strict: false,
             rows: 0,
             absorbed: 0,
+            warnings: Vec::new(),
             saved: 0,
             files: args.files.clone(),
             counts: false,
@@ -424,6 +427,12 @@ impl Report {
         eprintln!("{clear}{}", clean(line));
     }
 
+    /// A warning of the run, which its summary has too.
+    pub fn warning(&mut self, message: &str) {
+        self.warnings.push(message.into());
+        self.warn(message);
+    }
+
     fn warn(&mut self, message: &str) {
         match self.json {
             true => self.line(&json!({ "event": "warning", "message": message }).to_string()),
@@ -492,6 +501,10 @@ impl Report {
             let folder = self.files.join(plan.id());
             let files = json!({ "saved": self.saved, "folder": folder.to_string_lossy() });
             summary.insert("files".into(), files);
+        }
+        if !self.warnings.is_empty() {
+            let warnings = std::mem::take(&mut self.warnings);
+            summary.insert("warnings".into(), warnings.into());
         }
         if interrupted {
             summary.insert("interrupted".into(), true.into());

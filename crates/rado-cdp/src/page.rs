@@ -2086,7 +2086,7 @@ async fn adopt_iframe(page: Page, session_id: String, frame_id: String) {
     }
 }
 
-fn decode_base64(data: &str) -> Result<Vec<u8>> {
+pub(crate) fn decode_base64(data: &str) -> Result<Vec<u8>> {
     base64::engine::general_purpose::STANDARD
         .decode(data)
         .map_err(|e| Error::other(format!("the browser sent invalid base64: {e}")))

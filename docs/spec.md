@@ -392,8 +392,8 @@ Appendix A maps every dexi step to its rado equivalent.
 - **RUN-10 (M5)** The setting `robots` says what a site's `robots.txt` means to the bot: `warn` (default), `obey` or `ignore`. In full:
   - It is read once per site and command, for `rado` or else for `*`, as RFC 9309 says. A site without one allows everything.
   - Looked at are the addresses that the bot opens or downloads, and pages that a click opens, not what a page loads by itself.
-  - With `warn`, the run says once per site which address is disallowed first, and goes on. Reading the file holds nothing up. One that cannot be read is no warning.
-  - With `obey`, such a step fails with `robots_disallowed` before anything is asked of the site; for a page that a click opens, once it is known. A file that cannot be read, because of a status of 500 or more or no answer, disallows
+  - With `warn`, the run says once per site which address is disallowed first, and goes on. Reading the file holds nothing up, but the end of the run waits up to a second for one that is on its way. One that cannot be read is no warning.
+  - With `obey`, such a step fails with `robots_disallowed` before anything is asked of the site; for a page that a click or a redirect leads to, once it is known. A file that cannot be read, because of a status of 500 or more or no answer, disallows
     everything, as the RFC says.
   - `file:` addresses and this computer have none.
 

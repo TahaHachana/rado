@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use rado_cdp::{BrowserContext, ErrorKind, Result};
@@ -198,13 +200,62 @@ async fn a_file_that_opens_a_tab_belongs_to_the_context() -> Result<()> {
     let context = common::context().await?;
     let page = context.new_page().await?;
     page.goto(&base).await?;
-    for _ in 0..5 {
+    page.evaluate::<()>("void (window.clicks = 0, onclick = () => { clicks++; })")
+        .await?;
+    let tabs = Arc::new(AtomicUsize::new(0));
+    let count = tabs.clone();
+    context.on_page(move |_| {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    for i in 1..=5 {
         let begins = context.wait_for_download(SOON);
         page.locator("a").click().await?;
-        let download = begins.await?;
+        let download = match begins.await {
+            Ok(download) => download,
+            // It failed once on a slow computer, for a reason that is not known.
+            Err(e) => {
+                let clicks: usize = page.evaluate("clicks").await?;
+                let tabs = tabs.load(Ordering::SeqCst);
+                panic!("{e}: file {i}, after {clicks} clicks and {tabs} tabs");
+            }
+        };
         while download.grows(SOON).await? {}
         assert_eq!(std::fs::read(download.path().await?).unwrap(), b"a,b");
         assert_eq!(download.suggested_filename(), "a.csv");
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn texts_are_read_beside_a_page_that_moves_on() -> Result<()> {
+    let text = "Content-Type: text/plain\r\n";
+    let long = vec![b'x'; 700_000];
+    let base = raw(vec![
+        ("/", answer("Content-Type: text/html\r\n", b"<p>page")),
+        ("/a", answer(text, b"a\xffb")),
+        ("/long", answer(text, &long)),
+        (
+            "/moved",
+            b"HTTP/1.1 302 No\r\nLocation: /a\r\nContent-Length: 0\r\n\r\n".to_vec(),
+        ),
+        (
+            "/none",
+            b"HTTP/1.1 404 No\r\nContent-Length: 4\r\n\r\ngone".to_vec(),
+        ),
+    ])
+    .await;
+    let page = common::page().await?;
+    let read = async |path: &str| page.read_url(&format!("{base}{path}"), 500_000).await;
+    assert_eq!(read("/a").await?.body, b"a\xffb");
+    assert_eq!(read("/moved").await?, read("/a").await?);
+    assert_eq!(read("/none").await?.status, 404);
+    assert_eq!(read("/long").await?.body.len(), 500_000);
+    assert!(page.read_url("http://127.0.0.1:1/", 9).await.is_err());
+    for _ in 0..10 {
+        let url = format!("{base}/long");
+        let (text, opened) = tokio::join!(page.read_url(&url, 9), page.goto(&base));
+        opened?;
+        assert_eq!(text?.body.len(), 9);
     }
     Ok(())
 }

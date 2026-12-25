@@ -295,6 +295,7 @@ impl Runs {
             "closed",
             "files",
             "login",
+            "warnings",
             "message",
             "error",
         ] {
@@ -477,6 +478,7 @@ async fn execute(
     let mut rows = 0;
     let mut absorbed = 0;
     let mut saved = 0;
+    let mut warnings = Vec::new();
     let mut on_event = |event: Event<'_>| {
         trace.event(&event);
         if let Some(session) = &session {
@@ -485,6 +487,7 @@ async fn execute(
         match event {
             Event::Row { .. } => rows += 1,
             Event::Absorbed(_) => absorbed += 1,
+            Event::Warning(message) => warnings.push(Value::from(message)),
             Event::Saved { .. } => saved += 1,
             _ => {}
         }
@@ -514,6 +517,9 @@ async fn execute(
     if saved > 0 {
         let folder = Path::new(FILES).join(plan.id());
         summary["files"] = json!({ "saved": saved, "folder": folder.to_string_lossy() });
+    }
+    if !warnings.is_empty() {
+        summary["warnings"] = warnings.into();
     }
     if job.session.is_none() && rado_run::needs_session(&bot) {
         summary["login"] = "not kept, since there was no `session_file`".into();

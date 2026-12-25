@@ -295,9 +295,12 @@ impl Browser {
         let params = target::GetTargetInfoParams {
             target_id: Some(target_id.to_owned()),
         };
-        if let Ok(found) = self.browser_session().send(&params).await {
-            return self.context_by_id(found.target_info.browser_context_id.as_deref()?);
+        if let Ok(found) = self.browser_session().send(&params).await
+            && let Some(id) = found.target_info.browser_context_id
+        {
+            return self.context_by_id(&id);
         }
+        // It is closing or gone, so Chrome does not say. With one context there is no doubt.
         let mut contexts = self.contexts().into_iter().filter(|c| c.takes_downloads());
         let only = contexts.next()?;
         contexts.next().is_none().then_some(only)
