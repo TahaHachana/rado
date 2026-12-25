@@ -389,36 +389,6 @@ async fn edt_2_nothing_is_written_until_the_bot_is_valid() {
     open.ended().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn edt_10_a_change_shows_at_once_with_300_steps() {
-    let steps = (0..60).map(|i| {
-        let inner = (0..4).map(|j| json!({ "id": format!("s{i}-{j}"), "do": "extract", "fields": { "a": { "at": "b" } } }));
-        json!({ "id": format!("s{i}"), "do": "each", "at": "li", "steps": inner.collect::<Vec<_>>() })
-    });
-    let bot = json!({ "rado": 1, "name": "a", "output": { "a": { "type": "string" } }, "steps": steps.collect::<Vec<_>>() });
-    let open = Open::new("large", Some(bot), IDLE).await;
-    open.has("#saved", "Saved").await;
-    open.select("s30-2").await;
-    // Until it is drawn. The best of several, since other tests run meanwhile.
-    let script = "(async () => {
-        const times = [];
-        for (let i = 0; i < 8; i++) {
-            await new Promise(requestAnimationFrame);
-            const start = performance.now();
-            document.querySelector(i % 2 ? '[data-act=copy]' : '[data-act=up]').click();
-            document.querySelector('#tree').getBoundingClientRect();
-            times.push(performance.now() - start);
-        }
-        return Math.min(...times);
-    })()";
-    let time: f64 = open.tab.evaluate(script).await.unwrap();
-    assert!(time < 100.0, "{time} ms");
-    println!("a change takes {time} ms");
-    open.saved().await;
-    open.stop.notify_one();
-    open.ended().await;
-}
-
 /// Rows of nulls came from this, and nothing said why.
 #[tokio::test(flavor = "multi_thread")]
 async fn val_4_an_early_emit_is_warned_of_until_it_is_moved() {

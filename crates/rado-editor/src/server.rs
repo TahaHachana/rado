@@ -11,9 +11,11 @@ use axum::http::{StatusCode, Uri};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use rado_cdp::FilePayload;
 use serde_json::{Value, json};
 use tokio::sync::broadcast::error::RecvError;
 
+use crate::ask::MOST;
 use crate::past::Past;
 use crate::run::Wanted;
 use crate::state::{Failure, State, Tab};
@@ -141,6 +143,7 @@ async fn file(uri: Uri) -> Response {
         "/past.js" => ("text/javascript", include_str!("../page/past.js")),
         "/run.js" => ("text/javascript", include_str!("../page/run.js")),
         "/form.js" => ("text/javascript", include_str!("../page/form.js")),
+        "/ask.js" => ("text/javascript", include_str!("../page/ask.js")),
         "/site.js" => ("text/javascript", include_str!("../page/site.js")),
         "/tree.js" => ("text/javascript", include_str!("../page/tree.js")),
         "/editor.css" => ("text/css", include_str!("../page/editor.css")),
@@ -171,6 +174,7 @@ async fn talk(mut socket: WebSocket, editor: &Editor) -> Result<(), axum::Error>
     let (answers, mut answered) = tokio::sync::mpsc::unbounded_channel::<String>();
     let mut pictures = state.site.pictures();
     let mut ahead = 0;
+    let mut uploads = Uploads::default();
     socket.send(Message::text(state.message())).await?;
     loop {
         let message = tokio::select! {
@@ -192,6 +196,16 @@ async fn talk(mut socket: WebSocket, editor: &Editor) -> Result<(), axum::Error>
             }
             asked = socket.recv() => match asked {
                 Some(Ok(Message::Text(text))) => match request(&text) {
+                    Ok(Some(request)) if request["method"] == "answer" => {
+                        let files = std::mem::take(&mut uploads).done();
+                        let (editor, answers) = (editor.clone(), answers.clone());
+                        tokio::spawn(async move {
+                            let questions = &editor.state.site.questions;
+                            let done = questions.answer(&request["params"], files).await;
+                            let _ = answers.send(answer(&request["id"], done));
+                        });
+                        continue;
+                    }
                     Ok(Some(request)) if waits_for_page(&request) => {
                         let (editor, answers) = (editor.clone(), answers.clone());
                         tokio::spawn(async move {
@@ -215,12 +229,17 @@ async fn talk(mut socket: WebSocket, editor: &Editor) -> Result<(), axum::Error>
                         match told_by(&text) {
                             Some(Told::Shown) => ahead = ahead.saturating_sub(1),
                             Some(Told::Act(act)) => state.site.act(&act),
+                            Some(Told::File(name)) => uploads.start(name),
                             None => {}
                         }
                         continue;
                     }
                     Err(answer) => answer,
                 },
+                Some(Ok(Message::Binary(part))) => {
+                    uploads.add(&part);
+                    continue;
+                }
                 Some(Ok(_)) => continue,
                 Some(Err(e)) => return Err(e),
                 None => return Ok(()),
@@ -236,6 +255,36 @@ enum Told {
     Shown,
     /// The person did something in the page (EDT-11).
     Act(Value),
+    /// The parts of a file with this name come next, and then the answer that they are for.
+    File(String),
+}
+
+/// Files on their way to the site. They are kept in memory until it gets them.
+#[derive(Default)]
+struct Uploads {
+    files: Vec<FilePayload>,
+    size: usize,
+}
+
+impl Uploads {
+    fn start(&mut self, name: String) {
+        self.files.push(FilePayload::new(name, Vec::new()));
+    }
+
+    fn add(&mut self, part: &[u8]) {
+        self.size += part.len();
+        match self.files.last_mut() {
+            Some(file) if self.size <= MOST => file.contents.extend_from_slice(part),
+            _ => {}
+        }
+    }
+
+    fn done(self) -> Result<Vec<FilePayload>, String> {
+        match self.size <= MOST {
+            true => Ok(self.files),
+            false => Err("files of more than 100 MB cannot be given at once".into()),
+        }
+    }
 }
 
 fn told_by(text: &str) -> Option<Told> {
@@ -243,6 +292,7 @@ fn told_by(text: &str) -> Option<Told> {
     match told["method"].as_str()? {
         "shown" => Some(Told::Shown),
         "act" => Some(Told::Act(told["params"].take())),
+        "file" => Some(Told::File(told["params"]["name"].as_str()?.to_owned())),
         _ => None,
     }
 }
@@ -323,6 +373,11 @@ fn act(editor: &Editor, tab: &Tab<'_>, request: &Value) -> Result<Value, Failure
         }
         "openWindow" => {
             state.want(Wanted::Window);
+            Ok(json!({}))
+        }
+        "move" => {
+            let to_window = params["window"] == true;
+            state.want(Wanted::Move { to_window });
             Ok(json!({}))
         }
         "run" => state.start(params),

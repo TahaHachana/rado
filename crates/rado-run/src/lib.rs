@@ -26,7 +26,7 @@ mod secret;
 pub mod select;
 mod trace;
 
-pub use browser::{Session, SessionOptions};
+pub use browser::{Kept, Session, SessionOptions};
 pub use capture::{Capture, PageFiles};
 pub use command::{COMMANDS, Command, CommandError};
 pub use debug::{Breakpoint, Control, Debugger, Pause, Reason, Replaced, Resume};

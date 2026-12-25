@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use common::{expect, serve};
 use open::Open;
+use rado_cdp::FilePayload;
 use rado_run::SessionOptions;
 use serde_json::{Value, json};
 
@@ -251,5 +252,226 @@ async fn edt_11_a_window_of_its_own_is_not_in_the_editor() {
     open.has("#window", "Chrome is not open").await;
     let site = open.tab.locator("#site");
     expect(&site).to_be_hidden().await.unwrap();
+    open.end().await;
+}
+
+/// A page that asks for all that Chrome draws outside of it.
+const ASKS: &str = "<!doctype html><title>asks</title><body style='margin:0'>
+    <style>body > * { position:absolute; left:0; width:200px; height:30px; margin:0 }</style>
+    <select id=s><option>red<option>green<option>blue</select>
+    <button id=a style='top:50px'>alert</button><button id=c style='top:100px'>confirm</button><button id=p style='top:150px'>prompt</button>
+    <input id=f type=file multiple accept='.txt' style='top:200px'><input id=color type=color style='top:250px'>
+    <button id=k style='top:300px'>passkey</button>
+    <script>
+    const say = (text) => document.title = text;
+    s.onchange = () => say('chose ' + s.value);
+    color.onchange = () => say('colour ' + color.value);
+    a.onclick = () => { alert('<b>hi</b>'); say('alerted'); };
+    c.onclick = () => say('confirmed ' + confirm('sure?'));
+    p.onclick = () => say('prompted ' + prompt('name?', 'nobody'));
+    f.onchange = async () => say((await Promise.all([...f.files].map(async (one) => one.name + '=' + await one.text()))).join());
+    k.onclick = () => navigator.credentials.get({ publicKey: { challenge: new Uint8Array(8) } }).catch(() => {});
+    </script>";
+
+impl Open {
+    async fn on(name: &str, page: &str) -> (Self, String) {
+        let site = serve(&[("/", 200, page), ("/in", 200, LOGIN)]).await;
+        let open = Open::new(name, Some(bot(&site)), IDLE).await;
+        open.has("#window", "Chrome is open").await;
+        open.goes(&site).await;
+        (open, site)
+    }
+
+    async fn goes(&self, url: &str) {
+        self.tab.locator("#address").fill(url).await.unwrap();
+        self.press(&["Enter"]).await;
+        self.until("document.getElementById('site-tabs').selectedOptions[0]?.text.length > 0")
+            .await;
+        // Until there is a picture of it, clicks would land beside it.
+        self.until("document.getElementById('picture').width > 300")
+            .await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+
+    async fn clicks_on(&self, selector: &str) {
+        self.tab.locator(selector).click().await.unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_11_what_chrome_draws_outside_of_the_page_shows() {
+    let (open, _) = Open::on("asks", ASKS).await;
+    open.is_titled("asks").await;
+    // A list, with the mouse and with the keyboard.
+    open.click_at(50.0, 15.0).await;
+    open.has("#ask option:nth-child(3)", "blue").await;
+    open.clicks_on("#ask option:nth-child(3)").await;
+    open.is_titled("chose blue").await;
+    open.press(&["Space"]).await;
+    let list = open.tab.locator("#ask select");
+    expect(&list).to_be_visible().await.unwrap();
+    open.press(&["ArrowUp"]).await;
+    open.is_titled("chose blue").await;
+    open.press(&["Enter"]).await;
+    open.is_titled("chose green").await;
+    open.press(&["Space"]).await;
+    expect(&list).to_be_visible().await.unwrap();
+    open.press(&["Escape"]).await;
+    expect(&open.tab.locator("#ask"))
+        .to_be_hidden()
+        .await
+        .unwrap();
+
+    open.click_at(50.0, 65.0).await;
+    open.has("#ask-title", "127.0.0.1 says").await;
+    open.has("#ask-text", "<b>hi</b>").await;
+    open.press(&["Enter"]).await;
+    open.is_titled("alerted").await;
+    for (button, said) in [("#ask-yes", "true"), ("#ask-no", "false")] {
+        open.click_at(50.0, 115.0).await;
+        open.has("#ask-text", "sure?").await;
+        open.clicks_on(button).await;
+        open.is_titled(&format!("confirmed {said}")).await;
+    }
+    open.click_at(50.0, 165.0).await;
+    let field = open.tab.locator("#ask input");
+    expect(&field).to_have_value("nobody").await.unwrap();
+    open.write("Ada").await;
+    open.press(&["Enter"]).await;
+    open.is_titled("prompted Ada").await;
+
+    open.click_at(50.0, 215.0).await;
+    expect(&field)
+        .to_have_attribute("accept", ".txt")
+        .await
+        .unwrap();
+    // More than one part of it.
+    let files = [("a.txt", "one".to_owned()), ("b.txt", "two".to_owned())];
+    let files: Vec<_> = files
+        .into_iter()
+        .map(|(name, text)| FilePayload::new(name, text))
+        .collect();
+    field.set_input_files(files).await.unwrap();
+    open.clicks_on("#ask-yes").await;
+    open.is_titled("a.txt=one,b.txt=two").await;
+
+    open.click_at(50.0, 265.0).await;
+    expect(&field)
+        .to_have_attribute("type", "color")
+        .await
+        .unwrap();
+    let set = "(() => { document.querySelector('#ask input').value = '#00ff00'; return true; })()";
+    open.until(set).await;
+    open.clicks_on("#ask-yes").await;
+    open.is_titled("colour #00ff00").await;
+
+    let unshown = open.tab.locator("#unshown");
+    expect(&unshown).to_be_hidden().await.unwrap();
+    open.click_at(50.0, 315.0).await;
+    expect(&unshown)
+        .to_contain_text("The site asks for a passkey, which cannot be shown here.")
+        .await
+        .unwrap();
+    open.end().await;
+}
+
+/// Steps cannot wait for a person, so they go as in `rado run`.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_11_dialogs_of_steps_are_dismissed() {
+    let site = serve(&[("/", 200, ASKS)]).await;
+    let mut bot = bot(&site);
+    let steps = bot["steps"].as_array_mut().unwrap();
+    steps.push(json!({ "id": "ask", "do": "click", "at": "#c" }));
+    let open = Open::new("asks-bot", Some(bot), IDLE).await;
+    open.has("#window", "Chrome is open").await;
+    open.clicks_on("[data-start='']").await;
+    let state = open.tab.locator("#run-state");
+    expect(&state)
+        .with_timeout(Duration::from_secs(20))
+        .to_contain_text("At the end")
+        .await
+        .unwrap();
+    open.is_titled("confirmed false").await;
+    // Now a person is there to answer.
+    let asked = open.tab.locator("#ask");
+    // Clicks do nothing before there is a picture of the new page. None may be answered by itself.
+    for _ in 0..20 {
+        open.click_at(50.0, 165.0).await;
+        let shown = expect(&asked).with_timeout(Duration::from_millis(500));
+        if shown.to_be_visible().await.is_ok() {
+            break;
+        }
+        open.is_titled("confirmed false").await;
+    }
+    expect(&asked).to_be_visible().await.unwrap();
+    // The run goes on, so nobody is.
+    open.press(&["F8"]).await;
+    expect(&asked).to_be_hidden().await.unwrap();
+    expect(&state).to_contain_text("Ended").await.unwrap();
+    open.is_titled("prompted null").await;
+    open.end().await;
+}
+
+/// A login, in all the places where sites keep one.
+const LOGIN: &str = "<!doctype html><title>?</title><script>
+    if (location.hash === '#login') {
+        document.cookie = 'who=ada';
+        localStorage.setItem('who', 'ada');
+        sessionStorage.setItem('who', 'ada');
+    }
+    document.title = [document.cookie, localStorage.getItem('who'), sessionStorage.getItem('who')].join();
+    </script>";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_11_moving_to_a_window_and_back_keeps_the_login() {
+    let site = serve(&[("/", 200, ASKS), ("/in", 200, LOGIN)]).await;
+    // A window, but without a display.
+    let options = SessionOptions {
+        args: vec!["--ozone-platform=headless".into()],
+        ..Default::default()
+    };
+    let open = Open::with("moves", Some(bot(&site)), IDLE, options).await;
+    open.has("#window", "Chrome is open").await;
+    open.goes(&format!("{site}/in#login")).await;
+    open.is_titled("who=ada,ada,ada").await;
+    open.goes(&format!("{site}/in")).await;
+    let (site_, back) = (open.tab.locator("#site"), open.tab.locator("#to-editor"));
+    expect(&back).to_be_hidden().await.unwrap();
+    for _ in 0..2 {
+        open.clicks_on("#to-window").await;
+        expect(&back)
+            .with_timeout(Duration::from_secs(20))
+            .to_be_visible()
+            .await
+            .unwrap();
+        expect(&site_).to_be_hidden().await.unwrap();
+        open.has("#window", "Chrome is open").await;
+        // Nothing is kept from here, so what comes back was in the window.
+        open.clicks_on("#to-editor").await;
+        open.is_titled("who=ada,ada,ada").await;
+        open.shows_address(&format!("{site}/in")).await;
+        expect(&back).to_be_hidden().await.unwrap();
+    }
+    open.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_11_without_a_display_the_site_stays() {
+    // Chrome does not start with this, but only if it has a window.
+    let options = SessionOptions {
+        args: vec!["--ozone-platform=none-such".into()],
+        ..Default::default()
+    };
+    let open = Open::with("stays", Some(bot("https://example.com")), IDLE, options).await;
+    open.has("#window", "Chrome is open").await;
+    open.clicks_on("#to-window").await;
+    expect(&open.tab.locator("#problem"))
+        .with_timeout(Duration::from_secs(40))
+        .to_contain_text("no window can be opened: ")
+        .await
+        .unwrap();
+    open.has("#window", "Chrome is open").await;
+    let site = open.tab.locator("#site");
+    expect(&site).to_be_visible().await.unwrap();
     open.end().await;
 }

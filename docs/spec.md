@@ -527,6 +527,9 @@ Editor 2, from what the first person who used the editor said:
   - With `--connect`, the site stays in the window of the browser that was joined. `--headless` is the default now, and still accepted.
   - What Chrome draws outside of the page is not in the pictures. The editor has its own list for `<select>`, and its own dialogs for `alert`, `confirm`, `prompt` and files.
     What it cannot show, such as passkeys, it names, with an offer to change to the window.
+    - The person answers dialogs while the run is paused, or none is under way. While steps run, dialogs are dismissed as in `rado run`, and one that is still open when the run goes on is too.
+    - The pickers of colours and dates are the editor's own too. Files are given to the site as copies, which are deleted with its page; at most 100 MB at once.
+    - The site can be moved to a window at any time, and back. That starts another Chrome, and ends the run. It takes along the address, the cookies, the local storage of the pages that are open, and the session storage of the one that shows, so logins last. If no window can be opened, the site stays in the editor.
   - Pictures go only through the editor's WebSocket (SAF-4), and are never written to disk. The protocol log leaves them out. Secrets that are on the page can be seen in them, as in any browser. In addresses and titles they are masked (SAF-1).
 - **EDT-12 (M4b)** Picking (EDT-4) happens in the live page: elements are outlined under the mouse there, and the actions for what was picked appear beside it.
 - **EDT-13 (M4b)** The steps show as a graph instead of a list. It is drawn from the nested steps (Q1), so the bot's file has no positions in it, and nobody has to lay anything out.

@@ -70,6 +70,7 @@ pub fn run(args: Args) -> Result<ExitCode, ExitCode> {
             headed: args.window,
             connect: args.connect,
             profile: args.profile,
+            ..Default::default()
         };
         let stop = async move {
             interruptions.recv().await;

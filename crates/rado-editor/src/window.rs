@@ -2,11 +2,11 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rado_bot::Bot;
 use rado_run::{
-    Capture, Debugger, Error, Event, Next, Options, Plan, Session, SessionOptions, Trace,
+    Capture, Debugger, Error, Event, Kept, Next, Options, Plan, Session, SessionOptions, Trace,
 };
 use serde_json::{Map, Value, json};
 use tokio::sync::Notify;
@@ -14,8 +14,10 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::live::Live;
 use crate::run::{Start, Wanted};
-use crate::state::{State, Window};
+use crate::state::{State, Window, notification};
 
+/// How long noting the logins, or going on with them, may take.
+const LONG: Duration = Duration::from_secs(20);
 /// How many runs of a bot are kept, as `rado run` does.
 const KEEP: usize = 20;
 
@@ -32,7 +34,8 @@ pub async fn serve<T>(
     let ending = Arc::new(Notify::new());
     let mut windows = Windows {
         state,
-        options,
+        options: options.clone(),
+        kept: None,
         folder,
         ending: &ending,
         session: None,
@@ -49,7 +52,9 @@ pub async fn serve<T>(
 
 struct Windows<'s> {
     state: &'s Arc<State>,
-    options: &'s SessionOptions,
+    options: SessionOptions,
+    /// What the browser before had, until the next goes on with it.
+    kept: Option<Kept>,
     folder: &'s Path,
     ending: &'s Notify,
     session: Option<Session>,
@@ -102,6 +107,10 @@ impl Windows<'_> {
                     };
                     self.run(&bot, &source, &start, capture, wanted).await
                 }
+                Wanted::Move { to_window } => {
+                    self.move_site(&bot, to_window).await;
+                    None
+                }
             };
         }
         self.close().await;
@@ -125,12 +134,59 @@ impl Windows<'_> {
         Ok(plan)
     }
 
+    fn window(&self, session: &Session) -> Window {
+        Window::Open {
+            ignored: session.ignored_settings.clone(),
+            is_own: self.options.headed && self.options.connect.is_none(),
+        }
+    }
+
+    /// Goes on in another browser, that has a window or has none.
+    async fn move_site(&mut self, bot: &Bot, to_window: bool) {
+        if self.options.connect.is_some() || self.options.headed == to_window {
+            return;
+        }
+        if let Some(session) = &self.session {
+            // A dialog would hold up its page.
+            self.state.site.questions.give_up();
+            let shown = self.state.site.chosen();
+            let page = shown.unwrap_or_else(|_| session.page().clone());
+            let kept = tokio::time::timeout(LONG, session.keep(&page)).await;
+            self.kept = kept.ok().and_then(Result::ok);
+        }
+        let kept = self.kept.clone();
+        self.close().await;
+        self.show_in(to_window);
+        let Err(errors) = self.open(bot).await else {
+            return;
+        };
+        if self.is_over || !to_window {
+            return;
+        }
+        // There may be no display.
+        self.show_in(false);
+        self.kept = kept;
+        if self.open(bot).await.is_ok() {
+            let why = errors.first().and_then(|error| error["message"].as_str());
+            let message = format!("no window can be opened: {}", why.unwrap_or_default());
+            let message = notification("complaint", &message.into());
+            self.state.tell(None, message);
+        }
+    }
+
+    fn show_in(&mut self, window: bool) {
+        self.options.headed = window;
+        self.state.site.set_live(!window);
+        let site = notification("site", &self.state.site.to_json());
+        self.state.tell(None, site);
+    }
+
     /// Opens the window.
     async fn open(&mut self, bot: &Bot) -> Result<(), Vec<Value>> {
         self.state.set_window(Window::Opening);
         let opened = async {
             let plan = self.plan(bot)?;
-            let session = Session::open(&plan, self.options).await;
+            let session = Session::open(&plan, &self.options).await;
             session.map_err(|e| vec![e.to_json()])
         };
         let opened = tokio::select! {
@@ -142,12 +198,14 @@ impl Windows<'_> {
         };
         match opened {
             Ok(session) => {
-                self.state.set_window(Window::Open {
-                    ignored: session.ignored_settings.clone(),
-                });
                 if self.state.site.is_live() {
-                    self.live = Some(Live::new(self.state, &session));
+                    self.live = Some(Live::new(self.state, &session).await);
                 }
+                if let Some(kept) = self.kept.take() {
+                    // The site may be slow, or gone. The rest is there all the same.
+                    let _ = tokio::time::timeout(LONG, session.go_on(&kept)).await;
+                }
+                self.state.set_window(self.window(&session));
                 self.session = Some(session);
                 Ok(())
             }
@@ -178,9 +236,10 @@ impl Windows<'_> {
         };
         if let Some(session) = &mut self.session {
             match session.start_again(&plan).await {
-                Ok(()) => state.set_window(Window::Open {
-                    ignored: session.ignored_settings.clone(),
-                }),
+                Ok(()) => {
+                    let window = self.window(self.session.as_ref()?);
+                    state.set_window(window);
+                }
                 // It was closed a moment ago.
                 Err(_) => self.close().await,
             }
@@ -236,6 +295,10 @@ impl Windows<'_> {
                         Some(want @ Wanted::Run(..)) => {
                             next = Some(want);
                             state.cut("started again");
+                        }
+                        Some(want @ Wanted::Move { .. }) => {
+                            next = Some(want);
+                            state.cut("the site was moved");
                         }
                         // It is open.
                         _ => continue,

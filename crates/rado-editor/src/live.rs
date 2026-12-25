@@ -1,5 +1,5 @@
 //! The site in the editor's page (EDT-11): pictures of the page that shows, and what the person does
-//! in it.
+//! in it. What Chrome draws outside of the page is in `ask.rs`.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -11,10 +11,13 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::watch;
 
+use crate::ask::{self, Questions};
 use crate::state::{Failure, State, notification};
 
 /// How often to look at the pages' titles and addresses.
 const OFTEN: Duration = Duration::from_millis(250);
+/// How long to wait before asking for pictures again.
+const SOON: Duration = Duration::from_millis(50);
 /// How long that may take for a page.
 const LONG: Duration = Duration::from_secs(1);
 
@@ -25,7 +28,9 @@ pub struct Site {
     is_live: std::sync::atomic::AtomicBool,
     /// Those that are open, the one opened last at the end.
     pages: Mutex<Vec<Page>>,
-    chosen: watch::Sender<Option<Page>>,
+    pub(crate) chosen: watch::Sender<Option<Page>>,
+    /// What the pages ask the person.
+    pub(crate) questions: Questions,
     /// The latest picture. Nothing else keeps them.
     picture: watch::Sender<Option<Bytes>>,
     acts: Mutex<Option<UnboundedSender<Act>>>,
@@ -46,7 +51,7 @@ impl Site {
         self.secrets.lock().unwrap().add(secrets.clone());
     }
 
-    fn mask(&self, text: &str) -> String {
+    pub(crate) fn mask(&self, text: &str) -> String {
         self.secrets.lock().unwrap().mask(text)
     }
 
@@ -87,7 +92,7 @@ impl Site {
         });
     }
 
-    fn chosen(&self) -> Result<Page, Failure> {
+    pub(crate) fn chosen(&self) -> Result<Page, Failure> {
         let chosen = self.chosen.borrow().clone();
         chosen.ok_or_else(|| Failure::Other("Chrome is not open".into()))
     }
@@ -109,6 +114,7 @@ impl Site {
             pages.retain(|page| page.target_id() != id);
             pages.last().cloned()
         };
+        self.questions.forget(id, |_| true);
         let is_chosen = |page: &Page| page.target_id() == id;
         if self.chosen.borrow().as_ref().is_some_and(is_chosen) {
             self.set_chosen(last);
@@ -170,7 +176,7 @@ impl Site {
     }
 
     /// Makes pictures of the page that is chosen, for ever.
-    async fn show(&self) {
+    async fn show(self: Arc<Self>, state: Arc<State>) {
         let mut chosen = self.chosen.subscribe();
         chosen.mark_changed();
         while chosen.changed().await.is_ok() {
@@ -179,9 +185,14 @@ impl Site {
                 self.picture.send_replace(None);
                 continue;
             };
-            // Chrome draws only that. An error means that it was closed.
+            // Chrome draws only that.
             let _ = page.bring_to_front().await;
             let Ok(mut pictures) = page.pictures().await else {
+                // Chrome refuses while the page changes to another site, for a moment.
+                if !page.is_closed() {
+                    tokio::time::sleep(SOON).await;
+                    chosen.mark_changed();
+                }
                 continue;
             };
             let (sender, mut acts) = unbounded_channel();
@@ -196,7 +207,7 @@ impl Site {
             };
             tokio::select! {
                 () = shown => {}
-                () = page.follow(&mut acts) => {}
+                () = page.follow(&mut acts, || ask::look_for_picker(&state, &page)) => {}
                 () = is_other => chosen.mark_changed(),
             }
             *self.acts.lock().unwrap() = None;
@@ -212,6 +223,8 @@ impl Site {
             return nothing();
         };
         let mut about = nothing();
+        about["ask"] = self.questions.first(|text| self.mask(text));
+        about["unshown"] = self.questions.unshown().into();
         let mut tabs = Vec::new();
         for page in &pages {
             let looked = tokio::time::timeout(LONG, page.place()).await;
@@ -230,7 +243,7 @@ impl Site {
 }
 
 fn nothing() -> Value {
-    json!({ "tabs": [], "shown": null, "back": false, "forward": false })
+    json!({ "tabs": [], "shown": null, "back": false, "forward": false, "ask": null, "unshown": null })
 }
 
 /// The address that a person typed, if it may be opened (SAF-3).
@@ -259,12 +272,20 @@ pub struct Live {
 }
 
 impl Live {
-    pub fn new(state: &Arc<State>, session: &Session) -> Self {
+    pub async fn new(state: &Arc<State>, session: &Session) -> Self {
         let site = state.site.clone();
-        site.add(session.page());
-        let adding = site.clone();
-        session.on_page(move |page| adding.add(page));
-        let showing = tokio::spawn(async move { site.show().await });
+        let adding = state.clone();
+        let add = move |page: &Page| {
+            // Before the page shows, so that nothing it asks is missed.
+            ask::listen(&adding, page);
+            adding.site.add(page);
+        };
+        add(session.page());
+        session.on_page(add);
+        // Before anything is opened, since pages that are there already would not have it.
+        let noticing = ask::notice_unshown(state.clone(), session.context());
+        let _ = tokio::time::timeout(LONG, noticing).await;
+        let showing = tokio::spawn(site.show(state.clone()));
         let telling = state.clone();
         let telling = tokio::spawn(async move {
             let mut chosen = telling.site.chosen.subscribe();
@@ -273,7 +294,11 @@ impl Live {
                     let about = telling.site.look().await;
                     telling.tell_site(about);
                 }
-                let _ = tokio::time::timeout(OFTEN, chosen.changed()).await;
+                tokio::select! {
+                    _ = chosen.changed() => {}
+                    () = telling.site.questions.changed() => {}
+                    () = tokio::time::sleep(OFTEN) => {}
+                }
             }
         });
         Self {
@@ -290,6 +315,7 @@ impl Drop for Live {
         }
         let site = &self.state.site;
         site.pages.lock().unwrap().clear();
+        site.questions.clear();
         site.set_chosen(None);
         site.picture.send_replace(None);
         *site.acts.lock().unwrap() = None;

@@ -105,7 +105,13 @@ pub(crate) fn temp_dir(kind: &str) -> Result<PathBuf> {
         std::process::id(),
         COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
-    std::fs::create_dir_all(&dir)
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    // What is in it may be private.
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder
+        .create(&dir)
         .map_err(|e| Error::io(format!("creating {}", dir.display()), e))?;
     Ok(dir)
 }

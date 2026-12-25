@@ -6,8 +6,10 @@ use std::time::Duration;
 
 use rado_bot::ResourceType;
 use rado_cdp::page::glob_matches;
+use rado_cdp::storage::StorageState;
 use rado_cdp::{
-    Browser, BrowserContext, ConnectOptions, ContextOptions, LaunchOptions, Page, Route, Viewport,
+    Browser, BrowserContext, ConnectOptions, ContextOptions, FulfillOptions, LaunchOptions,
+    NavigateOptions, Page, Route, Viewport, WaitUntil,
 };
 
 use serde_json::{Value, json};
@@ -25,6 +27,17 @@ pub struct SessionOptions {
     pub connect: Option<String>,
     /// Use and keep the logins in this profile directory.
     pub profile: Option<PathBuf>,
+    /// More arguments for a browser that is started.
+    pub args: Vec<String>,
+}
+
+/// What a person did in a browser, to go on with in another one.
+#[derive(Debug, Clone)]
+pub struct Kept {
+    storage: StorageState,
+    url: String,
+    /// The session storage of that page.
+    session_storage: Vec<(String, String)>,
 }
 
 /// A page to run a bot in, and the browser it is in.
@@ -83,6 +96,7 @@ impl Session {
                     user_data_dir: options.profile.clone(),
                     args: proxy
                         .map(|proxy| format!("--proxy-server={proxy}"))
+                        .chain(options.args.iter().cloned())
                         .collect(),
                     ..Default::default()
                 };
@@ -118,6 +132,54 @@ impl Session {
     /// The page to run in.
     pub fn page(&self) -> &Page {
         &self.page
+    }
+
+    /// All pages, those that sites opened too.
+    pub fn context(&self) -> &BrowserContext {
+        &self.context
+    }
+
+    /// Notes the logins, and where `page` is.
+    pub async fn keep(&self, page: &Page) -> Result<Kept, Error> {
+        let storage = self.context.storage_state().await?;
+        let script =
+            "(() => { try { return Object.entries(sessionStorage) } catch { return [] } })()";
+        Ok(Kept {
+            storage,
+            url: page.url(),
+            session_storage: page.evaluate(script).await?,
+        })
+    }
+
+    /// Goes on with what was kept, in the page to run in.
+    pub async fn go_on(&self, kept: &Kept) -> Result<(), Error> {
+        self.context.set_storage_state(&kept.storage).await?;
+        if !kept.url.starts_with("http") {
+            return Ok(());
+        }
+        let options = || NavigateOptions {
+            wait_until: WaitUntil::DomContentLoaded,
+            ..Default::default()
+        };
+        if !kept.session_storage.is_empty() {
+            // The site must not see itself without it, so it is asked for nothing yet.
+            let blank = |route: Arc<Route>| async move {
+                let _ = route.fulfill(FulfillOptions::html("")).await;
+            };
+            let id = self.page.route("**", blank).await?;
+            let written = async {
+                self.page.goto_with(&kept.url, options()).await?;
+                let script = "(entries) => entries.forEach(([name, value]) => sessionStorage.setItem(name, value))";
+                self.page
+                    .evaluate_with::<Option<()>, _>(script, &kept.session_storage)
+                    .await
+            };
+            let written = written.await;
+            self.page.unroute(id).await?;
+            written?;
+        }
+        self.page.goto_with(&kept.url, options()).await?;
+        Ok(())
     }
 
     /// Calls `handler` for each page that is opened from now on, by a bot, a site or a new run.

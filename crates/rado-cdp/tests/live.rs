@@ -21,7 +21,7 @@ impl Person {
         page.goto(url).await.unwrap();
         let (acts, mut done) = unbounded_channel();
         let used = page.clone();
-        tokio::spawn(async move { used.follow(&mut done).await });
+        tokio::spawn(async move { used.follow(&mut done, || {}).await });
         // Drags are taken over first.
         tokio::time::sleep(Duration::from_millis(100)).await;
         Self { page, acts }
@@ -312,4 +312,61 @@ async fn edt_11_pictures_follow_the_page() {
     tokio::time::timeout(Duration::from_secs(5), ends)
         .await
         .expect("a page that is closed has no more pictures");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_11_pickers_are_told_of_and_answered() {
+    let body = "<body style='margin:0'><style>:is(select, input) { position:absolute; left:0; width:150px; height:30px }</style>
+        <select id=s><option>a<optgroup label=more><option>b<option disabled>c</optgroup></select>
+        <input id=c type=color style='top:50px'><input id=d type=date style='top:100px'>
+        <select id=many multiple style='top:150px;height:80px'><option>x<option>y</select>
+        <script>const log = []; onchange = (e) => log.push(e.target.id + e.target.value);</script>";
+    let person = Person::at(&html(body)).await;
+    let page = &person.page;
+    let open = async || {
+        for _ in 0..40 {
+            if let Some(picker) = page.open_picker().await.unwrap() {
+                return picker;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("no picker is open");
+    };
+    assert!(page.open_picker().await.unwrap().is_none());
+    person.clicks(50.0, 15.0);
+    let list = open().await;
+    assert_eq!(list.about["kind"], "list");
+    assert_eq!(list.about["box"], serde_json::json!([0, 0, 150, 30]));
+    let second = &list.about["options"][1];
+    assert_eq!(
+        (&second["text"], &second["group"]),
+        (&"b".into(), &"more".into())
+    );
+    assert_eq!(list.about["options"][2]["disabled"], true);
+    list.close(Some(&1.into())).await.unwrap();
+    person.sees("log", "sb").await;
+    assert!(page.open_picker().await.unwrap().is_none());
+    // Closed without choosing.
+    person.presses(" ", "Space", 32, 0);
+    open().await.close(None).await.unwrap();
+    person.sees("log", "sb").await;
+    assert!(page.open_picker().await.unwrap().is_none());
+
+    person.clicks(50.0, 65.0);
+    let color = open().await;
+    assert_eq!(color.about["value"], "#000000");
+    color.close(Some(&"#ff0000".into())).await.unwrap();
+    person.sees("log", "sb,c#ff0000").await;
+    assert!(page.open_picker().await.unwrap().is_none());
+
+    person.clicks(137.0, 115.0);
+    let date = open().await;
+    assert_eq!(date.about["kind"], "date");
+    date.close(Some(&"2026-12-25".into())).await.unwrap();
+    person.sees("log", "sb,c#ff0000,d2026-12-25").await;
+    assert!(page.open_picker().await.unwrap().is_none());
+    // One that is drawn in the page.
+    person.clicks(20.0, 160.0);
+    person.sees("many.value", "x").await;
+    assert!(page.open_picker().await.unwrap().is_none());
 }

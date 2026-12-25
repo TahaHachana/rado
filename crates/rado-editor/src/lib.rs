@@ -1,6 +1,7 @@
 //! The editor of rado (section 8 of the spec): a local web page for a bot, and the Chrome window
 //! for the site that it scrapes.
 
+mod ask;
 mod format;
 mod live;
 mod past;

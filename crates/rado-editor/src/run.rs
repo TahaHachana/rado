@@ -26,6 +26,8 @@ pub enum Wanted {
     /// A run from the start, after ending one that is under way. Whether to keep the page after
     /// every step.
     Run(Start, bool),
+    /// The site in a window of its own, or in the editor (EDT-11).
+    Move { to_window: bool },
 }
 
 /// How a run starts.
@@ -106,6 +108,11 @@ impl Run {
             "summary": self.summary,
             "total": self.total,
         })
+    }
+
+    /// Whether steps run, rather than wait for a person.
+    pub fn is_under_way(&self) -> bool {
+        matches!(self.state, Status::Starting | Status::Running)
     }
 
     /// All rows that are kept.
@@ -304,6 +311,7 @@ impl State {
             }
             Event::Picked(about) => self.tell(None, notification("picked", about)),
             Event::Resumed => {
+                self.site.questions.give_up();
                 now.run.state = Status::Running;
                 now.run.picking = false;
                 now.run.place = Value::Null;
@@ -421,6 +429,7 @@ impl State {
             if name == "stop" {
                 self.cut("stopped");
             }
+            let _running = (name == "run").then(|| self.site.questions.while_running());
             return Ok(control.command(name, params).await?);
         }
         // A debugger of its own checks it, and knows all breakpoints afterwards.

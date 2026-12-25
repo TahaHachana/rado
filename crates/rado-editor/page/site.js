@@ -1,5 +1,6 @@
 // The site in the editor (EDT-11): it shows pictures of the page, and passes on the person's mouse and keyboard.
 
+import { Ask } from "./ask.js";
 import { make } from "./make.js";
 
 const $ = (id) => document.getElementById(id);
@@ -17,8 +18,8 @@ function modifiers(event) {
 }
 
 export class Site {
-  /** `ask` asks rado, and `tell` tells it something without an answer. `leave` puts the focus after the site. */
-  constructor({ ask, tell, complain, leave }) {
+  /** `ask` asks rado, and `tell` and `send` have no answer, the last for bytes. `leave` puts the focus after the site. */
+  constructor({ ask, tell, send, complain, leave }) {
     Object.assign(this, { ask, tell, complain, leave });
     this.canvas = $("picture");
     this.context = this.canvas.getContext("bitmaprenderer");
@@ -28,6 +29,8 @@ export class Site {
     this.came = this.drawn = this.asked = 0;
     this.listenToMouse();
     this.listenToKeys();
+    const back = () => this.keys.focus({ preventScroll: true });
+    this.questions = new Ask({ ask, tell, send, complain, back, boxOf: (box) => this.boxOf(box) });
 
     $("site-bar").addEventListener("click", ({ target }) => {
       const { go } = target.closest("button")?.dataset ?? {};
@@ -51,6 +54,7 @@ export class Site {
     this.about = about;
     $("site").hidden = !about;
     $("bot").classList.toggle("live", Boolean(about));
+    this.questions.show(about?.ask ?? null, about?.unshown);
     if (!about) return;
     const { tabs, shown, back, forward } = about;
     const page = tabs.find(({ id }) => id === shown);
@@ -99,6 +103,19 @@ export class Site {
     const box = this.canvas.getBoundingClientRect();
     const scale = this.canvas.width / box.width || 1;
     return { x: (event.clientX - box.left) * scale, y: (event.clientY - box.top) * scale, modifiers: modifiers(event) };
+  }
+
+  /** Where a box of the page is in the screen. Without one, it is where the mouse was pressed last. */
+  boxOf(box) {
+    const screen = $("screen").getBoundingClientRect();
+    const picture = this.canvas.getBoundingClientRect();
+    const scale = picture.width / this.canvas.width || 1;
+    if (!box) {
+      const [left, bottom] = [parseFloat(this.keys.style.left) || 0, parseFloat(this.keys.style.top) || 0];
+      return { left, right: left, bottom };
+    }
+    const left = picture.left - screen.left;
+    return { left: left + box[0] * scale, right: left + box[2] * scale, bottom: picture.top - screen.top + box[3] * scale };
   }
 
   listenToMouse() {

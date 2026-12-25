@@ -13,6 +13,7 @@
   <span id="file"></span>
   <span id="saved" role="status"></span>
   <span id="window" role="status"></span>
+  <button id="to-editor" type="button" title="Show the site above the steps, with its logins. This ends the run." hidden>Show the site here</button>
   <button id="open-window" type="button" hidden>Open Chrome</button>
 </header>
 <p id="problem" role="alert" hidden></p>
@@ -31,10 +32,13 @@
       <button type="button" data-go="reload" title="Load the page again" aria-label="Load the page again">↻</button>
       <input id="address" aria-label="The page's address" autocomplete="off" spellcheck="false">
       <select id="site-tabs" aria-label="Tab" hidden></select>
+      <button type="button" id="to-window" title="Show the site in a Chrome window of its own, with its logins. This ends the run.">Window</button>
     </form>
+    <p id="unshown" role="status" hidden><span></span> <button type="button" id="unshown-window">Open the site in a window</button></p>
     <div id="screen">
       <canvas id="picture" hidden></canvas>
       <textarea id="site-keys" aria-label="The page of the site. It gets all keys, and F6 leaves it." autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      <form id="ask" hidden></form>
     </div>
   </section>
   <section id="steps" aria-label="Steps">

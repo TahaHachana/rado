@@ -1,5 +1,5 @@
-//! How quick the site is in the editor's page (EDT-11). It has a program of its own, since nothing else
-//! may run at the same time.
+//! How quick the editor is (EDT-10, EDT-11). These have a program of their own, since nothing else may
+//! run at the same time.
 #![cfg(feature = "integration")]
 
 #[path = "../../rado-cdp/tests/common/mod.rs"]
@@ -13,6 +13,18 @@ use open::Open;
 use serde_json::{Value, json};
 
 const IDLE: Duration = Duration::from_secs(60);
+
+/// Held by the test that runs.
+static ALONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Computers that are shared, such as those of CI, are slower than that of a person.
+fn slack() -> f64 {
+    if std::env::var_os("CI").is_some() {
+        4.0
+    } else {
+        1.0
+    }
+}
 
 impl Open {
     /// Where a place in the site is in the editor.
@@ -52,6 +64,7 @@ impl Open {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_11_the_picture_is_quick() {
+    let _alone = ALONE.lock().await;
     let body = "<!doctype html><title>start</title><body style='margin:0;height:9000px;background:linear-gradient(#fff,#8cf)'>
         <div id=light style='position:absolute;top:350px;left:0;width:1280px;height:300px;background:#000'></div>
         <script>light.onmousedown = () => light.style.background = light.style.background === 'white' ? '#000' : 'white';</script>";
@@ -108,13 +121,39 @@ async fn edt_11_the_picture_is_quick() {
     let count: usize = open.tab.evaluate("frames_").await.unwrap();
     let rate = (count - before) as f64 / since.elapsed().as_secs_f64();
     eprintln!("{rate:.0} pictures a second");
-    // Computers that are shared, such as those of CI, are slower than that of a person.
-    let slack = if std::env::var_os("CI").is_some() {
-        4.0
-    } else {
-        1.0
-    };
+    let slack = slack();
     assert!(times[times.len() / 2] < 100.0 * slack, "{times:?}");
     assert!(rate >= 30.0 / slack, "{rate}");
     open.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_10_a_change_shows_at_once_with_300_steps() {
+    let _alone = ALONE.lock().await;
+    let steps = (0..60).map(|i| {
+        let inner = (0..4).map(|j| json!({ "id": format!("s{i}-{j}"), "do": "extract", "fields": { "a": { "at": "b" } } }));
+        json!({ "id": format!("s{i}"), "do": "each", "at": "li", "steps": inner.collect::<Vec<_>>() })
+    });
+    let bot = json!({ "rado": 1, "name": "a", "output": { "a": { "type": "string" } }, "steps": steps.collect::<Vec<_>>() });
+    let open = Open::new("large", Some(bot), IDLE).await;
+    open.has("#saved", "Saved").await;
+    open.select("s30-2").await;
+    // Until it is drawn. The best of several, since a computer has other things to do too.
+    let script = "(async () => {
+        const times = [];
+        for (let i = 0; i < 8; i++) {
+            await new Promise(requestAnimationFrame);
+            const start = performance.now();
+            document.querySelector(i % 2 ? '[data-act=copy]' : '[data-act=up]').click();
+            document.querySelector('#tree').getBoundingClientRect();
+            times.push(performance.now() - start);
+        }
+        return Math.min(...times);
+    })()";
+    let time: f64 = open.tab.evaluate(script).await.unwrap();
+    assert!(time < 100.0 * slack(), "{time} ms");
+    println!("a change takes {time} ms");
+    open.saved().await;
+    open.stop.notify_one();
+    open.ended().await;
 }

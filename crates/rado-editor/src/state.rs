@@ -63,6 +63,8 @@ pub enum Window {
     Open {
         /// The settings of the bot that do not apply in it.
         ignored: Vec<&'static str>,
+        /// Whether it is one that the site can be moved out of.
+        is_own: bool,
     },
     /// It did not open.
     Failed(Vec<Value>),
@@ -73,7 +75,9 @@ impl Window {
         match self {
             Self::Closed => json!({ "state": "closed" }),
             Self::Opening => json!({ "state": "opening" }),
-            Self::Open { ignored } => json!({ "state": "open", "ignoredSettings": ignored }),
+            Self::Open { ignored, is_own } => {
+                json!({ "state": "open", "ignoredSettings": ignored, "isOwn": is_own })
+            }
             Self::Failed(errors) => json!({ "state": "failed", "errors": errors }),
         }
     }

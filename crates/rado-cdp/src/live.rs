@@ -60,6 +60,31 @@ impl Pictures {
     }
 }
 
+/// A picker that a page has open, of a `<select>` or a field for a colour or date.
+#[derive(Debug, Clone)]
+pub struct OpenPicker {
+    page: Page,
+    frame: Frame,
+    /// `kind` is `list`, or the type of the field. A list has `options`, each with its `text`,
+    /// `group`, `disabled` and `selected`, and a field its `value`, `min`, `max` and `step`. `box`
+    /// is where it is in its frame: left, top, right and bottom.
+    pub about: Value,
+    /// Whether that frame is the page itself.
+    pub is_in_main: bool,
+}
+
+impl OpenPicker {
+    /// Closes it, after choosing the option with this number or this value, if there is one.
+    pub async fn close(&self, chosen: Option<&Value>) -> Result<()> {
+        // As a person closes it. What is chosen comes after that, or it would be put back.
+        self.page.keyboard().press("Escape").await?;
+        let chosen = chosen.unwrap_or(&Value::Null);
+        let script = format!("({})({chosen})", include_str!("live/choose.js"));
+        self.frame.evaluate_for_person(&script).await?;
+        Ok(())
+    }
+}
+
 /// Something that a person did in a page. Places are CSS pixels in the viewport, and `modifiers`
 /// are those held, as a CDP bitmask (Alt=1, Control=2, Meta=4, Shift=8).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -144,8 +169,8 @@ impl Page {
 
     /// Does what a person does, in that order, until there is no more to come. Pages can take their
     /// time over it, so nothing waits for the page but further moves of the mouse, which are then
-    /// done as one.
-    pub async fn follow(&self, acts: &mut UnboundedReceiver<Act>) {
+    /// done as one. `opens` is called after what can open a picker, see [`Page::open_picker`].
+    pub async fn follow(&self, acts: &mut UnboundedReceiver<Act>, opens: impl Fn()) {
         let session = self.inner.session.clone();
         let mut drags = session.events::<input::DragInterceptedEvent>();
         // Chrome would leave drags to the desktop, and there is none.
@@ -156,6 +181,7 @@ impl Page {
             flying: FuturesUnordered::new(),
             is_moving: false,
             clicking: 0,
+            may_open: false,
             held: None,
             at: (0.0, 0.0),
             buttons: 0,
@@ -175,6 +201,9 @@ impl Page {
                     Some(act) => hand.act(act).await,
                     None => break,
                 },
+            }
+            if std::mem::take(&mut hand.may_open) {
+                opens();
             }
         }
         let _ = session.send(&intercept(false)).await;
@@ -202,6 +231,21 @@ impl Page {
         Ok(())
     }
 
+    /// The list or other picker that is open in the page, if there is one. Chrome draws it outside of
+    /// the page, so it is in no picture.
+    pub async fn open_picker(&self) -> Result<Option<OpenPicker>> {
+        let frame = self.focused_frame().await;
+        let script = format!("({})()", include_str!("live/picker.js"));
+        let about: Value = frame.evaluate(&script).await?;
+        let is_in_main = frame.id() == self.main_frame().id();
+        Ok((!about.is_null()).then_some(OpenPicker {
+            page: self.clone(),
+            frame,
+            about,
+            is_in_main,
+        }))
+    }
+
     /// The frame that gets the keyboard.
     async fn focused_frame(&self) -> Frame {
         let script = "document.hasFocus() && !/^I?FRAME$/.test(document.activeElement?.tagName)";
@@ -227,6 +271,8 @@ enum Sent {
     Move,
     /// A press or release of a button of the mouse.
     Button,
+    /// A press of a key that can open a picker.
+    Key,
     Other,
 }
 
@@ -238,6 +284,8 @@ struct Hand {
     is_moving: bool,
     /// How many of those are of buttons.
     clicking: usize,
+    /// Whether a picker can be open since.
+    may_open: bool,
     /// What comes after that.
     held: Option<Act>,
     at: (f64, f64),
@@ -287,7 +335,11 @@ impl Hand {
     fn landed(&mut self, sent: Sent) {
         match sent {
             Sent::Move => self.is_moving = false,
-            Sent::Button => self.clicking -= 1,
+            Sent::Button => {
+                self.clicking -= 1;
+                self.may_open = true;
+            }
+            Sent::Key => self.may_open = true,
             Sent::Other => {}
         }
     }
@@ -387,7 +439,9 @@ impl Hand {
                     let cancel = input::DispatchDragEventParamsType::DragCancel;
                     return self.dispatch_drag(cancel, data, modifiers).await;
                 }
-                self.fly(key_event(act), Sent::Other).await;
+                let opens = [" ", "Enter", "ArrowDown", "ArrowUp", "F4"].contains(&key.as_str());
+                let sent = if opens { Sent::Key } else { Sent::Other };
+                self.fly(key_event(act), sent).await;
             }
             Act::Compose { text } => {
                 // The caret is after what was typed, counted as the DOM does.

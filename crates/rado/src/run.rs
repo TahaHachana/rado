@@ -126,6 +126,7 @@ impl Common {
             headed: headed && self.connect.is_none(),
             connect: self.connect.clone(),
             profile: self.profile.clone(),
+            ..Default::default()
         }
     }
 

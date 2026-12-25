@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T06:05:07.017111126Z",
+    "saved_at": "2026-12-25T06:34:58.936101375Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -75,29 +75,6 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 47,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T21:28:06.677385090Z",
-        "description": "Spec: EDT-11\nAfter: Show the live page in the editor\n\nThe editor's own list for `<select>`, and dialogs for alert, confirm, prompt and files. What cannot be shown, such as passkeys, is named, with an offer to change to the window.\n\nDone when: tests use each of them through the editor's page, and changing to the window keeps the login.",
-        "due_date": null,
-        "id": "cf891078-3325-4d55-9cfa-465f1f70da21",
-        "labels": [
-          "M4b",
-          "editor"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Show what Chrome draws outside of the page",
-        "updated_at": "2026-12-24T21:28:06.677385090Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1260,6 +1237,29 @@
         "status": "Done",
         "title": "Show the live page in the editor",
         "updated_at": "2026-12-25T06:05:07.016931497Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 47,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T06:34:58.935983764Z",
+        "created_at": "2026-12-24T21:28:06.677385090Z",
+        "description": "Spec: EDT-11\nAfter: Show the live page in the editor\n\nThe editor's own list for `<select>`, and dialogs for alert, confirm, prompt and files. What cannot be shown, such as passkeys, is named, with an offer to change to the window.\n\nDone when: tests use each of them through the editor's page, and changing to the window keeps the login.",
+        "due_date": null,
+        "id": "cf891078-3325-4d55-9cfa-465f1f70da21",
+        "labels": [
+          "M4b",
+          "editor"
+        ],
+        "points": null,
+        "position": 46,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Show what Chrome draws outside of the page",
+        "updated_at": "2026-12-25T06:34:58.935983722Z"
       }
     ],
     "columns": [

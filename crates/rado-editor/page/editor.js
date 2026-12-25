@@ -64,6 +64,10 @@ function tell(method, params) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ jsonrpc: "2.0", method, params }));
 }
 
+function send(bytes) {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(bytes);
+}
+
 const told = {
   state({ file, bot, warnings, version: now, outside, format, window, site: pages, run: now_, rows, breakpoints, values }) {
     complain("");
@@ -93,6 +97,7 @@ const told = {
   log: (line) => run.log(line),
   picked: (about) => showPick(about),
   site: (about) => site.show(about),
+  complaint: (text) => complain(text),
   breakpoints: (all) => run.setBreakpoints(all),
   values: (values) => run.setValues(values),
   bot({ bot, version: now, warnings: found }) {
@@ -117,7 +122,7 @@ const told = {
     // It was mended, so what could not be saved can be now.
     if (!message && draft && !same(draft, base)) save();
   },
-  window({ state, errors = [], ignoredSettings = [] }) {
+  window({ state, errors = [], ignoredSettings = [], isOwn = false }) {
     const words = {
       closed: draft ? "Chrome is closed" : "",
       opening: "Chrome is opening",
@@ -126,6 +131,7 @@ const told = {
     };
     const ignored = ignoredSettings.length ? `, without the settings ${ignoredSettings.join(", ")}` : "";
     $("window").textContent = words[state] + ignored;
+    $("to-editor").hidden = !isOwn;
     $("open-window").hidden = !draft || (state !== "closed" && state !== "failed");
     complain(errors.map((error) => error.message).join("\n"));
   },
@@ -377,7 +383,7 @@ const run = new Run({
   select: (id) => rows().some((row) => row.key === id) && select(id),
 });
 
-const site = new Site({ ask, tell, complain, leave: () => document.querySelector("#tree [tabindex='0']")?.focus() });
+const site = new Site({ ask, tell, send, complain, leave: () => document.querySelector("#tree [tabindex='0']")?.focus() });
 
 function show() {
   $("name").textContent = draft.name;

@@ -11,8 +11,8 @@ rado edit shop.json
 
 The editor opens in your browser. Give the bot a name and the first page, `http://localhost:8000/products.html`, and choose
 **Create**. The site shows above the steps. It is the page that the bot works in, and you can use it as in any browser: click, scroll and
-type. F6 takes the keyboard back to the steps. If something does not work there, such as a login, end the editor and start it with
-`--window`: then the site is in a Chrome window of its own.
+type. F6 takes the keyboard back to the steps. If something does not work there, such as a login with
+a passkey, choose **Window** above the site: it moves to a Chrome window of its own, and **Show the site here** brings it back. Logins stay.
 
 Every change is saved at once, and Ctrl+Z takes it back.
 
