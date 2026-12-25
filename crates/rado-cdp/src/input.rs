@@ -1,6 +1,7 @@
 //! Mouse and keyboard input, dispatched as trusted browser events.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use crate::cdp::input;
@@ -29,6 +30,15 @@ impl MouseButton {
             MouseButton::Middle => input::MouseButton::Middle,
         }
     }
+
+    /// Its bit in the DOM's `buttons`.
+    fn bit(self) -> i64 {
+        match self {
+            MouseButton::Left => 1,
+            MouseButton::Right => 2,
+            MouseButton::Middle => 4,
+        }
+    }
 }
 
 /// Options for a click.
@@ -47,6 +57,9 @@ pub struct ClickOptions {
 pub struct Mouse {
     session: Arc<dyn Session>,
     position: Arc<Mutex<(f64, f64)>>,
+    /// The buttons that are held, as in the DOM's `buttons`. Moves say them, or a page would take
+    /// a drag for a button that was let go elsewhere.
+    held: Arc<AtomicI64>,
 }
 
 impl Mouse {
@@ -54,6 +67,7 @@ impl Mouse {
         Self {
             session,
             position: Arc::new(Mutex::new((0.0, 0.0))),
+            held: Arc::default(),
         }
     }
 
@@ -66,6 +80,11 @@ impl Mouse {
         click_count: Option<u32>,
         modifiers: u32,
     ) -> Result<()> {
+        let held = self.held.load(Ordering::Relaxed);
+        let button = button.or_else(|| {
+            let all = [MouseButton::Left, MouseButton::Right, MouseButton::Middle];
+            all.into_iter().find(|button| held & button.bit() != 0)
+        });
         self.session
             .send(&input::DispatchMouseEventParams {
                 r#type: kind,
@@ -73,6 +92,7 @@ impl Mouse {
                 y,
                 modifiers: (modifiers != 0).then_some(modifiers as i64),
                 button: button.map(MouseButton::cdp),
+                buttons: Some(held),
                 click_count: click_count.map(i64::from),
                 ..mouse_defaults()
             })
@@ -104,6 +124,7 @@ impl Mouse {
     /// Presses a button at the current position.
     pub async fn down(&self, options: ClickOptions) -> Result<()> {
         let (x, y) = *self.position.lock().await;
+        self.held.fetch_or(options.button.bit(), Ordering::Relaxed);
         self.dispatch(
             input::DispatchMouseEventParamsType::MousePressed,
             x,
@@ -118,6 +139,8 @@ impl Mouse {
     /// Releases a button at the current position.
     pub async fn up(&self, options: ClickOptions) -> Result<()> {
         let (x, y) = *self.position.lock().await;
+        self.held
+            .fetch_and(!options.button.bit(), Ordering::Relaxed);
         self.dispatch(
             input::DispatchMouseEventParamsType::MouseReleased,
             x,

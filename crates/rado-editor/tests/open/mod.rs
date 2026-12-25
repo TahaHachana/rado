@@ -6,14 +6,21 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rado_bot::Bot;
-use rado_cdp::Page;
+use rado_cdp::{Cookie, Page};
 use rado_editor::Editor;
 use rado_run::SessionOptions;
 use serde_json::Value;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
-use crate::common::{self, expect};
+use super::common::{self, expect};
+
+/// Whether the steps are to show as a graph: in the program that has the tests of the list for it.
+pub fn is_graph() -> bool {
+    let program = std::env::current_exe().unwrap();
+    let name = program.file_name().unwrap().to_string_lossy();
+    name.starts_with("in_graph")
+}
 
 /// The editor open in a tab.
 pub struct Open {
@@ -61,6 +68,11 @@ impl Open {
             editor.serve(&runs, &options, idle, stop).await
         });
         let tab = common::page().await.unwrap();
+        if is_graph() {
+            // As after the person chose it before.
+            let cookie = Cookie::new("rado-view", "graph", &*address);
+            tab.context().add_cookies(&[cookie]).await.unwrap();
+        }
         tab.goto(&address).await.unwrap();
         if has_bot {
             let first = tab.locator("#tree > :first-child");
@@ -89,9 +101,25 @@ impl Open {
         let _ = std::fs::remove_dir_all(self.folder);
     }
 
-    /// Presses keys, one after the other.
+    /// Presses keys, one after the other. In the graph, the arrows are those that do the same there.
     pub async fn press(&self, keys: &[&str]) {
+        let is_in_graph = "document.activeElement.closest('.graph #tree') !== null";
         for key in keys {
+            let mut key = (*key).to_owned();
+            if is_graph()
+                && key.contains("Arrow")
+                && self.tab.evaluate::<bool>(is_in_graph).await.unwrap()
+            {
+                let turned = [
+                    ("Down", "Right"),
+                    ("Up", "Left"),
+                    ("Right", "Down"),
+                    ("Left", "Up"),
+                ];
+                let (from, to) = turned.iter().find(|(from, _)| key.ends_with(from)).unwrap();
+                key = key.replace(from, to);
+            }
+            let key = &key;
             self.tab.keyboard().press(key).await.unwrap();
         }
     }

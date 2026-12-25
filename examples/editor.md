@@ -16,7 +16,7 @@ a passkey, choose **Window** above the site: it moves to a Chrome window of its 
 
 Every change is saved at once, and Ctrl+Z takes it back.
 
-**Graph**, above the steps, shows them as a graph instead of a list. The wheel scrolls it, and with Ctrl it zooms.
+**Graph**, above the steps, shows them as a graph instead of a list. The wheel scrolls it, and with Ctrl it zooms. A **+** on a line adds a step there, and a step is moved by dragging it to one. The editor opens with the view that you used last.
 
 ## The list
 

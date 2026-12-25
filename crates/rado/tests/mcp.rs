@@ -526,6 +526,16 @@ mod with_chrome {
                 json!({ "id": "end", "do": "wait", "ms": 60000 }),
             );
             let ran = json_of(&client.call("run", json!({ "file": "bot.json" })).unwrap());
+            // On a busy computer, Chrome may take longer to start than the call waits.
+            let since = Instant::now();
+            loop {
+                let so_far = client.call("results", json!({ "run": ran["run"] }));
+                if json_of(&so_far.unwrap())["rows"] == 1 {
+                    break;
+                }
+                assert!(since.elapsed() < Duration::from_secs(30), "no row");
+                std::thread::sleep(Duration::from_millis(100));
+            }
             let closed = client.call("close", json!({ "id": ran["run"] })).unwrap();
             let closed = json_of(&closed);
             assert_eq!(

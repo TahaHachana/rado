@@ -17,6 +17,7 @@ const IDLE: Duration = Duration::from_secs(60);
 const FAULTS: &str = "(() => {
     const faults = [];
     const items = [...document.querySelectorAll('#tree > [role=treeitem]')];
+    const slots = [...document.querySelectorAll('#graph-slots > button')];
     const boxes = [...document.querySelectorAll('#graph-lines rect')];
     // Borders are never thinner than a pixel, however small it all is.
     const at = (e) => e.getBoundingClientRect();
@@ -27,6 +28,7 @@ const FAULTS: &str = "(() => {
     const level = (e) => Number(e.getAttribute('aria-level'));
     const held = (item) => { const i = items.indexOf(item); let n = i + 1; while (n < items.length && level(items[n]) > level(item)) n++; return items.slice(i, n); };
     items.forEach((a, i) => items.slice(i + 1).forEach((b) => { if (!apart(at(a), at(b))) faults.push(`${id(a)} is over ${id(b)}`); }));
+    slots.forEach((slot, n) => { for (const other of [...items, ...slots.slice(n + 1)]) if (!apart(at(slot), at(other))) faults.push(`a place is over ${other.textContent}`); });
     for (const word of document.querySelectorAll('#tree .word:not(:empty)')) {
         for (const item of items) if (!apart(at(word), at(item))) faults.push(`the word ${word.textContent} is over ${id(item)}`);
     }
@@ -222,4 +224,152 @@ async fn edt_13_the_graph_is_moved_and_zoomed() {
     let placed = "document.querySelectorAll('#tree > [style*=left]').length";
     assert_eq!(open.tab.evaluate::<usize>(placed).await.unwrap(), 0);
     open.end().await;
+}
+
+/// A loop with a step, then a condition with a step in one branch.
+fn small() -> Value {
+    let leaf = |id: &str| json!({ "id": id, "do": "wait", "ms": 1 });
+    json!({ "rado": 1, "name": "small", "steps": [
+        leaf("a"),
+        { "id": "loop", "do": "each", "at": "li", "steps": [leaf("b")] },
+        { "id": "if", "do": "if", "when": { "exists": "p" }, "steps": [leaf("c")] },
+    ] })
+}
+
+/// The ids of a bot's steps, with those that each holds.
+fn shape(steps: &Value) -> String {
+    let steps = steps.as_array().into_iter().flatten();
+    let one = |step: &Value| {
+        let id = step["id"].as_str().unwrap();
+        let inner = |key: &str| match step.get(key) {
+            Some(steps) => format!("({})", shape(steps)),
+            None => String::new(),
+        };
+        format!("{id}{}{}", inner("steps"), inner("else"))
+    };
+    steps.map(one).collect::<Vec<_>>().join(" ")
+}
+
+impl Open {
+    async fn middle(&self, element: &str) -> (f64, f64) {
+        let script = format!(
+            "(() => {{ const b = {element}.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }})()"
+        );
+        self.tab.evaluate(&script).await.unwrap()
+    }
+
+    async fn step(&self, id: &str) -> (f64, f64) {
+        let of = "[...document.querySelectorAll('#tree > *')].find((e) => e.querySelector('.id').textContent ===";
+        self.middle(&format!("{of} '{id}')")).await
+    }
+
+    async fn slot(&self, n: usize) -> (f64, f64) {
+        self.middle(&format!(
+            "document.getElementById('graph-slots').children[{n}]"
+        ))
+        .await
+    }
+
+    /// Drags from one place to another, without letting go.
+    async fn drags(&self, from: (f64, f64), to: (f64, f64)) {
+        let mouse = self.tab.mouse();
+        mouse.move_to(from.0, from.1, 1).await.unwrap();
+        mouse.down(Default::default()).await.unwrap();
+        mouse.move_to(to.0, to.1, 5).await.unwrap();
+    }
+
+    async fn lets_go(&self) -> String {
+        self.tab.mouse().up(Default::default()).await.unwrap();
+        self.shape().await
+    }
+
+    async fn shape(&self) -> String {
+        shape(&self.saved().await["steps"])
+    }
+}
+
+/// The places are, in this order: before a, before the loop, before b and after it, before the
+/// condition, before c and after it, in the other branch, and at the end.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_13_steps_are_added_and_dragged_on_the_lines() {
+    let open = Open::new("graph-drag", Some(small()), IDLE).await;
+    open.tab
+        .set_viewport(rado_cdp::Viewport {
+            width: 2600,
+            height: 1000,
+        })
+        .await
+        .unwrap();
+    open.turns_to_graph().await;
+    open.has_no_faults("small").await;
+    let places = open.tab.locator("#graph-slots > button");
+    expect(&places).to_have_count(9).await.unwrap();
+
+    // Added where it was asked for, not after the selected step.
+    places.nth(3).click().await.unwrap();
+    open.write("reload").await;
+    open.press(&["Enter"]).await;
+    assert_eq!(open.shape().await, "a loop(b reload) if(c)");
+    open.has("#tree [aria-selected=true] .id", "reload").await;
+    open.tab.locator("[data-act=undo]").click().await.unwrap();
+    assert_eq!(open.shape().await, "a loop(b) if(c)");
+
+    // Into the loop, to the other branch, which has no steps, and to the end.
+    open.drags(open.step("a").await, open.slot(3).await).await;
+    let nearest = open.tab.locator("#graph-slots .nearest");
+    expect(&nearest).to_have_count(1).await.unwrap();
+    assert_eq!(open.lets_go().await, "loop(b a) if(c)");
+    open.has("#tree [aria-selected=true] .id", "a").await;
+    open.has_no_faults("moved").await;
+    open.press(&["Control+z"]).await;
+    assert_eq!(open.shape().await, "a loop(b) if(c)");
+    open.drags(open.step("a").await, open.slot(7).await).await;
+    assert_eq!(open.lets_go().await, "loop(b) if(c)(a)");
+    // The whole loop, with what is in it.
+    open.drags(open.step("loop").await, open.slot(7).await)
+        .await;
+    assert_eq!(open.lets_go().await, "if(c)(a loop(b))");
+
+    // Not into itself, not to where nothing is, and not after Escape.
+    open.drags(open.step("if").await, open.slot(2).await).await;
+    expect(&nearest).to_have_count(0).await.unwrap();
+    assert_eq!(open.lets_go().await, "if(c)(a loop(b))");
+    let (x, y) = open.step("a").await;
+    open.drags((x, y), (x, y + 200.0)).await;
+    assert_eq!(open.lets_go().await, "if(c)(a loop(b))");
+    open.drags(open.step("a").await, open.slot(1).await).await;
+    expect(&nearest).to_have_count(1).await.unwrap();
+    open.press(&["Escape"]).await;
+    expect(&nearest).to_have_count(0).await.unwrap();
+    assert_eq!(open.lets_go().await, "if(c)(a loop(b))");
+    // A click still selects.
+    let (x, y) = open.step("c").await;
+    let click = open.tab.mouse().click(x, y, Default::default());
+    click.await.unwrap();
+    open.has("#tree [aria-selected=true] .id", "c").await;
+    open.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_13_the_view_is_the_one_that_was_used_last() {
+    let open = Open::new("graph-last", Some(small()), IDLE).await;
+    let other = Open::new("graph-next", Some(small()), IDLE).await;
+    let button = open.tab.locator("#as-graph");
+    let is_graph = async |pressed: &str| {
+        let step = open.tab.locator("#tree > :first-child");
+        expect(&step).to_be_visible().await.unwrap();
+        let is = expect(&button);
+        is.to_have_attribute("aria-pressed", pressed).await.unwrap();
+    };
+    is_graph("false").await;
+    open.turns_to_graph().await;
+    // Another editor, at another port, in the same browser.
+    open.tab.goto(&other.address).await.unwrap();
+    is_graph("true").await;
+    open.has_no_faults("next").await;
+    button.click().await.unwrap();
+    open.tab.goto(&open.address).await.unwrap();
+    is_graph("false").await;
+    open.end().await;
+    other.end().await;
 }

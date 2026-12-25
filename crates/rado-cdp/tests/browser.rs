@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use common::expect;
 use common::{html, serve};
-use rado_cdp::{Cookie, ErrorKind, ScreenshotOptions};
+use rado_cdp::{ClickOptions, Cookie, ErrorKind, MouseButton, ScreenshotOptions};
 use regex::Regex;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -490,6 +490,45 @@ async fn cookies_are_per_context() -> rado_cdp::Result<()> {
     other.close().await?;
     context.clear_cookies().await?;
     assert!(context.cookies().await?.is_empty());
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn moves_say_which_buttons_are_held() -> rado_cdp::Result<()> {
+    let page = common::page().await?;
+    let body = "<style>div { width: 100px; height: 100px }</style>\
+        <div></div><div draggable=true>drag</div><div id=to></div>\
+        <script>said = []; dropped = 0;\
+        for (const type of ['mousedown', 'mousemove', 'mouseup'])\
+            document.addEventListener(type, (e) => said.push(e.buttons));\
+        to.ondragover = (e) => e.preventDefault(); to.ondrop = () => dropped++</script>";
+    page.goto(&common::html(body)).await?;
+    let mouse = page.mouse();
+    let right = ClickOptions {
+        button: MouseButton::Right,
+        ..Default::default()
+    };
+    mouse.move_to(50.0, 50.0, 1).await?;
+    mouse.down(Default::default()).await?;
+    mouse.move_to(60.0, 50.0, 1).await?;
+    mouse.down(right).await?;
+    mouse.up(Default::default()).await?;
+    mouse.move_to(50.0, 50.0, 1).await?;
+    mouse.up(right).await?;
+    mouse.move_to(60.0, 50.0, 1).await?;
+    let said: Vec<i64> = page.evaluate("said").await?;
+    assert_eq!(said, [0, 1, 1, 3, 2, 2, 0, 0]);
+
+    // What a page lets people drag does not hold up the mouse.
+    let drags = async {
+        mouse.move_to(50.0, 150.0, 1).await?;
+        mouse.down(Default::default()).await?;
+        mouse.move_to(50.0, 260.0, 5).await?;
+        mouse.up(Default::default()).await?;
+        page.evaluate::<i64>("dropped").await
+    };
+    let dropped = tokio::time::timeout(Duration::from_secs(10), drags).await;
+    assert_eq!(dropped.expect("the mouse goes on")?, 1);
     Ok(())
 }
 

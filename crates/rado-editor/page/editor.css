@@ -64,6 +64,13 @@ code, .code { font-family: ui-monospace, monospace; font-size: 13px; }
 .graph > #graph { flex: 1; min-height: 200px; overflow: auto; touch-action: pan-x pan-y; }
 .graph #graph-plane { position: relative; }
 .graph #tree { margin: 0; }
+#steps:not(.graph) #graph-slots { display: none; }
+#graph-slots { position: absolute; inset: 0; pointer-events: none; }
+#graph-slots button { position: absolute; width: 16px; height: 16px; margin: -8px; padding: 0; border: 1px solid var(--quiet); border-radius: 50%; background: var(--back); color: inherit; font-size: 12px; line-height: 1; pointer-events: auto; }
+#graph-slots button:is(:hover, .nearest) { background: Highlight; color: HighlightText; transform: scale(1.5); }
+.dragging, .dragging * { cursor: grabbing; user-select: none; }
+.graph .dragged { z-index: 1; opacity: 0.8; box-shadow: 0 4px 16px rgb(0 0 0 / 30%); }
+.graph [role=treeitem] { user-select: none; }
 #graph-lines { position: absolute; width: 100%; height: 100%; }
 #graph-lines path { fill: none; stroke: var(--quiet); stroke-width: 1.5; }
 #graph-lines rect { rx: 10px; fill: light-dark(rgb(40 70 110 / 5%), rgb(160 190 230 / 7%)); stroke: var(--line); }

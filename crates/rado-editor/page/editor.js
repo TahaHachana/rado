@@ -361,7 +361,15 @@ const sections = [
 const rows = () => [...sections, ...model.rows(draft)];
 const selectedRow = () => rows().find((row) => row.key === selected);
 
-const graph = new Graph();
+const graph = new Graph({
+  add: (row, isAfter) => pick({ row, isAfter }),
+  move(row, to, isAfter) {
+    const before = JSON.stringify(draft);
+    selected = model.moveTo(draft, row, to, isAfter);
+    if (JSON.stringify(draft) !== before) changed(undefined, true);
+    tree.focus();
+  },
+});
 const tree = new Tree($("tree"), {
   graph,
   select(key) {
@@ -384,11 +392,18 @@ const tree = new Tree($("tree"), {
   },
 });
 
+function showAsGraph(isOn) {
+  graph.turn(isOn);
+  $("as-graph").setAttribute("aria-pressed", isOn);
+}
+
 $("as-graph").addEventListener("click", () => {
-  graph.turn(!graph.isOn);
-  $("as-graph").setAttribute("aria-pressed", graph.isOn);
+  showAsGraph(!graph.isOn);
+  // Each editor has a port of its own, and of what a browser keeps, only cookies do not mind.
+  document.cookie = `rado-view=${graph.isOn ? "graph" : "list"}; max-age=31536000; samesite=strict`;
   showTree();
 });
+if (/(^|; )rado-view=graph(;|$)/.test(document.cookie)) showAsGraph(true);
 
 const past = new Past({
   ask,
@@ -633,14 +648,15 @@ $("toolbar").addEventListener("click", ({ target }) => {
   if (name) act(name);
 });
 
-/** Asks for the type of a new step. */
-function pick() {
+/** Asks for the type of a new step. It goes to a place, or else after the selected step. */
+function pick(place) {
   const add = (type) => {
     $("types").close();
     const row = selectedRow();
     // From a section, at the end.
     const at = row.section ? model.rows(draft).filter((row) => row.depth === 0).at(-1) : row;
-    selected = model.insert(draft, at, model.newStep(draft, type));
+    const step = model.newStep(draft, type);
+    selected = place ? model.insertAt(draft, place.row, step, place.isAfter) : model.insert(draft, at, step);
     changed(undefined, true);
     // The id is there already, so the first thing to fill in is after it.
     const fields = [...$("form").querySelectorAll(controls)];

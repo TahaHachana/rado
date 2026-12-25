@@ -534,9 +534,9 @@ Editor 2, from what the first person who used the editor said:
 - **EDT-12 (M4b)** Picking (EDT-4) happens in the live page: elements are outlined under the mouse there, and the actions for what was picked appear beside it.
   - What was picked stays outlined until the page is scrolled. Once a step was added, only what came of it is said, below the site, so that the next element can be picked.
   - Turning on picking shows the tab that the run is in.
-- **EDT-13 (M4b)** The steps show as a list (EDT-3) or as a graph, and the person switches between them. The graph is drawn from the nested steps (Q1), so the bot's file has no positions in it, and nobody has to lay anything out.
+- **EDT-13 (M4b)** The steps show as a list (EDT-3) or as a graph, and the person switches between them. The one that was used last shows next time. The graph is drawn from the nested steps (Q1), so the bot's file has no positions in it, and nobody has to lay anything out.
   - Steps follow each other from left to right, joined by lines, and what does not fit is scrolled to. `each`, `visit`, `within` and `paginate` are boxes around their steps. The branches of `if` and `try` are one below the other. A step type that holds one list of steps is a box, and one with several has branches.
-  - A step is added on the line where it is to go, and moved by dragging it to another line. Boxes can be folded. The graph can be moved and zoomed, and shows the selected step.
+  - A step is added on the line where it is to go, and moved by dragging it to another line, all with one undo. With the keyboard, both work as in the list. Boxes can be folded. The graph can be moved and zoomed, and shows the selected step.
   - All of it works with the keyboard, whose arrows follow the direction of the graph, and is read out as a tree by screen readers. A change shows within 100 ms with 300 steps (EDT-10).
 - **EDT-14 (M4b)** The graph shows the run: the step it is at, those that are done, how often a loop has gone round, errors, warnings and breakpoints. The same holds for a finished run (EDT-7).
 - **EDT-15 (M4b)** A form shows first what the step needs and what is set, and the rest folded away under "More". The run bar shows only what can be done now. Step types have icons and

@@ -35,7 +35,12 @@ async fn edt_1_the_editor_shows_the_bot() {
         "goto open https://example.com",
         "▾each items li",
         "▾if check {\"exists\":\"b\"}",
-        "stop a",
+        // The graph has a word for each branch.
+        if open::is_graph() {
+            "thenstop a"
+        } else {
+            "stop a"
+        },
         "elsereload b",
     ];
     for (i, row) in rows.iter().enumerate() {

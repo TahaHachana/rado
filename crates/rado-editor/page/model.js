@@ -186,6 +186,19 @@ export function moveOut(bot, row) {
   return row.key;
 }
 
+/** Moves a step before or after another, or into the list without steps that `to` stands for. */
+export function moveTo(bot, row, to, isAfter) {
+  const inside = [...row.keys, row.index];
+  // Not into itself.
+  if (inside.every((key, i) => to.keys[i] === key)) return row.key;
+  const list = listAt(bot, to.keys, true);
+  const next = to.step && list[to.index + (isAfter ? 1 : 0)];
+  if (next === row.step) return row.key;
+  listAt(bot, row.keys).splice(row.index, 1);
+  list.splice(next ? list.indexOf(next) : list.length, 0, row.step);
+  return row.key;
+}
+
 // Renaming.
 
 /** `object` with another name for a key, in the same place. */

@@ -1,6 +1,8 @@
 // Where the steps are in the graph (EDT-13). It places the rows of the list, and draws what is between them. The bot's
 // file knows nothing of it.
 
+import { make } from "./make.js";
+
 const $ = (id) => document.getElementById(id);
 
 /** The size of a step, and of what is less than one: a section, or the place of the first step. */
@@ -9,6 +11,10 @@ const [WIDTH, HEIGHT, LOW] = [200, 46, 28];
 const [GAP, APART, INSIDE, WORD] = [28, 12, 12, 18];
 /** Around all of it. */
 const AROUND = 16;
+/** What is after the last step in a box, and from there to the place for another step. */
+const [END, NEAR] = [24, 12];
+/** How near a step must be dragged to a place, and how far to be dragged at all. */
+const [REACH, FAR] = [130, 5];
 /** How wide a section is, and between two of them. */
 const [NARROW, BETWEEN] = [90, 8];
 const [LEAST, MOST] = [0.2, 2];
@@ -31,10 +37,10 @@ function listsIn(rows) {
 
 /**
  * Where everything goes: `places` by the key of the row, `boxes` around steps, `lines`, the words above branches with how
- * far they are up, and the size of it all.
+ * far they are up, `slots` where a step can go, and the size of it all.
  */
 export function lay(rows) {
-  const [places, boxes, lines, words] = [new Map(), [], [], new Map()];
+  const [places, boxes, lines, words, slots] = [new Map(), [], [], new Map(), []];
   const listsOf = listsIn(rows);
 
   // Each part says how far it reaches above and below its middle, and how wide it is. `put` then puts its left end somewhere.
@@ -48,7 +54,7 @@ export function lay(rows) {
     if (lists.length === 1 && !lists[0][0].word) {
       const [steps] = inner;
       const [up, down] = [Math.max(steps.up, half) + INSIDE, Math.max(steps.down, half) + INSIDE];
-      const width = INSIDE + WIDTH + GAP + steps.width + INSIDE;
+      const width = INSIDE + WIDTH + GAP + steps.width + END;
       return { up, down, width, isBox: true, put(x, y) {
         boxes.push({ key: row.key, x, y: y - up, width, height: up + down });
         node.put(x + INSIDE, y);
@@ -85,11 +91,13 @@ export function lay(rows) {
     const above = steps[0].isBox ? steps[0].up - heightOf(list[0]) / 2 : 0;
     return { up: most("up"), down: most("down"), width, above, put(x, y) {
       steps.forEach((step, i) => {
+        slots.push({ x: x + (i ? GAP / 2 : -NEAR), y, row: list[i], isAfter: false });
         if (i) lines.push(`M${x} ${y}h${GAP}`);
         if (i) x += GAP;
         step.put(x, y);
         x += step.width;
       });
+      if (list[0].step) slots.push({ x: x + NEAR, y, row: list.at(-1), isAfter: true });
     } };
   };
 
@@ -101,11 +109,12 @@ export function lay(rows) {
   sections.forEach((row, i) => places.set(row.key, { x: AROUND, y: middle - pile / 2 + i * (LOW + BETWEEN), width: NARROW, height: LOW }));
   const start = AROUND + (sections.length ? NARROW + GAP : 0);
   all?.put(start, middle);
-  return { places, boxes, lines, words, width: start + (all?.width ?? 0) + AROUND, height: middle + Math.max(all?.down ?? 0, pile / 2) + AROUND };
+  return { places, boxes, lines, words, slots, width: start + (all?.width ?? 0) + END + AROUND, height: middle + Math.max(all?.down ?? 0, pile / 2) + AROUND };
 }
 
 export class Graph {
-  constructor() {
+  /** `add` is asked for a step in a place, and `move` moves a step to one. */
+  constructor({ add, move }) {
     this.isOn = false;
     this.zoom = 1;
     const view = $("graph");
@@ -124,7 +133,7 @@ export class Graph {
     }, { passive: false });
     let from;
     view.addEventListener("pointerdown", (event) => {
-      if (!this.isOn || event.button !== 0 || event.target.closest("[role=treeitem]")) return;
+      if (!this.isOn || event.button !== 0 || event.target.closest("[role=treeitem], button")) return;
       // Its scrollbars are its own.
       const box = view.getBoundingClientRect();
       if (event.clientX - box.left >= view.clientWidth || event.clientY - box.top >= view.clientHeight) return;
@@ -133,11 +142,86 @@ export class Graph {
     });
     view.addEventListener("pointermove", (event) => from && view.scrollTo(from.x - event.clientX, from.y - event.clientY));
     for (const name of ["pointerup", "pointercancel"]) view.addEventListener(name, () => (from = undefined));
+    this.listenToDrags(move);
+    $("graph-slots").addEventListener("mousedown", (event) => event.preventDefault());
+    $("graph-slots").addEventListener("click", ({ target }) => {
+      const slot = this.slots[[...$("graph-slots").children].indexOf(target)];
+      if (slot) add(slot.row, slot.isAfter);
+    });
     $("zoom").addEventListener("click", ({ target }) => {
       const by = target.closest("button")?.dataset.zoom;
       if (by === "fit") this.fit();
       else if (by) this.zoomTo(this.zoom * Number(by));
     });
+  }
+
+  /** Moves steps that are dragged. */
+  listenToDrags(move) {
+    const view = $("graph");
+    /** Where the mouse is in the graph, whatever is scrolled and zoomed. */
+    const at = ({ clientX, clientY }) => {
+      const box = $("graph-plane").getBoundingClientRect();
+      return { x: (clientX - box.left) / this.zoom, y: (clientY - box.top) / this.zoom };
+    };
+    view.addEventListener("pointerdown", (event) => {
+      const item = event.target.closest("[role=treeitem]");
+      const row = this.rows?.[[...$("tree").children].indexOf(item)];
+      if (!this.isOn || event.button !== 0 || !row?.step || event.target.closest(".fold, .break")) return;
+      this.drag = { item, row, from: at(event), pointer: event.pointerId };
+    });
+    view.addEventListener("pointermove", (event) => {
+      const { drag } = this;
+      if (!drag) return;
+      // It was let go elsewhere.
+      if (!event.buttons) return this.drop();
+      const { x, y } = at(event);
+      const [right, down] = [x - drag.from.x, y - drag.from.y];
+      if (!drag.isMoving) {
+        if (Math.hypot(right, down) * this.zoom < FAR) return;
+        // Not before, or it would be no click any more.
+        view.setPointerCapture(drag.pointer);
+        drag.isMoving = true;
+        view.classList.add("dragging");
+        drag.item.classList.add("dragged");
+      }
+      drag.item.style.transform = `translate(${right}px, ${down}px)`;
+      const inside = [...drag.row.keys, drag.row.index];
+      let near = REACH;
+      let nearest = -1;
+      this.slots.forEach((slot, i) => {
+        const far = Math.hypot(slot.x - x, slot.y - y);
+        if (far >= near || inside.every((key, n) => slot.row.keys[n] === key)) return;
+        [near, nearest] = [far, i];
+      });
+      drag.slot = this.slots[nearest];
+      [...$("graph-slots").children].forEach((button, i) => button.classList.toggle("nearest", i === nearest));
+      // What is further on comes when the mouse is near the edge.
+      const box = view.getBoundingClientRect();
+      const by = (place, low, high) => (place < low + 30 ? -12 : place > high - 30 ? 12 : 0);
+      view.scrollBy(by(event.clientX, box.left, box.right), by(event.clientY, box.top, box.bottom));
+    });
+    view.addEventListener("pointerup", () => {
+      const { row, slot, isMoving } = this.drag ?? {};
+      this.drop();
+      if (isMoving && slot) move(row, slot.row, slot.isAfter);
+    });
+    view.addEventListener("pointercancel", () => this.drop());
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !this.drag?.isMoving) return;
+      event.stopPropagation();
+      this.drop();
+    }, true);
+  }
+
+  /** Ends a drag, and leaves the step where it was. */
+  drop() {
+    if (!this.drag) return;
+    const { item } = this.drag;
+    this.drag = undefined;
+    item.classList.remove("dragged");
+    item.style.transform = "";
+    $("graph").classList.remove("dragging");
+    $("graph-slots").querySelector(".nearest")?.classList.remove("nearest");
   }
 
   /** Changes how large it is, and keeps what is under the mouse there, or else what is in the middle. */
@@ -181,7 +265,10 @@ export class Graph {
   /** Puts the element of each row in its place. */
   place(rows, items, selected) {
     if (!this.isOn) return;
-    const { places, boxes, lines, words, width, height } = lay(rows);
+    // What is dragged may be gone.
+    this.drop();
+    const { places, boxes, lines, words, slots, width, height } = lay(rows);
+    Object.assign(this, { rows, slots });
     this.size = { width, height };
     rows.forEach((row, i) => {
       const { style, children } = items[i];
@@ -205,6 +292,15 @@ export class Graph {
       const rect = drawn.children[i];
       for (const name in box) rect.setAttribute(name, box[name]);
       rect.dataset.of = key;
+    });
+    const holder = $("graph-slots");
+    while (holder.children.length > slots.length) holder.lastChild.remove();
+    while (holder.children.length < slots.length) holder.append(make("button", { type: "button", tabindex: -1, title: "Add a step here" }, "+"));
+    slots.forEach(({ x, y }, i) => {
+      const { style } = holder.children[i];
+      const [left, top] = [`${x}px`, `${y}px`];
+      if (style.left !== left) style.left = left;
+      if (style.top !== top) style.top = top;
     });
     if (this.shown === selected) return;
     this.shown = selected;
