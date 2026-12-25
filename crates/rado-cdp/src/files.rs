@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crate::cdp::{browser as cdp_browser, dom};
 use tokio::sync::watch;
+use tokio::time::Instant;
 
 use crate::error::{Error, ErrorKind, Result};
 use crate::handles::ElementHandle;
@@ -297,7 +298,7 @@ impl FileChooser {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-enum DownloadState {
+pub(crate) enum DownloadState {
     InProgress,
     Completed,
     Canceled,
@@ -370,7 +371,7 @@ impl Download {
         {
             Some("completed") => DownloadState::Completed,
             Some("canceled") => DownloadState::Canceled,
-            _ => return,
+            _ => DownloadState::InProgress,
         };
         self.inner.state.send_replace(state);
     }
@@ -396,6 +397,45 @@ impl Download {
         (received as u64, total as u64)
     }
 
+    /// Waits for more of the file. False once it is complete; an error if it broke off, or if
+    /// nothing more arrived by `quiet` after the last.
+    pub async fn grows(&self, quiet: Duration) -> Result<bool> {
+        let before = self.progress().0;
+        let deadline = Instant::now() + quiet;
+        loop {
+            match self.news(deadline).await? {
+                DownloadState::Completed => return Ok(false),
+                DownloadState::Canceled => return Err(self.broke_off()),
+                DownloadState::InProgress if self.progress().0 != before => return Ok(true),
+                DownloadState::InProgress => {}
+            }
+        }
+    }
+
+    /// The state when Chrome next tells of the download, or at once if it has ended.
+    pub(crate) async fn news(&self, deadline: Instant) -> Result<DownloadState> {
+        let mut state = self.inner.state.subscribe();
+        // What was told before this is news only if it is the end.
+        let now = state.borrow().clone();
+        if now != DownloadState::InProgress {
+            return Ok(now);
+        }
+        match tokio::time::timeout_at(deadline, state.changed()).await {
+            Ok(_) => Ok(state.borrow().clone()),
+            Err(_) => Err(ErrorKind::WaitTimeout {
+                condition: "download".into(),
+                timeout: Duration::ZERO,
+                last_evaluated_value: None,
+                message: format!("nothing more of {} arrived", self.inner.url),
+            }
+            .into()),
+        }
+    }
+
+    fn broke_off(&self) -> Error {
+        Error::other(format!("The download of {} was canceled.", self.inner.url))
+    }
+
     async fn finished(&self, timeout: Duration) -> Result<()> {
         let mut rx = self.inner.state.subscribe();
         let wait = async {
@@ -403,10 +443,7 @@ impl Download {
                 match &*rx.borrow_and_update() {
                     DownloadState::Completed => return Ok(()),
                     DownloadState::Canceled => {
-                        return Err(Error::other(format!(
-                            "The download of {} was canceled.",
-                            self.inner.url
-                        )));
+                        return Err(self.broke_off());
                     }
                     DownloadState::InProgress => {}
                 }

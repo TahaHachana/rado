@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use rado_bot::Bot;
 use rado_run::history::{self, Filter, History};
 use rado_run::{
-    Capture, Debugger, Error, Event, Next, Options, Plan, SessionOptions, Summary, Trace,
+    Capture, Debugger, Error, Event, FILES, Next, Options, Plan, SessionOptions, Summary, Trace,
     read_secrets, secret_variable,
 };
 use serde_json::{Map, Value, json};
@@ -451,6 +451,7 @@ async fn execute(
     };
     let mut options = Options {
         capture: Capture::Errors,
+        files: Some(folder.join(FILES)),
         ..Default::default()
     };
     let session = job.debug.then(|| {
@@ -470,6 +471,7 @@ async fn execute(
     let since = Instant::now();
     let mut rows = 0;
     let mut absorbed = 0;
+    let mut saved = 0;
     let mut on_event = |event: Event<'_>| {
         trace.event(&event);
         if let Some(session) = &session {
@@ -478,6 +480,7 @@ async fn execute(
         match event {
             Event::Row { .. } => rows += 1,
             Event::Absorbed(_) => absorbed += 1,
+            Event::Saved { .. } => saved += 1,
             _ => {}
         }
         match job.max_rows.is_some_and(|max| rows >= max) {
@@ -503,6 +506,10 @@ async fn execute(
     };
     let mut summary = json!({ "ok": true, "run": plan.id(), "rows": rows, "absorbed": absorbed });
     summary["seconds"] = (since.elapsed().as_millis() as f64 / 1000.0).into();
+    if saved > 0 {
+        let folder = Path::new(FILES).join(plan.id());
+        summary["files"] = json!({ "saved": saved, "folder": folder.to_string_lossy() });
+    }
     let error = match ended {
         None => {
             summary["interrupted"] = true.into();

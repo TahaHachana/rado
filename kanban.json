@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T17:08:55.483140364Z",
+    "saved_at": "2026-12-25T17:24:06.215290314Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -98,29 +98,6 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 60,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-25T17:07:11.123909993Z",
-        "description": "Spec: RUN-8, STP-11, SAF-2, SAF-7\n\nThe files folder with `--files`, safe names, numbers instead of replacing, paths in rows, and the `download` step: by address, by link or picture, and by click.\n\nDone when: tests save a picture, a linked PDF and a file made by JavaScript from an example page, byte for byte; names from a hostile site never leave the folder; and a file that is too large, breaks off or answers 404 leaves nothing behind.",
-        "due_date": null,
-        "id": "8d662d12-c978-41a1-9191-9a7631a5de3e",
-        "labels": [
-          "M5",
-          "runner"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Save files from a run, and add download",
-        "updated_at": "2026-12-25T17:08:55.482984930Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1721,6 +1698,29 @@
         "status": "Done",
         "title": "Write the guides to bots by hand and to common problems",
         "updated_at": "2026-12-25T16:38:44.388992683Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 60,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T17:24:06.214836878Z",
+        "created_at": "2026-12-25T17:07:11.123909993Z",
+        "description": "Spec: RUN-8, STP-11, SAF-2, SAF-7\n\nThe files folder with `--files`, safe names, numbers instead of replacing, paths in rows, and the `download` step: by address, by link or picture, and by click.\n\nDone when: tests save a picture, a linked PDF and a file made by JavaScript from an example page, byte for byte; names from a hostile site never leave the folder; and a file that is too large, breaks off or answers 404 leaves nothing behind.",
+        "due_date": null,
+        "id": "8d662d12-c978-41a1-9191-9a7631a5de3e",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 57,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Save files from a run, and add download",
+        "updated_at": "2026-12-25T17:24:06.214836754Z"
       }
     ],
     "columns": [

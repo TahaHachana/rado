@@ -29,6 +29,7 @@ pub mod locator;
 pub mod network;
 pub mod page;
 pub mod picker;
+pub mod remote;
 pub mod selectors;
 pub mod storage;
 #[cfg(any(test, feature = "testing"))]
@@ -51,6 +52,7 @@ pub use page::{
     PdfOptions, Place, Response, ScreenshotOptions, UrlMatcher, WaitUntil,
 };
 pub use picker::{Picked, Picker};
+pub use remote::Answer;
 
 /// A CDP command: the parameters type, tied to its method name and response type.
 pub trait Command: Serialize {

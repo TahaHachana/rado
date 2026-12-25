@@ -35,6 +35,9 @@
     ]],
     "set": ["Fill a field without reading it from the page.", [{ "id": "source", "do": "set", "fields": { "title": "Results for ${input.query}" } }]],
     "js": ["Close a banner with JavaScript.", [{ "id": "banner", "do": "js", "code": "document.querySelector('#banner')?.remove()" }]],
+    "download": ["Save the picture of a product under the name of the product.", [
+      { "id": "picture", "do": "download", "at": ".product img", "name": "${row.title}", "to": "var.picture" }
+    ]],
     "emit": ["Output a row for each item of a list.", [
       { "id": "items", "do": "each", "at": "li.item", "steps": [
         { "id": "read", "do": "extract", "fields": { "title": { "at": "h2" } } },

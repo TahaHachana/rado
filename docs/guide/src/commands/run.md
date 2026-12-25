@@ -33,6 +33,7 @@ rado run books.json --max-rows 3 --out books.csv
 | `--profile <DIR>` | Use this Chrome profile directory, and keep its logins. |
 | `--trace <LEVEL>` | What to keep of the run in .rado/runs: off; basic, for all events, and the page at errors; or full, for the page after every step. Default: `basic`. One of: `off`, `basic`, `full`. |
 | `--keep <N>` | How many runs of this bot to keep in .rado/runs. Default: `20`. |
+| `--files <DIR>` | Where files that the bot saves go, each run in a folder of its own. Default: `files`. |
 | `--allow-file` | Let the bot open file: URLs. |
 | `--out <FILE>` | Write rows to a .jsonl, .json or .csv file, replacing it, and not to standard output. |
 | `--headed` | Show the browser. |

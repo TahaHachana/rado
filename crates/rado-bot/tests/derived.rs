@@ -55,6 +55,7 @@ fn everything() -> Value {
               "steps": [], "else": [{ "id": "s21", "do": "stop" }] },
             { "id": "s22", "do": "try", "any": [[{ "id": "s23", "do": "fail", "message": "no" }], []] },
             { "id": "s24", "do": "wait", "ms": 10 },
+            { "id": "s25", "do": "download", "at": "img", "name": "${row.t}", "max": 5, "to": "var.v" },
         ],
     })
 }

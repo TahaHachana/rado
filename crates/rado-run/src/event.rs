@@ -40,6 +40,12 @@ pub enum Event<'e> {
         /// For each field that was set, the numbers of the steps that set it. A list can have several.
         from: &'e HashMap<String, Vec<usize>>,
     },
+    /// A file was saved.
+    Saved {
+        /// Its path from the folder of all files.
+        path: &'e str,
+        bytes: u64,
+    },
     /// A step failed, and its `onError` let the run go on.
     Absorbed(&'e Error),
     /// A `paginate`, `load_more` or `scroll` step came to its end.

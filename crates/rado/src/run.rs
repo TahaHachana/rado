@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use rado_bot::{Bot, Type};
 use rado_run::history::clean;
 use rado_run::{
-    Capture, Error, Event, Next, Options, Plan, Session, SessionOptions, Summary, Trace,
+    Capture, Error, Event, FILES, Next, Options, Plan, Session, SessionOptions, Summary, Trace,
 };
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -63,6 +63,9 @@ pub struct Common {
     /// How many runs of this bot to keep in .rado/runs.
     #[arg(long, value_name = "N", default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..))]
     keep: u32,
+    /// Where files that the bot saves go, each run in a folder of its own.
+    #[arg(long, value_name = "DIR", default_value = FILES)]
+    pub files: PathBuf,
     /// Let the bot open file: URLs.
     #[arg(long)]
     allow_file: bool,
@@ -134,6 +137,7 @@ impl Common {
     pub fn options(&self, report: &Report) -> Options {
         Options {
             allow_file: self.allow_file,
+            files: Some(self.files.clone()),
             capture: match self.trace {
                 _ if report.trace.is_none() => Capture::Never,
                 Level::Off => Capture::Never,
@@ -247,6 +251,7 @@ async fn execute(args: &Args, plan: &Plan<'_>, source: &str, output: &mut Output
                     return Next::Break(());
                 }
             }
+            Event::Saved { .. } => report.saved += 1,
             Event::Absorbed(error) => report.absorbed(error),
             Event::LoopEnded {
                 step,
@@ -321,6 +326,9 @@ pub struct Report {
     strict: bool,
     pub rows: u64,
     pub absorbed: usize,
+    /// How many files were saved, and where they go.
+    pub saved: usize,
+    files: PathBuf,
     /// Whether to keep a line with the number of rows on the screen.
     counts: bool,
     counted: Option<Instant>,
@@ -335,6 +343,8 @@ impl Report {
             strict: false,
             rows: 0,
             absorbed: 0,
+            saved: 0,
+            files: args.files.clone(),
             counts: false,
             counted: None,
             trace: None,
@@ -466,6 +476,11 @@ impl Report {
         summary.insert("absorbed".into(), self.absorbed.into());
         let seconds = started.elapsed().as_millis() as f64 / 1000.0;
         summary.insert("seconds".into(), seconds.into());
+        if self.saved > 0 {
+            let folder = self.files.join(plan.id());
+            let files = json!({ "saved": self.saved, "folder": folder.to_string_lossy() });
+            summary.insert("files".into(), files);
+        }
         if interrupted {
             summary.insert("interrupted".into(), true.into());
         }
@@ -521,6 +536,14 @@ impl Report {
             "{how}{}{absorbed} in {seconds:.1} s",
             rows(self.rows)
         ));
+        if self.saved > 0 {
+            let files = match self.saved {
+                1 => "1 file".into(),
+                n => format!("{n} files"),
+            };
+            let folder = self.files.join(plan.id());
+            self.line(&format!("{files} in {}", folder.display()));
+        }
         if let (true, Some(trace)) = (failed, trace) {
             self.line(&format!("trace: {}", trace.display()));
         }

@@ -432,11 +432,21 @@ fn clean_operations_and_conditions_say_how_they_are_written() {
 #[test]
 fn arc_2_definitions_match_the_specification() {
     let spec = include_str!("../../../docs/spec.md");
-    let (_, table) = spec
-        .split_once("### Milestone 1\n\n| Step | Does | Keys |")
-        .expect("the table of steps");
+    let table = |milestone: &str| {
+        let heading = format!("### {milestone}\n\n| Step | Does | Keys |");
+        let (_, table) = spec.split_once(&heading).expect("the table of steps");
+        let rows = table.lines().skip(2);
+        rows.take_while(|l| l.starts_with('|')).collect::<Vec<_>>()
+    };
+    let is_defined = |line: &&str| {
+        let mut defs = Action::defs().into_iter();
+        defs.any(|def| line.starts_with(&format!("| `{}` |", def.name)))
+    };
+    let first = table("Milestone 1");
+    // The others are still to be built.
+    let fifth = table("Milestone 5").into_iter().filter(is_defined);
     let mut listed = Vec::new();
-    for line in table.lines().skip(2).take_while(|l| l.starts_with('|')) {
+    for line in first.into_iter().chain(fifth) {
         let cells: Vec<_> = line.split('|').map(str::trim).collect();
         let quoted = |cell: &str| -> Vec<String> {
             let parts = cell.split('`').skip(1).step_by(2);
@@ -598,4 +608,19 @@ fn val_4_bots_that_are_fine_are_not_warned_of() {
             assert_eq!(bot.warnings(&source), [], "{}", path.display());
         }
     }
+}
+
+#[test]
+fn stp_11_only_an_element_can_be_clicked_for_a_file() {
+    let check = |step: &str| {
+        let bot = format!(
+            r#"{{ "rado": 1, "name": "x", "steps": [{{ "id": "a", "do": "download", {step} }}] }}"#
+        );
+        Bot::parse(&bot)
+            .map(|_| ())
+            .map_err(|problems| format!("{problems:?}"))
+    };
+    assert_eq!(check(r#""at": "a", "click": true"#), Ok(()));
+    let error = check(r#""url": "/a", "click": true"#).unwrap_err();
+    assert!(error.contains("needs \\\"at\\\""), "{error}");
 }

@@ -307,6 +307,7 @@ async fn run_5_a_joined_browser_stays_open() {
         ("/", 200, LIST),
         ("/mine", 200, "<h1>mine</h1>"),
         ("/popup", 200, "<a href=/mine target=_blank>open</a>"),
+        ("/rows", 200, "ATTACHMENT:rows.csv:a,b"),
     ])
     .await;
     let chrome = rado_cdp::launch::finder::resolve(
@@ -347,6 +348,26 @@ async fn run_5_a_joined_browser_stays_open() {
         assert_eq!(out.lines().count(), 3);
         assert!(err.contains("--connect: locale\n"), "{err}");
     }
+
+    // A file with an address can be saved; one that the page offers is the person's.
+    let mut saving = self::bot(&base, emit_all());
+    saving["steps"] = json!([
+        { "id": "open", "do": "goto", "url": base },
+        { "id": "rows", "do": "download", "url": "/rows" },
+        { "id": "offered", "do": "download", "at": "li", "click": true },
+    ]);
+    let file = folder.write("saving.json", &saving);
+    let files = folder.path("files");
+    let (code, _, err) = rado(&[&file, "--connect", &address, "--files", &files]).await;
+    assert_eq!(code, 1, "{err}");
+    assert!(
+        err.contains("offered: in a browser joined with --connect"),
+        "{err}"
+    );
+    assert!(err.contains("1 file in "), "{err}");
+    let run = std::fs::read_dir(&files).unwrap().next().unwrap().unwrap();
+    let saved = std::fs::read_to_string(run.path().join("rows.csv")).unwrap();
+    assert_eq!(saved, "a,b");
 
     // Interrupted in a tab of its own, after a click opened another.
     #[cfg(unix)]

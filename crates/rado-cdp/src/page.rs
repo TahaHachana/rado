@@ -2427,6 +2427,11 @@ async fn event_pump(
                 let Ok(e) = serde_json::from_value::<fetch::RequestPausedEvent>(params) else {
                     continue;
                 };
+                let answers = inner.network.lock().unwrap().answers.clone();
+                if let Some(answers) = answers {
+                    let _ = answers.send(e);
+                    continue;
+                }
                 let route = {
                     let page_routes = inner.network.lock().unwrap().routes.clone();
                     let context_routes = inner.context.inner.routes.lock().unwrap().clone();

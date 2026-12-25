@@ -51,7 +51,7 @@ pub(crate) struct BrowserInner {
     pub connection: CdpConnection,
     pub registry: Arc<CdpSessionRegistry>,
     process: Mutex<Option<BrowserProcess>>,
-    owns_process: bool,
+    pub(crate) owns_process: bool,
     version: String,
     contexts: Mutex<Vec<Weak<crate::context::ContextInner>>>,
     pub pages_by_session: Mutex<HashMap<String, Weak<PageInner>>>,
@@ -180,7 +180,7 @@ impl Browser {
     ///
     /// The context is adopted, not created: in a connected browser nothing is emulated on its pages (`options`'
     /// viewport, user agent, locale, time zone, colour scheme, certificate errors and extra
-    /// headers are left out), its downloads are not redirected, and closing it lets go of it, leaving its windows open. Timeouts and the
+    /// headers are left out), what is downloaded in it is not redirected, and closing it lets go of it, leaving its windows open. Timeouts and the
     /// rest of `options`, HTTP credentials included, apply. Asking again returns the same
     /// context.
     pub async fn default_context(&self, options: ContextOptions) -> Result<BrowserContext> {
@@ -290,6 +290,19 @@ impl Browser {
         Ok(())
     }
 
+    /// The context of a tab that is not one of its pages.
+    async fn context_of(&self, target_id: &str) -> Option<BrowserContext> {
+        let params = target::GetTargetInfoParams {
+            target_id: Some(target_id.to_owned()),
+        };
+        if let Ok(found) = self.browser_session().send(&params).await {
+            return self.context_by_id(found.target_info.browser_context_id.as_deref()?);
+        }
+        let mut contexts = self.contexts().into_iter().filter(|c| c.takes_downloads());
+        let only = contexts.next()?;
+        contexts.next().is_none().then_some(only)
+    }
+
     pub(crate) fn browser_session(&self) -> Arc<dyn Session> {
         self.inner.registry.browser_session()
     }
@@ -396,8 +409,16 @@ async fn target_pump(browser: Weak<BrowserInner>, session: Arc<dyn Session>) {
                         .pages()
                         .into_iter()
                         .find(|p| p.frame_by_id(&e.frame_id).is_some())
-                        .map(|p| (context, p))
+                        .map(|p| (context, Arc::downgrade(&p.inner)))
                 });
+                // A tab that was opened for the file may not be known yet, or be gone again.
+                let owner = match owner {
+                    None => browser
+                        .context_of(&e.frame_id)
+                        .await
+                        .map(|c| (c, Weak::new())),
+                    owner => owner,
+                };
                 let Some((context, page)) = owner else {
                     continue;
                 };
@@ -405,7 +426,7 @@ async fn target_pump(browser: Weak<BrowserInner>, session: Arc<dyn Session>) {
                     &e,
                     &context.inner.download_dir,
                     context.id().to_owned(),
-                    Arc::downgrade(&page.inner),
+                    page.clone(),
                     browser.browser_session(),
                 );
                 context
@@ -414,7 +435,10 @@ async fn target_pump(browser: Weak<BrowserInner>, session: Arc<dyn Session>) {
                     .lock()
                     .unwrap()
                     .insert(download.guid().to_owned(), download.clone());
-                page.inner.notify_download(&download);
+                if let Some(page) = page.upgrade() {
+                    page.notify_download(&download);
+                }
+                let _ = context.inner.download_events.send(download);
             }
             "Browser.downloadProgress" => {
                 let Ok(e) =

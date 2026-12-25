@@ -13,6 +13,9 @@ use crate::value::{Data, Get, JavaScript, Pattern, Selector, StepId, Target, Tem
 /// One, for loops that take every element unless told otherwise.
 const ONE: NonZeroU32 = NonZeroU32::MIN;
 
+/// The megabytes that a file may have unless told otherwise.
+const HUNDRED: NonZeroU32 = NonZeroU32::new(100).unwrap();
+
 object! {
     /// The keys every step has.
     pub struct StepCommon {
@@ -119,6 +122,14 @@ impl Step {
                     r.key(&name, |r| r.uses(Use::FillsField(name.clone())))
                 });
             }
+        }
+        if def.name == "download"
+            && step.contains_key("url")
+            && step.get("click") == Some(&true.into())
+        {
+            reader.key("click", |r| {
+                r.problem("only an element can be clicked, so this needs \"at\"")
+            });
         }
         if def.name == "emit" {
             reader.uses(Use::Emits);
@@ -247,6 +258,22 @@ steps! {
         /// Where the returned value goes.
         to: Option<Target> = None,
     },
+
+    /// Save a file that the page links to, shows or offers.
+    Download = "download" {
+        /// The link, picture or other element with the file.
+        at: Option<Selector> = None,
+        /// The address of the file.
+        url: Option<Text> = None,
+        /// Click the element, and save the file that the page then offers. For links that only work by JavaScript.
+        click: bool = false,
+        /// The name for the file; the site's when left out. Without an ending such as `.jpg`, it gets that of the file.
+        name: Option<Text> = None,
+        /// The most megabytes.
+        max: Templated<NonZeroU32> = Templated::Is(HUNDRED),
+        /// Where the path of the file goes.
+        to: Option<Target> = None,
+    } one_of [at, url],
 
     /// Output the row.
     Emit = "emit" {},

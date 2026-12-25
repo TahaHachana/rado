@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Catalogue</title>
+<h1>Catalogue</h1>
+<ul>
+  <li class="item"><img src="lamp.svg" alt="" width="60"> <h2>Lamp</h2> <a href="lamp.pdf">Manual</a></li>
+  <li class="item"><img src="chair.svg" alt="" width="60"> <h2>Chair</h2> <a href="chair.pdf">Manual</a></li>
+</ul>
+<button id="export">Export the list</button>
+<script>
+  // The list is made in the page, so it has no address that a link could have.
+  document.getElementById('export').onclick = () => {
+    const names = [...document.querySelectorAll('h2')].map((name) => name.textContent);
+    const list = new Blob([['name', ...names].join('\n') + '\n'], { type: 'text/csv' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(list);
+    link.download = 'catalogue.csv';
+    link.click();
+  };
+</script>

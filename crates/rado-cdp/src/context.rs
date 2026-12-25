@@ -274,6 +274,8 @@ pub(crate) struct ContextInner {
     /// Where this context's downloads land, named by download id; removed with the context.
     pub download_dir: PathBuf,
     pub downloads: Mutex<HashMap<String, Download>>,
+    /// Tells of each download that begins.
+    pub(crate) download_events: broadcast::Sender<Download>,
 }
 
 impl Drop for ContextInner {
@@ -309,7 +311,8 @@ impl BrowserContext {
         let selectors = SelectorRegistry::default();
         register_builtins(&selectors);
         let download_dir = crate::files::temp_dir("downloads")?;
-        if !adopted {
+        // A person's own browser keeps saving where it did.
+        if !adopted || browser.inner.owns_process {
             let behavior = browser
                 .browser_session()
                 .send(&cdp_browser::SetDownloadBehaviorParams {
@@ -342,6 +345,7 @@ impl BrowserContext {
             page_handlers: Mutex::new(Vec::new()),
             download_dir,
             downloads: Mutex::new(HashMap::new()),
+            download_events: broadcast::channel(64).0,
             options,
         });
         Ok(Self { inner })
@@ -838,6 +842,40 @@ impl BrowserContext {
         .await;
         let _ = page.close().await;
         written
+    }
+
+    /// Waits for a download from any page, also from one that opened for it and is gone already.
+    /// Starts listening as soon as it is called.
+    pub fn wait_for_download(
+        &self,
+        timeout: Duration,
+    ) -> impl Future<Output = Result<Download>> + Send + 'static {
+        let mut events = self.inner.download_events.subscribe();
+        async move {
+            let next = async {
+                loop {
+                    match events.recv().await {
+                        Err(broadcast::error::RecvError::Lagged(_)) => {}
+                        other => return other,
+                    }
+                }
+            };
+            match tokio::time::timeout(timeout, next).await {
+                Ok(Ok(download)) => Ok(download),
+                Ok(Err(_)) => Err(Error::target_closed(
+                    "browser",
+                    None,
+                    "The browser is gone.",
+                )),
+                Err(_) => Err(crate::error::ErrorKind::WaitTimeout {
+                    condition: "download".into(),
+                    timeout,
+                    last_evaluated_value: None,
+                    message: format!("no download began within {} ms", timeout.as_millis()),
+                }
+                .into()),
+            }
+        }
     }
 
     /// Closes the pages that [`BrowserContext::new_page`] opened and the popups of those, even

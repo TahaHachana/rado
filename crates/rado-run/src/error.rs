@@ -45,6 +45,10 @@ codes! {
     ScriptError = "script_error",
     /// The page or browser went away.
     BrowserLost = "browser_lost",
+    /// A file could not be saved, or not all of it came.
+    DownloadFailed = "download_failed",
+    /// A file is larger than the bot allows.
+    TooLarge = "too_large",
     /// Any other error from the browser.
     BrowserError = "browser_error",
     /// A `fail` step.

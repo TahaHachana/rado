@@ -741,6 +741,8 @@ pub(crate) struct NetworkState {
     /// Requests by id, while they are in flight.
     pub requests: HashMap<String, Request>,
     pub routes: Vec<RouteEntry>,
+    /// Who gets the answers of servers, in a page that shows none.
+    pub answers: Option<tokio::sync::mpsc::UnboundedSender<fetch::RequestPausedEvent>>,
     /// Sessions (by id; `""` for the page's own) with `Fetch` on, and what for.
     pub fetch_sessions: HashMap<String, FetchMode>,
     /// Requests already answered an authentication challenge: asked again, the credentials

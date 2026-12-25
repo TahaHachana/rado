@@ -292,7 +292,8 @@ while it still loads, as when a login is asked for, is followed to the page that
 
 - **STP-11 (M5)** `download` saves one file in the run's files folder (RUN-8).
   - With `at`, it saves what the element's `href` or `src` leads to; with `url`, that address. With `"click": true` it clicks the element instead,
-    and saves the file that the page then offers, for links that work only by JavaScript.
+    and saves the file that the page then offers, for links that work only by JavaScript. That, and `data:` and `blob:` addresses, do not work in a browser joined with `--connect`, whose own
+    downloads are left alone.
   - The site gets the same cookies and referrer as when a person follows the link. SAF-3 applies. A status of 400 or more is an `http_error`.
   - `timeout` counts until the file starts to arrive, and again whenever nothing arrives. `max` is the most megabytes, 100 by default; a
     larger file is `too_large`, and nothing of it is kept. Nor is a part of a file that broke off, which is `download_failed`.
@@ -378,9 +379,9 @@ Appendix A maps every dexi step to its rado equivalent.
   - Rows, results, errors and the trace are the same as one by one, apart from times. If an iteration ends the run, the rows before it are output, and those after it are not.
   - A debug session runs such a loop one by one.
 - **RUN-8 (M5)** Files that a bot saves go to the folder of `--files dir`, or else to `files` in the current directory, in a folder with the id of the run. They are the person's, so
-  `--keep` does not remove them. The end of the run says how many there are and where.
-  - `name` is the file's name, and can have `${...}`; otherwise it is the one that the site gives, or the step's id. What cannot be in a file name on any system becomes `_`, and a name
-    cannot lead to another folder. A second file with the same name gets a number: `photo-2.jpg`. No file is ever replaced.
+  `--keep` does not remove them. The end of the run says how many there are and where, and the summary has it as `files`.
+  - `name` is the file's name, and can have `${...}`; otherwise it is the one that Chrome would give it. A name without an ending gets that of the file: `Lamp` becomes `Lamp.jpg`. What cannot be in a file name on
+    some system becomes `_`, and a name cannot lead to another folder or be that of a hidden file. A second file with the same name gets a number: `photo-2.jpg`. No file is ever replaced.
   - `to` puts the path into a field of the type `file` or a variable, relative to the folder of `--files`, with `/`. So rows and files can be moved together.
   - Traces have the path and size as facts. Agents get the paths, not what is in the files.
 - **RUN-9 (M5)** `delay` (BOT-8) counts between all navigations and downloads of the command to one site, however many run in parallel. So going parallel does not make a bot less polite

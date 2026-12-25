@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 
 use rado_bot::Bot;
 use rado_run::{
-    Capture, Debugger, Error, Event, Kept, Next, Options, Plan, Session, SessionOptions, Trace,
+    Capture, Debugger, Error, Event, FILES, Kept, Next, Options, Plan, Session, SessionOptions,
+    Trace,
 };
 use serde_json::{Map, Value, json};
 use tokio::sync::Notify;
@@ -265,12 +266,15 @@ impl Windows<'_> {
         state.run_started(&plan, bot.clone(), &control);
         let options = Options {
             capture,
+            files: Some(self.folder.join(FILES)),
             debugger: Some(debugger),
             ..Default::default()
         };
         let since = Instant::now();
+        let mut saved = 0;
         let mut on_event = |event: Event<'_>| {
             trace.event(&event);
+            saved += usize::from(matches!(event, Event::Saved { .. }));
             state.hear(&event, start);
             Next::Continue(())
         };
@@ -314,6 +318,11 @@ impl Windows<'_> {
         told.insert("absorbed".into(), summary.absorbed.into());
         let seconds = since.elapsed().as_millis() as f64 / 1000.0;
         told.insert("seconds".into(), seconds.into());
+        if saved > 0 {
+            let folder = Path::new(FILES).join(plan.id());
+            let files = json!({ "saved": saved, "folder": folder.to_string_lossy() });
+            told.insert("files".into(), files);
+        }
         if let Some(message) = summary.message {
             told.insert("message".into(), message.into());
         }

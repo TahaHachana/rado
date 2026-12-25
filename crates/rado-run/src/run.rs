@@ -3,6 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::num::NonZeroU32;
 use std::ops::ControlFlow;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -25,6 +26,7 @@ use crate::edit::{Around, list_in, step_of};
 use crate::error::{Code, Error};
 use crate::event::{Event, Outcome, Row, StepEnd, StepStart};
 use crate::extract::Ahead;
+use crate::files::Files;
 use crate::place::{List, Place, Trail};
 use crate::secret::Secrets;
 use crate::select::{self, Element, Found, Scope};
@@ -58,6 +60,9 @@ pub struct Options {
     pub allow_file: bool,
     /// Runs every step on its own, instead of reading ahead (PERF-2). The results are the same.
     pub one_by_one: bool,
+    /// Where files that the bot saves go, in a folder with the id of the run (RUN-8):
+    /// [`FILES`](crate::FILES) if nothing is given.
+    pub files: Option<PathBuf>,
     /// When to keep what the page shows, for [`StepEnd::files`].
     pub capture: Capture,
     /// Pauses the run where its [`Control`](crate::Control) says. It is then never read ahead.
@@ -208,6 +213,7 @@ impl<'b> Plan<'b> {
                 _ => Log::of(page),
             },
             files: None,
+            files_folder: Files::new(options.files.as_deref(), &self.id),
             kept: HashMap::new(),
             uncounted: Duration::ZERO,
             depth: 0,
@@ -314,6 +320,8 @@ pub(crate) struct Run<'r> {
     pub(crate) log: Log,
     /// What the page showed when the current step failed.
     pub(crate) files: Option<Arc<PageFiles>>,
+    /// Where files that the bot saves go.
+    pub(crate) files_folder: Files,
     /// How many errors had the page kept, by the id of the step.
     pub(crate) kept: HashMap<String, u32>,
     /// How long keeping pages and pauses took.
@@ -785,16 +793,12 @@ impl<'r> Run<'r> {
                 let limit = timeout(settings.timeout);
                 let value = self.js(&code.0, at.as_ref(), to.is_some(), limit, step);
                 let value = value.await?;
-                match to {
-                    Some(bot::Target::Row(name)) => {
-                        self.note("row", json!({ name: self.short(&value) }));
-                        self.row.set(name, value, self.current);
-                    }
-                    Some(bot::Target::Var(name)) => {
-                        self.note("vars", json!({ name: self.short(&value) }));
-                        self.vars.insert(name.clone(), value);
-                    }
-                    None => {}
+                self.give(to.as_ref(), value);
+            }
+            Action::Download(download) => {
+                let next = self.download(step, download, timeout(settings.timeout));
+                if next.await?.is_break() {
+                    return Ok(Flow::Stop);
                 }
             }
             Action::Back(_) => self.back(timeout(settings.navigation_timeout)).await?,
@@ -824,6 +828,21 @@ impl<'r> Run<'r> {
             }
         }
         Ok(Flow::Next)
+    }
+
+    /// Puts a value in the field or variable that a step names.
+    pub(crate) fn give(&mut self, to: Option<&bot::Target>, value: Value) {
+        match to {
+            Some(bot::Target::Row(name)) => {
+                self.note("row", json!({ name: self.short(&value) }));
+                self.row.set(name, value, self.current);
+            }
+            Some(bot::Target::Var(name)) => {
+                self.note("vars", json!({ name: self.short(&value) }));
+                self.vars.insert(name.clone(), value);
+            }
+            None => {}
+        }
     }
 
     /// Runs the alternatives of `try` until one succeeds (STP-9).
@@ -1001,7 +1020,7 @@ impl<'r> Run<'r> {
     }
 
     /// The URL to open for one written in a bot, if it may be opened (SAF-3).
-    fn address(&self, url: &str) -> Result<Url> {
+    pub(crate) fn address(&self, url: &str) -> Result<Url> {
         let from = self.page.url();
         // Links are often relative to the page they are on.
         let url = Url::parse(url)
@@ -1029,17 +1048,22 @@ impl<'r> Run<'r> {
             timeout: Some(timeout),
             referer,
         };
-        let delay = Duration::from_millis(self.plan.bot.settings.delay.into());
-        if let Some(last) = self.last_navigation {
-            tokio::time::sleep_until(last + delay).await;
-        }
-        self.last_navigation = Some(Instant::now());
+        self.pace().await;
         let response = self
             .page
             .goto_with(url.as_str(), options)
             .await
             .map_err(|e| Error::from(e).fact("url", url.as_str()))?;
         self.opened(response)
+    }
+
+    /// Waits until the site may be asked again, as the setting `delay` says.
+    pub(crate) async fn pace(&mut self) {
+        let delay = Duration::from_millis(self.plan.bot.settings.delay.into());
+        if let Some(last) = self.last_navigation {
+            tokio::time::sleep_until(last + delay).await;
+        }
+        self.last_navigation = Some(Instant::now());
     }
 
     /// Goes on in a page that was just opened, unless its server answered with an error.
@@ -1158,7 +1182,7 @@ impl<'r> Run<'r> {
             .map_err(Error::invalid_value)
     }
 
-    fn setting<T: rado_bot::Format + Clone>(&self, setting: &Templated<T>) -> Result<T> {
+    pub(crate) fn setting<T: rado_bot::Format + Clone>(&self, setting: &Templated<T>) -> Result<T> {
         setting
             .fill(|r| Ok(self.value(r)))
             .map_err(Error::invalid_value)
@@ -1198,14 +1222,17 @@ impl<'r> Run<'r> {
 pub(crate) fn check_status(response: Option<Response>) -> Result<()> {
     match response {
         Some(response) if response.status() >= 400 => {
-            let (url, status) = (response.url(), response.status());
-            let message = format!("{url} answered with status {status}");
-            Err(Error::new(Code::HttpError, message)
-                .fact("url", url)
-                .fact("status", status))
+            Err(status_error(response.url(), response.status()))
         }
         _ => Ok(()),
     }
+}
+
+pub(crate) fn status_error(url: &str, status: u16) -> Error {
+    let message = format!("{url} answered with status {status}");
+    Error::new(Code::HttpError, message)
+        .fact("url", url)
+        .fact("status", status)
 }
 
 /// The selectors as they are written in the bot.

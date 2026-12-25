@@ -21,6 +21,7 @@ export const kinds = {
   read: { title: "Read and output", types: {
     extract: "M3 5V3h2M11 3h2v2M13 11v2h-2M5 13H3v-2M5.5 8h5",
     set: "M3 6h10M3 10h10",
+    download: "M3 2.500h6l4 4v7H3zM9 2.500v4h4M8 7v4M6 9.300l2 2 2-2",
     emit: "M8 2.500v7.500M4.8 7 8 10.2 11.2 7M3 13.500h10",
   } },
   repeat: { title: "Repeat", types: {
