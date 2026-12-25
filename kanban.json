@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T13:46:15.191388119Z",
+    "saved_at": "2026-12-25T13:52:23.383739921Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -52,29 +52,6 @@
         "status": "Done",
         "title": "Set up the workspace and CI",
         "updated_at": "2026-12-24T13:55:26.451285699Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 53,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-24T21:28:06.734777202Z",
-        "description": "Spec: section 10, M4b \"Done when\"\nAfter: all other M4b cards\n\nA person builds a list/detail bot for a site they choose, in one window, without help or the guide. What stops them is mended. Update the guide, and extend the test that every requirement is named by a test to M4b.\n\nDone when: the bot gives the right rows, and every M4b requirement ID is named by a test.",
-        "due_date": null,
-        "id": "7144503e-d9f2-4011-bb5b-ab03ff99df37",
-        "labels": [
-          "M4b",
-          "acceptance"
-        ],
-        "points": null,
-        "position": 0,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Accept Editor 2 with a person",
-        "updated_at": "2026-12-25T12:25:55.799097037Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1398,6 +1375,29 @@
         "status": "Done",
         "title": "Give the editor a new look",
         "updated_at": "2026-12-25T12:21:24.711793542Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 53,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T13:52:23.383458399Z",
+        "created_at": "2026-12-24T21:28:06.734777202Z",
+        "description": "Spec: section 10, M4b \"Done when\"\nAfter: all other M4b cards\n\nA person builds a list/detail bot for a site they choose, in one window, without help or the guide. What stops them is mended. Update the guide, and extend the test that every requirement is named by a test to M4b.\n\nDone when: the bot gives the right rows, and every M4b requirement ID is named by a test.",
+        "due_date": null,
+        "id": "7144503e-d9f2-4011-bb5b-ab03ff99df37",
+        "labels": [
+          "M4b",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 52,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Accept Editor 2 with a person",
+        "updated_at": "2026-12-25T13:52:23.383458360Z"
       }
     ],
     "columns": [
