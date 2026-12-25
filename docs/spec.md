@@ -680,14 +680,14 @@ Editor 2, from what the first person who used the editor said:
 | **M4b Editor 2** | The site in the editor, steps as a graph, a new look | A person builds a list/detail bot for a site they choose in one window, without help or the guide |
 | **M4c Documentation** | Section 13 | A person who has not used rado installs it and gets rows from a site they choose, with the documentation alone |
 | **M5 Breadth** | Remaining steps, files, logins, parallel runs, `robots.txt` | Every "M5" row in appendix A works, and a bot saves a file from each detail page of a list, signed in, for a list of inputs in parallel |
-| **M6 Pipes** | Section 11 | To be specified |
+| **M6 Flows** | Section 11 | To be specified |
 
 `rado check bot.json` validates without running **(BOT-4)**.
 
-## 11. Pipes (outline)
+## 11. Flows (outline)
 
-A pipe connects bots and data operations: run a bot, feed its rows to another, transform, filter, store. dexi has 50 core
-actions. Pipes will be a separate file type run by the same command, and get their own spec section before work starts.
+A flow connects bots and data operations: run a bot, feed its rows to another, transform, filter, store. dexi has 50 core
+actions, in what it calls pipes. Flows will be a separate file type run by the same command, and get their own spec section before work starts.
 
 Two choices now keep this open: bots have typed inputs and outputs (BOT-7), and rows stream (RUN-3).
 Until then, `rado run` output can be piped to other tools.
