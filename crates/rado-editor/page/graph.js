@@ -6,9 +6,11 @@ const $ = (id) => document.getElementById(id);
 /** The size of a step, and of what is less than one: a section, or the place of the first step. */
 const [WIDTH, HEIGHT, LOW] = [200, 46, 28];
 /** Between steps, between branches, around steps in a box, and for the word above a branch. */
-const [GAP, APART, INSIDE, WORD] = [24, 24, 12, 18];
+const [GAP, APART, INSIDE, WORD] = [28, 12, 12, 18];
 /** Around all of it. */
 const AROUND = 16;
+/** How wide a section is, and between two of them. */
+const [NARROW, BETWEEN] = [90, 8];
 const [LEAST, MOST] = [0.2, 2];
 
 const heightOf = (row) => (row.step ? HEIGHT : LOW);
@@ -35,40 +37,42 @@ export function lay(rows) {
   const [places, boxes, lines, words] = [new Map(), [], [], new Map()];
   const listsOf = listsIn(rows);
 
-  // Each part says how far it reaches to both sides of its middle, and how high it is. `put` then puts it somewhere.
+  // Each part says how far it reaches above and below its middle, and how wide it is. `put` then puts its left end somewhere.
   const layStep = (row) => {
     const height = heightOf(row);
-    const node = { left: WIDTH / 2, right: WIDTH / 2, height, put: (x, y) => places.set(row.key, { x: x - WIDTH / 2, y, width: WIDTH, height }) };
+    const half = height / 2;
+    const node = { up: half, down: half, width: WIDTH, put: (x, y) => places.set(row.key, { x, y: y - half, width: WIDTH, height }) };
     const lists = listsOf(row);
     if (!row.step || !lists.length) return node;
     const inner = lists.map(layList);
     if (lists.length === 1 && !lists[0][0].word) {
       const [steps] = inner;
-      const [left, right] = [Math.max(steps.left, node.left) + INSIDE, Math.max(steps.right, node.right) + INSIDE];
-      const all = INSIDE + height + GAP + steps.height + INSIDE;
-      return { left, right, height: all, isBox: true, put(x, y) {
-        boxes.push({ key: row.key, x: x - left, y, width: left + right, height: all });
-        node.put(x, y + INSIDE);
-        lines.push(`M${x} ${y + INSIDE + height}v${GAP}`);
-        steps.put(x, y + INSIDE + height + GAP);
+      const [up, down] = [Math.max(steps.up, half) + INSIDE, Math.max(steps.down, half) + INSIDE];
+      const width = INSIDE + WIDTH + GAP + steps.width + INSIDE;
+      return { up, down, width, isBox: true, put(x, y) {
+        boxes.push({ key: row.key, x, y: y - up, width, height: up + down });
+        node.put(x + INSIDE, y);
+        lines.push(`M${x + INSIDE + WIDTH} ${y}h${GAP}`);
+        steps.put(x + INSIDE + WIDTH + GAP, y);
       } };
     }
-    const wide = inner.reduce((sum, { left, right }) => sum + left + right, APART * (inner.length - 1));
-    const high = Math.max(...inner.map((branch) => branch.height));
-    const top = height + GAP + WORD;
-    const side = Math.max(wide / 2, node.left);
-    return { left: side, right: side, height: top + high + GAP, put(x, y) {
+    const high = inner.reduce((sum, { up, down }) => sum + WORD + up + down, APART * (inner.length - 1));
+    const long = Math.max(...inner.map((branch) => branch.width));
+    const side = Math.max(high / 2, half);
+    return { up: side, down: side, width: WIDTH + GAP + long + GAP, put(x, y) {
       node.put(x, y);
-      let from = x - wide / 2;
+      const start = x + WIDTH + GAP;
+      const end = start + long + GAP;
+      let from = y - high / 2;
       inner.forEach((branch, i) => {
-        const at = from + branch.left;
-        lines.push(`M${x} ${y + height}V${y + height + GAP / 2}H${at}V${y + top}`);
-        branch.put(at, y + top);
-        lines.push(`M${at} ${y + top + branch.height}V${y + top + high + GAP / 2}H${x}V${y + top + high + GAP}`);
+        const at = from + WORD + branch.up;
+        lines.push(`M${x + WIDTH} ${y}H${start - GAP / 2}V${at}H${start}`);
+        branch.put(start, at);
+        lines.push(`M${start + branch.width} ${at}H${end - GAP / 2}V${y}H${end}`);
         const [first] = lists[i];
         // Above the box, if there is one.
-        words.set(first.key, { word: first.word || "then", up: WORD + (branch.startsWithBox ? INSIDE : 0) });
-        from += branch.left + branch.right + APART;
+        words.set(first.key, { word: first.word || "then", up: WORD + branch.above });
+        from += WORD + branch.up + branch.down + APART;
       });
     } };
   };
@@ -76,26 +80,28 @@ export function lay(rows) {
   const layList = (list) => {
     const steps = list.map(layStep);
     const most = (side) => Math.max(...steps.map((step) => step[side]));
-    const height = steps.reduce((sum, step) => sum + step.height, GAP * (steps.length - 1));
-    return { left: most("left"), right: most("right"), height, startsWithBox: steps[0].isBox, put(x, y) {
+    const width = steps.reduce((sum, step) => sum + step.width, GAP * (steps.length - 1));
+    // How far the box of the first step reaches above that step.
+    const above = steps[0].isBox ? steps[0].up - heightOf(list[0]) / 2 : 0;
+    return { up: most("up"), down: most("down"), width, above, put(x, y) {
       steps.forEach((step, i) => {
-        if (i) lines.push(`M${x} ${y}v${GAP}`);
-        if (i) y += GAP;
+        if (i) lines.push(`M${x} ${y}h${GAP}`);
+        if (i) x += GAP;
         step.put(x, y);
-        y += step.height;
+        x += step.width;
       });
     } };
   };
 
+  // The sections are before the first step, one below the other.
   const sections = rows.filter((row) => row.section);
-  const wide = WIDTH / 2;
-  const head = sections.length * wide + Math.max(0, sections.length - 1) * INSIDE;
+  const pile = sections.length * LOW + Math.max(0, sections.length - 1) * BETWEEN;
   const [all] = listsOf(undefined).map(layList);
-  const middle = AROUND + Math.max(all?.left ?? 0, head / 2);
-  sections.forEach((row, i) => places.set(row.key, { x: middle - head / 2 + i * (wide + INSIDE), y: AROUND, width: wide, height: LOW }));
-  const top = AROUND + (sections.length ? LOW + GAP : 0);
-  all?.put(middle, top);
-  return { places, boxes, lines, words, width: middle + Math.max(all?.right ?? 0, head / 2) + AROUND, height: top + (all?.height ?? 0) + AROUND };
+  const middle = AROUND + Math.max(all?.up ?? 0, pile / 2);
+  sections.forEach((row, i) => places.set(row.key, { x: AROUND, y: middle - pile / 2 + i * (LOW + BETWEEN), width: NARROW, height: LOW }));
+  const start = AROUND + (sections.length ? NARROW + GAP : 0);
+  all?.put(start, middle);
+  return { places, boxes, lines, words, width: start + (all?.width ?? 0) + AROUND, height: middle + Math.max(all?.down ?? 0, pile / 2) + AROUND };
 }
 
 export class Graph {
@@ -105,7 +111,14 @@ export class Graph {
     const view = $("graph");
     view.addEventListener("wheel", (event) => {
       // Also what two fingers on a touchpad do.
-      if (!this.isOn || !event.ctrlKey) return;
+      if (!this.isOn) return;
+      if (!event.ctrlKey) {
+        // Most mice can only turn it up and down. That scrolls along the steps, unless there is something above or below.
+        if (event.shiftKey || event.deltaX || view.scrollHeight > view.clientHeight) return;
+        event.preventDefault();
+        view.scrollLeft += event.deltaY * (event.deltaMode ? 40 : 1);
+        return;
+      }
       event.preventDefault();
       this.zoomTo(this.zoom * Math.exp(-event.deltaY / 300), event);
     }, { passive: false });
@@ -153,6 +166,15 @@ export class Graph {
     $("graph-plane").removeAttribute("style");
     if (isOn) $("graph-plane").style.zoom = this.zoom;
     else for (const item of $("tree").children) item.removeAttribute("style");
+    $("tree").ariaOrientation = isOn ? "horizontal" : "vertical";
+    // The way that steps are moved is that of the graph.
+    const moves = isOn
+      ? { up: ["←", "Move back"], down: ["→", "Move on"], in: ["↓", "Move into the step before"], out: ["↑", "Move out"] }
+      : { up: ["↑", "Move up"], down: ["↓", "Move down"], in: ["→", "Move into the step before"], out: ["←", "Move out"] };
+    for (const [act, [arrow, does]] of Object.entries(moves)) {
+      const button = document.querySelector(`#toolbar [data-act=${act}]`);
+      Object.assign(button, { textContent: arrow, title: `${does} (Alt+${arrow})`, ariaLabel: does });
+    }
     this.shown = undefined;
   }
 
@@ -185,8 +207,7 @@ export class Graph {
       rect.dataset.of = key;
     });
     if (this.shown === selected) return;
-    const isFirst = this.shown === undefined;
     this.shown = selected;
-    items[rows.findIndex((row) => row.key === selected)]?.scrollIntoView({ block: "nearest", inline: isFirst ? "center" : "nearest" });
+    items[rows.findIndex((row) => row.key === selected)]?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 }

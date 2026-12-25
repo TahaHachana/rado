@@ -11,6 +11,9 @@ function summary(step) {
   return typeof of === "string" ? of : JSON.stringify(of);
 }
 
+/** The arrows in the graph, where steps follow each other to the right, as those of the list. */
+const across = { ArrowRight: "ArrowDown", ArrowLeft: "ArrowUp", ArrowDown: "ArrowRight", ArrowUp: "ArrowLeft" };
+
 export class Tree {
   /** `keys` are functions by key combination; `select` is called with the key of a row. */
   constructor(element, { keys, select, toggle, graph }) {
@@ -40,7 +43,8 @@ export class Tree {
         ArrowLeft: () => (row.holds && !this.closed.has(row.key) ? this.fold(row) : go(row.holder)),
         ...keys,
       };
-      const name = (event.altKey ? "Alt+" : "") + (event.ctrlKey || event.metaKey ? "Ctrl+" : "") + event.key;
+      const key = (graph.isOn && across[event.key]) || event.key;
+      const name = (event.altKey ? "Alt+" : "") + (event.ctrlKey || event.metaKey ? "Ctrl+" : "") + key;
       if (!moves[name]) return;
       event.preventDefault();
       moves[name]();

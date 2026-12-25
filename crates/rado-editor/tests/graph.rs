@@ -102,10 +102,10 @@ async fn edt_13_every_bot_is_drawn_without_overlaps() {
         open.turns_to_graph().await;
         open.has_no_faults(&name).await;
         if name == "holders" {
-            // The branches are side by side, and boxes are around their steps.
+            // Steps go to the right, and branches are one below the other.
             let shape = "(() => {
                 const at = (id) => [...document.querySelectorAll('#tree [role=treeitem]')].find((e) => e.querySelector('.id').textContent === id).getBoundingClientRect();
-                return [at('t1').top === at('f1').top, at('t1').left < at('f1').left, at('a1').top === at('b1').top, at('visit').top > at('each').bottom,
+                return [at('t1').left === at('f1').left, at('t1').bottom < at('f1').top, Math.abs(at('e2').top - at('each').top) < 1, at('visit').left > at('each').right,
                     [...document.querySelectorAll('#tree .word:not(:empty)')].slice(0, 2).map((e) => e.textContent).join()];
             })()";
             let shape: Value = open.tab.evaluate(shape).await.unwrap();
@@ -142,7 +142,7 @@ async fn edt_13_the_graph_is_used_with_the_keyboard() {
     for i in 0..count {
         let at: (usize, bool) = open.tab.evaluate(visited).await.unwrap();
         assert_eq!(at, (i, true));
-        open.press(&["ArrowDown"]).await;
+        open.press(&["ArrowRight"]).await;
     }
     open.press(&["Home"]).await;
     let first = "document.activeElement.querySelector('.id').textContent === 'Inputs'";
@@ -150,11 +150,11 @@ async fn edt_13_the_graph_is_used_with_the_keyboard() {
 
     // Folding, and what can be done to a step.
     open.select("each").await;
-    open.press(&["ArrowLeft"]).await;
+    open.press(&["ArrowUp"]).await;
     let closed = open.tab.locator("#tree [aria-expanded=false] .id");
     expect(&closed).to_have_text("each").await.unwrap();
     open.has_no_faults("folded").await;
-    open.press(&["Alt+ArrowDown"]).await;
+    open.press(&["Alt+ArrowRight"]).await;
     let bot = open.saved().await;
     assert_eq!(bot["steps"][1]["id"], "each");
     open.has_no_faults("moved").await;
@@ -195,6 +195,28 @@ async fn edt_13_the_graph_is_moved_and_zoomed() {
     let fit = zoom("fit").await;
     assert!(fit[2] == 0.2 || (fit[3] <= 1.0 && fit[4] <= 1.0), "{fit:?}");
     open.has_no_faults("zoomed").await;
+    // The wheel of a mouse scrolls along the steps if nothing is above or below.
+    while state().await[2] < 0.9 {
+        zoom("1.25").await;
+    }
+    for id in ["each", "visit", "pages", "if", "only", "try"] {
+        open.select(id).await;
+        open.press(&["ArrowUp"]).await;
+    }
+    open.press(&["Home"]).await;
+    let before = state().await;
+    assert!(before[3] > 100.0 && before[4] <= 0.0, "{before:?}");
+    mouse.move_to(x, y, 1).await.unwrap();
+    mouse.wheel(0.0, 100.0).await.unwrap();
+    let mut after = state().await;
+    for _ in 0..40 {
+        if after[0] > before[0] {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        after = state().await;
+    }
+    assert!(after[0] > before[0], "{after:?}");
     // Back to the list.
     open.tab.locator("#as-graph").click().await.unwrap();
     let placed = "document.querySelectorAll('#tree > [style*=left]').length";
