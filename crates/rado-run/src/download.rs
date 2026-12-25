@@ -106,7 +106,7 @@ impl Run<'_> {
         let referrer = from.filter(|from| from.scheme().starts_with("http"));
         let referrer = referrer.map(String::from);
         self.may_open(&url).await?;
-        self.pace().await;
+        self.pace(&url).await;
         let context = self.page.context().clone();
         let asked = context.download(url.as_str(), referrer.as_deref(), timeout);
         let answer = asked

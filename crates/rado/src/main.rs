@@ -1,8 +1,10 @@
 //! The `rado` command.
 
+mod batch;
 mod debug;
 mod edit;
 mod file;
+mod inputs;
 mod output;
 mod run;
 mod steps;

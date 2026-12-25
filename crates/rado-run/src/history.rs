@@ -82,7 +82,11 @@ pub fn list(folder: &Path, json: bool) -> String {
         }
         let (id, bot) = (text(&summary, "run"), text(&summary, "bot"));
         let error = summary["error"]["message"].as_str().unwrap_or_default();
-        let line = format!("{id}  {bot}: {}  {error}", ending(&summary));
+        let entry = match (summary["entry"].as_u64(), summary["batch"].as_str()) {
+            (Some(entry), Some(batch)) => format!("  entry {entry} of {batch}"),
+            _ => String::new(),
+        };
+        let line = format!("{id}  {bot}: {}{entry}  {error}", ending(&summary));
         let _ = writeln!(out, "{}", fit(line.trim_end()));
     }
     out

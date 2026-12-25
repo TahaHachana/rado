@@ -21,6 +21,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap = { workspace = true }
+futures = { workspace = true }
 rado-bot = { workspace = true }
 rado-editor = { workspace = true }
 rado-mcp = { workspace = true }

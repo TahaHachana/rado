@@ -1,16 +1,16 @@
 //! What sites ask of bots in their `robots.txt` (RUN-10), as RFC 9309 has it.
 
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use rado_bot::Robots;
+use rado_bot::Robots as Setting;
 use rado_cdp::Page;
 use tokio::task::JoinSet;
 use url::{Host, Url};
 
 use crate::error::{Code, Error};
 use crate::event::Event;
+use crate::manners::Robots;
 use crate::run::{Result, Run};
 
 /// The name that sites can use for rado.
@@ -22,7 +22,7 @@ const LAST: Duration = Duration::from_secs(1);
 
 /// What a file says for one bot.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Rules(Vec<Rule>);
+pub(crate) struct Rules(Vec<Rule>);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Rule {
@@ -165,7 +165,7 @@ fn fits(pattern: &str, path: &str) -> bool {
     }
 }
 
-/// What is known of the sites that a run opened.
+/// The sites that a run opened.
 #[derive(Debug, Default)]
 pub(crate) struct Sites {
     sites: HashMap<String, Site>,
@@ -175,24 +175,33 @@ pub(crate) struct Sites {
 
 #[derive(Debug, Default)]
 struct Site {
-    /// Its rules once they are read. None if that failed.
-    rules: Arc<OnceLock<Option<Rules>>>,
-    /// The addresses to check then.
+    robots: Robots,
+    /// The addresses to check once they are read.
     asked: Vec<Url>,
-    was_told: bool,
 }
 
-/// The rules at `site`, or none if its file cannot be read.
-async fn read(page: &Page, site: &str, timeout: Duration) -> Option<Rules> {
-    let url = format!("{site}/robots.txt");
-    let asked = tokio::time::timeout(timeout, page.read_url(&url, LIMIT)).await;
-    let answer = asked.ok()?.ok()?;
-    match answer.status {
-        200..=299 => Some(Rules::read(&String::from_utf8_lossy(&answer.body), NAME)),
-        500.. => None,
-        // There is no file.
-        _ => Some(Rules(Vec::new())),
-    }
+/// Reads the rules at `site`, unless another run did or does.
+async fn read<'r>(
+    robots: &'r Robots,
+    page: &Page,
+    site: &str,
+    timeout: Duration,
+) -> Option<&'r Option<Rules>> {
+    let read = async || {
+        let url = format!("{site}/robots.txt");
+        let asked = tokio::time::timeout(timeout, page.read_url(&url, LIMIT)).await;
+        let Ok(Ok(answer)) = asked else {
+            // If it was the page that went away, this says nothing about the site.
+            return if page.is_closed() { Err(()) } else { Ok(None) };
+        };
+        Ok(match answer.status {
+            200..=299 => Some(Rules::read(&String::from_utf8_lossy(&answer.body), NAME)),
+            500.. => None,
+            // There is no file.
+            _ => Some(Rules(Vec::new())),
+        })
+    };
+    robots.get_or_try_init(read).await.ok()
 }
 
 /// Whether a site can have a file: not this computer.
@@ -222,32 +231,34 @@ impl Run<'_> {
     /// Looks whether the site lets bots open `url`. An error if it does not and the bot obeys;
     /// otherwise it is told once the site's file is read.
     pub(crate) async fn may_open(&mut self, url: &Url) -> Result<()> {
-        let robots = self.plan.bot.settings.robots;
-        if robots == Robots::Ignore || !is_site(url) {
+        let setting = self.plan.bot.settings.robots;
+        if setting == Setting::Ignore || !is_site(url) {
             return Ok(());
         }
         let name = url.origin().ascii_serialization();
         let timeout = Duration::from_millis(self.plan.bot.settings.navigation_timeout.into());
-        let is_new = !self.sites.sites.contains_key(&name);
-        let site = self.sites.sites.entry(name.clone()).or_default();
-        if robots == Robots::Warn {
-            if !site.was_told && !site.asked.contains(url) {
+        let sites = &mut self.sites;
+        let is_new = !sites.sites.contains_key(&name);
+        let site = sites.sites.entry(name.clone()).or_insert_with(|| Site {
+            robots: self.options.manners.robots(&name),
+            asked: Vec::new(),
+        });
+        let robots = site.robots.clone();
+        if setting == Setting::Warn {
+            if !site.asked.contains(url) {
                 site.asked.push(url.clone());
             }
             if is_new {
-                let (page, rules) = (self.page.clone(), site.rules.clone());
-                self.sites.reading.spawn(async move {
-                    let _ = rules.set(read(&page, &name, timeout).await);
+                let page = self.page.clone();
+                sites.reading.spawn(async move {
+                    let _ = read(&robots, &page, &name, timeout).await;
                 });
             }
             self.tell_robots();
             return Ok(());
         }
-        if site.rules.get().is_none() {
-            let rules = read(&self.page, &name, timeout).await;
-            let _ = site.rules.set(rules);
-        }
-        let rules = site.rules.get().cloned().flatten();
+        let rules = read(&robots, &self.page, &name, timeout).await;
+        let rules = rules.cloned().flatten();
         let message = match &rules {
             Some(rules) if rules.allow(&path(url)) => return Ok(()),
             Some(_) => format!("the robots.txt of {name} asks bots not to open {url}"),
@@ -272,7 +283,7 @@ impl Run<'_> {
             if site.asked.is_empty() {
                 continue;
             }
-            let Some(rules) = site.rules.get() else {
+            let Some(rules) = site.robots.get() else {
                 continue;
             };
             let asked = std::mem::take(&mut site.asked);
@@ -280,8 +291,9 @@ impl Run<'_> {
                 let rules = rules.as_ref();
                 rules.is_some_and(|rules| !rules.allow(&path(url)))
             };
-            if let Some(url) = asked.iter().find(is_disallowed) {
-                site.was_told = true;
+            if let Some(url) = asked.iter().find(is_disallowed)
+                && self.options.manners.tell(name)
+            {
                 let message = format!(
                     "the robots.txt of {name} asks bots not to open {url}; the bot's setting `robots` can be \"obey\" or \"ignore\""
                 );
@@ -293,7 +305,7 @@ impl Run<'_> {
 
     /// Does so at the end of the run, for which it waits a moment.
     pub(crate) async fn finish_robots(&mut self) {
-        let is_open = |site: &Site| !site.asked.is_empty() && site.rules.get().is_none();
+        let is_open = |site: &Site| !site.asked.is_empty() && site.robots.get().is_none();
         if self.sites.sites.values().any(is_open) {
             let all = async { while self.sites.reading.join_next().await.is_some() {} };
             let _ = tokio::time::timeout(LAST, all).await;

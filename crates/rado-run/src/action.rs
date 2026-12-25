@@ -9,6 +9,7 @@ use rado_cdp::{
 };
 use serde_json::{Value, json};
 use tokio::time::Instant;
+use url::Url;
 
 use crate::error::{Code, Error};
 use crate::run::{Result, Run, Wait, check_status, written};
@@ -50,6 +51,9 @@ impl Run<'_> {
             let left = wait.deadline.saturating_duration_since(Instant::now());
             let mut found = self.find(selector, 1, left).await?;
             let element = found.elements.remove(0);
+            if matches!(act, OnElement::Click { .. }) {
+                self.pace_link(&element.handle).await?;
+            }
             let documents = self.documents(&element.frame);
             let locator = element
                 .frame
@@ -69,6 +73,25 @@ impl Run<'_> {
             }
         };
         self.follow(documents, step).await
+    }
+
+    /// Waits before a click on a link to another page, as the setting `delay` says. Where other
+    /// clicks lead is not known.
+    async fn pace_link(&mut self, element: &ElementHandle) -> Result<()> {
+        if self.plan.bot.settings.delay == 0 {
+            return Ok(());
+        }
+        let script = "function() {
+            const { href, protocol } = this.closest?.('a[href], area[href]') ?? {};
+            const here = location.href.split('#')[0];
+            return protocol?.startsWith('http') && href.split('#')[0] !== here ? href : null;
+        }";
+        // One that is gone by now is dealt with by the click.
+        let link: Option<String> = element.evaluate(script, &[]).await.unwrap_or_default();
+        if let Some(url) = link.and_then(|link| Url::parse(&link).ok()) {
+            self.pace(&url).await;
+        }
+        Ok(())
     }
 
     /// Presses a key wherever the focus is.

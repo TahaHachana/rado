@@ -3,9 +3,10 @@
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use rado_bot::{Bot, Type};
+use rado_bot::Bot;
 use rado_run::history::clean;
 use rado_run::{
     Capture, Error, Event, FILES, Next, Options, Plan, Session, SessionOptions, Summary, Trace,
@@ -14,29 +15,33 @@ use serde_json::{Map, Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::file;
+use crate::inputs::{self, Given};
 use crate::output::Output;
 
 /// The exit code for a run that failed.
-const FAILED: u8 = 1;
+pub const FAILED: u8 = 1;
 /// The exit code for an interrupted run, as shells have it.
-const INTERRUPTED: u8 = 130;
+pub const INTERRUPTED: u8 = 130;
 
 #[derive(clap::Args)]
 pub struct Args {
     #[command(flatten)]
-    common: Common,
+    pub common: Common,
+    /// How many runs go at the same time, for --inputs with a list. Each has logins of its own.
+    #[arg(long, value_name = "N", default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..=16), conflicts_with_all = ["connect", "profile"])]
+    pub parallel: u8,
     /// Write rows to a .jsonl, .json or .csv file, replacing it, and not to standard output.
     #[arg(long, value_name = "FILE")]
     out: Option<PathBuf>,
     /// Show the browser.
     #[arg(long, conflicts_with = "connect")]
-    headed: bool,
+    pub headed: bool,
     /// Stop after this many rows.
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u64).range(1..))]
-    max_rows: Option<u64>,
+    pub max_rows: Option<u64>,
     /// Fail if any step failed, even if its onError let the run go on.
     #[arg(long)]
-    strict: bool,
+    pub strict: bool,
 }
 
 /// What `rado run` and `rado debug` have in common.
@@ -47,7 +52,9 @@ pub struct Common {
     /// An input of the bot. Lists and objects are given as JSON.
     #[arg(long, value_name = "NAME=VALUE", value_parser = name_and_value)]
     input: Vec<(String, String)>,
-    /// A JSON file with an object of inputs. Those given with --input win.
+    /// A JSON file with an object of inputs. With a list of such objects, or a .csv file whose
+    /// first line names the inputs, `rado run` runs the bot once for each. Inputs given with
+    /// --input win.
     #[arg(long, value_name = "FILE")]
     inputs: Option<PathBuf>,
     /// Join a running browser, such as http://127.0.0.1:9222, and share its logins.
@@ -90,9 +97,28 @@ pub fn run(mut args: Args) -> Result<ExitCode, ExitCode> {
     // Standard output is for rows.
     args.common.bot.errors_to_stderr = true;
     let (bot, source) = args.common.bot.read()?;
-    let plan = args.common.plan(&bot)?;
+    let mut entries = match args.common.given(&bot)? {
+        Given::Many(entries) => Some(entries),
+        Given::One(_) if args.parallel > 1 => {
+            let message = "--parallel is for --inputs with a list";
+            return Err(args.common.invalid(message));
+        }
+        Given::One(_) => None,
+    };
+    if let Some(entries) = &mut entries {
+        crate::batch::check(&args, &bot, entries)?;
+    }
+    let plan = match entries {
+        Some(_) => None,
+        None => Some(args.common.plan(&bot)?),
+    };
     let output = args.output(&bot);
     let mut output = output.map_err(|message| args.common.invalid(&message))?;
+    let Some(plan) = plan else {
+        let entries = entries.unwrap_or_default();
+        let run = crate::batch::execute(&args, &bot, &source, entries, &mut output);
+        return args.common.block_on(run);
+    };
     args.common
         .block_on(execute(&args, &plan, &source, &mut output))
 }
@@ -105,11 +131,15 @@ impl Common {
 
     /// Plans a run with the inputs.
     pub fn plan<'b>(&self, bot: &'b Bot) -> Result<Plan<'b>, ExitCode> {
-        let inputs = self.inputs(bot).map_err(|message| self.invalid(&message))?;
-        // Better now than once the bot has signed in.
-        if let Some(session) = &self.session {
-            rado_run::read_session(session).map_err(|message| self.invalid(&message))?;
-        }
+        let inputs = match self.given(bot)? {
+            Given::One(inputs) => inputs,
+            Given::Many(_) => {
+                let message = "a list of inputs is for `rado run`; this takes those of one run";
+                return Err(self.invalid(message));
+            }
+        };
+        let inputs = self.complete(bot, inputs);
+        let inputs = inputs.map_err(|message| self.invalid(&message))?;
         Plan::new(bot, &inputs).map_err(|errors| {
             let json: Vec<_> = errors.iter().map(Error::to_json).collect();
             self.bot.print_errors(&json, || {
@@ -119,6 +149,23 @@ impl Common {
             });
             ExitCode::from(crate::INVALID)
         })
+    }
+
+    /// The inputs in the file.
+    fn given(&self, bot: &Bot) -> Result<Given, ExitCode> {
+        // Better now than once the bot has signed in.
+        if let Some(session) = &self.session {
+            rado_run::read_session(session).map_err(|message| self.invalid(&message))?;
+        }
+        match &self.inputs {
+            None => Ok(Given::One(Map::new())),
+            Some(path) => inputs::read(path, bot).map_err(|message| self.invalid(&message)),
+        }
+    }
+
+    /// How many runs to keep.
+    pub fn keep(&self) -> usize {
+        self.keep as usize
     }
 
     pub fn block_on(&self, run: impl Future<Output = u8>) -> Result<ExitCode, ExitCode> {
@@ -156,32 +203,18 @@ impl Common {
         }
     }
 
-    /// The inputs from the file and the command line.
-    fn inputs(&self, bot: &Bot) -> Result<Map<String, Value>, String> {
-        let mut inputs = match &self.inputs {
-            None => Map::new(),
-            Some(path) => {
-                let shown = path.display();
-                let source = std::fs::read_to_string(path)
-                    .map_err(|e| format!("cannot read {shown}: {e}"))?;
-                match serde_json::from_str(&source) {
-                    Ok(Value::Object(inputs)) => inputs,
-                    Ok(_) => return Err(format!("{shown} must have an object with the inputs")),
-                    Err(e) => return Err(format!("{shown} is not valid JSON: {e}")),
-                }
-            }
-        };
+    /// Adds the inputs from the command line and secrets from the environment to those of a file.
+    pub fn complete(
+        &self,
+        bot: &Bot,
+        mut inputs: Map<String, Value>,
+    ) -> Result<Map<String, Value>, String> {
         let given =
             |name: &str| inputs.contains_key(name) || self.input.iter().any(|(n, _)| n == name);
         let secrets = rado_run::read_secrets(bot, given, |name| std::env::var(name).ok())?;
         inputs.extend(secrets);
         for (name, value) in &self.input {
-            let kind = bot.inputs.get(name).map(|input| input.r#type);
-            let value = match kind {
-                Some(Type::List | Type::Object) => serde_json::from_str(value)
-                    .map_err(|e| format!("input {name} is not valid JSON: {e}"))?,
-                _ => Value::from(value.as_str()),
-            };
+            let value = inputs::value(bot, name, value)?;
             inputs.insert(name.clone(), value);
         }
         Ok(inputs)
@@ -226,10 +259,8 @@ impl Args {
 /// Runs the bot, and returns the exit code.
 async fn execute(args: &Args, plan: &Plan<'_>, source: &str, output: &mut Output) -> u8 {
     let started = Instant::now();
-    let screen_has_rows = args.out.is_none() && std::io::stdout().is_terminal();
-    let mut report = Report::new(&args.common);
+    let mut report = Report::new(&args.common, Counter::new(args));
     report.strict = args.strict;
-    report.counts = !args.common.bot.json && !screen_has_rows && std::io::stderr().is_terminal();
     report.start_trace(&args.common, plan, source);
     let mut interruptions = interruptions();
     let session = args.common.session(args.headed);
@@ -243,36 +274,9 @@ async fn execute(args: &Args, plan: &Plan<'_>, source: &str, output: &mut Output
     };
     report.warn_of(&args.common, plan, &session);
 
-    let mut write_error = None;
     let options = args.common.options(&report);
-    let mut on_event = |event: Event<'_>| {
-        if let Some(trace) = &report.trace {
-            trace.event(&event);
-        }
-        match event {
-            Event::Row { row, .. } => {
-                if let Err(e) = output.row(row) {
-                    write_error = Some(e);
-                    return Next::Break(());
-                }
-                report.row();
-                if args.max_rows.is_some_and(|max| report.rows >= max) {
-                    return Next::Break(());
-                }
-            }
-            Event::Saved { .. } => report.saved += 1,
-            Event::Absorbed(error) => report.absorbed(error),
-            Event::Warning(message) => report.warning(message),
-            Event::LoopEnded {
-                step,
-                position,
-                reason,
-                times,
-            } => report.loop_ended(step, position, reason.name(), times),
-            _ => {}
-        }
-        Next::Continue(())
-    };
+    let rows = Mutex::new(Rows::new(output, args.max_rows));
+    let mut on_event = |event: Event<'_>| report.hear(&event, &rows);
     let outcome = tokio::select! {
         biased;
         _ = interruptions.recv() => Outcome::Interrupted,
@@ -284,9 +288,79 @@ async fn execute(args: &Args, plan: &Plan<'_>, source: &str, output: &mut Output
         _ = interruptions.recv() => {}
         () = session.close() => {}
     }
-    match write_error {
-        Some(e) => report.end(plan, started, Outcome::NotWritten(e.to_string())),
+    match report.write_error.take() {
+        Some(error) => report.end(plan, started, Outcome::NotWritten(error)),
         None => report.end(plan, started, outcome),
+    }
+}
+
+/// Where the rows of a command go, from one run or several.
+pub struct Rows<'o> {
+    output: &'o mut Output,
+    max: Option<u64>,
+    count: u64,
+    is_broken: bool,
+}
+
+impl<'o> Rows<'o> {
+    pub fn new(output: &'o mut Output, max: Option<u64>) -> Self {
+        Self {
+            output,
+            max,
+            count: 0,
+            is_broken: false,
+        }
+    }
+
+    /// Whether it takes no more rows.
+    pub fn is_full(&self) -> bool {
+        self.is_broken || self.max.is_some_and(|max| self.count >= max)
+    }
+}
+
+/// How many rows there are, on a line of the screen if nothing else shows them.
+#[derive(Clone)]
+pub struct Counter(Arc<Mutex<Count>>);
+
+struct Count {
+    rows: u64,
+    shows: bool,
+    shown: Option<Instant>,
+}
+
+impl Counter {
+    pub fn new(args: &Args) -> Self {
+        let screen_has_rows = args.out.is_none() && std::io::stdout().is_terminal();
+        let shows = !args.common.bot.json && !screen_has_rows && std::io::stderr().is_terminal();
+        Self::with(shows)
+    }
+
+    /// One that shows nothing.
+    pub fn hidden() -> Self {
+        Self::with(false)
+    }
+
+    fn with(shows: bool) -> Self {
+        Self(Arc::new(Mutex::new(Count {
+            rows: 0,
+            shows,
+            shown: None,
+        })))
+    }
+
+    pub fn rows(&self) -> u64 {
+        self.0.lock().unwrap().rows
+    }
+
+    fn add(&self) {
+        let mut count = self.0.lock().unwrap();
+        count.rows += 1;
+        let due = |last: Instant| last.elapsed() > Duration::from_millis(100);
+        if count.shows && count.shown.is_none_or(due) {
+            count.shown = Some(Instant::now());
+            eprint!("\r{}", rows(count.rows));
+            let _ = std::io::stderr().flush();
+        }
     }
 }
 
@@ -327,28 +401,32 @@ pub enum Outcome {
     Failed(Error),
     /// A row could not be written.
     NotWritten(String),
+    /// Other entries had as many rows as were wanted.
+    Enough,
     Interrupted,
 }
 
 /// Tells people, or with `--json` programs, how the run goes.
 pub struct Report {
     json: bool,
-    strict: bool,
+    pub strict: bool,
     pub rows: u64,
     pub absorbed: usize,
     pub warnings: Vec<Value>,
     /// How many files were saved, and where they go.
     pub saved: usize,
     files: PathBuf,
-    /// Whether to keep a line with the number of rows on the screen.
-    counts: bool,
-    counted: Option<Instant>,
+    counter: Counter,
+    /// Which entry of a list of inputs it is about.
+    pub entry: Option<usize>,
+    /// Why a row could not be written.
+    pub write_error: Option<String>,
     pub trace: Option<Trace>,
     keep: usize,
 }
 
 impl Report {
-    pub fn new(args: &Common) -> Self {
+    pub fn new(args: &Common, counter: Counter) -> Self {
         Self {
             json: args.bot.json,
             strict: false,
@@ -357,8 +435,9 @@ impl Report {
             warnings: Vec::new(),
             saved: 0,
             files: args.files.clone(),
-            counts: false,
-            counted: None,
+            counter,
+            entry: None,
+            write_error: None,
             trace: None,
             keep: args.keep as usize,
         }
@@ -398,7 +477,12 @@ impl Report {
     fn end_trace(&mut self, summary: &Map<String, Value>) -> Option<PathBuf> {
         let trace = self.trace.take()?;
         let folder = trace.folder().to_owned();
-        match trace.end(summary, self.keep) {
+        // Those of several entries are deleted together.
+        let keep = match self.entry {
+            Some(_) => 0,
+            None => self.keep,
+        };
+        match trace.end(summary, keep) {
             Ok(()) => Some(folder),
             Err(e) => {
                 self.warn(&format!("the trace of this run is not complete: {e}"));
@@ -407,19 +491,70 @@ impl Report {
         }
     }
 
+    /// Tells of an event if need be, and writes rows.
+    pub fn hear(&mut self, event: &Event<'_>, rows: &Mutex<Rows<'_>>) -> Next {
+        if let Some(trace) = &self.trace {
+            trace.event(event);
+        }
+        match event {
+            Event::Row { row, .. } => {
+                let mut rows = rows.lock().unwrap();
+                if rows.is_full() {
+                    return Next::Break(());
+                }
+                if let Err(e) = rows.output.row(row) {
+                    rows.is_broken = true;
+                    self.write_error = Some(e.to_string());
+                    return Next::Break(());
+                }
+                rows.count += 1;
+                self.row();
+                if rows.is_full() {
+                    return Next::Break(());
+                }
+            }
+            Event::Saved { .. } => self.saved += 1,
+            Event::Absorbed(error) => self.absorbed(error),
+            Event::Warning(message) => self.warning(message),
+            Event::LoopEnded {
+                step,
+                position,
+                reason,
+                times,
+            } => self.loop_ended(step, position, reason.name(), *times),
+            _ => {}
+        }
+        Next::Continue(())
+    }
+
+    pub fn has_trace(&self) -> bool {
+        self.trace.is_some()
+    }
+
     pub fn row(&mut self) {
         self.rows += 1;
-        let due = |last: Instant| last.elapsed() > Duration::from_millis(100);
-        if self.counts && self.counted.is_none_or(due) {
-            self.counted = Some(Instant::now());
-            eprint!("\r{}", rows(self.rows));
-            let _ = std::io::stderr().flush();
+        self.counter.add();
+    }
+
+    /// Prints an event for programs.
+    fn tell(&mut self, mut event: Value) {
+        if let Some(entry) = self.entry {
+            event["entry"] = entry.into();
+        }
+        self.line(&event.to_string());
+    }
+
+    /// Prints a line for people.
+    fn say(&mut self, line: &str) {
+        match self.entry {
+            Some(entry) => self.line(&format!("entry {entry}: {line}")),
+            None => self.line(line),
         }
     }
 
     /// Prints a line where the count was.
-    fn line(&mut self, line: &str) {
-        let clear = if self.counted.take().is_some() {
+    pub fn line(&mut self, line: &str) {
+        let clear = if self.counter.0.lock().unwrap().shown.take().is_some() {
             "\r\x1b[K"
         } else {
             ""
@@ -435,16 +570,16 @@ impl Report {
 
     fn warn(&mut self, message: &str) {
         match self.json {
-            true => self.line(&json!({ "event": "warning", "message": message }).to_string()),
-            false => self.line(&format!("warning: {message}")),
+            true => self.tell(json!({ "event": "warning", "message": message })),
+            false => self.say(&format!("warning: {message}")),
         }
     }
 
     pub fn absorbed(&mut self, error: &Error) {
         self.absorbed += 1;
         match self.json {
-            true => self.line(&json!({ "event": "error", "error": error.to_json() }).to_string()),
-            false => self.line(&format!("went on after: {error}")),
+            true => self.tell(json!({ "event": "error", "error": error.to_json() })),
+            false => self.say(&format!("went on after: {error}")),
         }
     }
 
@@ -458,7 +593,7 @@ impl Report {
                 "reason": reason,
                 "times": times,
             });
-            self.line(&event.to_string());
+            self.tell(event);
         }
     }
 
@@ -480,7 +615,7 @@ impl Report {
                 let json = json!({ "code": "output_failed", "message": message });
                 (Some(json), None)
             }
-            Outcome::Interrupted => (None, None),
+            Outcome::Enough | Outcome::Interrupted => (None, None),
         };
         let interrupted = matches!(outcome, Outcome::Interrupted);
         let strict = self.strict && self.absorbed > 0;
@@ -503,8 +638,7 @@ impl Report {
             summary.insert("files".into(), files);
         }
         if !self.warnings.is_empty() {
-            let warnings = std::mem::take(&mut self.warnings);
-            summary.insert("warnings".into(), warnings.into());
+            summary.insert("warnings".into(), self.warnings.clone().into());
         }
         if interrupted {
             summary.insert("interrupted".into(), true.into());
@@ -524,9 +658,13 @@ impl Report {
         let (summary, trace, code) = self.close(plan, started, &outcome);
         if self.json {
             let mut event = Map::new();
-            event.insert("event".into(), "summary".into());
+            let name = match self.entry {
+                Some(_) => "entry",
+                None => "summary",
+            };
+            event.insert("event".into(), name.into());
             event.extend(summary);
-            self.line(&Value::from(event).to_string());
+            self.tell(event.into());
             return code;
         }
         let interrupted = matches!(outcome, Outcome::Interrupted);
@@ -537,46 +675,55 @@ impl Report {
             ),
             Outcome::Failed(error) => (Some(error.to_string()), None),
             Outcome::NotWritten(error) => (Some(format!("cannot write rows: {error}")), None),
-            Outcome::Interrupted => (None, None),
+            Outcome::Enough | Outcome::Interrupted => (None, None),
         };
         let failed = error.is_some() || self.absorbed > 0;
         if let Some(error) = error {
-            self.line(&format!("error: {error}"));
+            self.say(&format!("error: {error}"));
         }
         if let Some(message) = message {
-            self.line(&format!("stopped: {message}"));
+            self.say(&format!("stopped: {message}"));
         }
-        let how = if interrupted {
-            "interrupted after "
-        } else {
-            ""
-        };
-        let absorbed = match self.absorbed {
-            0 => String::new(),
-            1 => ", 1 error passed over".into(),
-            n => format!(", {n} errors passed over"),
-        };
-        let seconds = started.elapsed().as_secs_f64();
-        self.line(&format!(
-            "{how}{}{absorbed} in {seconds:.1} s",
-            rows(self.rows)
-        ));
-        if self.saved > 0 {
-            let files = match self.saved {
-                1 => "1 file".into(),
-                n => format!("{n} files"),
+        // Those of several entries are told together.
+        if self.entry.is_none() {
+            let how = if interrupted {
+                "interrupted after "
+            } else {
+                ""
             };
-            let folder = self.files.join(plan.id());
-            self.line(&format!("{files} in {}", folder.display()));
+            let mut parts = vec![rows(self.rows)];
+            parts.extend(passed_over(self.absorbed));
+            let seconds = started.elapsed().as_secs_f64();
+            self.line(&format!("{how}{} in {seconds:.1} s", parts.join(", ")));
+            if self.saved > 0 {
+                let folder = self.files.join(plan.id());
+                self.line(&files(self.saved, &folder));
+            }
         }
         if let (true, Some(trace)) = (failed, trace) {
-            self.line(&format!("trace: {}", trace.display()));
+            self.say(&format!("trace: {}", trace.display()));
         }
         code
     }
 }
 
-fn rows(count: u64) -> String {
+pub fn files(count: usize, folder: &Path) -> String {
+    let folder = folder.display();
+    match count {
+        1 => format!("1 file in {folder}"),
+        n => format!("{n} files in {folder}"),
+    }
+}
+
+pub fn passed_over(errors: usize) -> Option<String> {
+    match errors {
+        0 => None,
+        1 => Some("1 error passed over".into()),
+        n => Some(format!("{n} errors passed over")),
+    }
+}
+
+pub fn rows(count: u64) -> String {
     match count {
         1 => "1 row".into(),
         n => format!("{n} rows"),

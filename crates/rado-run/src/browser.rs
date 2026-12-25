@@ -13,7 +13,7 @@ use rado_cdp::{
 };
 
 use serde_json::{Value, json};
-use tokio::sync::Notify;
+use tokio::sync::{Mutex, Notify};
 
 use crate::error::Error;
 use crate::run::Plan;
@@ -47,6 +47,8 @@ pub struct Session {
     // Its pages go when it is dropped.
     context: BrowserContext,
     page: Page,
+    /// Whether the browser is shared with other sessions, and goes on without this one.
+    is_shared: bool,
     /// Whether a person's browser was joined.
     joined: bool,
     /// The settings that it was opened with.
@@ -64,6 +66,23 @@ impl Session {
     }
 
     async fn open_browser(plan: &Plan<'_>, options: &SessionOptions) -> Result<Self, Error> {
+        let proxy = plan.settings.proxy.as_deref();
+        let browser = launch(options, proxy).await?;
+        let opened = Self::open_in(&browser, plan, options, false).await;
+        if opened.is_err() {
+            let _ = browser.disconnect().await;
+        }
+        Ok(opened?)
+    }
+
+    async fn open_in(
+        browser: &Browser,
+        plan: &Plan<'_>,
+        options: &SessionOptions,
+        is_shared: bool,
+    ) -> rado_cdp::Result<Self> {
+        // It may be a browser that has logins from before.
+        let is_own = options.connect.is_some() || options.profile.is_some();
         let settings = &plan.settings;
         let viewport = &plan.bot.settings.viewport;
         let context_options = ContextOptions {
@@ -75,58 +94,39 @@ impl Session {
             locale: settings.locale.clone(),
             extra_http_headers: settings.headers.clone(),
             navigation_timeout: Duration::from_millis(plan.bot.settings.navigation_timeout.into()),
+            // Otherwise it is that of the browser.
+            proxy_server: settings.proxy.clone().filter(|_| is_shared && !is_own),
             ..Default::default()
         };
 
-        let mut ignored_settings = Vec::new();
-        let browser = match &options.connect {
-            Some(address) => {
-                ignored_settings = not_for_joined(plan);
-                let connect = ConnectOptions {
-                    // It is running already, so it answers soon or not at all.
-                    timeout: Duration::from_secs(5),
-                    ..Default::default()
-                };
-                rado_cdp::connect(address, connect).await?
-            }
-            None => {
-                let proxy = settings.proxy.iter();
-                let launch = LaunchOptions {
-                    headless: !options.headed,
-                    user_data_dir: options.profile.clone(),
-                    args: proxy
-                        .map(|proxy| format!("--proxy-server={proxy}"))
-                        .chain(options.args.iter().cloned())
-                        .collect(),
-                    ..Default::default()
-                };
-                rado_cdp::launch(launch).await?
-            }
+        let context = match is_own {
+            true => browser.default_context(context_options).await?,
+            false => browser.new_context(context_options).await?,
         };
         let opened = async {
-            let context = if options.connect.is_some() || options.profile.is_some() {
-                browser.default_context(context_options).await?
-            } else {
-                browser.new_context(context_options).await?
-            };
             let page = context.new_page().await?;
             prepare(plan, &page).await?;
-            Ok::<_, rado_cdp::Error>((context, page))
+            Ok::<_, rado_cdp::Error>(page)
         };
-        match opened.await {
-            Ok((context, page)) => Ok(Self {
-                browser,
-                context,
-                page,
-                joined: options.connect.is_some(),
-                applied: for_the_browser(plan),
-                ignored_settings,
-            }),
+        let page = match opened.await {
+            Ok(page) => page,
             Err(e) => {
-                let _ = browser.disconnect().await;
-                Err(e.into())
+                let _ = context.close().await;
+                return Err(e);
             }
-        }
+        };
+        Ok(Self {
+            browser: browser.clone(),
+            context,
+            page,
+            is_shared,
+            joined: options.connect.is_some(),
+            applied: for_the_browser(plan),
+            ignored_settings: match options.connect {
+                Some(_) => not_for_joined(plan),
+                None => Vec::new(),
+            },
+        })
     }
 
     /// The page to run in.
@@ -233,8 +233,80 @@ impl Session {
     /// Closes the browser, or only the tabs that rado opened in one that was joined (RUN-5).
     pub async fn close(self) {
         self.context.close_opened().await;
-        let _ = self.browser.disconnect().await;
+        let _ = match self.is_shared {
+            true => self.context.close().await,
+            false => self.browser.disconnect().await,
+        };
     }
+}
+
+/// A browser for several runs, each with cookies and pages of its own. It is started by the first,
+/// and again if it was lost.
+#[derive(Debug)]
+pub struct SharedBrowser {
+    options: SessionOptions,
+    browser: Mutex<Option<Browser>>,
+}
+
+impl SharedBrowser {
+    /// With a profile or a browser that is joined, the runs share the logins there.
+    pub fn new(options: SessionOptions) -> Self {
+        Self {
+            options,
+            browser: Mutex::default(),
+        }
+    }
+
+    /// Opens a page for a run.
+    pub async fn session(&self, plan: &Plan<'_>) -> Result<Session, Error> {
+        let opened = async {
+            let browser = self.browser(plan).await?;
+            Session::open_in(&browser, plan, &self.options, true).await
+        };
+        let opened = opened.await.map_err(Error::from);
+        opened.map_err(|e| plan.secrets.mask_error(e))
+    }
+
+    async fn browser(&self, plan: &Plan<'_>) -> rado_cdp::Result<Browser> {
+        let mut browser = self.browser.lock().await;
+        if let Some(browser) = browser.as_ref().filter(|browser| browser.is_connected()) {
+            return Ok(browser.clone());
+        }
+        // Runs without a profile bring their own proxies.
+        let proxy = plan.settings.proxy.as_deref();
+        let proxy = proxy.filter(|_| self.options.profile.is_some());
+        let new = launch(&self.options, proxy).await?;
+        Ok(browser.insert(new).clone())
+    }
+
+    /// Closes the browser, but not one that was joined. The sessions must have been closed.
+    pub async fn close(&self) {
+        if let Some(browser) = self.browser.lock().await.take() {
+            let _ = browser.disconnect().await;
+        }
+    }
+}
+
+async fn launch(options: &SessionOptions, proxy: Option<&str>) -> rado_cdp::Result<Browser> {
+    if let Some(address) = &options.connect {
+        let connect = ConnectOptions {
+            // It is running already, so it answers soon or not at all.
+            timeout: Duration::from_secs(5),
+            ..Default::default()
+        };
+        return rado_cdp::connect(address, connect).await;
+    }
+    let launch = LaunchOptions {
+        headless: !options.headed,
+        user_data_dir: options.profile.clone(),
+        args: proxy
+            .map(|proxy| format!("--proxy-server={proxy}"))
+            .into_iter()
+            .chain(options.args.iter().cloned())
+            .collect(),
+        ..Default::default()
+    };
+    rado_cdp::launch(launch).await
 }
 
 /// Applies the settings that belong to a page. The context is not used for them, since it may

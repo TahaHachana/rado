@@ -1,5 +1,6 @@
 //! Keeps what happened in a run in a folder of its own (TRC-1).
 
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -79,9 +80,13 @@ impl Trace {
             "inputs": inputs,
             "started": plan.time(),
         });
-        let Value::Object(about) = about else {
+        let Value::Object(mut about) = about else {
             unreachable!("it is an object");
         };
+        if let Some((batch, entry)) = &plan.entry {
+            about.insert("batch".into(), batch.as_str().into());
+            about.insert("entry".into(), (*entry).into());
+        }
         write_summary(&folder, &about)?;
 
         let events = File::create_new(folder.join("events.jsonl"))?;
@@ -152,7 +157,7 @@ impl Trace {
     }
 
     /// Finishes the trace with how the run went, and deletes older runs of the same bot but for
-    /// the last `keep`, this one included (TRC-5).
+    /// the last `keep`, this one included (TRC-5). With 0, none is deleted.
     pub fn end(self, summary: &Map<String, Value>, keep: usize) -> io::Result<()> {
         self.shared.lock().unwrap().is_over = true;
         self.writer.thread().unpark();
@@ -163,7 +168,9 @@ impl Trace {
         }
         write_summary(&self.folder, &about)?;
         written.unwrap_or_else(|_| Err(io::Error::other("the writer stopped")))?;
-        if let Some(runs) = self.folder.parent() {
+        if keep > 0
+            && let Some(runs) = self.folder.parent()
+        {
             delete_old(runs, &about, keep);
         }
         Ok(())
@@ -230,26 +237,44 @@ fn write_files(folder: &Path, n: usize, page: &PageFiles) -> io::Result<()> {
 }
 
 /// Deletes the oldest runs of the bot that `about` tells of. What cannot be deleted stays.
+/// Deletes older runs of the same bot as the run `id` in `folder`, but for the last `keep`. Those
+/// of one batch count as one.
+pub fn delete_old_runs(folder: &Path, id: &str, keep: usize) {
+    let runs = folder.join(RUNS);
+    if let Some(Value::Object(about)) = summary(&runs.join(id)) {
+        delete_old(&runs, &about, keep);
+    }
+}
+
 fn delete_old(runs: &Path, about: &Map<String, Value>, keep: usize) {
     let Ok(folders) = fs::read_dir(runs) else {
         return;
     };
-    let mut same: Vec<_> = folders
+    let same = folders
         .flatten()
         // Not a link to a folder elsewhere.
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-        .filter(|entry| is_run_of(&entry.path(), about))
-        .collect();
-    // Ids start with the time.
-    same.sort_by_key(|entry| std::cmp::Reverse(entry.file_name()));
-    for old in same.into_iter().skip(keep) {
-        let old = old.path();
-        if Some(old.as_path()) != about["run"].as_str().map(|id| runs.join(id)).as_deref()
-            && has_ended(&old)
-        {
-            let _ = fs::remove_dir_all(old);
+        .map(|entry| entry.path());
+    // By what they count as. Ids start with the time.
+    let mut groups = BTreeMap::<String, Vec<PathBuf>>::new();
+    for path in same {
+        if let Some(summary) = summary(&path).filter(|summary| is_run_of(&path, summary, about)) {
+            groups.entry(group(&summary)).or_default().push(path);
         }
     }
+    let own = group(&Value::from(about.clone()));
+    let old = groups.into_iter().rev().skip(keep);
+    for path in old.filter(|(id, _)| *id != own).flat_map(|(_, runs)| runs) {
+        if has_ended(&path) {
+            let _ = fs::remove_dir_all(path);
+        }
+    }
+}
+
+/// The batch that a run is one of, or else the run.
+fn group(summary: &Value) -> String {
+    let id = summary["batch"].as_str().or(summary["run"].as_str());
+    id.unwrap_or_default().to_owned()
 }
 
 fn summary(folder: &Path) -> Option<Value> {
@@ -259,10 +284,7 @@ fn summary(folder: &Path) -> Option<Value> {
 
 /// Whether rado made `folder` for a run of the bot that `about` tells of. Bots without a file go
 /// by their name.
-fn is_run_of(folder: &Path, about: &Map<String, Value>) -> bool {
-    let Some(summary) = summary(folder) else {
-        return false;
-    };
+fn is_run_of(folder: &Path, summary: &Value, about: &Map<String, Value>) -> bool {
     let is_same = |key: &str| summary.get(key) == about.get(key);
     let id = folder.file_name().and_then(|name| name.to_str());
     id.is_some()

@@ -370,10 +370,12 @@ Appendix A maps every dexi step to its rado equivalent.
   `proxy` do not apply there, since they would change the person's own tabs; the run says so.
 - **RUN-6 (M5)** An inputs file with a list of objects runs the bot once per entry, `--parallel n` at a time (1 by default, 16 at most), sharing one Chrome
   with isolated contexts. In full:
-  - The file can also be CSV, whose first line names the inputs. An empty cell is an input that is not given. All entries are checked before the first runs.
+  - The file can also be CSV, whose first line names the inputs. An empty cell is an input that is not given, and lists and objects are JSON. All entries are checked before the first runs.
   - Each entry is a run of its own, with its own trace; its summary has the `entry`, from 0, and the `batch` that they share. `rado trace --list` shows both.
   - Rows go to one output as they are emitted, so with `--parallel` those of several entries mix. `--max-rows` counts for all together.
   - An entry that fails does not end the others. The summary counts them, and the exit code is then 1. Ctrl-C ends all.
+  - With `--json`, each line about one entry has its `entry`, and `{ "event": "entry", ... }` says how it went, with the keys of a summary. The last line is the summary of all, with
+    `"entries": { "total", "failed", "left" }`: those left did not run.
   - With `--profile` or `--connect` all entries share the logins, so there `--parallel` is an error.
 - **RUN-7 (M5)** `each` can run its `visit` steps in parallel with `"parallel": n`, 16 at most. Rows keep list order. In full:
   - The steps of such a loop are those that only read or work in a tab of their own: `extract`, `set`, `visit` and `emit`, and `if` and `try` with those in them. Others
@@ -388,7 +390,7 @@ Appendix A maps every dexi step to its rado equivalent.
   - `to` puts the path into a field of the type `file` or a variable, relative to the folder of `--files`, with `/`. So rows and files can be moved together.
   - Traces have the path and size as facts. Agents get the paths, not what is in the files.
 - **RUN-9 (M5)** `delay` (BOT-8) counts between all navigations and downloads of the command to one site, however many run in parallel. So going parallel does not make a bot less polite
-  than it was told to be.
+  than it was told to be. A click on a link counts too; where other clicks lead is known only afterwards, so they do not wait, but what comes next does.
 - **RUN-10 (M5)** The setting `robots` says what a site's `robots.txt` means to the bot: `warn` (default), `obey` or `ignore`. In full:
   - It is read once per site and command, for `rado` or else for `*`, as RFC 9309 says. A site without one allows everything.
   - Looked at are the addresses that the bot opens or downloads, and pages that a click opens, not what a page loads by itself.
@@ -456,8 +458,8 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 
   Control characters in texts from pages are never printed, here or by `rado run`, since they could change what a
   terminal shows.
-- **TRC-5 (M2)** When a run ends, older runs of the same bot file are deleted, but for the last 20 (`--keep n`). Only folders
-  that rado made are deleted, and never one of a run that may still be going: one without an end
+- **TRC-5 (M2)** When a run ends, older runs of the same bot file are deleted, but for the last 20 (`--keep n`). The runs of one batch
+  (RUN-6) count as one. Only folders that rado made are deleted, and never one of a run that may still be going: one without an end
   in its summary, that wrote something in the last day. Bots from standard input go by their name.
 
 ### Errors

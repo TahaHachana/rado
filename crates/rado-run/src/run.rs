@@ -6,6 +6,7 @@ use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use indexmap::IndexMap;
@@ -27,6 +28,7 @@ use crate::error::{Code, Error};
 use crate::event::{Event, Outcome, Row, StepEnd, StepStart};
 use crate::extract::Ahead;
 use crate::files::Files;
+use crate::manners::Manners;
 use crate::place::{List, Place, Trail};
 use crate::robots::Sites;
 use crate::secret::Secrets;
@@ -43,6 +45,28 @@ pub struct Plan<'b> {
     pub(crate) secrets: Secrets,
     id: String,
     time: String,
+    /// The id of the runs that this is one of, and which one it is.
+    pub(crate) entry: Option<(String, usize)>,
+}
+
+/// An id for a run or several, with the time in it, and that time in ISO 8601. Each is another
+/// one, and later ones sort after those before.
+pub fn new_id() -> (String, String) {
+    /// In parts of a second.
+    static LAST: AtomicI64 = AtomicI64::new(0);
+    const PARTS: i64 = 0x10000;
+    let now = jiff::Timestamp::now();
+    let part = i64::from(now.subsec_nanosecond()) * PARTS / 1_000_000_000;
+    let now = now.as_second() * PARTS + part;
+    let last = LAST.fetch_max(now, Ordering::Relaxed);
+    let now = match last < now {
+        true => now,
+        // Another began in the same moment.
+        false => LAST.fetch_add(1, Ordering::Relaxed) + 1,
+    };
+    let time = jiff::Timestamp::from_second(now / PARTS).unwrap_or_default();
+    let id = format!("{}-{:04x}", time.strftime("%Y%m%d-%H%M%S"), now % PARTS);
+    (id, format!("{time:.0}"))
 }
 
 /// The settings of a bot that can refer to inputs, worked out.
@@ -69,6 +93,8 @@ pub struct Options {
     pub session: Option<PathBuf>,
     /// When to keep what the page shows, for [`StepEnd::files`].
     pub capture: Capture,
+    /// What is known of the sites. Runs that share it are as polite together as one alone.
+    pub manners: Manners,
     /// Pauses the run where its [`Control`](crate::Control) says. It is then never read ahead.
     pub debugger: Option<Debugger>,
 }
@@ -95,16 +121,15 @@ impl<'b> Plan<'b> {
     /// Checks `inputs` against what the bot declares, and reports everything wrong with them.
     pub fn new(bot: &'b Bot, inputs: &Map<String, Value>) -> std::result::Result<Self, Vec<Error>> {
         let mut errors = Vec::new();
-        let now = jiff::Timestamp::now();
-        // Runs may start in the same second. Their ids sort in the order they started.
-        let fraction = i64::from(now.subsec_nanosecond()) * 0x10000 / 1_000_000_000;
+        let (id, time) = new_id();
         let mut plan = Self {
             bot,
             settings: Settings::default(),
             inputs: Map::new(),
             secrets: Secrets::default(),
-            id: format!("{}-{fraction:04x}", now.strftime("%Y%m%d-%H%M%S")),
-            time: format!("{now:.0}"),
+            id,
+            time,
+            entry: None,
         };
         match convert::inputs(bot, inputs) {
             Ok(inputs) => {
@@ -121,6 +146,14 @@ impl<'b> Plan<'b> {
             Ok(plan)
         } else {
             Err(errors)
+        }
+    }
+
+    /// The run is one of several, `batch`: the one for the inputs with this number, from 0.
+    pub fn in_batch(self, batch: &str, number: usize) -> Self {
+        Self {
+            entry: Some((batch.to_owned(), number)),
+            ..self
         }
     }
 
@@ -192,7 +225,6 @@ impl<'b> Plan<'b> {
             row: Row::default(),
             fields: &self.bot.output,
             vars: Map::new(),
-            last_navigation: None,
             sites: Sites::default(),
             loops: Vec::new(),
             around: Vec::new(),
@@ -291,7 +323,6 @@ pub(crate) struct Run<'r> {
     /// The declared fields of the row.
     pub(crate) fields: &'r IndexMap<String, Field>,
     pub(crate) vars: Map<String, Value>,
-    last_navigation: Option<Instant>,
     /// What sites ask of bots.
     pub(crate) sites: Sites,
     /// The loops around the current step, outermost first: their ids and positions.
@@ -1074,7 +1105,7 @@ impl<'r> Run<'r> {
             referer,
         };
         self.may_open(&url).await?;
-        self.pace().await;
+        self.pace(&url).await;
         let response = self
             .page
             .goto_with(url.as_str(), options)
@@ -1084,12 +1115,9 @@ impl<'r> Run<'r> {
     }
 
     /// Waits until the site may be asked again, as the setting `delay` says.
-    pub(crate) async fn pace(&mut self) {
+    pub(crate) async fn pace(&mut self, url: &Url) {
         let delay = Duration::from_millis(self.plan.bot.settings.delay.into());
-        if let Some(last) = self.last_navigation {
-            tokio::time::sleep_until(last + delay).await;
-        }
-        self.last_navigation = Some(Instant::now());
+        self.options.manners.wait(url, delay).await;
     }
 
     /// Goes on in a page that was just opened, unless its server answered with an error.
@@ -1098,6 +1126,9 @@ impl<'r> Run<'r> {
         self.drawn = false;
         self.start_in(self.page.main_frame());
         self.note("url", self.page.url());
+        if let Ok(url) = Url::parse(&self.page.url()) {
+            self.options.manners.was_asked(&url);
+        }
         self.may_stay().await?;
         check_status(response)
     }

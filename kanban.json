@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T19:05:05.464593780Z",
+    "saved_at": "2026-12-25T19:21:38.863766249Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -215,30 +215,6 @@
         "status": "Todo",
         "title": "Accept the documentation with a person",
         "updated_at": "2026-12-25T13:46:15.191229204Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 64,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-25T17:07:11.157569318Z",
-        "description": "Spec: RUN-6, RUN-9\n\n`--inputs` with a JSON list or a CSV file, and `--parallel n`.\n\nDone when: tests run ten entries one by one and four at a time with the same rows; one that fails does not stop the others and gives exit code 1; entries do not share cookies; `delay` holds between all requests to one site; and Ctrl-C ends everything and keeps the rows so far.",
-        "due_date": null,
-        "id": "1925188e-d71a-4c2d-8890-9228bec9cc2e",
-        "labels": [
-          "M5",
-          "runner",
-          "cli"
-        ],
-        "points": null,
-        "position": 5,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Run a bot for a list of inputs",
-        "updated_at": "2026-12-25T17:07:11.157569318Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1744,6 +1720,30 @@
         "status": "Done",
         "title": "Warn when robots.txt disallows a page",
         "updated_at": "2026-12-25T19:05:05.464437805Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 64,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T19:21:38.863332086Z",
+        "created_at": "2026-12-25T17:07:11.157569318Z",
+        "description": "Spec: RUN-6, RUN-9\n\n`--inputs` with a JSON list or a CSV file, and `--parallel n`.\n\nDone when: tests run ten entries one by one and four at a time with the same rows; one that fails does not stop the others and gives exit code 1; entries do not share cookies; `delay` holds between all requests to one site; and Ctrl-C ends everything and keeps the rows so far.",
+        "due_date": null,
+        "id": "1925188e-d71a-4c2d-8890-9228bec9cc2e",
+        "labels": [
+          "M5",
+          "runner",
+          "cli"
+        ],
+        "points": null,
+        "position": 61,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Run a bot for a list of inputs",
+        "updated_at": "2026-12-25T19:21:38.863331940Z"
       }
     ],
     "columns": [

@@ -16,7 +16,7 @@ use tokio::sync::Notify;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::output::print;
-use crate::run::{Common, Interruption, Outcome, Report, interruptions};
+use crate::run::{Common, Counter, Interruption, Outcome, Report, interruptions};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -45,7 +45,7 @@ async fn debug(args: &Args, plan: &Plan<'_>, source: &str) -> u8 {
     let common = &args.common;
     let json = common.bot.json;
     let started = Instant::now();
-    let mut report = Report::new(common);
+    let mut report = Report::new(common, Counter::hidden());
     report.start_trace(common, plan, source);
     let mut interruptions = interruptions();
     let session = common.session(!args.headless);

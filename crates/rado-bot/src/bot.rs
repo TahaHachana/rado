@@ -232,7 +232,7 @@ object! {
         timeout: u32 = 10_000,
         /// Milliseconds a navigation may take.
         navigation_timeout: u32 = 30_000,
-        /// Milliseconds to wait between navigations.
+        /// Milliseconds between two navigations or downloads from the same site.
         delay: u32 = 0,
         /// What it means to the bot if the `robots.txt` of a site asks bots not to open a page.
         robots: Robots = Robots::Warn,
