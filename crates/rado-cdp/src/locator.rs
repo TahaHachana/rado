@@ -9,7 +9,7 @@ use crate::error::{Error, ErrorKind, Result};
 use crate::frame::{Frame, FrameLocator, content_frame_id};
 use crate::handles::{BoundingBox, ElementHandle, call_function, decode_value};
 use crate::input::ClickOptions;
-use crate::page::Page;
+use crate::page::{Page, ScreenshotOptions};
 use crate::selectors::{css_string, parse_prefix};
 use crate::transport::Session;
 
@@ -922,6 +922,37 @@ impl Locator {
         function: &str,
     ) -> Result<T> {
         self.eval(handle, function, &[]).await
+    }
+
+    /// Takes a picture of the element, as a PNG, once it is visible and still. All of it, even if
+    /// it is larger than the window.
+    pub async fn screenshot(&self) -> Result<Vec<u8>> {
+        let checks = Checks {
+            visible: true,
+            scroll: true,
+            stable: true,
+            ..ATTACHED
+        };
+        self.wait_actionable(checks, self.action_timeout()).await?;
+        let Some(bbox) = self.bounding_box().await? else {
+            return Err(self.gone());
+        };
+        let (left, top) = self.page.scrolled().await?;
+        let (x, y) = (bbox.x + left, bbox.y + top);
+        // Whole pixels. What is hardly more than one is an error of rounding.
+        let (x, y) = (x + 0.01, y + 0.01);
+        let clip = BoundingBox {
+            x: x.floor(),
+            y: y.floor(),
+            width: (x + bbox.width - 0.02).ceil() - x.floor(),
+            height: (y + bbox.height - 0.02).ceil() - y.floor(),
+        };
+        let options = ScreenshotOptions {
+            clip: Some(clip),
+            full_page: true,
+            ..Default::default()
+        };
+        self.page.screenshot(options).await
     }
 
     /// Scrolls the element into view if it is not.

@@ -183,6 +183,11 @@ impl Run<'_> {
         })
     }
 
+    /// Whether a secret is on the page, or may be.
+    pub(crate) async fn shows_secret(&mut self, page: &Page) -> bool {
+        self.contents(page).await.1
+    }
+
     /// The HTML of the page, and whether a secret is anywhere in it. The page is not asked about
     /// the secret, since that would tell it.
     async fn contents(&mut self, page: &Page) -> (Option<String>, bool) {

@@ -624,3 +624,21 @@ fn stp_11_only_an_element_can_be_clicked_for_a_file() {
     let error = check(r#""url": "/a", "click": true"#).unwrap_err();
     assert!(error.contains("needs \\\"at\\\""), "{error}");
 }
+
+#[test]
+fn stp_12_a_picture_is_of_one_thing() {
+    let bot = |step: &str| {
+        let step = format!(r#"{{ "id": "a", "do": "screenshot"{step} }}"#);
+        Bot::parse(&format!(
+            r#"{{ "rado": 1, "name": "x", "steps": [{step}] }}"#
+        ))
+    };
+    for step in ["", r#", "full": true"#, r#", "at": "a""#] {
+        assert!(bot(step).is_ok(), "{step}");
+    }
+    let error = format!("{:?}", bot(r#", "at": "a", "full": true"#).unwrap_err());
+    assert!(
+        error.contains("either the whole page or the element"),
+        "{error}"
+    );
+}

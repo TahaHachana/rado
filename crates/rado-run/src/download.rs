@@ -78,7 +78,12 @@ impl Run<'_> {
     }
 
     /// Gives a new file its name, and puts its path where the bot wants it.
-    fn keep_file(&mut self, new: NewFile, name: &str, to: Option<&Target>) -> Result<Next> {
+    pub(crate) fn keep_file(
+        &mut self,
+        new: NewFile,
+        name: &str,
+        to: Option<&Target>,
+    ) -> Result<Next> {
         let (path, bytes) = new.keep(name)?;
         self.note("file", path.as_str());
         self.note("bytes", bytes);

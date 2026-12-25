@@ -299,7 +299,8 @@ while it still loads, as when a login is asked for, is followed to the page that
     larger file is `too_large`, and nothing of it is kept. Nor is a part of a file that broke off, which is `download_failed`.
 - **STP-12 (M5)** `screenshot` writes a PNG: what the window shows, the whole page with `full`, or the element `at`. `pdf` prints the page on `paper` (`A4` by default,
   or `A3`, `A5`, `letter`, `legal`) with its backgrounds. Neither is taken while a filled secret is on the page (SAF-1): that is an error,
-  `secret_visible`, since the bot asked for a file that it does not get.
+  `secret_visible`, since the bot asked for a file that it does not get. Both first wait for the pictures and fonts of the page, for which `goto` does not; after `timeout` they go on without
+  them, and the trace says so. An element is taken whole, even if it is larger than the window. The file is named after the step unless `name` says otherwise, and always ends in `.png` or `.pdf`.
 - **STP-13 (M5)** `upload` puts files in a file field, or in the one that opens when the element `at` is clicked. `files` is one or a list, and each is `${input.NAME}`, an input of
   the type `file`, or `${row.NAME}` or `${var.NAME}` with a file that this run saved. Everything else is an error, so a bot cannot name a file on the
   computer itself (SAF-7).

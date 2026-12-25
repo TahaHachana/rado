@@ -43,11 +43,24 @@ impl Files {
 
     /// Starts a file with the contents of another.
     pub async fn copy(&self, from: PathBuf) -> Result<NewFile, Error> {
+        self.begin(move |file| io::copy(&mut File::open(from)?, file).map(|_| ()))
+            .await
+    }
+
+    /// Starts a file with these contents.
+    pub async fn write(&self, bytes: Vec<u8>) -> Result<NewFile, Error> {
+        self.begin(move |file| io::Write::write_all(file, &bytes))
+            .await
+    }
+
+    async fn begin(
+        &self,
+        write: impl FnOnce(&mut File) -> io::Result<()> + Send + 'static,
+    ) -> Result<NewFile, Error> {
         let files = self.clone();
-        let copy = move |file: &mut File| io::copy(&mut File::open(from)?, file).map(|_| ());
         // It can take a while.
-        let copied = tokio::task::spawn_blocking(move || files.start(copy));
-        copied.await.unwrap_or_else(|e| {
+        let written = tokio::task::spawn_blocking(move || files.start(write));
+        written.await.unwrap_or_else(|e| {
             let message = format!("cannot save a file: {e}");
             Err(Error::new(Code::DownloadFailed, message))
         })
@@ -143,6 +156,15 @@ pub(crate) fn name(wanted: Option<&str>, given: &str) -> String {
     }
 }
 
+/// A name for a file that rado made, which has this ending whatever else the name says.
+pub(crate) fn named(wanted: &str, ending: &str) -> String {
+    let wanted = plain(wanted);
+    match wanted.to_lowercase().ends_with(ending) {
+        true => wanted,
+        false => plain(&format!("{wanted}{ending}")),
+    }
+}
+
 fn plain(name: &str) -> String {
     let safe = |c: char| match c {
         '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
@@ -204,6 +226,11 @@ mod tests {
         assert_eq!(name(Some("Lamp"), "a.jpg"), "Lamp.jpg");
         assert_eq!(name(Some("Lamp.png"), "a.jpg"), "Lamp.png");
         assert_eq!(name(Some("Lamp"), "a"), "Lamp");
+        assert_eq!(named("a/b", ".png"), "a_b.png");
+        assert_eq!(named("v1.2", ".png"), "v1.2.png");
+        assert_eq!(named("A.PNG", ".png"), "A.PNG");
+        let long = named(&"a".repeat(300), ".png");
+        assert!(long.len() <= LONGEST && long.ends_with("a.png"), "{long}");
     }
 
     #[test]

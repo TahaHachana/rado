@@ -27,6 +27,8 @@
   - [set](steps/set.md)
   - [js](steps/js.md)
   - [download](steps/download.md)
+  - [screenshot](steps/screenshot.md)
+  - [pdf](steps/pdf.md)
   - [emit](steps/emit.md)
   - [each](steps/each.md)
   - [paginate](steps/paginate.md)

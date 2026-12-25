@@ -1257,6 +1257,7 @@ name = "rado"
 version = "0.5.1"
 dependencies = [
  "clap",
+ "flate2",
  "rado-bot",
  "rado-cdp",
  "rado-editor",

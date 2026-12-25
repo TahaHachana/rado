@@ -21,6 +21,7 @@ pub mod history;
 pub mod look;
 mod pages;
 mod pick;
+mod picture;
 mod place;
 mod replace;
 mod run;

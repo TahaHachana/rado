@@ -131,6 +131,14 @@ impl Step {
                 r.problem("only an element can be clicked, so this needs \"at\"")
             });
         }
+        if def.name == "screenshot"
+            && step.contains_key("at")
+            && step.get("full") == Some(&true.into())
+        {
+            reader.key("full", |r| {
+                r.problem("this takes either the whole page or the element \"at\"")
+            });
+        }
         if def.name == "emit" {
             reader.uses(Use::Emits);
         }
@@ -275,6 +283,30 @@ steps! {
         to: Option<Target> = None,
     } one_of [at, url],
 
+    /// Save a picture of what the window shows, of the whole page, or of an element, as a PNG.
+    Screenshot = "screenshot" {
+        /// Take only this element.
+        at: Option<Selector> = None,
+        /// Take the whole page. What loads only when it is scrolled to needs a `scroll` before.
+        full: bool = false,
+        /// The name for the file; the step's id when left out.
+        name: Option<Text> = None,
+        /// Where the path of the file goes.
+        to: Option<Target> = None,
+    },
+
+    /// Save the page as a PDF.
+    Pdf = "pdf" {
+        /// The size of the paper.
+        paper: Paper = Paper::A4,
+        /// Turn the paper on its side.
+        landscape: bool = false,
+        /// The name for the file; the step's id when left out.
+        name: Option<Text> = None,
+        /// Where the path of the file goes.
+        to: Option<Target> = None,
+    },
+
     /// Output the row.
     Emit = "emit" {},
 
@@ -384,6 +416,22 @@ words! {
         Middle = "middle",
         /// The right button.
         Right = "right",
+    }
+}
+
+words! {
+    /// A size of paper.
+    pub enum Paper {
+        /// 210 by 297 mm.
+        A4 = "A4",
+        /// 297 by 420 mm.
+        A3 = "A3",
+        /// 148 by 210 mm.
+        A5 = "A5",
+        /// 8.5 by 11 inches.
+        Letter = "letter",
+        /// 8.5 by 14 inches.
+        Legal = "legal",
     }
 }
 

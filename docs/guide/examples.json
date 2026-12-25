@@ -38,6 +38,11 @@
     "download": ["Save the picture of a product under the name of the product.", [
       { "id": "picture", "do": "download", "at": ".product img", "name": "${row.title}", "to": "var.picture" }
     ]],
+    "screenshot": ["Save a picture of the whole page.", [{ "id": "page", "do": "screenshot", "full": true }]],
+    "pdf": ["Save the page as a PDF named after its title.", [
+      { "id": "read", "do": "extract", "fields": { "title": { "at": "h1" } } },
+      { "id": "print", "do": "pdf", "name": "${row.title}" }
+    ]],
     "emit": ["Output a row for each item of a list.", [
       { "id": "items", "do": "each", "at": "li.item", "steps": [
         { "id": "read", "do": "extract", "fields": { "title": { "at": "h2" } } },

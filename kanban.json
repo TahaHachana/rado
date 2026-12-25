@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T17:24:06.215290314Z",
+    "saved_at": "2026-12-25T18:12:15.143364917Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -121,29 +121,6 @@
         "status": "Done",
         "title": "Copy and trim the browser driver from agito",
         "updated_at": "2026-12-24T13:55:26.464560672Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 61,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-25T17:07:11.133554612Z",
-        "description": "Spec: STP-12, RUN-8, SAF-1\nAfter: Save files from a run, and add download\n\nDone when: tests check the size and colours of pictures of the window, the whole page and an element, and the paper and text of a PDF; both work with `--headed` too, or say plainly why not; and with a filled secret on the page they fail and write nothing.",
-        "due_date": null,
-        "id": "b70e882a-62e0-46d9-9c19-895036850645",
-        "labels": [
-          "M5",
-          "runner"
-        ],
-        "points": null,
-        "position": 2,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Add the screenshot and pdf steps",
-        "updated_at": "2026-12-25T17:07:11.133554612Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1721,6 +1698,29 @@
         "status": "Done",
         "title": "Save files from a run, and add download",
         "updated_at": "2026-12-25T17:24:06.214836754Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 61,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T18:12:15.143218238Z",
+        "created_at": "2026-12-25T17:07:11.133554612Z",
+        "description": "Spec: STP-12, RUN-8, SAF-1\nAfter: Save files from a run, and add download\n\nDone when: tests check the size and colours of pictures of the window, the whole page and an element, and the paper and text of a PDF; both work with `--headed` too, or say plainly why not; and with a filled secret on the page they fail and write nothing.",
+        "due_date": null,
+        "id": "b70e882a-62e0-46d9-9c19-895036850645",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 58,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Add the screenshot and pdf steps",
+        "updated_at": "2026-12-25T18:12:15.143218198Z"
       }
     ],
     "columns": [

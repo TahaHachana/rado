@@ -1265,7 +1265,14 @@ impl Page {
         decode_base64(&result.data)
     }
 
-    /// Prints the page to PDF (headless only).
+    /// How far the page is scrolled, from the left and the top.
+    pub(crate) async fn scrolled(&self) -> Result<(f64, f64)> {
+        let metrics = cdp_page::GetLayoutMetricsParams::default();
+        let viewport = self.inner.session.send(&metrics).await?.css_visual_viewport;
+        Ok((viewport.page_x, viewport.page_y))
+    }
+
+    /// Prints the page to PDF.
     pub async fn pdf(&self, options: PdfOptions) -> Result<Vec<u8>> {
         self.ensure_open()?;
         let result = self

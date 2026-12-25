@@ -795,6 +795,18 @@ impl<'r> Run<'r> {
                 let value = value.await?;
                 self.give(to.as_ref(), value);
             }
+            Action::Screenshot(screenshot) => {
+                let next = self.screenshot(step, screenshot, timeout(settings.timeout));
+                if next.await?.is_break() {
+                    return Ok(Flow::Stop);
+                }
+            }
+            Action::Pdf(pdf) => {
+                let next = self.pdf(step, pdf, timeout(settings.timeout));
+                if next.await?.is_break() {
+                    return Ok(Flow::Stop);
+                }
+            }
             Action::Download(download) => {
                 let next = self.download(step, download, timeout(settings.timeout));
                 if next.await?.is_break() {

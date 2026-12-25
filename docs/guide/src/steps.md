@@ -19,6 +19,8 @@ A bot is a list of steps, and `do` says of which type each one is. `rado steps` 
 | [`set`](steps/set.md) | Set fields of the row, or variables. |
 | [`js`](steps/js.md) | Run JavaScript in the page. |
 | [`download`](steps/download.md) | Save a file that the page links to, shows or offers. |
+| [`screenshot`](steps/screenshot.md) | Save a picture of what the window shows, of the whole page, or of an element, as a PNG. |
+| [`pdf`](steps/pdf.md) | Save the page as a PDF. |
 | [`emit`](steps/emit.md) | Output the row. |
 | [`each`](steps/each.md) | Run steps for each matching element. Selectors in them are relative to the element. |
 | [`paginate`](steps/paginate.md) | Run steps on each page of results: run them, click next, repeat until there is no next. |

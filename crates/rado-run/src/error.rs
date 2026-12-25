@@ -49,6 +49,8 @@ codes! {
     DownloadFailed = "download_failed",
     /// A file is larger than the bot allows.
     TooLarge = "too_large",
+    /// A picture or PDF would show a secret.
+    SecretVisible = "secret_visible",
     /// Any other error from the browser.
     BrowserError = "browser_error",
     /// A `fail` step.
