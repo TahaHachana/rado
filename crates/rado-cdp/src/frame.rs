@@ -226,6 +226,24 @@ impl Frame {
         }
     }
 
+    /// The value of an expression, with the rights that a page has while a person uses it, such as
+    /// to use the clipboard.
+    pub(crate) async fn evaluate_for_person(&self, expression: &str) -> Result<serde_json::Value> {
+        self.page.ensure_open()?;
+        let params = runtime::EvaluateParams {
+            expression: expression.to_owned(),
+            return_by_value: Some(true),
+            user_gesture: Some(true),
+            context_id: self.context_id(CONTEXT_TIMEOUT).await?,
+            ..Default::default()
+        };
+        let evaluated = self.session().send(&params).await?;
+        match evaluated.exception_details {
+            Some(details) => Err(evaluation_error(&details)),
+            None => Ok(evaluated.result.value.unwrap_or_default()),
+        }
+    }
+
     /// `Runtime.evaluate` in this frame's main world. A context that went stale under the
     /// call (the frame navigated) is looked up again once.
     pub(crate) async fn evaluate_raw(

@@ -129,6 +129,11 @@ impl<'b> Plan<'b> {
         &self.time
     }
 
+    /// The bot's secrets, to keep them out of what is shown.
+    pub fn secrets(&self) -> &Secrets {
+        &self.secrets
+    }
+
     /// The run's id.
     pub fn id(&self) -> &str {
         &self.id

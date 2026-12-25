@@ -176,7 +176,7 @@ fn released(result: Result<()>) -> Result<()> {
     }
 }
 
-fn mouse_defaults() -> input::DispatchMouseEventParams {
+pub(crate) fn mouse_defaults() -> input::DispatchMouseEventParams {
     input::DispatchMouseEventParams {
         r#type: input::DispatchMouseEventParamsType::MouseMoved,
         x: 0.0,
@@ -197,9 +197,9 @@ fn mouse_defaults() -> input::DispatchMouseEventParams {
     }
 }
 
-const ALT: u32 = 1;
-const CONTROL: u32 = 2;
-const META: u32 = 4;
+pub(crate) const ALT: u32 = 1;
+pub(crate) const CONTROL: u32 = 2;
+pub(crate) const META: u32 = 4;
 const SHIFT: u32 = 8;
 
 #[derive(Debug, Clone)]
@@ -530,6 +530,22 @@ impl Keyboard {
             .await?;
         Ok(())
     }
+
+    /// Shows text where the caret is as an input method does while it is not finished. It replaces
+    /// what this showed before, until [`insert_text`](Self::insert_text) ends it.
+    pub async fn compose(&self, text: &str) -> Result<()> {
+        let end = text.encode_utf16().count() as i64;
+        self.session
+            .send(&input::ImeSetCompositionParams {
+                text: text.to_owned(),
+                selection_start: end,
+                selection_end: end,
+                replacement_start: None,
+                replacement_end: None,
+            })
+            .await?;
+        Ok(())
+    }
 }
 
 fn for_modifiers(def: KeyDef, modifiers: u32) -> KeyDef {
@@ -541,7 +557,7 @@ fn for_modifiers(def: KeyDef, modifiers: u32) -> KeyDef {
     def
 }
 
-fn key_defaults() -> input::DispatchKeyEventParams {
+pub(crate) fn key_defaults() -> input::DispatchKeyEventParams {
     input::DispatchKeyEventParams {
         r#type: input::DispatchKeyEventParamsType::KeyDown,
         modifiers: None,

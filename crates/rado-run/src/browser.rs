@@ -120,6 +120,11 @@ impl Session {
         &self.page
     }
 
+    /// Calls `handler` for each page that is opened from now on, by a bot, a site or a new run.
+    pub fn on_page(&self, handler: impl Fn(&Page) + Send + Sync + 'static) {
+        self.context.on_page(handler);
+    }
+
     /// Returns once the page or the browser is closed.
     pub async fn closed(&self) {
         let closed = Arc::new(Notify::new());

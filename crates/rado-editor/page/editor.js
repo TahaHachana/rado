@@ -8,6 +8,7 @@ import * as model from "./model.js";
 import { Past } from "./past.js";
 import { showPicked } from "./pick.js";
 import { Run } from "./run.js";
+import { Site } from "./site.js";
 import { Tree } from "./tree.js";
 
 const $ = (id) => document.getElementById(id);
@@ -33,6 +34,7 @@ function connect() {
   if (!token) return complain("This address is not complete. Open the one that rado edit printed.");
   socket = new WebSocket(`ws://${location.host}/socket`, ["rado", token]);
   socket.onmessage = ({ data }) => {
+    if (typeof data !== "string") return site.draw(data);
     const message = JSON.parse(data);
     if (message.method) return told[message.method]?.(message.params);
     const { resolve, reject } = waiting.get(message.id) ?? {};
@@ -57,8 +59,13 @@ function ask(method, params = {}) {
   });
 }
 
+/** Tells rado something that has no answer. */
+function tell(method, params) {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ jsonrpc: "2.0", method, params }));
+}
+
 const told = {
-  state({ file, bot, warnings, version: now, outside, format, window, run: now_, rows, breakpoints, values }) {
+  state({ file, bot, warnings, version: now, outside, format, window, site: pages, run: now_, rows, breakpoints, values }) {
     complain("");
     model.setFormat(format);
     $("file").textContent = file;
@@ -68,6 +75,7 @@ const told = {
     if (bot && (!draft || now !== version)) told.bot({ bot, version: now, warnings });
     else if (draft) save();
     told.window(window);
+    site.show(pages);
     told.outside(outside);
     run.setBreakpoints(breakpoints);
     run.setValues(values);
@@ -84,6 +92,7 @@ const told = {
   rows: (rows) => (rows.rows.length ? run.newRows(rows) : run.allRows(rows)),
   log: (line) => run.log(line),
   picked: (about) => showPick(about),
+  site: (about) => site.show(about),
   breakpoints: (all) => run.setBreakpoints(all),
   values: (values) => run.setValues(values),
   bot({ bot, version: now, warnings: found }) {
@@ -367,6 +376,8 @@ const run = new Run({
   selected: () => selectedRow()?.step,
   select: (id) => rows().some((row) => row.key === id) && select(id),
 });
+
+const site = new Site({ ask, tell, complain, leave: () => document.querySelector("#tree [tabindex='0']")?.focus() });
 
 function show() {
   $("name").textContent = draft.name;

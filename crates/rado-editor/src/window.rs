@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::Notify;
 use tokio::sync::mpsc::UnboundedReceiver;
 
+use crate::live::Live;
 use crate::run::{Start, Wanted};
 use crate::state::{State, Window};
 
@@ -21,7 +22,7 @@ const KEEP: usize = 20;
 /// Does what tabs want of the window, until `over` is ready. Then closes it, and returns what
 /// `over` did. Runs are kept in `folder`.
 pub async fn serve<T>(
-    state: &State,
+    state: &Arc<State>,
     wanted: &mut UnboundedReceiver<Wanted>,
     options: &SessionOptions,
     folder: &Path,
@@ -35,6 +36,7 @@ pub async fn serve<T>(
         folder,
         ending: &ending,
         session: None,
+        live: None,
         is_over: false,
     };
     let over = async {
@@ -46,11 +48,12 @@ pub async fn serve<T>(
 }
 
 struct Windows<'s> {
-    state: &'s State,
+    state: &'s Arc<State>,
     options: &'s SessionOptions,
     folder: &'s Path,
     ending: &'s Notify,
     session: Option<Session>,
+    live: Option<Live>,
     is_over: bool,
 }
 
@@ -105,6 +108,7 @@ impl Windows<'_> {
     }
 
     async fn close(&mut self) {
+        self.live = None;
         if let Some(session) = self.session.take() {
             session.close().await;
             self.state.set_window(Window::Closed);
@@ -115,7 +119,10 @@ impl Windows<'_> {
         let values = self.state.values_for(bot);
         let values = values
             .map_err(|message| vec![json!({ "code": "invalid_arguments", "message": message })])?;
-        Plan::new(bot, &values).map_err(|errors| errors.iter().map(Error::to_json).collect())
+        let plan = Plan::new(bot, &values)
+            .map_err(|errors| errors.iter().map(Error::to_json).collect::<Vec<_>>())?;
+        self.state.site.keep_secret(plan.secrets());
+        Ok(plan)
     }
 
     /// Opens the window.
@@ -138,6 +145,9 @@ impl Windows<'_> {
                 self.state.set_window(Window::Open {
                     ignored: session.ignored_settings.clone(),
                 });
+                if self.state.site.is_live() {
+                    self.live = Some(Live::new(self.state, &session));
+                }
                 self.session = Some(session);
                 Ok(())
             }
@@ -157,7 +167,7 @@ impl Windows<'_> {
         capture: Capture,
         wanted: &mut UnboundedReceiver<Wanted>,
     ) -> Option<Wanted> {
-        let state = self.state;
+        let state: &State = self.state;
         state.run_starts();
         let plan = match self.plan(bot) {
             Ok(plan) => plan,

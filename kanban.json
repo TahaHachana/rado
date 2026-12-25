@@ -1,8 +1,8 @@
 {
   "version": 18,
   "metadata": {
-    "instance_id": "ab0d1b75-8b79-49a6-9489-2444466935ae",
-    "saved_at": "2026-12-24T21:28:06.734912308Z",
+    "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
+    "saved_at": "2026-12-25T06:05:07.017111126Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -52,29 +52,6 @@
         "status": "Done",
         "title": "Set up the workspace and CI",
         "updated_at": "2026-12-24T13:55:26.451285699Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 46,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T21:28:06.668530882Z",
-        "description": "Spec: EDT-11\n\nChrome runs hidden and streams pictures of the page to the editor, which sends the mouse and keyboard back. Address, back, forward and tabs. `--window` keeps the window beside the editor.\n\nDone when: in a test, clicking, scrolling, dragging, typing (also with an input method) and copy and paste work through the editor's page alone; a change shows within 100 ms and scrolling gives at least 30 pictures a second; and nothing of the pictures is written to disk.",
-        "due_date": null,
-        "id": "e5f88506-7124-4c4b-b9dd-bf757cf6b3cf",
-        "labels": [
-          "M4b",
-          "editor"
-        ],
-        "points": null,
-        "position": 0,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Show the live page in the editor",
-        "updated_at": "2026-12-24T21:28:06.668530882Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1260,6 +1237,29 @@
         "status": "Done",
         "title": "Accept milestone 4 with a person",
         "updated_at": "2026-12-24T21:28:06.654447794Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 46,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T06:05:07.016931612Z",
+        "created_at": "2026-12-24T21:28:06.668530882Z",
+        "description": "Spec: EDT-11\n\nChrome runs hidden and streams pictures of the page to the editor, which sends the mouse and keyboard back. Address, back, forward and tabs. `--window` keeps the window beside the editor.\n\nDone when: in a test, clicking, scrolling, dragging, typing (also with an input method) and copy and paste work through the editor's page alone; a change shows within 100 ms and scrolling gives at least 30 pictures a second; and nothing of the pictures is written to disk.",
+        "due_date": null,
+        "id": "e5f88506-7124-4c4b-b9dd-bf757cf6b3cf",
+        "labels": [
+          "M4b",
+          "editor"
+        ],
+        "points": null,
+        "position": 45,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Show the live page in the editor",
+        "updated_at": "2026-12-25T06:05:07.016931497Z"
       }
     ],
     "columns": [

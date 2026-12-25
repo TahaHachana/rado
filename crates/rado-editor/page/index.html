@@ -24,7 +24,20 @@
   <button>Create</button>
 </form>
 <main id="bot" hidden>
-  <section aria-label="Steps">
+  <section id="site" aria-label="The site" hidden>
+    <form id="site-bar">
+      <button type="button" data-go="back" title="Go back" aria-label="Go back">←</button>
+      <button type="button" data-go="forward" title="Go forward" aria-label="Go forward">→</button>
+      <button type="button" data-go="reload" title="Load the page again" aria-label="Load the page again">↻</button>
+      <input id="address" aria-label="The page's address" autocomplete="off" spellcheck="false">
+      <select id="site-tabs" aria-label="Tab" hidden></select>
+    </form>
+    <div id="screen">
+      <canvas id="picture" hidden></canvas>
+      <textarea id="site-keys" aria-label="The page of the site. It gets all keys, and F6 leaves it." autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    </div>
+  </section>
+  <section id="steps" aria-label="Steps">
     <div id="toolbar" role="toolbar" aria-label="Change the steps">
       <button type="button" data-act="add" title="Add a step after this one (+)">Add</button>
       <button type="button" data-act="copy" title="Copy the step (Ctrl+D)">Copy</button>
@@ -39,7 +52,7 @@
     </div>
     <div id="tree" role="tree" aria-label="Steps"></div>
   </section>
-  <section aria-label="The selected step">
+  <section id="step" aria-label="The selected step">
     <ul id="problems" aria-label="Problems"></ul>
     <label id="json-switch"><input type="checkbox" id="as-json"> Edit as JSON</label>
     <div id="form"></div>
@@ -59,7 +72,7 @@
       <button type="button" data-command="skip" title="Go on after the failed step">Skip</button>
       <button type="button" data-command="pause" title="Pause before the next step">Pause</button>
       <button type="button" data-command="stop" title="End the run">Stop</button>
-      <button type="button" id="pick" aria-pressed="false" title="Choose an element in Chrome (F9)">Pick</button>
+      <button type="button" id="pick" aria-pressed="false" title="Choose an element of the site (F9)">Pick</button>
       <p id="run-state" role="status"></p>
     </div>
     <div id="views" role="tablist" aria-label="About the run">
@@ -81,8 +94,8 @@
       <section data-command="row"><h3>Row</h3><pre></pre></section>
       <section data-command="vars"><h3>Variables and inputs</h3><pre></pre></section>
     </div>
-    <div data-panel="picked" id="pick-panel" role="tabpanel" aria-label="Picked"><p>Turn on Pick while the run is paused, and click an element in Chrome.</p></div>
-    <template id="pick-help"><p>Turn on Pick while the run is paused, and click an element in Chrome.</p></template>
+    <div data-panel="picked" id="pick-panel" role="tabpanel" aria-label="Picked"><p>Turn on Pick while the run is paused, and click an element of the site.</p></div>
+    <template id="pick-help"><p>Turn on Pick while the run is paused, and click an element of the site.</p></template>
     <div data-panel="try" role="tabpanel" aria-label="Try">
       <label for="find">A selector, from the current element</label>
       <div class="line"><input id="find" class="code" autocomplete="off" spellcheck="false"> <button type="button" data-command="find">Find</button></div>

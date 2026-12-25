@@ -520,9 +520,14 @@ Editor 2, from what the first person who used the editor said:
   logins and whatever else does not work in the picture.
   - A change of the page shows within 100 ms, and scrolling gives at least 30 pictures a second, for a page of 1280 by 800 on this computer.
   - Clicking, scrolling, dragging, typing in any language, and copying and pasting work. So does going back, forward, to an address, and between the tabs that a bot opened.
+  - The page that was opened last shows, and that of the bot whenever it pauses. The person can choose another.
+  - While the site has the keyboard, it gets every key but F8 to F11, which are those of the run (EDT-7), and F6, which leaves it. Going back and forward, and loading again, have their usual keys.
+  - The site gets what is in the person's clipboard only when they paste it there, and changes it only when they copy or cut there.
+  - An address that is typed is opened as `goto` does it (SAF-3).
+  - With `--connect`, the site stays in the window of the browser that was joined. `--headless` is the default now, and still accepted.
   - What Chrome draws outside of the page is not in the pictures. The editor has its own list for `<select>`, and its own dialogs for `alert`, `confirm`, `prompt` and files.
     What it cannot show, such as passkeys, it names, with an offer to change to the window.
-  - Pictures go only through the editor's WebSocket (SAF-4), and are never written to disk. Secrets that are on the page can be seen in them, as in any browser.
+  - Pictures go only through the editor's WebSocket (SAF-4), and are never written to disk. The protocol log leaves them out. Secrets that are on the page can be seen in them, as in any browser. In addresses and titles they are masked (SAF-1).
 - **EDT-12 (M4b)** Picking (EDT-4) happens in the live page: elements are outlined under the mouse there, and the actions for what was picked appear beside it.
 - **EDT-13 (M4b)** The steps show as a graph instead of a list. It is drawn from the nested steps (Q1), so the bot's file has no positions in it, and nobody has to lay anything out.
   - Steps follow each other downwards, joined by lines. `each`, `visit`, `within` and `paginate` are boxes around their steps. The branches of `if` and `try` are side by side.

@@ -34,5 +34,5 @@ pub use error::{Code, Error};
 pub use event::{Event, Outcome, StepEnd, StepStart, is_at};
 pub use pages::LoopEnd;
 pub use run::{Next, Options, Plan, Summary};
-pub use secret::{read_secrets, variable as secret_variable};
+pub use secret::{Secrets, read_secrets, variable as secret_variable};
 pub use trace::{RUNS, Trace};

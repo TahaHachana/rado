@@ -65,11 +65,17 @@ pub fn read_secrets(
 }
 
 /// The secrets of a run, in all the ways they may be written.
-#[derive(Debug, Default)]
-pub(crate) struct Secrets(Vec<String>);
+#[derive(Clone, Default)]
+pub struct Secrets(Vec<String>);
+
+impl std::fmt::Debug for Secrets {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Secrets").finish_non_exhaustive()
+    }
+}
 
 impl Secrets {
-    pub fn new(bot: &Bot, inputs: &Map<String, Value>) -> Self {
+    pub(crate) fn new(bot: &Bot, inputs: &Map<String, Value>) -> Self {
         let mut found = Vec::new();
         for (name, input) in &bot.inputs {
             if let (true, Some(value)) = (input.secret, inputs.get(name)) {
@@ -77,21 +83,26 @@ impl Secrets {
             }
         }
         let mut forms: Vec<_> = found.iter().flat_map(|text| forms(text)).collect();
-        // A secret may be a part of another.
-        forms.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
-        forms.dedup();
+        sort(&mut forms);
         Self(forms)
     }
 
-    pub fn is_empty(&self) -> bool {
+    /// Keeps those of another run too.
+    pub fn add(&mut self, others: Self) {
+        self.0.extend(others.0);
+        sort(&mut self.0);
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
     /// Whether a secret is in `text`.
-    pub fn are_in(&self, text: &str) -> bool {
+    pub(crate) fn are_in(&self, text: &str) -> bool {
         self.0.iter().any(|secret| text.contains(secret.as_str()))
     }
 
+    /// Writes `***` for each secret in a text.
     pub fn mask(&self, text: &str) -> String {
         let mut text = Cow::from(text);
         for secret in &self.0 {
@@ -127,7 +138,7 @@ impl Secrets {
         text
     }
 
-    pub fn mask_value(&self, value: &mut Value) {
+    pub(crate) fn mask_value(&self, value: &mut Value) {
         match value {
             Value::String(text) => *text = self.mask(text),
             Value::Number(number) => {
@@ -142,15 +153,21 @@ impl Secrets {
         }
     }
 
-    pub fn mask_all(&self, values: &mut Map<String, Value>) {
+    pub(crate) fn mask_all(&self, values: &mut Map<String, Value>) {
         if !self.0.is_empty() {
             values.values_mut().for_each(|value| self.mask_value(value));
         }
     }
 
-    pub fn mask_error(&self, error: Error) -> Error {
+    pub(crate) fn mask_error(&self, error: Error) -> Error {
         error.map(|message| self.mask(message), |facts| self.mask_all(facts))
     }
+}
+
+fn sort(forms: &mut Vec<String>) {
+    // A secret may be a part of another.
+    forms.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    forms.dedup();
 }
 
 /// The texts and numbers in a value.

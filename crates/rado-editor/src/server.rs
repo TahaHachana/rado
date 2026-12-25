@@ -18,6 +18,9 @@ use crate::past::Past;
 use crate::run::Wanted;
 use crate::state::{Failure, State, Tab};
 
+/// How many pictures may be on their way to a tab. A slow one gets fewer, rather than old ones.
+const AHEAD: usize = 2;
+
 /// The name of the messages' form, for the WebSocket.
 const PROTOCOL: &str = "rado";
 
@@ -138,6 +141,7 @@ async fn file(uri: Uri) -> Response {
         "/past.js" => ("text/javascript", include_str!("../page/past.js")),
         "/run.js" => ("text/javascript", include_str!("../page/run.js")),
         "/form.js" => ("text/javascript", include_str!("../page/form.js")),
+        "/site.js" => ("text/javascript", include_str!("../page/site.js")),
         "/tree.js" => ("text/javascript", include_str!("../page/tree.js")),
         "/editor.css" => ("text/css", include_str!("../page/editor.css")),
         _ => return StatusCode::NOT_FOUND.into_response(),
@@ -165,6 +169,8 @@ async fn talk(mut socket: WebSocket, editor: &Editor) -> Result<(), axum::Error>
     let mut told = state.listen();
     // Commands can wait for the page, while the tab hears of other things.
     let (answers, mut answered) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let mut pictures = state.site.pictures();
+    let mut ahead = 0;
     socket.send(Message::text(state.message())).await?;
     loop {
         let message = tokio::select! {
@@ -176,14 +182,20 @@ async fn talk(mut socket: WebSocket, editor: &Editor) -> Result<(), axum::Error>
                 Err(RecvError::Closed) => return Ok(()),
             },
             Some(answer) = answered.recv() => answer,
+            Ok(()) = pictures.changed(), if ahead < AHEAD => {
+                let picture = pictures.borrow_and_update().clone();
+                if let Some(picture) = picture {
+                    ahead += 1;
+                    socket.send(Message::Binary(picture)).await?;
+                }
+                continue;
+            }
             asked = socket.recv() => match asked {
                 Some(Ok(Message::Text(text))) => match request(&text) {
-                    Ok(Some(request)) if request["method"] == "command" => {
+                    Ok(Some(request)) if waits_for_page(&request) => {
                         let (editor, answers) = (editor.clone(), answers.clone());
                         tokio::spawn(async move {
-                            let params = &request["params"];
-                            let name = params["name"].as_str().unwrap_or_default();
-                            let done = editor.state.command(name, &params["params"]).await;
+                            let done = with_page(&editor.state, &request).await;
                             let _ = answers.send(answer(&request["id"], done));
                         });
                         continue;
@@ -198,7 +210,15 @@ async fn talk(mut socket: WebSocket, editor: &Editor) -> Result<(), axum::Error>
                         continue;
                     }
                     Ok(Some(request)) => answer(&request["id"], act(editor, &tab, &request)),
-                    Ok(None) => continue,
+                    Ok(None) => {
+                        // These are many, and there is nothing to answer.
+                        match told_by(&text) {
+                            Some(Told::Shown) => ahead = ahead.saturating_sub(1),
+                            Some(Told::Act(act)) => state.site.act(&act),
+                            None => {}
+                        }
+                        continue;
+                    }
                     Err(answer) => answer,
                 },
                 Some(Ok(_)) => continue,
@@ -207,6 +227,41 @@ async fn talk(mut socket: WebSocket, editor: &Editor) -> Result<(), axum::Error>
             },
         };
         socket.send(Message::text(message)).await?;
+    }
+}
+
+/// What a tab tells without asking for an answer.
+enum Told {
+    /// It shows a picture that it got.
+    Shown,
+    /// The person did something in the page (EDT-11).
+    Act(Value),
+}
+
+fn told_by(text: &str) -> Option<Told> {
+    let mut told: Value = serde_json::from_str(text).ok()?;
+    match told["method"].as_str()? {
+        "shown" => Some(Told::Shown),
+        "act" => Some(Told::Act(told["params"].take())),
+        _ => None,
+    }
+}
+
+fn waits_for_page(request: &Value) -> bool {
+    let methods = ["command", "browse", "copy", "paste"];
+    methods.iter().any(|method| request["method"] == *method)
+}
+
+async fn with_page(state: &State, request: &Value) -> Result<Value, Failure> {
+    let params = &request["params"];
+    match request["method"].as_str().unwrap_or_default() {
+        "browse" => state.site.browse(params).await,
+        "copy" => state.site.copy(params).await,
+        "paste" => state.site.paste(params).await,
+        _ => {
+            let name = params["name"].as_str().unwrap_or_default();
+            state.command(name, &params["params"]).await
+        }
     }
 }
 

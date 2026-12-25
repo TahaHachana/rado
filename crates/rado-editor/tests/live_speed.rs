@@ -1,0 +1,120 @@
+//! How quick the site is in the editor's page (EDT-11). It has a program of its own, since nothing else
+//! may run at the same time.
+#![cfg(feature = "integration")]
+
+#[path = "../../rado-cdp/tests/common/mod.rs"]
+mod common;
+mod open;
+
+use std::time::Duration;
+
+use common::serve;
+use open::Open;
+use serde_json::{Value, json};
+
+const IDLE: Duration = Duration::from_secs(60);
+
+impl Open {
+    /// Where a place in the site is in the editor.
+    async fn at(&self, x: f64, y: f64) -> (f64, f64) {
+        let script = format!(
+            "(() => {{ const c = document.getElementById('picture'), b = c.getBoundingClientRect(), s = b.width / c.width;
+                return [b.left + {x} * s, b.top + {y} * s]; }})()"
+        );
+        self.tab.evaluate(&script).await.unwrap()
+    }
+
+    /// Waits until an expression in the editor's page is true.
+    async fn until(&self, expression: &str) {
+        for _ in 0..200 {
+            if self.tab.evaluate::<bool>(expression).await.unwrap() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("never true: {expression}");
+    }
+
+    /// Waits for the title of the page that shows.
+    async fn is_titled(&self, title: &str) {
+        let title = Value::from(title);
+        self.until(&format!(
+            "(() => {{ const e = document.getElementById('site-tabs'); return e.selectedOptions[0]?.text === {title}; }})()"
+        ))
+        .await;
+    }
+
+    async fn end(self) {
+        self.stop.notify_one();
+        self.ended().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_11_the_picture_is_quick() {
+    let body = "<!doctype html><title>start</title><body style='margin:0;height:9000px;background:linear-gradient(#fff,#8cf)'>
+        <div id=light style='position:absolute;top:350px;left:0;width:1280px;height:300px;background:#000'></div>
+        <script>light.onmousedown = () => light.style.background = light.style.background === 'white' ? '#000' : 'white';</script>";
+    let site = serve(&[("/", 200, body)]).await;
+    let open = Open::new(
+        "live-quick",
+        Some(json!({ "rado": 1, "name": "quick", "steps": [] })),
+        IDLE,
+    )
+    .await;
+    open.has("#window", "Chrome is open").await;
+    open.tab.locator("#address").fill(&site).await.unwrap();
+    open.press(&["Enter"]).await;
+    open.is_titled("start").await;
+    let (x, y) = open.at(640.0, 500.0).await;
+    // From the press in the editor to the frame that has its result.
+    let watch = "(() => {
+        window.times = [];
+        const picture = document.getElementById('picture');
+        const small = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+        const light = () => { small.drawImage(picture, 640, 500, 1, 1, 0, 0, 1, 1); return small.getImageData(0, 0, 1, 1).data[0] > 128; };
+        picture.addEventListener('mousedown', () => {
+            const [since, was] = [performance.now(), light()];
+            const look = () => light() === was ? requestAnimationFrame(look) : times.push(performance.now() - since);
+            look();
+        }, true);
+        window.frames_ = 0;
+        const { transferFromImageBitmap } = ImageBitmapRenderingContext.prototype;
+        ImageBitmapRenderingContext.prototype.transferFromImageBitmap = function (b) { frames_++; return transferFromImageBitmap.call(this, b); };
+        return true;
+    })()";
+    assert!(open.tab.evaluate::<bool>(watch).await.unwrap());
+    for i in 1..=15 {
+        let click = open.tab.mouse().click(x, y, Default::default());
+        click.await.unwrap();
+        open.until(&format!("times.length === {i}")).await;
+        tokio::time::sleep(Duration::from_millis(60)).await;
+    }
+    let mut times: Vec<f64> = open.tab.evaluate("times").await.unwrap();
+    times.sort_by(f64::total_cmp);
+    eprintln!("a change shows after {times:.0?} ms");
+
+    let before: usize = open.tab.evaluate("frames_").await.unwrap();
+    let since = std::time::Instant::now();
+    // Wheels do not wait for the page, so neither does this.
+    let mut turns = tokio::task::JoinSet::new();
+    let mut often = tokio::time::interval(Duration::from_millis(12));
+    while since.elapsed() < Duration::from_secs(2) {
+        often.tick().await;
+        let mouse = open.tab.mouse().clone();
+        turns.spawn(async move { mouse.wheel(0.0, 20.0).await.unwrap() });
+    }
+    turns.join_all().await;
+    let count: usize = open.tab.evaluate("frames_").await.unwrap();
+    let rate = (count - before) as f64 / since.elapsed().as_secs_f64();
+    eprintln!("{rate:.0} pictures a second");
+    // Computers that are shared, such as those of CI, are slower than that of a person.
+    let slack = if std::env::var_os("CI").is_some() {
+        4.0
+    } else {
+        1.0
+    };
+    assert!(times[times.len() / 2] < 100.0 * slack, "{times:?}");
+    assert!(rate >= 30.0 / slack, "{rate}");
+    open.end().await;
+}

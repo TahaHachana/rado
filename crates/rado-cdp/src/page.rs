@@ -297,6 +297,19 @@ pub(crate) enum PageEvent {
     Closed,
 }
 
+/// Where a page is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    /// Its address.
+    pub url: String,
+    /// Its title, if it has one already.
+    pub title: String,
+    /// Whether there is a page to go back to.
+    pub can_go_back: bool,
+    /// Whether there is one to go forward to.
+    pub can_go_forward: bool,
+}
+
 /// A place in a page's history.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryEntry {
@@ -924,6 +937,23 @@ impl Page {
             .await?;
         self.finish_history_navigation(&mut events, &url, false, options)
             .await
+    }
+
+    /// Where the page is, as the browser has it. The page itself is not asked.
+    pub async fn place(&self) -> Result<Place> {
+        self.ensure_open()?;
+        let history = cdp_page::GetNavigationHistoryParams::default();
+        let history = self.inner.session.send(&history).await?;
+        let index = history.current_index;
+        let entry = usize::try_from(index).ok();
+        let entry = entry.and_then(|index| history.entries.get(index));
+        let of = |text: Option<&String>| text.cloned().unwrap_or_default();
+        Ok(Place {
+            url: of(entry.map(|entry| &entry.url)),
+            title: of(entry.map(|entry| &entry.title)),
+            can_go_back: index > 0,
+            can_go_forward: index + 1 < history.entries.len() as i64,
+        })
     }
 
     /// Goes back in history; `None` when there is nothing to go back to.

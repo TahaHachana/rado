@@ -24,6 +24,7 @@ pub mod frame;
 pub mod handles;
 pub mod input;
 pub mod launch;
+pub mod live;
 pub mod locator;
 pub mod network;
 pub mod page;
@@ -42,11 +43,12 @@ pub use frame::{DocumentId, Frame, FrameLocator};
 pub use handles::{BoundingBox, ElementHandle, Selected};
 pub use input::{ClickOptions, Keyboard, Mouse, MouseButton};
 pub use launch::{BrowserChannel, ConnectOptions, LaunchOptions, connect, launch};
+pub use live::{Act, Pictures};
 pub use locator::{ElementState, Locator};
 pub use network::{ContinueOptions, FulfillOptions, Request, Route, RouteId};
 pub use page::{
     ConsoleMessage, Dialog, DialogOutcome, HistoryEntry, ImageFormat, NavigateOptions, Page,
-    PdfOptions, Response, ScreenshotOptions, UrlMatcher, WaitUntil,
+    PdfOptions, Place, Response, ScreenshotOptions, UrlMatcher, WaitUntil,
 };
 pub use picker::{Picked, Picker};
 

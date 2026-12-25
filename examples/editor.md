@@ -10,14 +10,16 @@ rado edit shop.json
 ```
 
 The editor opens in your browser. Give the bot a name and the first page, `http://localhost:8000/products.html`, and choose
-**Create**. A second window, Chrome, is the one that the bot works in. Put the two side by side.
+**Create**. The site shows above the steps. It is the page that the bot works in, and you can use it as in any browser: click, scroll and
+type. F6 takes the keyboard back to the steps. If something does not work there, such as a login, end the editor and start it with
+`--window`: then the site is in a Chrome window of its own.
 
 Every change is saved at once, and Ctrl+Z takes it back.
 
 ## The list
 
 1. Choose **Run**. The bot opens the page and pauses at its end, ready for more steps.
-2. Choose **Pick**, and click the name of the first product in Chrome. While picking, clicks do nothing on the site.
+2. Choose **Pick**, and click the name of the first product in the site. While picking, clicks do nothing on the site.
 3. Choose **Extract the list of 3 div**. The editor proposes a field for each text and link in the products, with the first values.
    Rename `title` to `name`, and untick `link`.
 4. Choose **Extract these from all 3**. The steps are added and run, and the rows appear under **Rows**.

@@ -287,6 +287,7 @@ impl State {
                 {
                     return;
                 }
+                self.site.choose(pause.page);
                 self.tell_rows(&mut now);
                 now.run.last = Some(pause.step.to_owned());
                 now.run.state = Status::Paused;

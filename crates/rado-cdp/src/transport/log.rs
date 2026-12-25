@@ -427,6 +427,13 @@ pub(crate) fn format_payload(
     max_value_length: usize,
     redact: bool,
 ) -> String {
+    // Pictures of the page are for the eyes only (EDT-11), and there are many.
+    if method == Some("Page.screencastFrame") {
+        return format!(
+            r#"{{"data":"{REDACTED}","sessionId":{}}}"#,
+            value["sessionId"]
+        );
+    }
     let scope = if redact && method == Some("Network.setCookie") {
         Scope::Cookie
     } else {
@@ -666,6 +673,13 @@ mod tests {
         // Elsewhere a `value` is not a secret.
         let out = fmt(json!({ "value": "typed text" }), Some("Input.insertText"));
         assert_eq!(out["value"], "typed text");
+    }
+
+    #[test]
+    fn edt_11_pictures_are_never_logged() {
+        let frame = json!({ "data": "abcd", "metadata": {}, "sessionId": 3 });
+        let text = format_payload(&frame, Some("Page.screencastFrame"), 0, false);
+        assert_eq!(text, r#"{"data":"<redacted>","sessionId":3}"#);
     }
 
     #[test]

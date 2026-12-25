@@ -152,3 +152,23 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 #problems .warning { color: inherit; background: none; border: 1px solid var(--line); border-left: 4px solid #e8a33d; }
 .filled { margin: 0; color: var(--quiet); }
 .filled button { padding: 0 6px; margin-right: 4px; }
+
+/* The site above the steps, and beside them the form above the run (EDT-11). */
+#site { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+#site-bar { display: flex; gap: 4px; }
+#address { flex: 1; min-width: 80px; }
+#site-tabs { max-width: 200px; }
+#screen { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+#screen:has(#site-keys:focus) { outline: 2px solid Highlight; }
+#picture { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; background: #fff; }
+#site-keys { position: absolute; left: 0; top: 0; width: 1px; height: 20px; padding: 0; border: 0; resize: none; opacity: 0; pointer-events: none; }
+#bot.live { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr); }
+#bot.live > #site { grid-area: 1 / 1 / 3; padding: 8px 16px; overflow: hidden; }
+#bot.live > #steps { grid-area: 3 / 1; border-left: 0; border-top: 1px solid var(--line); }
+#bot.live > #step { grid-area: 1 / 2; }
+#bot.live > #run { grid-area: 2 / 2 / 4; border-left: 1px solid var(--line); }
+@media (max-width: 700px) {
+  #bot.live { grid-template: none / minmax(0, 1fr); }
+  #bot.live > :is(#site, #step, #steps, #run) { grid-area: auto; border-left: 0; }
+  #bot.live > #site { height: 60vh; }
+}

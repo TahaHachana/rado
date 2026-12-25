@@ -18,8 +18,11 @@ pub struct Args {
     /// Only print the editor's address, and do not open it.
     #[arg(long)]
     no_open: bool,
-    /// Hide the browser with the site.
+    /// Show the site in a Chrome window of its own, rather than in the editor.
     #[arg(long, conflicts_with = "connect")]
+    window: bool,
+    // What it does without `--window` anyway. It was needed before.
+    #[arg(long, hide = true, conflicts_with_all = ["connect", "window"])]
     headless: bool,
     /// Join a running browser, such as http://127.0.0.1:9222, and share its logins.
     #[arg(long, value_name = "URL", conflicts_with = "profile")]
@@ -64,7 +67,7 @@ pub fn run(args: Args) -> Result<ExitCode, ExitCode> {
             eprintln!("There is no browser to open it with. Open the address yourself.");
         }
         let browser = SessionOptions {
-            headed: !args.headless && args.connect.is_none(),
+            headed: args.window,
             connect: args.connect,
             profile: args.profile,
         };

@@ -2,6 +2,7 @@
 //! for the site that it scrapes.
 
 mod format;
+mod live;
 mod past;
 mod run;
 mod server;
@@ -52,7 +53,8 @@ impl Editor {
     }
 
     /// Serves the editor, with the site in a browser of its own, until `stop` is ready or no tab
-    /// had the editor open for `idle` after one did. Runs are kept in `folder` (TRC-1).
+    /// had the editor open for `idle` after one did. The site shows in the editor's page, unless the
+    /// browser has a window (EDT-11). Runs are kept in `folder` (TRC-1).
     pub async fn serve(
         mut self,
         folder: &Path,
@@ -60,6 +62,9 @@ impl Editor {
         idle: Duration,
         stop: impl Future<Output = ()>,
     ) -> Result<(), String> {
+        // Another window is there already if the browser has one.
+        let has_window = browser.headed || browser.connect.is_some();
+        self.state.site.set_live(!has_window);
         let served = async {
             let router = server::router(self.access, self.state.clone(), folder);
             let served = axum::serve(self.listener, router).await;

@@ -149,6 +149,8 @@ pub struct Pause<'e> {
     pub position: &'e str,
     /// The page's address.
     pub url: &'e str,
+    /// The page.
+    pub page: &'e rado_cdp::Page,
     /// What went wrong, if that is the reason.
     pub error: Option<&'e Error>,
 }
@@ -723,6 +725,7 @@ impl<'r> Run<'r> {
             action: step.action.name(),
             position: &position,
             url: &url,
+            page: &self.page,
             error,
         }));
         if paused.is_break() {

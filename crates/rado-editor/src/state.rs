@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{broadcast, watch};
 
+use crate::live::Site;
 use crate::run::{Kept, Run, Wanted};
 
 /// How many messages a slow tab may be behind before it gets everything anew.
@@ -29,6 +30,7 @@ pub struct State {
     counted: AtomicUsize,
     is_over: watch::Sender<bool>,
     wanted: UnboundedSender<Wanted>,
+    pub site: Arc<Site>,
 }
 
 /// A message for all tabs but one, which knows already.
@@ -109,6 +111,7 @@ impl State {
             counted: AtomicUsize::new(0),
             is_over: watch::Sender::new(false),
             wanted,
+            site: Arc::default(),
         };
         if state.bot().is_some() {
             state.want(Wanted::Window);
@@ -150,6 +153,7 @@ impl State {
             "outside": now.outside,
             "format": crate::format::describe(),
             "window": now.window.to_json(),
+            "site": self.site.to_json(),
             "run": now.run.to_json(),
             "rows": now.run.all_rows(),
             "breakpoints": now.kept.breakpoints(),
@@ -180,6 +184,10 @@ impl State {
         self.tabs.send_modify(|tabs| *tabs += 1);
         let id = self.counted.fetch_add(1, Ordering::Relaxed);
         Tab { state: self, id }
+    }
+
+    pub fn has_tabs(&self) -> bool {
+        *self.tabs.borrow() > 0
     }
 
     /// Returns once there was a tab, and then none for `idle`.
