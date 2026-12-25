@@ -815,8 +815,14 @@ let copied = "";
 /** Copies steps, also for the editors of other bots. */
 function copy(steps) {
   copied = JSON.stringify(steps.length === 1 ? steps[0] : steps, null, 2);
-  // Without permission for that, it is still copied for this editor.
-  navigator.clipboard?.writeText(copied).catch(() => {});
+  // Unlike `navigator.clipboard`, this is done at once, before anything can be pasted.
+  const put = (event) => {
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", copied);
+  };
+  document.addEventListener("copy", put, { capture: true, once: true });
+  document.execCommand("copy");
+  document.removeEventListener("copy", put, { capture: true });
 }
 
 /** Adds steps that were copied after the selected ones. */
