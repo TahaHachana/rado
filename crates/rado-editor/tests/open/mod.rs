@@ -164,7 +164,9 @@ impl Open {
         self.has("#saved", "Saved").await;
         // What was changed last may still be on its way.
         tokio::time::sleep(Duration::from_millis(150)).await;
-        self.has("#saved", "Saved").await;
+        let written = self.tab.locator("#saved:not([aria-busy])");
+        let written = expect(&written).with_timeout(Duration::from_secs(20));
+        written.to_have_text("Saved").await.unwrap();
         let source = std::fs::read_to_string(&self.file).unwrap();
         assert_eq!(source, Bot::parse(&source).unwrap().to_text());
         serde_json::from_str(&source).unwrap()

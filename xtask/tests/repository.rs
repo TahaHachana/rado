@@ -51,7 +51,7 @@ fn every_requirement_of_the_finished_milestones_has_a_test() {
     let ids: Vec<_> = spec
         .split("**")
         .filter_map(|bold| {
-            let mut finished = [" (M1)", " (M2)", " (M3)", " (M4)"].iter();
+            let mut finished = [" (M1)", " (M2)", " (M3)", " (M4)", " (M4b)"].iter();
             finished.find_map(|milestone| bold.strip_suffix(milestone))
         })
         .collect();

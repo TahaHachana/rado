@@ -14,7 +14,8 @@ The editor opens in your browser. Give the bot a name and the first page, `http:
 type. F6 takes the keyboard back to the steps. If something does not work there, such as a login with
 a passkey, choose **Window** above the site: it moves to a Chrome window of its own, and **Show the site here** brings it back. Logins stay.
 
-Every change is saved at once, and Ctrl+Z takes it back.
+Every change is saved at once, and Ctrl+Z takes it back. The form of a step shows what it needs and what is set; the rest is under **More**. The
+buttons above the rows are those that can be used now. The button at the top right changes between a light and a dark look.
 
 **Graph**, above the steps, shows them as a graph instead of a list. The wheel scrolls it, and with Ctrl it zooms. A **+** on a line adds a step there, and a step is moved by dragging it to one. The editor opens with the view that you used last. Drag the borders between the parts to give the steps more room.
 
@@ -33,7 +34,7 @@ The steps show the run: **✓ 4** ran four times, **↻ 3** went round three tim
 
 The rest is on another page, which has to be opened before the row is given out.
 
-1. Select the step `emit` in the list of steps, and choose **Run to selected**. The bot starts again, and pauses in the first product.
+1. Select the step `emit` in the list of steps, and choose **Run again** and then **Run to selected**. The bot starts again, and pauses in the first product.
 2. **Pick** the link "Details", and choose **Go to its page**. This adds a `visit` step, and the bot runs until it is on that page.
 3. **Pick** the price, and choose **Extract its number**. **Pick** the description, and choose **Extract its text**.
 4. **Pick** the first variant, and choose **Extract the list of 2 li**. Inside a loop, a list goes into a field of the row, here
@@ -45,13 +46,13 @@ Choose **Continue**. The bot goes on with the other products, and pauses at the 
 is still there to look at.
 
 1. Tick **optional** for `description` in the form of the step, and choose **Retry**.
-2. This product has no variants either. Before going on, set `onError` of the step `each-2` to `continue`, and its `timeout` to
-   1000, so that it does not wait long for them.
+2. This product has no variants either. Before going on, select the step `each-2`, open **More** in its form, and set `onError` to
+   `continue` and `timeout` to 1000, so that it does not wait long for them.
 3. Choose **Continue**, and then **Run** to see the whole bot run from the start.
 
 `rado run shop.json` now gives the same rows without the editor.
 
-If the editor says that a row is output before something is put in it, move `emit` down with **↓** until it is the last step of the loop.
+If the editor says that a row is output before something is put in it, move `emit` with **↓**, or **→** in the graph, until it is the last step of the loop.
 
 ## When it fails later
 

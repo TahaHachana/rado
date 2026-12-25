@@ -287,3 +287,22 @@ async fn stp_7_requests_from_before_a_scroll_may_bring_more() {
     assert_eq!(stays_open.ends, [(LoopEnd::Unchanged, 1)]);
     assert!(since.elapsed().as_secs() < 30);
 }
+
+/// Pages that watch for their end load more when Chrome draws, which can take long on a busy computer.
+#[tokio::test]
+async fn stp_7_a_page_that_is_slow_to_draw_is_no_end() {
+    let page = "<style>li { height: 900px }</style><ul><li>1</ul><p>end</p><script>
+        onscroll = () => { const since = performance.now(); while (performance.now() - since < 1500); };
+        const list = document.querySelector('ul');
+        new IntersectionObserver(([entry], observer) => {
+            if (!entry.isIntersecting || list.children.length === 4) return;
+            observer.unobserve(entry.target);
+            list.insertAdjacentHTML('beforeend', `<li>${list.children.length + 1}`);
+            observer.observe(entry.target);
+        }).observe(document.querySelector('p'));</script>";
+    let steps =
+        json!([{ "id": "s", "do": "scroll", "until": "end", "timeout": 60000 }, items("li")]);
+    let ran = run(&[("/", 200, page)], steps).await;
+    assert!(ran.error.is_none(), "{:?}", ran.error);
+    assert_eq!(ran.rows, ["1", "2", "3", "4"]);
+}

@@ -22,6 +22,13 @@ const QUIET: Duration = Duration::from_secs(1);
 /// connections that stay open.
 const EARLIER: Duration = Duration::from_secs(5);
 
+/// Waits until the page was drawn twice, but no longer than `most` milliseconds: what is hidden may
+/// never be. What watches for the end of a page to come into view is told between the two.
+const DRAWN: &str = "(most) => new Promise((done) => {
+    setTimeout(done, most);
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)));
+})";
+
 /// Why a `paginate`, `load_more` or `scroll` step ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -178,6 +185,9 @@ impl<'r> Run<'r> {
             let ignored = self.page.loading();
             let height = self.scroll(true).await?;
             scrolls += 1;
+            // Before that, nothing new says nothing.
+            let most = EARLIER.min(self.timeout(step)).as_millis() as u64;
+            let _: Value = self.scope.frame.call(DRAWN, &[most.into()]).await?;
             tokio::time::sleep(pause).await;
             let mut quiet = Quiet::new(self.timeout(step), ignored);
             loop {

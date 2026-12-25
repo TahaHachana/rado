@@ -266,7 +266,8 @@ When an action such as `click` or `press` makes the page open another, the step 
     `timeout`. Requests from before the click or scroll count for 5 seconds, since some stay open. Content is all text, links and images in the document of `next`, so a page with a clock needs `max`.
   - If steps leave a page, the runner returns to it before it clicks, as in NAV-2.
   - `load_more` ends for the same reasons. `scroll` with `until: "end"` ends when the page grows no more; it scrolls the
-    page, or its largest scrollable element if the page itself does not scroll. For both, `max` counts clicks or scrolls.
+    page, or its largest scrollable element if the page itself does not scroll. For both, `max` counts clicks or scrolls. The second in which nothing loads starts once Chrome has drawn the page after the
+    scroll, for which it is given up to 5 seconds, since many pages load more only then.
 - **STP-8 (M1)** `select` waits for the option too. With `closest` it takes the most similar one, ignoring case. `click` with
   `js` works on hidden and covered elements. `back` without a page to go back to is an error.
 

@@ -229,6 +229,8 @@ async function save(replace = false) {
   isChanged = true;
   if (isSending || isChoosing) return;
   isSending = true;
+  // What it says is not so yet.
+  $("saved").setAttribute("aria-busy", true);
   let isRefused = false;
   try {
     while (isChanged && !isChoosing) {
@@ -260,6 +262,7 @@ async function save(replace = false) {
     else isRefused = isChanged;
   }
   isSending = false;
+  $("saved").removeAttribute("aria-busy");
   if (isRefused) save();
 }
 
