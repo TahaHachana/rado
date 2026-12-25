@@ -143,7 +143,7 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
   `input` and `run` in `settings`. Values a bot needs but does not output go in variables.
 - **VAL-3 (M1)** There is no expression language. Anything beyond substitution uses a `js` step.
 - **VAL-4 (M4)** A valid bot can still do something for nothing: put a value in the row when no `emit` outputs the row after that, and nothing reads
-  the value. That is a warning, not an error. The bot runs as it is; `rado check` prints warnings (as `warnings` with `--json`), and so do the
+  the value. So do `parallel` (RUN-7) on a loop without `visit`, and a variable set in such a loop and read after it. That is a warning, not an error. The bot runs as it is; `rado check` prints warnings (as `warnings` with `--json`), and so do the
   MCP server's `check` and the editor, at the step that is to be moved.
 
 ### Rows
@@ -218,7 +218,7 @@ while it still loads, as when a login is asked for, is followed to the page that
 | `set` | Set fields or variables | `fields`, `vars` |
 | `js` | Run JavaScript in the page | `code`, `at`, `to` |
 | `emit` | Output the row | |
-| `each` | Repeat for each element | `at`, `steps`, `skip`, `skipLast`, `every`, `max`, `into`, `restore` |
+| `each` | Repeat for each element | `at`, `steps`, `skip`, `skipLast`, `every`, `max`, `into`, `restore`, `parallel` |
 | `paginate` | Run `steps`, click next, repeat until there is no next | `next`, `max`, `steps` |
 | `load_more` | Click a button until it is gone | `at`, `max`, `pause` |
 | `scroll` | To an element, or down until nothing new loads | `at` or `until: "end"`, `max`, `pause` |
@@ -382,7 +382,10 @@ Appendix A maps every dexi step to its rado equivalent.
     would act on the one list at the same time, and are a validation error. In `visit`, all are allowed.
   - Every iteration starts with the variables as they were before the loop, and its changes to them are dropped.
   - Rows, results, errors and the trace are the same as one by one, apart from times. If an iteration ends the run, the rows before it are output, and those after it are not.
-  - A debug session runs such a loop one by one.
+  - A debug session runs such a loop one by one. So does such a loop in another, so a run has 16 such tabs at most.
+  - Rows are output once their iteration and those before it are done. Files with the same name are numbered in the order they arrive, which can differ from that of the list; those of
+    iterations after the end of the run are deleted.
+  - A file that a page offers after a click belongs to the tab with that page, or to the one that opened that tab.
 - **RUN-8 (M5)** Files that a bot saves go to the folder of `--files dir`, or else to `files` in the current directory, in a folder with the id of the run. They are the person's, so
   `--keep` does not remove them. The end of the run says how many there are and where, and the summary has it as `files`.
   - `name` is the file's name, and can have `${...}`; otherwise it is the one that Chrome would give it. A name without an ending gets that of the file: `Lamp` becomes `Lamp.jpg`. What cannot be in a file name on
@@ -411,6 +414,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   looked for again, and waited for, when its step runs.
 - **PERF-3 (M1)** From command to first navigation takes under 1 second.
 - **PERF-4 (M2)** The default trace adds under 10% to run time, measured with the 1,000 rows of PERF-1.
+- **PERF-5 (M5)** With detail pages that answer after 200 ms, a list of 40 with `"parallel": 8` (RUN-7) takes at most a quarter of the time that it takes one by one.
 
 ## 6. Debugging
 

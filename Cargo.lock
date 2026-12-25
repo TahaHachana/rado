@@ -1332,6 +1332,7 @@ dependencies = [
 name = "rado-run"
 version = "0.5.1"
 dependencies = [
+ "futures",
  "indexmap",
  "jiff",
  "rado-bot",

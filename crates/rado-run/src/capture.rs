@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::run::Run;
 
 /// How many errors of one step have the page kept.
-const ERRORS: u32 = 10;
+pub(crate) const ERRORS: u32 = 10;
 /// How many requests and messages are kept.
 const LOG: usize = 50;
 /// How long texts in the log can be.

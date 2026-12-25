@@ -173,6 +173,41 @@ pub(crate) struct Sites {
     reading: JoinSet<()>,
 }
 
+impl Sites {
+    /// The same sites, for an iteration that runs beside others.
+    pub fn known(&self) -> Self {
+        let known = self.sites.iter().map(|(name, site)| {
+            let robots = site.robots.clone();
+            let asked = Vec::new();
+            (name.clone(), Site { robots, asked })
+        });
+        Self {
+            sites: known.collect(),
+            reading: JoinSet::new(),
+        }
+    }
+
+    /// Takes over what such an iteration asked.
+    pub fn join(&mut self, other: Self) {
+        for (name, site) in other.sites {
+            let own = self.sites.entry(name).or_insert_with(|| Site {
+                robots: site.robots,
+                asked: Vec::new(),
+            });
+            for url in site.asked {
+                if !own.asked.contains(&url) {
+                    own.asked.push(url);
+                }
+            }
+        }
+        let mut reading = other.reading;
+        if !reading.is_empty() {
+            self.reading
+                .spawn(async move { while reading.join_next().await.is_some() {} });
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 struct Site {
     robots: Robots,
@@ -249,7 +284,8 @@ impl Run<'_> {
                 site.asked.push(url.clone());
             }
             if is_new {
-                let page = self.page.clone();
+                // The tab of a `visit` may be gone before the file is read.
+                let page = self.first.clone();
                 sites.reading.spawn(async move {
                     let _ = read(&robots, &page, &name, timeout).await;
                 });
@@ -279,6 +315,10 @@ impl Run<'_> {
 
     /// Tells of disallowed addresses at sites whose files were read meanwhile.
     pub(crate) fn tell_robots(&mut self) {
+        if self.tabs.is_some() {
+            // The run around this iteration does.
+            return;
+        }
         for (name, site) in &mut self.sites.sites {
             if site.asked.is_empty() {
                 continue;

@@ -1,8 +1,8 @@
 {
   "steps": {
     "goto": ["Open the page to start from.", [{ "id": "open", "do": "goto", "url": "https://books.toscrape.com/" }]],
-    "visit": ["Read a detail page for each book. The list stays open in its own tab.", [
-      { "id": "books", "do": "each", "at": "article.product_pod", "steps": [
+    "visit": ["Read a detail page for each book, four at a time. The list stays open in its own tab.", [
+      { "id": "books", "do": "each", "at": "article.product_pod", "parallel": 4, "steps": [
         { "id": "detail", "do": "visit", "at": "h3 a", "steps": [
           { "id": "read", "do": "extract", "fields": { "description": { "at": "#product_description:next", "optional": true } } }
         ] },

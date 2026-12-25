@@ -39,6 +39,7 @@ Read the rows of a table, without its first.
 | `max` | whole number, 1 or more; or one `${...}` reference | Optional. The most to take. |
 | `into` | text | Optional. Add an object per element to this list field, instead of changing the row. |
 | `restore` | "back" or "none" | Default: `"back"`. What to do when steps leave the page.<br>`"back"`: Go back and find the elements again.<br>`"none"`: Nothing: the steps return to the page themselves. |
+| `parallel` | whole number from 1 to 16; or one `${...}` reference | Optional. Run the steps for this many elements at the same time, for loops that `visit` pages. Rows keep the order of the list. The steps can only be `extract`, `set`, `emit`, `visit`, `if` and `try`; in `visit`, all can be used. Changes to variables end with each element. |
 | `steps` | list of [step](../steps.md) | **Required.** What to do for each element. |
 
 It also has the [keys of every step](../steps.md#keys-of-every-step).

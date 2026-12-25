@@ -69,8 +69,8 @@ fn shape(shape_of: &Shape, defs: &mut Map<String, Value>) -> Value {
         }
         Shape::String(StringKind::Regex) => json!({ "type": "string", "format": "regex" }),
         Shape::String(_) => json!({ "type": "string" }),
-        Shape::Integer { min } => {
-            json!({ "type": "integer", "minimum": min, "maximum": u32::MAX })
+        Shape::Integer { min, max } => {
+            json!({ "type": "integer", "minimum": min, "maximum": max })
         }
         Shape::Boolean => json!({ "type": "boolean" }),
         Shape::Templated(inner) => json!({

@@ -11,11 +11,15 @@ use std::time::{Duration, Instant};
 use rado_bot::Bot;
 use rado_run::{Capture, Event, Next, Options, Plan, Session, SessionOptions, Trace};
 use serde_json::{Map, Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// The middle of this many runs counts.
 const RUNS: usize = 15;
-/// The same for what has no target.
+/// The same for what has no target, or is slow.
 const SLOW_RUNS: usize = 3;
+/// How many detail pages PERF-5 has, and how long each takes to answer.
+const PAGES: usize = 40;
+const ANSWER: Duration = Duration::from_millis(200);
 
 /// 1,000 rows of 5 fields.
 fn table() -> String {
@@ -106,6 +110,58 @@ async fn start(url: &str) -> Duration {
     time
 }
 
+/// A site with a list on `/` and slow detail pages.
+async fn shop() -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut request = vec![0; 8192];
+                let n = socket.read(&mut request).await.unwrap_or_default();
+                let body = match request[..n].starts_with(b"GET / ") {
+                    true => (0..PAGES)
+                        .map(|n| format!("<li><a href=/{n}>{n}</a>"))
+                        .collect(),
+                    false => {
+                        tokio::time::sleep(ANSWER).await;
+                        "<h1>Lamp</h1>".to_owned()
+                    }
+                };
+                let length = body.len();
+                let answer = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {length}\r\n\
+                     Connection: close\r\n\r\n{body}"
+                );
+                let _ = socket.write_all(answer.as_bytes()).await;
+            });
+        }
+    });
+    base
+}
+
+/// The time to read all detail pages, as many at once as `parallel` says.
+async fn details(base: &str, parallel: usize) -> Duration {
+    let bot = bot(&json!([
+        { "id": "open", "do": "goto", "url": base },
+        { "id": "items", "do": "each", "at": "li", "parallel": parallel, "steps": [
+            { "id": "page", "do": "visit", "at": "a", "steps": [
+                { "id": "read", "do": "extract", "fields": { "name": { "at": "h1" } } },
+            ] },
+            { "id": "save", "do": "emit" },
+        ] },
+    ]));
+    let plan = Plan::new(&bot, &Map::new()).unwrap();
+    let page = common::page().await.unwrap();
+    let started = Instant::now();
+    let options = Options::default();
+    let summary = plan.run(&page, &options, &mut |_| Next::Continue(())).await;
+    let time = started.elapsed();
+    assert!(summary.error.is_none(), "{:?}", summary.error);
+    assert_eq!(summary.rows, PAGES);
+    time
+}
+
 fn report(name: &str, mut times: Vec<Duration>, target: Option<f64>) -> f64 {
     times.sort();
     let ms = |time: Duration| time.as_secs_f64() * 1000.0;
@@ -174,4 +230,13 @@ async fn main() {
         let added = (middles[i + 1] / middles[i] - 1.0) * 100.0;
         println!("PERF-4: the trace adds {added:.0}% with {name}, target 10%");
     }
+
+    let shop = shop().await;
+    let (mut one, mut eight) = (Vec::new(), Vec::new());
+    for _ in 0..SLOW_RUNS {
+        one.push(details(&shop, 1).await);
+        eight.push(details(&shop, 8).await);
+    }
+    let one = report("  40 detail pages, one by one", one, None);
+    report("PERF-5: the same, 8 at a time", eight, Some(one / 4.0));
 }

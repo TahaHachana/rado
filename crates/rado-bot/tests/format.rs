@@ -642,3 +642,56 @@ fn stp_12_a_picture_is_of_one_thing() {
         "{error}"
     );
 }
+
+#[test]
+fn run_7_only_steps_that_read_can_be_side_by_side() {
+    let read = json!({ "id": "a", "do": "extract", "fields": { "x": {} } });
+    let click = |id: &str| json!({ "id": id, "do": "click", "at": "b" });
+    let each = |parallel: Value, steps: Value| json!([{ "id": "each", "do": "each", "at": "li", "parallel": parallel, "steps": steps }]);
+    let steps = json!([
+        read,
+        { "id": "in", "do": "visit", "at": "a", "steps": [click("b")] },
+        { "id": "if", "do": "if", "when": { "exists": "p" }, "steps": [click("c")] },
+        { "id": "wait", "do": "wait", "ms": 1 },
+    ]);
+    let why = "cannot be in a loop with \"parallel\", since the elements share one page; put it \
+               in a \"visit\", or leave out \"parallel\"";
+    assert_eq!(
+        problems(each(json!(4), steps)),
+        [
+            format!("steps[0].steps[2].steps[0].do: \"click\" {why}"),
+            format!("steps[0].steps[3].do: \"wait\" {why}"),
+        ]
+    );
+    for wrong in [json!(0), json!(17), json!("four")] {
+        let found = problems(each(wrong.clone(), json!([])));
+        assert!(
+            found[0].contains("a whole number from 1 to 16"),
+            "{found:?}"
+        );
+    }
+    let visit = |id: &str| json!({ "id": id, "do": "visit", "at": "a", "steps": [] });
+    assert_eq!(warnings(each(json!(16), json!([visit("v")]))), [""; 0]);
+}
+
+#[test]
+fn val_4_parallel_that_does_nothing_is_warned_of() {
+    let each = |steps: Value| json!({ "id": "each", "do": "each", "at": "li", "parallel": 4, "steps": steps });
+    let read = json!({ "id": "a", "do": "extract", "fields": { "a": { "at": "h1" } } });
+    let emit = json!({ "id": "e", "do": "emit" });
+    assert_eq!(
+        warnings(json!([each(json!([read, emit]))])),
+        ["steps[0]: \"parallel\" does nothing here, since no step visits a page"]
+    );
+    let count = json!({ "id": "n", "do": "js", "code": "1", "to": "var.n" });
+    let visit = json!({ "id": "v", "do": "visit", "at": "a", "steps": [count] });
+    let log = json!({ "id": "log", "do": "goto", "url": "https://example.com/${var.n}" });
+    assert_eq!(warnings(json!([each(json!([visit]))])), [""; 0]);
+    let found = warnings(json!([each(json!([visit])), log]));
+    assert_eq!(found.len(), 1);
+    assert!(
+        found[0]
+            .starts_with("steps[0].steps[0].steps[0]: the variable \"n\" keeps this value only"),
+        "{found:?}"
+    );
+}

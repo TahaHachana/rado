@@ -6,13 +6,14 @@ Open a link or URL in a new tab, run steps there, and close it. The page stays a
 
 ## Example
 
-Read a detail page for each book. The list stays open in its own tab.
+Read a detail page for each book, four at a time. The list stays open in its own tab.
 
 ```json
 {
   "id": "books",
   "do": "each",
   "at": "article.product_pod",
+  "parallel": 4,
   "steps": [
     {
       "id": "detail",

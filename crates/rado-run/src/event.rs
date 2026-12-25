@@ -228,6 +228,9 @@ fn milliseconds(time: Duration) -> f64 {
     (time.as_secs_f64() * 100_000.0).round() / 100.0
 }
 
+/// For each field that was set, the numbers of the steps that set it.
+pub(crate) type From = HashMap<String, Vec<usize>>;
+
 /// The current row, and which steps set its fields.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Row {

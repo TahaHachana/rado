@@ -30,8 +30,8 @@ pub enum Shape {
     Text,
     /// A string taken as written.
     String(StringKind),
-    /// A whole number, at least `min`.
-    Integer { min: u32 },
+    /// A whole number from `min` to `max`.
+    Integer { min: u32, max: u32 },
     /// `true` or `false`.
     Boolean,
     /// The shape inside, or a string that is one `${...}` reference to such a value.
@@ -168,7 +168,10 @@ impl Format for bool {
 
 impl Format for u32 {
     fn shape() -> Shape {
-        Shape::Integer { min: 0 }
+        Shape::Integer {
+            min: 0,
+            max: u32::MAX,
+        }
     }
     fn read(json: &Value, reader: &mut Reader) -> Option<Self> {
         let value = json.as_u64().and_then(|n| n.try_into().ok());
@@ -184,7 +187,10 @@ impl Format for u32 {
 
 impl Format for NonZeroU32 {
     fn shape() -> Shape {
-        Shape::Integer { min: 1 }
+        Shape::Integer {
+            min: 1,
+            max: u32::MAX,
+        }
     }
     fn read(json: &Value, reader: &mut Reader) -> Option<Self> {
         let value = json

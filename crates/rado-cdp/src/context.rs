@@ -290,6 +290,8 @@ pub(crate) struct ContextInner {
     /// Where this context's downloads land, named by download id; removed with the context.
     pub download_dir: PathBuf,
     pub downloads: Mutex<HashMap<String, Download>>,
+    /// The page that opened each popup, by the ids of their targets. Those may be gone.
+    pub(crate) openers: Mutex<HashMap<String, String>>,
     /// Tells of each download that begins.
     pub(crate) download_events: broadcast::Sender<Download>,
 }
@@ -362,6 +364,7 @@ impl BrowserContext {
             page_handlers: Mutex::new(Vec::new()),
             download_dir,
             downloads: Mutex::new(HashMap::new()),
+            openers: Mutex::default(),
             download_events: broadcast::channel(64).0,
             options,
         });
@@ -956,12 +959,21 @@ impl BrowserContext {
         &self,
         timeout: Duration,
     ) -> impl Future<Output = Result<Download>> + Send + 'static {
+        self.wait_for_download_that(timeout, |_| true)
+    }
+
+    fn wait_for_download_that(
+        &self,
+        timeout: Duration,
+        is_it: impl Fn(&Download) -> bool + Send + Sync + 'static,
+    ) -> impl Future<Output = Result<Download>> + Send + 'static {
         let mut events = self.inner.download_events.subscribe();
         async move {
             let next = async {
                 loop {
                     match events.recv().await {
                         Err(broadcast::error::RecvError::Lagged(_)) => {}
+                        Ok(other) if !is_it(&other) => {}
                         other => return other,
                     }
                 }
@@ -982,6 +994,23 @@ impl BrowserContext {
                 .into()),
             }
         }
+    }
+
+    /// Whether a tab is the page `target_id`, or was opened by it or by a popup of it.
+    fn is_from(&self, tab: &str, target_id: &str) -> bool {
+        let openers = self.inner.openers.lock().unwrap();
+        let mut tab = tab;
+        // A tab cannot have more openers than there are.
+        for _ in 0..=openers.len() {
+            if tab == target_id {
+                return true;
+            }
+            match openers.get(tab) {
+                Some(opener) => tab = opener,
+                None => return false,
+            }
+        }
+        false
     }
 
     /// Closes the pages that [`BrowserContext::new_page`] opened and the popups of those, even
@@ -1047,5 +1076,22 @@ impl std::fmt::Debug for BrowserContext {
         f.debug_struct("BrowserContext")
             .field("id", &self.inner.id)
             .finish()
+    }
+}
+
+impl Page {
+    /// Waits for a download from this page or a popup that it opened, also if that is gone
+    /// already. Those of other pages are left alone. Starts listening as soon as it is called.
+    pub fn wait_for_own_download(
+        &self,
+        timeout: Duration,
+    ) -> impl Future<Output = Result<Download>> + Send + 'static {
+        let context = Arc::downgrade(&self.context().inner);
+        let own = self.target_id().to_owned();
+        self.context()
+            .wait_for_download_that(timeout, move |download| {
+                let context = context.upgrade().map(BrowserContext::from_inner);
+                context.is_some_and(|context| context.is_from(download.tab(), &own))
+            })
     }
 }

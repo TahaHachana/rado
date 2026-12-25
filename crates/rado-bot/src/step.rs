@@ -8,7 +8,9 @@ use serde_json::{Map, Value};
 use crate::format::{Format, Shape};
 use crate::reader::Reader;
 use crate::scope::Use;
-use crate::value::{Data, Get, JavaScript, Pattern, Selector, StepId, Target, Templated, Text};
+use crate::value::{
+    Data, Get, JavaScript, Parallel, Pattern, Selector, StepId, Target, Templated, Text,
+};
 
 /// One, for loops that take every element unless told otherwise.
 const ONE: NonZeroU32 = NonZeroU32::MIN;
@@ -105,6 +107,12 @@ impl Step {
             reader.key("do", |r| r.unknown("step type", name, &known));
             return None;
         };
+        if !matches!(
+            def.name,
+            "extract" | "set" | "emit" | "visit" | "if" | "try"
+        ) {
+            reader.key("do", |r| r.uses(Use::Acts(def.name)));
+        }
         let mut known = vec!["do".to_owned()];
         known.extend(def.keys.into_iter().map(|k| k.name));
         known.extend(StepCommon::def().keys.into_iter().map(|k| k.name));
@@ -332,6 +340,8 @@ steps! {
         into: Option<String> = None,
         /// What to do when steps leave the page.
         restore: Restore = Restore::Back,
+        /// Run the steps for this many elements at the same time, for loops that `visit` pages. Rows keep the order of the list. The steps can only be `extract`, `set`, `emit`, `visit`, `if` and `try`; in `visit`, all can be used. Changes to variables end with each element.
+        parallel: Option<Templated<Parallel>> = None,
         /// What to do for each element.
         steps: Vec<Step>,
     },

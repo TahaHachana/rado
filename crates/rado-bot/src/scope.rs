@@ -14,6 +14,8 @@ pub struct Scope {
     in_loop: bool,
     /// The list fields that the surrounding loops with `into` add to, outermost first.
     into: Vec<String>,
+    /// Whether a loop runs it for several elements at the same time, in one page.
+    is_parallel: bool,
 }
 
 impl Scope {
@@ -23,6 +25,7 @@ impl Scope {
             in_steps: false,
             in_loop: false,
             into: Vec::new(),
+            is_parallel: false,
         }
     }
 
@@ -39,6 +42,12 @@ impl Scope {
         let mut scope = self.clone();
         let kind = step.get("do").and_then(Value::as_str);
         scope.in_loop |= matches!(kind, Some("each" | "paginate"));
+        match kind {
+            Some("each") => scope.is_parallel |= step.contains_key("parallel"),
+            // It has a tab of its own.
+            Some("visit") => scope.is_parallel = false,
+            _ => {}
+        }
         if let (Some("each"), Some(Value::String(into))) = (kind, step.get("into")) {
             scope.into.push(into.clone());
         }
@@ -61,6 +70,8 @@ pub enum Use {
     Skips,
     /// Outputs the row.
     Emits,
+    /// Does more than read the page: a step of this type.
+    Acts(&'static str),
 }
 
 /// A use, and where it is.
@@ -120,6 +131,11 @@ impl UseIn {
                 reader.problem("\"skip\" is only for steps in a loop");
             }
             Use::Skips => {}
+            Use::Acts(kind) if scope.is_parallel => reader.problem(format!(
+                "{kind:?} cannot be in a loop with \"parallel\", since the elements share one \
+                 page; put it in a \"visit\", or leave out \"parallel\""
+            )),
+            Use::Acts(_) => {}
             Use::Emits => {
                 if let Some(list) = scope.into.last() {
                     reader.problem(format!(

@@ -430,6 +430,38 @@ impl Format for Target {
     }
 }
 
+/// How many iterations of a loop may run at the same time (RUN-7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Parallel(u32);
+
+impl Parallel {
+    const MOST: u32 = 16;
+
+    pub fn get(self) -> u32 {
+        self.0
+    }
+}
+
+impl Format for Parallel {
+    fn shape() -> Shape {
+        Shape::Integer {
+            min: 1,
+            max: Self::MOST,
+        }
+    }
+    fn read(json: &Value, reader: &mut Reader) -> Option<Self> {
+        let number = json.as_u64().and_then(|n| u32::try_from(n).ok());
+        let number = number.filter(|n| (1..=Self::MOST).contains(n));
+        if number.is_none() {
+            reader.wrong_type(&format!("a whole number from 1 to {}", Self::MOST), json);
+        }
+        number.map(Self)
+    }
+    fn write(&self) -> Value {
+        self.0.into()
+    }
+}
+
 /// What to read from an element (STP-3).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Get {

@@ -204,3 +204,24 @@ async fn run_10_a_bot_that_obeys_does_not_ask() {
         );
     }
 }
+
+/// RUN-7: tabs side by side ask once too, and what they open is told once.
+#[tokio::test(flavor = "multi_thread")]
+async fn run_10_pages_opened_side_by_side_are_looked_at_too() {
+    let sites = sites().await;
+    let visit = |site: &str| json!({ "id": site, "do": "visit", "url": format!("http://{site}.test/private/a"), "onError": "continue", "steps": [] });
+    let steps = json!([
+        goto("ok", "http://one.test/ok"),
+        { "id": "links", "do": "each", "at": "a", "parallel": 3, "steps": [visit("one"), visit("two")] },
+    ]);
+    let said = sites.run("beside", None, steps.clone()).await;
+    let warnings = said.last().unwrap()["warnings"].to_string();
+    for site in ["one", "two"] {
+        let url = format!("not to open http://{site}.test/private/a;");
+        assert_eq!(warnings.matches(&url).count(), 1, "{warnings}");
+        assert_eq!(sites.times(&format!("{site}.test/robots.txt")), 1);
+    }
+    let said = sites.run("beside-obey", Some("obey"), steps).await;
+    assert_eq!(said.last().unwrap()["absorbed"], 6, "{said:?}");
+    assert_eq!(sites.times("/private/a"), 0);
+}

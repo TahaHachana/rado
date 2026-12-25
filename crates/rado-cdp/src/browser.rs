@@ -387,6 +387,11 @@ async fn target_pump(browser: Weak<BrowserInner>, session: Arc<dyn Session>) {
                     .and_then(|id| browser.context_by_id(id));
                 match context {
                     Some(context) => {
+                        // Here and not in the task, since a file from it may be the next event.
+                        if let Some(opener) = e.target_info.opener_id.clone() {
+                            let mut openers = context.inner.openers.lock().unwrap();
+                            openers.insert(e.target_info.target_id.clone(), opener);
+                        }
                         tokio::spawn(async move {
                             context
                                 .adopt_target(e.session_id, e.target_info, e.waiting_for_debugger)

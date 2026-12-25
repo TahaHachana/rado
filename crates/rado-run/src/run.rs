@@ -19,6 +19,7 @@ use tokio::time::Instant;
 use url::Url;
 
 use crate::action::OnElement;
+use crate::branch::Tabs;
 use crate::browser::prepare;
 use crate::capture::{Capture, Log, PageFiles};
 use crate::convert;
@@ -217,53 +218,11 @@ impl<'b> Plan<'b> {
         options: &Options,
         on_event: &mut (dyn FnMut(Event<'_>) -> Next + Send),
     ) -> Summary {
-        let mut run = Run {
-            plan: self,
-            options,
-            page: page.clone(),
-            on_event,
-            row: Row::default(),
-            fields: &self.bot.output,
-            vars: Map::new(),
-            sites: Sites::default(),
-            loops: Vec::new(),
-            around: Vec::new(),
-            lists: Vec::new(),
-            layout: None,
-            begun: None,
-            scope: Scope::page(page),
-            trail: Trail {
-                frame: page.main_frame(),
-                places: Vec::new(),
-            },
-            drawn: false,
-            ahead: None,
-            missed: false,
-            scripts: HashMap::new(),
-            message: None,
-            since: Instant::now(),
-            started: 0,
-            current: 0,
-            facts: Map::new(),
-            log: match options.capture {
-                Capture::Never => Log::default(),
-                _ => Log::of(page),
-            },
-            files: None,
-            files_folder: Files::new(options.files.as_deref(), &self.id),
-            kept: HashMap::new(),
-            uncounted: Duration::ZERO,
-            depth: 0,
-            failed_at: 0,
-            redo: None,
-            skipped: false,
-            asked: false,
-            ended: None,
-            absorbers: 0,
-            last_attempt: false,
-            rows: 0,
-            absorbed: 0,
+        let log = match options.capture {
+            Capture::Never => Log::default(),
+            _ => Log::of(page),
         };
+        let mut run = Run::begin(self, options, page, log, on_event);
         let _ends = Ends(options.debugger.as_ref());
         let result = run.steps(&self.bot.steps).await;
         run.finish_robots().await;
@@ -301,15 +260,17 @@ pub(crate) enum Flow {
 const AHEAD: usize = 100;
 
 /// What an `each` step does.
-struct Loop<'r> {
-    list: List,
+pub(crate) struct Loop<'r> {
+    pub(crate) list: List,
     /// The positions in the list to go through.
-    picked: Vec<usize>,
-    into: Option<&'r str>,
+    pub(crate) picked: Vec<usize>,
+    pub(crate) into: Option<&'r str>,
     /// Whether to go back to a page that an iteration left.
     back: bool,
     timeout: Duration,
-    step: &'r Step,
+    pub(crate) step: &'r Step,
+    /// How many iterations may run at the same time, if the bot says so.
+    parallel: Option<usize>,
 }
 
 /// A run under way.
@@ -318,6 +279,10 @@ pub(crate) struct Run<'r> {
     pub(crate) options: &'r Options,
     /// The tab that steps act in.
     pub(crate) page: Page,
+    /// The tab that the run started in.
+    pub(crate) first: Page,
+    /// Where to open tabs, for an iteration that runs beside others.
+    pub(crate) tabs: Option<Tabs>,
     pub(crate) on_event: &'r mut (dyn FnMut(Event<'_>) -> Next + Send),
     pub(crate) row: Row,
     /// The declared fields of the row.
@@ -330,7 +295,7 @@ pub(crate) struct Run<'r> {
     /// The lists of steps around the current step, outermost first.
     pub(crate) around: Vec<Around<'r>>,
     /// The list fields that the loops around the current step fill.
-    lists: Vec<&'r str>,
+    pub(crate) lists: Vec<&'r str>,
     /// Which version of the bot says what steps there are, if a debugger replaced it.
     layout: Option<usize>,
     /// The same when the current step began.
@@ -347,10 +312,10 @@ pub(crate) struct Run<'r> {
     pub(crate) missed: bool,
     /// The scripts that ran, by their code: whether they are expressions.
     pub(crate) scripts: HashMap<String, bool>,
-    message: Option<String>,
-    since: Instant,
+    pub(crate) message: Option<String>,
+    pub(crate) since: Instant,
     /// How many steps started.
-    started: usize,
+    pub(crate) started: usize,
     /// The number of the current step; 0 outside of all.
     pub(crate) current: usize,
     /// What the event of the current step will say.
@@ -381,11 +346,67 @@ pub(crate) struct Run<'r> {
     pub(crate) absorbers: usize,
     /// Whether the current step will not be tried again.
     pub(crate) last_attempt: bool,
-    rows: usize,
-    absorbed: usize,
+    pub(crate) rows: usize,
+    pub(crate) absorbed: usize,
 }
 
 impl<'r> Run<'r> {
+    /// A run that is about to start in `page`.
+    pub(crate) fn begin(
+        plan: &'r Plan<'r>,
+        options: &'r Options,
+        page: &Page,
+        log: Log,
+        on_event: &'r mut (dyn FnMut(Event<'_>) -> Next + Send),
+    ) -> Self {
+        Self {
+            plan,
+            options,
+            page: page.clone(),
+            first: page.clone(),
+            tabs: None,
+            on_event,
+            row: Row::default(),
+            fields: &plan.bot.output,
+            vars: Map::new(),
+            sites: Sites::default(),
+            loops: Vec::new(),
+            around: Vec::new(),
+            lists: Vec::new(),
+            layout: None,
+            begun: None,
+            scope: Scope::page(page),
+            trail: Trail {
+                frame: page.main_frame(),
+                places: Vec::new(),
+            },
+            drawn: false,
+            ahead: None,
+            missed: false,
+            scripts: HashMap::new(),
+            message: None,
+            since: Instant::now(),
+            started: 0,
+            current: 0,
+            facts: Map::new(),
+            log,
+            files: None,
+            files_folder: Files::new(options.files.as_deref(), &plan.id),
+            kept: HashMap::new(),
+            uncounted: Duration::ZERO,
+            depth: 0,
+            failed_at: 0,
+            redo: None,
+            skipped: false,
+            asked: false,
+            ended: None,
+            absorbers: 0,
+            last_attempt: false,
+            rows: 0,
+            absorbed: 0,
+        }
+    }
+
     /// Runs steps in order. Boxed, since steps hold steps.
     pub(crate) fn steps<'f>(
         &'f mut self,
@@ -690,7 +711,98 @@ impl<'r> Run<'r> {
         }
     }
 
-    async fn act(&mut self, step: &'r Step) -> Result<Flow> {
+    /// Does what a step says. Steps in steps need this much of the stack each time, so those that
+    /// hold others are apart from the rest, which need more.
+    fn act<'f>(
+        &'f mut self,
+        step: &'r Step,
+    ) -> Pin<Box<dyn Future<Output = Result<Flow>> + Send + 'f>>
+    where
+        'r: 'f,
+    {
+        match step.action {
+            Action::Each(_)
+            | Action::Visit(_)
+            | Action::Within(_)
+            | Action::Paginate(_)
+            | Action::If(_)
+            | Action::Try(_) => Box::pin(self.act_around(step)),
+            _ => Box::pin(self.act_alone(step)),
+        }
+    }
+
+    async fn act_around(&mut self, step: &'r Step) -> Result<Flow> {
+        let settings = &self.plan.bot.settings;
+        let timeout =
+            |default: u32| Duration::from_millis(step.common.timeout.unwrap_or(default).into());
+        match &step.action {
+            Action::Each(bot::Each {
+                at,
+                skip,
+                skip_last,
+                every,
+                max,
+                into,
+                restore,
+                parallel,
+                ..
+            }) => {
+                let parallel = parallel.as_ref().map(|n| self.setting(n)).transpose()?;
+                let skip = self.setting(skip)? as usize;
+                let skip_last = self.setting(skip_last)? as usize;
+                let every = self.setting(every)?.get() as usize;
+                let max = self.max(max)?;
+                let limit = timeout(settings.timeout);
+                let found = self.find(at, usize::MAX, limit).await?;
+                let end = found.elements.len().saturating_sub(skip_last);
+                let picked = (skip..end).step_by(every).take(max).collect();
+                let each = Loop {
+                    list: self.list(at, &found)?,
+                    picked,
+                    into: into.as_deref(),
+                    back: *restore == bot::Restore::Back,
+                    timeout: limit,
+                    step,
+                    parallel: parallel.map(|n| n.get() as usize),
+                };
+                return Box::pin(self.each(each, found.elements)).await;
+            }
+            Action::Visit(bot::Visit { url, at, .. }) => {
+                let url = match (url, at) {
+                    (Some(url), _) => self.text(url)?,
+                    (None, Some(at)) => self.link(at, timeout(settings.timeout)).await?,
+                    (None, None) => String::new(),
+                };
+                let url = self.address(&url)?;
+                let limit = timeout(settings.navigation_timeout);
+                return Box::pin(self.visit(url, limit, step)).await;
+            }
+            Action::Within(bot::Within { at, .. }) => {
+                let found = self.find(at, 1, timeout(settings.timeout)).await?;
+                let here = self.here();
+                let list = self.list(at, &found)?;
+                self.trail.places.push(Place { list, index: 0 });
+                self.scope = found.elements[0].scope();
+                let result = self.inside(step, 0).await;
+                self.put_back(&here);
+                return result;
+            }
+            Action::Paginate(bot::Paginate { next, max, .. }) => {
+                let max = self.max(max)?;
+                return Box::pin(self.paginate(step, next, max)).await;
+            }
+            Action::If(bot::If { when, .. }) => {
+                let holds = self.holds(when).await?;
+                self.note("holds", holds);
+                return self.inside(step, usize::from(!holds)).await;
+            }
+            Action::Try(_) => return Box::pin(self.first_of(step)).await,
+            _ => {}
+        }
+        Ok(Flow::Next)
+    }
+
+    async fn act_alone(&mut self, step: &'r Step) -> Result<Flow> {
         let settings = &self.plan.bot.settings;
         let timeout =
             |default: u32| Duration::from_millis(step.common.timeout.unwrap_or(default).into());
@@ -716,55 +828,6 @@ impl<'r> Run<'r> {
             Action::Extract(bot::Extract { fields }) => {
                 let id = &step.common.id.0;
                 self.extract(id, fields, timeout(settings.timeout)).await?;
-            }
-            Action::Each(bot::Each {
-                at,
-                skip,
-                skip_last,
-                every,
-                max,
-                into,
-                restore,
-                ..
-            }) => {
-                let skip = self.setting(skip)? as usize;
-                let skip_last = self.setting(skip_last)? as usize;
-                let every = self.setting(every)?.get() as usize;
-                let max = self.max(max)?;
-                let limit = timeout(settings.timeout);
-                let found = self.find(at, usize::MAX, limit).await?;
-                let end = found.elements.len().saturating_sub(skip_last);
-                let picked = (skip..end).step_by(every).take(max).collect();
-                let each = Loop {
-                    list: self.list(at, &found)?,
-                    picked,
-                    into: into.as_deref(),
-                    back: *restore == bot::Restore::Back,
-                    timeout: limit,
-                    step,
-                };
-                return self.each(each, found.elements).await;
-            }
-            Action::Visit(bot::Visit { url, at, .. }) => {
-                let url = match (url, at) {
-                    (Some(url), _) => self.text(url)?,
-                    (None, Some(at)) => self.link(at, timeout(settings.timeout)).await?,
-                    (None, None) => String::new(),
-                };
-                let url = self.address(&url)?;
-                return self
-                    .visit(url, timeout(settings.navigation_timeout), step)
-                    .await;
-            }
-            Action::Within(bot::Within { at, .. }) => {
-                let found = self.find(at, 1, timeout(settings.timeout)).await?;
-                let here = self.here();
-                let list = self.list(at, &found)?;
-                self.trail.places.push(Place { list, index: 0 });
-                self.scope = found.elements[0].scope();
-                let result = self.inside(step, 0).await;
-                self.put_back(&here);
-                return result;
             }
             Action::Click(bot::Click { at, button, js }) => {
                 let act = OnElement::Click {
@@ -819,16 +882,6 @@ impl<'r> Run<'r> {
                 let pause = Duration::from_millis(self.setting(pause)?.into());
                 return self.load_more(step, at, max, pause).await;
             }
-            Action::Paginate(bot::Paginate { next, max, .. }) => {
-                let max = self.max(max)?;
-                return self.paginate(step, next, max).await;
-            }
-            Action::If(bot::If { when, .. }) => {
-                let holds = self.holds(when).await?;
-                self.note("holds", holds);
-                return self.inside(step, usize::from(!holds)).await;
-            }
-            Action::Try(_) => return self.first_of(step).await,
             Action::Js(bot::Js { code, at, to }) => {
                 let limit = timeout(settings.timeout);
                 let value = self.js(&code.0, at.as_ref(), to.is_some(), limit, step);
@@ -882,6 +935,13 @@ impl<'r> Run<'r> {
                 };
                 return Err(Error::new(Code::BotFailed, message));
             }
+            // These hold steps.
+            Action::Each(_)
+            | Action::Visit(_)
+            | Action::Within(_)
+            | Action::Paginate(_)
+            | Action::If(_)
+            | Action::Try(_) => {}
         }
         Ok(Flow::Next)
     }
@@ -962,9 +1022,33 @@ impl<'r> Run<'r> {
                 ),
             _ => None,
         };
+        // One in another goes one by one, so that no run has more tabs than the most.
+        let most = each.parallel.filter(|most| {
+            *most > 1 && plan.is_none() && self.tabs.is_none() && !self.options.one_by_one
+        });
+        let most = most.filter(|_| self.options.debugger.is_none());
+        let picked = match most {
+            Some(most) => {
+                self.row = outer_row.clone();
+                let all = self.side_by_side(&each, &elements, &here, most, &mut items);
+                result = Box::pin(all).await;
+                if each.back && matches!(result, Ok(Flow::Next)) {
+                    let back =
+                        self.come_back(&mut start, &mut here, None, &mut elements, each.timeout);
+                    result = back.await.map(|()| Flow::Next);
+                }
+                &[]
+            }
+            None => &each.picked[..],
+        };
+        // What such iterations do to variables is for themselves, one by one too.
+        let vars = each.parallel.map(|_| self.vars.clone());
         let mut read = VecDeque::new();
         let mut document = None;
-        for (n, &index) in each.picked.iter().enumerate() {
+        for (n, &index) in picked.iter().enumerate() {
+            if let Some(vars) = &vars {
+                self.vars.clone_from(vars);
+            }
             if let Some(reads) = &plan {
                 let frame = &elements[index].frame;
                 if read.is_empty() || frame.document_id() != document {
@@ -1017,6 +1101,9 @@ impl<'r> Run<'r> {
         }
         self.put_back(&here);
         self.row = outer_row;
+        if let Some(vars) = vars {
+            self.vars = vars;
+        }
         if into.is_some() {
             self.lists.pop();
             self.fields = self.fields_here();
@@ -1048,7 +1135,11 @@ impl<'r> Run<'r> {
     async fn visit(&mut self, url: Url, timeout: Duration, step: &'r Step) -> Result<Flow> {
         let from = Url::parse(&self.page.url()).ok();
         let referer = from.filter(|from| from.scheme().starts_with("http"));
-        let page = self.page.context().new_page().await?;
+        let context = self.page.context();
+        let page = match &self.tabs {
+            Some(tabs) => tabs.open(context.clone()).await?,
+            None => context.new_page().await?,
+        };
         let here = self.here();
         let outer = std::mem::replace(&mut self.page, page.clone());
         let drawn = self.drawn;

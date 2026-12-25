@@ -1,5 +1,6 @@
 //! The `download` step (STP-11).
 
+use std::pin::Pin;
 use std::time::Duration;
 
 use rado_bot::{Button, Selector, Step, Target};
@@ -126,7 +127,7 @@ impl Run<'_> {
     /// Clicks `at`, and gives the file that the page then offers.
     async fn offered(&mut self, at: &Selector, step: &Step, timeout: Duration) -> Result<Saving> {
         self.takes_offers()?;
-        let begins = self.page.context().wait_for_download(timeout);
+        let begins = self.next_offer(timeout);
         let click = OnElement::Click {
             button: Button::Left,
             js: false,
@@ -139,7 +140,7 @@ impl Run<'_> {
     /// Saves what the page itself has under a `data:` or `blob:` address.
     async fn made_here(&mut self, url: &str, name: &str, timeout: Duration) -> Result<Saving> {
         self.takes_offers()?;
-        let begins = self.page.context().wait_for_download(timeout);
+        let begins = self.next_offer(timeout);
         let script = "([href, download]) => { Object.assign(document.createElement('a'), { href, download }).click(); }";
         let frame = self.scope.frame.clone();
         frame
@@ -147,6 +148,18 @@ impl Run<'_> {
             .await?;
         let begun = begins.await;
         self.begun(begun, timeout)
+    }
+
+    /// The next file that the page offers. Must be called before what makes it do so.
+    fn next_offer(
+        &self,
+        timeout: Duration,
+    ) -> Pin<Box<dyn Future<Output = rado_cdp::Result<Download>> + Send>> {
+        match self.tabs {
+            // The tabs beside it may offer some too.
+            Some(_) => Box::pin(self.page.wait_for_own_download(timeout)),
+            None => Box::pin(self.page.context().wait_for_download(timeout)),
+        }
     }
 
     fn begun(&self, begun: rado_cdp::Result<Download>, timeout: Duration) -> Result<Saving> {

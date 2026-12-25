@@ -50,7 +50,7 @@ fn shape(of: &Shape, named: &mut Map<String, Value>) -> Value {
         Shape::String(StringKind::Matching(_, hint)) => {
             json!({ "is": "text", "hint": format!("Written as {hint}.") })
         }
-        Shape::Integer { min } => json!({ "is": "integer", "min": min }),
+        Shape::Integer { min, max } => json!({ "is": "integer", "min": min, "max": max }),
         Shape::Boolean => json!({ "is": "boolean" }),
         Shape::Templated(inner) => json!({ "is": "templated", "of": shape(inner, named) }),
         Shape::Selector => json!({ "is": "selector" }),

@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T19:21:38.863766249Z",
+    "saved_at": "2026-12-25T19:53:14.315487395Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -238,29 +238,6 @@
         "status": "Done",
         "title": "Build the selector engine",
         "updated_at": "2026-12-24T14:16:48.770438427Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 65,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-25T17:07:11.167797196Z",
-        "description": "Spec: RUN-7, RUN-9, VAL-4\nAfter: Run a bot for a list of inputs\n\n`\"parallel\": n` on `each`, the validation of what such a loop may hold, and rows in list order.\n\nDone when: with detail pages that answer after 200 ms, 40 of them with `\"parallel\": 8` take at most a quarter of the time; rows, errors and trace equal those of one by one, with failures, `skip` and `onError` among them; and `rado debug` runs the same bot one by one.",
-        "due_date": null,
-        "id": "8b3bf814-163d-48da-b1d1-eade7f2d4d25",
-        "labels": [
-          "M5",
-          "runner"
-        ],
-        "points": null,
-        "position": 6,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Visit detail pages in parallel",
-        "updated_at": "2026-12-25T17:07:11.167797196Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1744,6 +1721,29 @@
         "status": "Done",
         "title": "Run a bot for a list of inputs",
         "updated_at": "2026-12-25T19:21:38.863331940Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 65,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T19:53:14.314967895Z",
+        "created_at": "2026-12-25T17:07:11.167797196Z",
+        "description": "Spec: RUN-7, RUN-9, VAL-4\nAfter: Run a bot for a list of inputs\n\n`\"parallel\": n` on `each`, the validation of what such a loop may hold, and rows in list order.\n\nDone when: with detail pages that answer after 200 ms, 40 of them with `\"parallel\": 8` take at most a quarter of the time; rows, errors and trace equal those of one by one, with failures, `skip` and `onError` among them; and `rado debug` runs the same bot one by one.",
+        "due_date": null,
+        "id": "8b3bf814-163d-48da-b1d1-eade7f2d4d25",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 62,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Visit detail pages in parallel",
+        "updated_at": "2026-12-25T19:53:14.314967782Z"
       }
     ],
     "columns": [

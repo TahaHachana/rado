@@ -41,6 +41,11 @@ impl Files {
         self.folder.join(&self.run)
     }
 
+    /// Where a file is, by its path from the folder of all runs.
+    pub fn at(&self, path: &str) -> PathBuf {
+        self.folder.join(path)
+    }
+
     /// Starts a file with the contents of another.
     pub async fn copy(&self, from: PathBuf) -> Result<NewFile, Error> {
         self.begin(move |file| io::copy(&mut File::open(from)?, file).map(|_| ()))

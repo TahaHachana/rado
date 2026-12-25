@@ -57,6 +57,9 @@ impl Advice {
             for (key, list) in lists(step) {
                 self.steps(list, &format!("{at}.{key}"), inner);
             }
+            if step.contains_key("parallel") {
+                self.parallel(step, &at);
+            }
             let mut names = filled(step);
             names.retain(|name| !self.reads(name));
             if !is_output && !names.is_empty() {
@@ -86,6 +89,29 @@ impl Advice {
                 are_put(&names)
             );
             self.found.push(problem(lost.path, message));
+        }
+    }
+
+    /// Looks at a loop that runs for several elements at the same time.
+    fn parallel(&mut self, each: &Map<String, Value>, path: &str) {
+        let steps = &each["steps"];
+        let mut set = Vec::new();
+        let visits = visits(steps, &format!("{path}.steps"), &mut set);
+        if !visits {
+            let message = "\"parallel\" does nothing here, since no step visits a page";
+            self.found.push(problem(path.to_owned(), message.into()));
+        }
+        let own = steps.to_string();
+        for (path, name) in set {
+            let reference = format!("${{var.{name}}}");
+            let count = |text: &str| text.matches(&reference).count();
+            if count(&self.text) > count(&own) {
+                let message = format!(
+                    "the variable {name:?} keeps this value only until the element is done, since \
+                     the loop has \"parallel\"; steps after the loop read the one from before it"
+                );
+                self.found.push(problem(path, message));
+            }
         }
     }
 
@@ -127,6 +153,27 @@ fn lists(step: &Map<String, Value>) -> Vec<(String, &[Value])> {
         }
     }
     lists
+}
+
+/// Whether one of the steps is a `visit`. Adds the variables they set, each with the step's path.
+fn visits(steps: &Value, path: &str, set: &mut Vec<(String, String)>) -> bool {
+    let mut found = false;
+    for (i, step) in steps.as_array().into_iter().flatten().enumerate() {
+        let Some(step) = step.as_object() else {
+            continue;
+        };
+        let at = format!("{path}[{i}]");
+        let vars = step.get("vars").and_then(Value::as_object);
+        let to = step.get("to").and_then(Value::as_str);
+        let to = to.and_then(|to| to.strip_prefix("var."));
+        let names = vars.into_iter().flat_map(Map::keys).cloned();
+        set.extend(names.chain(to.map(str::to_owned)).map(|n| (at.clone(), n)));
+        found |= step["do"] == "visit";
+        for (key, list) in lists(step) {
+            found |= visits(&list.into(), &format!("{at}.{key}"), set);
+        }
+    }
+    found
 }
 
 /// Whether a step or one in it outputs a row.

@@ -310,6 +310,8 @@ pub(crate) struct DownloadInner {
     suggested_filename: String,
     path: PathBuf,
     context_id: String,
+    /// The id of the tab that it began in.
+    tab: String,
     page: Weak<PageInner>,
     state: watch::Sender<DownloadState>,
     browser_session: Arc<dyn Session>,
@@ -350,12 +352,20 @@ impl Download {
                 suggested_filename: event.suggested_filename.clone(),
                 path: dir.join(&event.guid),
                 context_id,
+                tab: page.upgrade().map_or_else(
+                    || event.frame_id.clone(),
+                    |page| Page::from_inner(page).target_id().to_owned(),
+                ),
                 page,
                 state: watch::channel(DownloadState::InProgress).0,
                 browser_session,
                 received: Mutex::new((0.0, 0.0)),
             }),
         }
+    }
+
+    pub(crate) fn tab(&self) -> &str {
+        &self.inner.tab
     }
 
     pub(crate) fn guid(&self) -> &str {

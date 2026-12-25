@@ -236,7 +236,6 @@ fn write_files(folder: &Path, n: usize, page: &PageFiles) -> io::Result<()> {
     fs::write(folder.join(format!("{n}.json")), log)
 }
 
-/// Deletes the oldest runs of the bot that `about` tells of. What cannot be deleted stays.
 /// Deletes older runs of the same bot as the run `id` in `folder`, but for the last `keep`. Those
 /// of one batch count as one.
 pub fn delete_old_runs(folder: &Path, id: &str, keep: usize) {
@@ -246,6 +245,7 @@ pub fn delete_old_runs(folder: &Path, id: &str, keep: usize) {
     }
 }
 
+/// The same for the run that `about` tells of. What cannot be deleted stays.
 fn delete_old(runs: &Path, about: &Map<String, Value>, keep: usize) {
     let Ok(folders) = fs::read_dir(runs) else {
         return;
