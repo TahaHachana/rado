@@ -137,6 +137,31 @@ async fn stp_2_actions_wait_until_the_element_is_ready() {
     }
 }
 
+/// What moves does so only when Chrome draws, which can take a while on a busy computer.
+#[tokio::test]
+async fn stp_2_a_moving_element_is_not_still_when_nothing_is_drawn() {
+    // A page that is drawn five times a second, and when the mouse moves.
+    let page = "<p id=out></p><button style='position:absolute;left:800px' onclick='out.textContent = 1'>b</button><script>
+        const button = document.querySelector('button');
+        let [left, waiting] = [800, []];
+        window.requestAnimationFrame = (call) => waiting.push(call);
+        const draw = () => {
+            left = Math.max(0, left - 100);
+            button.style.left = `${left}px`;
+            const calls = waiting;
+            waiting = [];
+            for (const call of calls) call(performance.now());
+        };
+        setInterval(draw, 200);
+        onmousemove = draw;</script>";
+    let row = row(
+        page,
+        vec![json!({ "do": "click", "at": "button" }), read("#out")],
+    )
+    .await;
+    assert_eq!(row["a"], "1");
+}
+
 #[tokio::test]
 async fn stp_2_an_element_that_never_gets_ready_is_an_error() {
     let click = json!({ "do": "click", "at": "button", "timeout": 400 });
