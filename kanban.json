@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T13:53:28.082069861Z",
+    "saved_at": "2026-12-25T14:04:44.381798370Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -52,29 +52,6 @@
         "status": "Done",
         "title": "Set up the workspace and CI",
         "updated_at": "2026-12-24T13:55:26.451285699Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 54,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-25T13:46:15.149184626Z",
-        "description": "Spec: DOC-1, DOC-6\nAfter: Accept Editor 2 with a person\n\nmdBook in `docs/guide`, with the pages of DOC-2 as an outline and the guides from `examples` moved in. CI builds it for every change and publishes it to GitHub Pages with a release. A test finds links and pictures that lead nowhere. The readme gets shorter and links to the site.\n\nTurning on GitHub Pages is a setting of the repository: ask the user first.\n\nDone when: CI builds the site, the test fails for a broken link, the site can be published by hand once to look at it, and no link to a moved guide is broken.",
-        "due_date": null,
-        "id": "e5cf8c02-7771-48ac-b5fd-96e66f481b24",
-        "labels": [
-          "M4c",
-          "docs"
-        ],
-        "points": null,
-        "position": 0,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Set up the documentation site",
-        "updated_at": "2026-12-25T13:53:28.081934421Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1398,6 +1375,29 @@
         "status": "Done",
         "title": "Accept Editor 2 with a person",
         "updated_at": "2026-12-25T13:52:23.383458360Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 54,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T14:04:44.381422171Z",
+        "created_at": "2026-12-25T13:46:15.149184626Z",
+        "description": "Spec: DOC-1, DOC-6\nAfter: Accept Editor 2 with a person\n\nmdBook in `docs/guide`, with the pages of DOC-2 as an outline and the guides from `examples` moved in. CI builds it for every change and publishes it to GitHub Pages with a release. A test finds links and pictures that lead nowhere. The readme gets shorter and links to the site.\n\nTurning on GitHub Pages is a setting of the repository: ask the user first.\n\nDone when: CI builds the site, the test fails for a broken link, the site can be published by hand once to look at it, and no link to a moved guide is broken.",
+        "due_date": null,
+        "id": "e5cf8c02-7771-48ac-b5fd-96e66f481b24",
+        "labels": [
+          "M4c",
+          "docs"
+        ],
+        "points": null,
+        "position": 53,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Set up the documentation site",
+        "updated_at": "2026-12-25T14:04:44.381421979Z"
       }
     ],
     "columns": [
