@@ -86,7 +86,10 @@ code, .code { font-family: ui-monospace, monospace; font-size: 13px; }
 #bot > #steps.graph { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .graph > #toolbar { padding: 8px 16px; }
 .graph > #graph { flex: 1; background: var(--ground); min-height: 200px; overflow: auto; touch-action: pan-x pan-y; }
-.graph #graph-plane { position: relative; }
+#graph-plane { position: relative; }
+#drop-line { position: absolute; right: 0; height: 3px; border-radius: 2px; background: var(--main); pointer-events: none; }
+#tree { user-select: none; }
+#steps:not(.graph) .dragged { opacity: 0.5; }
 .graph #tree { margin: 0; }
 #steps:not(.graph) #graph-slots { display: none; }
 #graph-slots { position: absolute; inset: 0; pointer-events: none; }

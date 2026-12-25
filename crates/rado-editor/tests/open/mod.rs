@@ -167,6 +167,16 @@ impl Open {
         let written = self.tab.locator("#saved:not([aria-busy])");
         let written = expect(&written).with_timeout(Duration::from_secs(20));
         written.to_have_text("Saved").await.unwrap();
+        self.file()
+    }
+
+    /// The bot in the file, once the tab of `other`, which has this editor open, saved it.
+    pub async fn saved_by(&self, other: &Self) -> Value {
+        other.saved().await;
+        self.file()
+    }
+
+    fn file(&self) -> Value {
         let source = std::fs::read_to_string(&self.file).unwrap();
         assert_eq!(source, Bot::parse(&source).unwrap().to_text());
         serde_json::from_str(&source).unwrap()

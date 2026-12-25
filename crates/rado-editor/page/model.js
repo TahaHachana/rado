@@ -129,7 +129,37 @@ export function insertAt(bot, row, step, isAfter) {
 /** The step just before a place in the bot. */
 export const stepBefore = (bot, row, isAfter) => listAt(bot, row.keys)?.[row.index - (isAfter ? 0 : 1)];
 
-export function copy(bot, row) {
+/** Reads steps that were copied: one, or a list. Nothing if the text is something else. */
+export function stepsIn(text) {
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const steps = [json].flat();
+  const isStep = (step) => typeof step === "object" && step !== null && definition(step) !== undefined
+    && listsOf(step).every(({ keys }) => {
+      const list = keys.reduce((of, key) => of?.[key], step);
+      return list === undefined || (Array.isArray(list) && list.every(isStep));
+    });
+  return steps.length && steps.every(isStep) ? steps : undefined;
+}
+
+/** Adds copied steps after a row. Ids that the bot has already are made anew. */
+export function paste(bot, row, steps) {
+  const taken = idsOf(bot);
+  const added = clone(steps);
+  for (const step of allSteps(added)) {
+    if (typeof step.id !== "string" || taken.has(step.id)) step.id = freshId(step.id || step.do, taken);
+    else taken.add(step.id);
+  }
+  listAt(bot, row.keys, true).splice(row.step ? row.index + 1 : 0, 0, ...added);
+  return added.at(-1).id;
+}
+
+/** Puts a copy of a step after it. */
+export function duplicate(bot, row) {
   const taken = idsOf(bot);
   const step = clone(row.step);
   for (const inner of allSteps([step])) inner.id = freshId(inner.id, taken);

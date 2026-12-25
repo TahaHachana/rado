@@ -14,7 +14,7 @@ The editor opens in your browser. Give the bot a name and the first page, `http:
 type. F6 takes the keyboard back to the steps. If something does not work there, such as a login with
 a passkey, choose **Window** above the site: it moves to a Chrome window of its own, and **Show the site here** brings it back. Logins stay.
 
-Every change is saved at once, and Ctrl+Z takes it back. The form of a step shows what it needs and what is set; the rest is under **More**. The
+Every change is saved at once, and Ctrl+Z takes it back. Steps are moved by dragging them, and **Cut**, **Copy** and **Paste** work between the editors of two bots too. The form of a step shows what it needs and what is set; the rest is under **More**. The
 buttons above the rows are those that can be used now. The button at the top right changes between a light and a dark look.
 
 **Graph**, above the steps, shows them as a graph instead of a list. The wheel scrolls it, and with Ctrl it zooms. A **+** on a line adds a step there, and a step is moved by dragging it to one. The editor opens with the view that you used last. Drag the borders between the parts to give the steps more room.

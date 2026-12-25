@@ -489,8 +489,9 @@ The editor is two windows: a web page with the bot, in the person's own browser,
     Undoing takes back the person's own change only.
   - If the file is gone, or is no valid bot any more, the editor says so and writes nothing until it is mended or the person has it replaced.
 - **EDT-3 (M4)** Steps appear as a nested list beside a form for the selected step. Forms are generated from ARC-2 definitions, with their help
-  and defaults, so a new step type needs no work in the editor. Steps can be added, moved into and out of others, copied, renamed and deleted. Renaming
+  and defaults, so a new step type needs no work in the editor. Steps can be added, moved into and out of others, also by dragging them, cut, copied, pasted, renamed and deleted, each with all steps in it. Renaming
   an input or an output field also changes the references to it. A step can be edited as JSON instead.
+  - What is copied can be pasted in the editor of another bot. It is the step as JSON, so it can also be pasted from a text. Ids that are there already are made anew.
   - Fields in steps and in the output are the same thing. A new one in a step is declared in the output, with a type that fits how it is read, until
     the person chooses another. Those of the output can be chosen in a step. A field renamed in the only step that fills it is renamed everywhere.
     The output says which steps fill each field.

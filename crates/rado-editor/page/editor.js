@@ -2,6 +2,7 @@
 // (SAF-4).
 
 import * as forms from "./form.js";
+import { ListDrag } from "./list-drag.js";
 import { make } from "./make.js";
 import { merge, same } from "./merge.js";
 import { icon, kindOf, kinds } from "./icons.js";
@@ -368,17 +369,19 @@ const sections = [
 const rows = () => [...sections, ...model.rows(draft)];
 const selectedRow = () => rows().find((row) => row.key === selected);
 
-const graph = new Graph({
-  add: (row, isAfter) => pick({ row, isAfter }),
-  move(row, to, isAfter) {
-    const before = JSON.stringify(draft);
-    selected = model.moveTo(draft, row, to, isAfter);
-    if (JSON.stringify(draft) !== before) changed(undefined, true);
-    tree.focus();
-  },
-});
+/** Moves a step that was dragged. */
+function move(row, to, isAfter) {
+  const before = JSON.stringify(draft);
+  selected = model.moveTo(draft, row, to, isAfter);
+  if (JSON.stringify(draft) !== before) changed(undefined, true);
+  tree.focus();
+}
+
+const graph = new Graph({ add: (row, isAfter) => pick({ row, isAfter }), move });
+const drag = new ListDrag({ isOn: () => !graph.isOn, move });
 const tree = new Tree($("tree"), {
   graph,
+  drag,
   select(key) {
     select(key);
     tree.focus();
@@ -391,7 +394,9 @@ const tree = new Tree($("tree"), {
     "+": () => act("add"),
     b: () => selectedRow().step && run.toggle(selectedRow().step.id),
     Delete: () => act("remove"),
-    "Ctrl+d": () => act("copy"),
+    "Ctrl+d": () => act("duplicate"),
+    "Ctrl+c": () => act("copy"),
+    "Ctrl+x": () => act("cut"),
     "Alt+ArrowUp": () => act("up"),
     "Alt+ArrowDown": () => act("down"),
     "Alt+ArrowRight": () => act("in"),
@@ -647,7 +652,7 @@ function focusForm() {
 
 const actions = {
   remove: model.remove,
-  copy: model.copy,
+  duplicate: model.duplicate,
   up: (bot, row) => model.move(bot, row, -1),
   down: (bot, row) => model.move(bot, row, 1),
   in: model.moveIn,
@@ -659,6 +664,13 @@ function act(name) {
   if (name === "add") return pick();
   if (name === "undo") return goBack(done, undone, true);
   if (name === "redo") return goBack(undone, done, false);
+  if (name === "paste") return paste(copied);
+  if (name === "copy" || name === "cut") {
+    if (!row.step) return;
+    copy(row.step);
+    if (name === "copy") return;
+    name = "remove";
+  }
   if (row.section) return;
   const before = JSON.stringify(draft);
   selected = actions[name](draft, row);
@@ -666,6 +678,35 @@ function act(name) {
   changed(undefined, true);
   tree.focus();
 }
+
+/** What was copied here last, as text. */
+let copied = "";
+
+/** Copies a step, also for the editors of other bots. */
+function copy(step) {
+  copied = JSON.stringify(step, null, 2);
+  // Without permission for that, it is still copied for this editor.
+  navigator.clipboard?.writeText(copied).catch(() => {});
+}
+
+/** Adds steps that were copied after the selected one. */
+function paste(text) {
+  const steps = model.stepsIn(text);
+  if (!steps) return complain(text ? "What was copied is not a step" : "Copy or cut a step first");
+  complain("");
+  selected = model.paste(draft, placeAfter(selectedRow()), steps);
+  changed(undefined, true);
+  tree.focus();
+}
+
+document.addEventListener("paste", (event) => {
+  if (!$("tree").contains(document.activeElement)) return;
+  event.preventDefault();
+  paste(event.clipboardData.getData("text/plain") || copied);
+});
+
+/** The row that something new goes after. From a section, that is the last step. */
+const placeAfter = (row) => (row.section ? model.rows(draft).filter((row) => row.depth === 0).at(-1) : row);
 
 $("toolbar").addEventListener("click", ({ target }) => {
   const name = target.closest("button")?.dataset.act;
@@ -676,11 +717,8 @@ $("toolbar").addEventListener("click", ({ target }) => {
 function pick(place) {
   const add = (type) => {
     $("types").close();
-    const row = selectedRow();
-    // From a section, at the end.
-    const at = row.section ? model.rows(draft).filter((row) => row.depth === 0).at(-1) : row;
     const step = model.newStep(draft, type);
-    selected = place ? model.insertAt(draft, place.row, step, place.isAfter) : model.insert(draft, at, step);
+    selected = place ? model.insertAt(draft, place.row, step, place.isAfter) : model.insert(draft, placeAfter(selectedRow()), step);
     changed(undefined, true);
     // The id is there already, so the first thing to fill in is after it.
     const fields = shownControls();

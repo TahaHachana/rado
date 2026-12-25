@@ -495,3 +495,171 @@ async fn edt_3_fields_of_steps_and_of_the_output_are_the_same() {
     open.stop.notify_one();
     open.ended().await;
 }
+
+/// Steps with the ids of those in them.
+fn shape(steps: &Value) -> String {
+    let one = |step: &Value| {
+        let inner = |key: &str| step.get(key).map(|steps| format!("({})", shape(steps)));
+        let id = step["id"].as_str().unwrap();
+        [Some(id.to_owned()), inner("steps"), inner("else")]
+            .into_iter()
+            .flatten()
+            .collect::<String>()
+    };
+    let steps = steps.as_array().unwrap().iter().map(one);
+    steps.collect::<Vec<_>>().join(" ")
+}
+
+fn nested() -> Value {
+    let leaf = |id: &str| json!({ "id": id, "do": "wait", "ms": 1 });
+    json!({ "rado": 1, "name": "a", "steps": [
+        leaf("a"),
+        { "id": "loop", "do": "each", "at": "li", "steps": [
+            leaf("b"),
+            { "id": "if", "do": "if", "when": { "exists": "p" }, "steps": [leaf("c")] },
+        ] },
+        leaf("d"),
+    ] })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_3_steps_are_cut_copied_and_pasted() {
+    let open = Open::new("clipboard", Some(nested()), IDLE).await;
+    let other = Open::new(
+        "clipboard-other",
+        Some(json!({ "rado": 1, "name": "b", "steps": [goto()] })),
+        IDLE,
+    )
+    .await;
+    let click = async |name: &str| {
+        let button = open.tab.locator(&format!("[data-act={name}]"));
+        button.click().await.unwrap();
+    };
+    let now = async || shape(&open.saved().await["steps"]);
+    // Nothing was copied yet.
+    click("paste").await;
+    open.has("#problem", "Copy or cut a step first").await;
+
+    // Copying alone changes nothing.
+    open.select("loop").await;
+    click("copy").await;
+    assert_eq!(now().await, "a loop(b if(c)) d");
+    open.select("d").await;
+    click("paste").await;
+    assert_eq!(now().await, "a loop(b if(c)) d loop-2(b-2 if-2(c-2))");
+    open.has("#tree [aria-selected=true] .id", "loop-2").await;
+    click("undo").await;
+    // What is cut keeps its id.
+    open.select("if").await;
+    click("cut").await;
+    assert_eq!(now().await, "a loop(b) d");
+    open.select("a").await;
+    click("paste").await;
+    assert_eq!(now().await, "a if(c) loop(b) d");
+
+    // With the keyboard.
+    open.select("d").await;
+    open.press(&["Control+x"]).await;
+    assert_eq!(now().await, "a if(c) loop(b)");
+    open.select("b").await;
+    open.press(&["Control+v", "Control+c", "Control+v"]).await;
+    assert_eq!(now().await, "a if(c) loop(b d d-2)");
+    // Text is still copied as text where it is typed.
+    open.select("a").await;
+    open.press(&["F2", "Control+a", "Control+c", "Escape", "Control+v"])
+        .await;
+    open.has("#problem", "What was copied is not a step").await;
+    assert_eq!(now().await, "a if(c) loop(b d d-2)");
+
+    // In the editor of another bot.
+    open.select("if").await;
+    open.press(&["Control+c"]).await;
+    open.tab.goto(&other.address).await.unwrap();
+    open.has("#name", "b").await;
+    open.select("open").await;
+    open.press(&["Control+v"]).await;
+    open.has("#tree [aria-selected=true] .id", "if").await;
+    assert_eq!(shape(&other.saved_by(&open).await["steps"]), "open if(c)");
+    for open in [open, other] {
+        open.stop.notify_one();
+        open.ended().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_3_steps_are_dragged_in_the_list() {
+    // The graph has its own test for this.
+    if open::is_graph() {
+        return;
+    }
+    let open = Open::new("list-drag", Some(nested()), IDLE).await;
+    // All steps must be in view. They move down when the site shows.
+    open.tab
+        .set_viewport(rado_cdp::Viewport {
+            width: 1600,
+            height: 1200,
+        })
+        .await
+        .unwrap();
+    open.has("#window", "Chrome is open").await;
+    let live = open.tab.locator("#bot.live");
+    expect(&live).to_have_count(1).await.unwrap();
+    let now = async || shape(&open.saved().await["steps"]);
+    // To a part of the height of a row, and to a depth.
+    let drags = async |from: &str, to: &str, part: f64, depth: f64| {
+        let script = "(id) => { const b = [...document.querySelectorAll('#tree > *')].find((e) => e.querySelector('.id').textContent === id).getBoundingClientRect(); return [b.left, b.top, b.height]; }";
+        let place = async |id: &str| -> (f64, f64, f64) {
+            let script = format!("({script})('{id}')");
+            open.tab.evaluate(&script).await.unwrap()
+        };
+        let (from, to) = (place(from).await, place(to).await);
+        let mouse = open.tab.mouse();
+        mouse
+            .move_to(from.0 + 90.0, from.1 + from.2 / 2.0, 1)
+            .await
+            .unwrap();
+        mouse.down(Default::default()).await.unwrap();
+        mouse
+            .move_to(to.0 + 12.0 + depth * 18.0, to.1 + to.2 * part, 4)
+            .await
+            .unwrap();
+    };
+    let lets_go = async || {
+        open.tab.mouse().up(Default::default()).await.unwrap();
+        now().await
+    };
+    let line = open.tab.locator("#drop-line");
+    // Before a step, right into an open one, and after one.
+    drags("d", "a", 0.2, 0.0).await;
+    expect(&line).to_be_visible().await.unwrap();
+    assert_eq!(lets_go().await, "d a loop(b if(c))");
+    open.has("#tree [aria-selected=true] .id", "d").await;
+    drags("a", "loop", 0.8, 0.0).await;
+    assert_eq!(lets_go().await, "d loop(a b if(c))");
+    drags("a", "b", 0.8, 1.0).await;
+    assert_eq!(lets_go().await, "d loop(b a if(c))");
+    // Into the empty branch, whose row is the last.
+    drags("d", "No steps", 0.5, 2.0).await;
+    assert_eq!(lets_go().await, "loop(b a if(c)(d))");
+    // After the last step, the depth says after which.
+    drags("b", "d", 0.8, 2.0).await;
+    assert_eq!(lets_go().await, "loop(a if(c)(d b))");
+    drags("d", "b", 0.8, 1.0).await;
+    assert_eq!(lets_go().await, "loop(a if(c)(b) d)");
+    drags("a", "d", 0.8, 0.0).await;
+    assert_eq!(lets_go().await, "loop(if(c)(b) d) a");
+    open.press(&["Control+z"]).await;
+    assert_eq!(now().await, "loop(a if(c)(b) d)");
+
+    // Not into itself, and not after Escape.
+    drags("loop", "c", 0.2, 2.0).await;
+    expect(&line).to_be_hidden().await.unwrap();
+    assert_eq!(lets_go().await, "loop(a if(c)(b) d)");
+    drags("d", "a", 0.2, 1.0).await;
+    expect(&line).to_be_visible().await.unwrap();
+    open.press(&["Escape"]).await;
+    expect(&line).to_be_hidden().await.unwrap();
+    assert_eq!(lets_go().await, "loop(a if(c)(b) d)");
+    open.stop.notify_one();
+    open.ended().await;
+}

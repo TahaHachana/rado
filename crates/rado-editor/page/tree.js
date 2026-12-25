@@ -67,7 +67,7 @@ function signs({ ran = 0, rounds = 0, failed = 0, absorbed = 0, error } = {}, wa
 
 export class Tree {
   /** `keys` are functions by key combination; `select` is called with the key of a row. */
-  constructor(element, { keys, select, toggle, graph }) {
+  constructor(element, { keys, select, toggle, graph, drag }) {
     this.element = element;
     this.rows = [];
     this.closed = new Set();
@@ -76,6 +76,7 @@ export class Tree {
     this.warnings = new Map();
     this.select = select;
     this.graph = graph;
+    this.drag = drag;
     element.addEventListener("click", ({ target }) => {
       const at = this.items().indexOf(target.closest("[role=treeitem]"));
       if (at < 0) return;
@@ -206,6 +207,7 @@ export class Tree {
       item.tabIndex = row.key === selected ? 0 : -1;
     });
     this.follow(this.run);
+    this.drag.show(this.shown);
     this.graph.place(this.shown, this.element.children, selected);
   }
 

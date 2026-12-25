@@ -141,10 +141,11 @@ async fn edt_10_a_change_shows_at_once_with_300_steps() {
     // Until it is drawn. The best of several, since a computer has other things to do too.
     let script = "(async () => {
         const times = [];
+        document.querySelector('[data-act=copy]').click();
         for (let i = 0; i < 8; i++) {
             await new Promise(requestAnimationFrame);
             const start = performance.now();
-            document.querySelector(i % 2 ? '[data-act=copy]' : '[data-act=up]').click();
+            document.querySelector(i % 2 ? '[data-act=paste]' : '[data-act=up]').click();
             document.querySelector('#tree').getBoundingClientRect();
             times.push(performance.now() - start);
         }

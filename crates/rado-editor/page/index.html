@@ -50,7 +50,9 @@
   <section id="steps" aria-label="Steps">
     <div id="toolbar" role="toolbar" aria-label="Change the steps">
       <button type="button" data-act="add" title="Add a step after this one (+)">Add</button>
-      <button type="button" data-act="copy" title="Copy the step (Ctrl+D)">Copy</button>
+      <button type="button" data-act="cut" title="Cut the step, with those in it (Ctrl+X)">Cut</button>
+      <button type="button" data-act="copy" title="Copy the step, with those in it (Ctrl+C). Ctrl+D copies and pastes it at once.">Copy</button>
+      <button type="button" data-act="paste" title="Paste after this step (Ctrl+V)">Paste</button>
       <button type="button" data-act="remove" title="Delete the step (Delete)">Delete</button>
       <button type="button" data-act="undo" title="Undo (Ctrl+Z)">Undo</button>
       <button type="button" data-act="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
@@ -73,6 +75,7 @@
         <svg id="graph-lines" aria-hidden="true"><path /></svg>
         <div id="tree" role="tree" aria-label="Steps"></div>
         <div id="graph-slots" aria-hidden="true"></div>
+        <div id="drop-line" hidden></div>
       </div>
     </div>
   </section>
