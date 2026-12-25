@@ -491,7 +491,10 @@ async fn edt_7_a_run_with_10000_steps_opens_within_a_second() {
     ] });
     let open = Open::new("long", Some(bot), IDLE).await;
     open.click("[data-start='']").await;
-    open.is("At the end").await;
+    // Only how soon it opens is timed. Shared computers can take long to run it.
+    let state = open.tab.locator("#run-state");
+    let state = expect(&state).with_timeout(Duration::from_secs(90));
+    state.to_contain_text("At the end").await.unwrap();
     open.command("stop").await;
     open.is("Ended (5000 rows").await;
     let timed = "(async () => {
