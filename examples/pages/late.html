@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Offers</title>
+<h1>Offers</h1>
+<div class="offer"><h2>Lamp</h2></div>
+<script>
+  // The price comes a second after the page.
+  setTimeout(() => {
+    document.querySelector('.offer').insertAdjacentHTML('beforeend', '<p class="price">39.00 EUR</p>');
+  }, 1000);
+</script>

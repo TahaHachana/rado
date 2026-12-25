@@ -7,3 +7,9 @@
 :is(.coal, .navy, .ayu) .content img[src$="-light.png"] {
   display: none;
 }
+
+/* What rado prints has its reason at the end, which must not be out of sight. */
+.content pre > code:not([class*="language-"]) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

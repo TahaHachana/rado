@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Members</title>
+<h1>Members</h1>
+<p id="welcome"></p>
+<script>
+  const member = /(?:^|; )member=([^;]*)/.exec(document.cookie)?.[1];
+  if (!member) location.replace('login.html');
+  else document.querySelector('#welcome').textContent = `Welcome, ${decodeURIComponent(member)}`;
+</script>

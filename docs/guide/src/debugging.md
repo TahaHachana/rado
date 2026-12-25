@@ -2,7 +2,9 @@
 
 Sites change, and then selectors stop matching. This breaks a bot on purpose, finds out why it fails, and mends it.
 
-Serve the example pages, and make a copy of a bot that looks for the price in the wrong place:
+The [editor](editor.md) shows the same with buttons. Here it is in the terminal, which also works where there is no screen.
+
+Get and serve the [example pages](editor.md#start), and make a copy of a bot that looks for the price in the wrong place:
 
 ```
 python3 -m http.server -d examples/pages
@@ -61,5 +63,5 @@ row 2: {"name":"Chair","price":120.5,
 row 3: {"name":"Clock","price":18.0,
 ```
 
-`edit facts` without more shows the step, to copy and change. `help` lists all commands, and the
-[specification](https://github.com/TahaHachana/rado/blob/main/docs/spec.md) has the details. An agent uses the same commands as JSON-RPC, with `rado debug --json`.
+`edit facts` without more shows the step, to copy and change. `help` lists all commands. [Common problems](problems.md) has other reasons why a
+bot fails. An agent does the same through [`rado mcp`](agents.md).

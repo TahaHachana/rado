@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T15:46:49.326767940Z",
+    "saved_at": "2026-12-25T16:38:44.389289420Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -168,29 +168,6 @@
         "status": "Done",
         "title": "Validate bots: rado check",
         "updated_at": "2026-12-24T14:04:27.190069912Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 58,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-25T13:46:15.183447278Z",
-        "description": "Spec: DOC-2, DOC-4\nAfter: Generate the reference of steps and commands\n\n\"Writing a bot by hand\" builds one bot step by step: selectors, inputs, output fields, values and loops. \"Common problems\" starts from what people see: missing rows, a selector that matches nothing, slow pages, logins, blocked requests and cookie banners. The guides to debugging and agents are brought up to date.\n\nDone when: tests run every bot in the guides, those for the example pages give the rows shown, and each problem is reproduced and solved as described.",
-        "due_date": null,
-        "id": "4fa2a85d-664f-45cd-b3c4-aa66c980f98c",
-        "labels": [
-          "M4c",
-          "docs"
-        ],
-        "points": null,
-        "position": 4,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Write the guides to bots by hand and to common problems",
-        "updated_at": "2026-12-25T13:46:15.183447278Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1398,6 +1375,29 @@
         "status": "Done",
         "title": "Take the pictures of the editor with a command",
         "updated_at": "2026-12-25T15:41:38.981032198Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 58,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T16:38:44.388992770Z",
+        "created_at": "2026-12-25T13:46:15.183447278Z",
+        "description": "Spec: DOC-2, DOC-4\nAfter: Generate the reference of steps and commands\n\n\"Writing a bot by hand\" builds one bot step by step: selectors, inputs, output fields, values and loops. \"Common problems\" starts from what people see: missing rows, a selector that matches nothing, slow pages, logins, blocked requests and cookie banners. The guides to debugging and agents are brought up to date.\n\nDone when: tests run every bot in the guides, those for the example pages give the rows shown, and each problem is reproduced and solved as described.",
+        "due_date": null,
+        "id": "4fa2a85d-664f-45cd-b3c4-aa66c980f98c",
+        "labels": [
+          "M4c",
+          "docs"
+        ],
+        "points": null,
+        "position": 56,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Write the guides to bots by hand and to common problems",
+        "updated_at": "2026-12-25T16:38:44.388992683Z"
       }
     ],
     "columns": [

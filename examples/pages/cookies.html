@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Opening hours</title>
+<style>#cookies { position: fixed; inset: 0; background: #fffe; padding: 20vh 20vw }</style>
+<h1>Opening hours</h1>
+<button id="show">Show</button>
+<p id="hours" hidden>9:00 to 18:00</p>
+<div id="cookies">
+  <p>We use cookies.</p>
+  <button id="accept">Accept</button>
+</div>
+<script>
+  document.querySelector('#show').onclick = () => document.querySelector('#hours').hidden = false;
+  document.querySelector('#accept').onclick = () => document.querySelector('#cookies').remove();
+</script>

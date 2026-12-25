@@ -20,7 +20,9 @@ line, or as a CSV file. It needs Chrome or Chromium.
 
 - [First rows](https://tahahachana.github.io/rado/first.html): a table of books in a few minutes
 - [Making a bot in the editor](https://tahahachana.github.io/rado/editor.html)
+- [Writing a bot by hand](https://tahahachana.github.io/rado/by-hand.html)
 - [Mending a broken bot](https://tahahachana.github.io/rado/debugging.html)
+- [Common problems](https://tahahachana.github.io/rado/problems.html)
 - [Connecting an AI agent](https://tahahachana.github.io/rado/agents.html)
 - [Example bots](https://github.com/TahaHachana/rado/tree/main/examples)
 

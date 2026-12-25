@@ -6,9 +6,9 @@
 
 - [First rows](first.md)
 - [Making a bot in the editor](editor.md)
-- [Writing a bot by hand]()
+- [Writing a bot by hand](by-hand.md)
 - [Mending a broken bot](debugging.md)
-- [Common problems]()
+- [Common problems](problems.md)
 - [Connecting an agent](agents.md)
 
 # Reference

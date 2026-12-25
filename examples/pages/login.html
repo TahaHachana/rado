@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sign in</title>
+<h1>Sign in</h1>
+<form>
+  <input name="user" placeholder="Name">
+  <input name="password" type="password" placeholder="Password">
+  <button>Sign in</button>
+</form>
+<p id="wrong" hidden>Wrong password. (It is “rado”.)</p>
+<script>
+  document.querySelector('form').onsubmit = (event) => {
+    event.preventDefault();
+    const { user, password } = event.target.elements;
+    if (password.value !== 'rado') return (document.querySelector('#wrong').hidden = false);
+    // Only a practice page: a real site checks this on its server.
+    document.cookie = `member=${encodeURIComponent(user.value)}; max-age=86400`;
+    location.href = 'members.html';
+  };
+</script>
