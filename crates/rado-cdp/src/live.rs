@@ -2,7 +2,7 @@
 
 use std::pin::Pin;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
@@ -11,6 +11,7 @@ use futures::stream::FuturesUnordered;
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::oneshot;
 
 use crate::cdp::{input, page as cdp_page};
 use crate::error::Result;
@@ -73,11 +74,24 @@ pub struct OpenPicker {
     pub is_in_main: bool,
 }
 
+/// How long Chrome may take to close a picker.
+const CLOSING: Duration = Duration::from_secs(3);
+
 impl OpenPicker {
     /// Closes it, after choosing the option with this number or this value, if there is one.
     pub async fn close(&self, chosen: Option<&Value>) -> Result<()> {
         // As a person closes it. What is chosen comes after that, or it would be put back.
-        self.page.keyboard().press("Escape").await?;
+        // One that just opened does not hear it yet.
+        let since = Instant::now();
+        while since.elapsed() < CLOSING && self.page.open_picker().await?.is_some() {
+            self.page.keyboard().press("Escape").await?;
+            for _ in 0..10 {
+                if self.page.open_picker().await?.is_none() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }
         let chosen = chosen.unwrap_or(&Value::Null);
         let script = format!("({})({chosen})", include_str!("live/choose.js"));
         self.frame.evaluate_for_person(&script).await?;
@@ -87,7 +101,7 @@ impl OpenPicker {
 
 /// Something that a person did in a page. Places are CSS pixels in the viewport, and `modifiers`
 /// are those held, as a CDP bitmask (Alt=1, Control=2, Meta=4, Shift=8).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
@@ -141,6 +155,49 @@ pub enum Act {
     Compose { text: String },
     /// Text that is entered in another way than with keys. It ends what an input method did.
     Insert { text: String },
+    /// Something else is done now, see [`Act::turn`].
+    #[serde(skip)]
+    Turn(Turn),
+}
+
+/// The place of something else among the acts.
+#[derive(Debug)]
+pub struct Turn {
+    come: oneshot::Sender<()>,
+    over: oneshot::Receiver<()>,
+}
+
+/// Holds up the acts after a [`Turn`] once it has come, until this is dropped.
+#[derive(Debug)]
+pub struct Taken {
+    come: oneshot::Receiver<()>,
+    _over: oneshot::Sender<()>,
+}
+
+impl Act {
+    /// For what is no act, but must be done after those before it and before those after it, such
+    /// as [`Page::paste`].
+    pub fn turn() -> (Self, Taken) {
+        let (come, comes) = oneshot::channel();
+        let (over, is_over) = oneshot::channel();
+        let turn = Turn {
+            come,
+            over: is_over,
+        };
+        let taken = Taken {
+            come: comes,
+            _over: over,
+        };
+        (Self::Turn(turn), taken)
+    }
+}
+
+impl Taken {
+    /// Waits for what comes before. A page that does not answer is not waited for long.
+    pub async fn comes(&mut self) {
+        // An error means that the page is not followed any more.
+        let _ = tokio::time::timeout(TURN, &mut self.come).await;
+    }
 }
 
 impl Page {
@@ -264,6 +321,9 @@ type Flying = Pin<Box<dyn Future<Output = Sent> + Send>>;
 /// How long what is typed waits for a click before it, which can change what has the focus.
 const FOCUS: Duration = Duration::from_millis(500);
 
+/// The longest that acts wait for something else, and that for them.
+const TURN: Duration = Duration::from_secs(2);
+
 /// A kind of command that Chrome did not answer yet.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Sent {
@@ -314,6 +374,18 @@ impl Hand {
         }
         if let Some(before) = self.held.take() {
             self.send(before).await;
+        }
+        if let Act::Turn(turn) = act {
+            let done = async {
+                while let Some(sent) = self.flying.next().await {
+                    self.landed(sent);
+                }
+            };
+            let _ = tokio::time::timeout(FOCUS, done).await;
+            if turn.come.send(()).is_ok() {
+                let _ = tokio::time::timeout(TURN, turn.over).await;
+            }
+            return;
         }
         if matches!(
             act,
@@ -455,6 +527,8 @@ impl Hand {
                 };
                 self.fly(params, Sent::Other).await;
             }
+            // It was done before this.
+            Act::Turn(_) => {}
             Act::Insert { text } => {
                 self.fly(input::InsertTextParams { text }, Sent::Other)
                     .await
@@ -633,6 +707,12 @@ mod tests {
 
     use super::*;
 
+    /// Whether both become one, that is `expected`.
+    fn become_one(before: Act, after: Act, expected: Act) -> bool {
+        let both = together(before, after).expect("they become one");
+        format!("{both:?}") == format!("{expected:?}")
+    }
+
     fn wheel(x: f64, delta_y: f64) -> Act {
         Act::Wheel {
             x,
@@ -654,11 +734,12 @@ mod tests {
 
     #[test]
     fn edt_11_moves_that_wait_become_one() {
-        assert_eq!(together(moved(1.0, 0), moved(2.0, 0)), Ok(moved(2.0, 0)));
-        assert_eq!(
-            together(wheel(1.0, 5.0), wheel(2.0, 7.0)),
-            Ok(wheel(2.0, 12.0))
-        );
+        assert!(become_one(moved(1.0, 0), moved(2.0, 0), moved(2.0, 0)));
+        assert!(become_one(
+            wheel(1.0, 5.0),
+            wheel(2.0, 7.0),
+            wheel(2.0, 12.0)
+        ));
         assert!(together(moved(1.0, 0), moved(2.0, 1)).is_err());
         assert!(together(moved(1.0, 0), wheel(2.0, 1.0)).is_err());
     }

@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::body::Bytes;
-use rado_cdp::{Act, NavigateOptions, Page, WaitUntil};
+use rado_cdp::{Act, NavigateOptions, Page, Taken, WaitUntil};
 use rado_run::{Secrets, Session};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -28,6 +28,8 @@ pub struct Site {
     is_live: std::sync::atomic::AtomicBool,
     /// Those that are open, the one opened last at the end.
     pages: Mutex<Vec<Page>>,
+    /// Where the run was paused last.
+    paused_in: Mutex<Option<Page>>,
     pub(crate) chosen: watch::Sender<Option<Page>>,
     /// What the pages ask the person.
     pub(crate) questions: Questions,
@@ -72,6 +74,19 @@ impl Site {
         let mut pictures = self.picture.subscribe();
         pictures.mark_changed();
         pictures
+    }
+
+    /// Notes the page that the run is paused in.
+    pub fn run_is_in(&self, page: &Page) {
+        *self.paused_in.lock().unwrap() = Some(page.clone());
+    }
+
+    /// Shows the page that the run is paused in.
+    pub fn show_run(&self) {
+        let page = self.paused_in.lock().unwrap().clone();
+        if let Some(page) = page {
+            self.choose(&page);
+        }
     }
 
     /// Shows a page, if it is still open.
@@ -131,6 +146,15 @@ impl Site {
         }
     }
 
+    /// The place of copying or pasting among what the person does. It must be asked for in that order.
+    pub fn take_turn(&self) -> Taken {
+        let (turn, taken) = Act::turn();
+        if let Some(acts) = &*self.acts.lock().unwrap() {
+            let _ = acts.send(turn);
+        }
+        taken
+    }
+
     /// Goes to an address, back, forward or to another tab, or loads the page again.
     pub async fn browse(&self, params: &Value) -> Result<Value, Failure> {
         let failed = |e: rado_cdp::Error| Failure::Other(self.mask(&e.to_string()));
@@ -185,18 +209,25 @@ impl Site {
                 self.picture.send_replace(None);
                 continue;
             };
-            // Chrome draws only that.
-            let _ = page.bring_to_front().await;
-            let Ok(mut pictures) = page.pictures().await else {
-                // Chrome refuses while the page changes to another site, for a moment.
-                if !page.is_closed() {
-                    tokio::time::sleep(SOON).await;
-                    chosen.mark_changed();
-                }
-                continue;
-            };
+            // What is done before the first picture waits for the page.
             let (sender, mut acts) = unbounded_channel();
             *self.acts.lock().unwrap() = Some(sender);
+            // Chrome draws only that.
+            let _ = page.bring_to_front().await;
+            let pictures = loop {
+                match page.pictures().await {
+                    Ok(pictures) => break Some(pictures),
+                    // Chrome refuses while the page changes to another site, for a moment.
+                    Err(_) if !page.is_closed() && !chosen.has_changed().unwrap_or(true) => {
+                        tokio::time::sleep(SOON).await;
+                    }
+                    Err(_) => break None,
+                }
+            };
+            let Some(mut pictures) = pictures else {
+                *self.acts.lock().unwrap() = None;
+                continue;
+            };
             let shown = async {
                 while let Some(picture) = pictures.next().await {
                     self.picture.send_replace(Some(picture.into()));
@@ -217,8 +248,9 @@ impl Site {
 
     /// What tabs show of the pages now.
     async fn look(&self) -> Value {
-        let pages = self.pages.lock().unwrap().clone();
+        // In this order, or one that was just opened could be missing from the pages.
         let chosen = self.chosen.borrow().clone();
+        let pages = self.pages.lock().unwrap().clone();
         let Some(chosen) = chosen else {
             return nothing();
         };
@@ -315,6 +347,7 @@ impl Drop for Live {
         }
         let site = &self.state.site;
         site.pages.lock().unwrap().clear();
+        *site.paused_in.lock().unwrap() = None;
         site.questions.clear();
         site.set_chosen(None);
         site.picture.send_replace(None);

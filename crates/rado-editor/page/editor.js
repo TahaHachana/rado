@@ -89,6 +89,7 @@ const told = {
   run(now) {
     // What was picked is on a page that is gone then.
     if (now.state === "starting") $("pick-panel").replaceChildren($("pick-help").content.cloneNode(true));
+    if (now.state !== "paused") site.beside.close();
     const isOver = now.state === "ended" && run.now.state !== "ended";
     run.show(now);
     if (isOver && !document.querySelector("[data-panel=past]").hidden) past.list();
@@ -96,7 +97,11 @@ const told = {
   rows: (rows) => (rows.rows.length ? run.newRows(rows) : run.allRows(rows)),
   log: (line) => run.log(line),
   picked: (about) => showPick(about),
-  site: (about) => site.show(about),
+  site(about) {
+    site.show(about);
+    // It is beside the element then.
+    if (about && !$("pick-panel").hidden) run.view("rows");
+  },
   complaint: (text) => complain(text),
   breakpoints: (all) => run.setBreakpoints(all),
   values: (values) => run.setValues(values),
@@ -259,11 +264,17 @@ async function save(replace = false) {
 const extracts = new Set();
 
 function showPick(about) {
-  run.view("picked");
-  showPicked(document.querySelector("[data-panel=picked]"), about, {
+  if (!site.about) run.view("picked");
+  const panel = site.about ? site.beside.open(about.box) : $("pick-panel");
+  showPicked(panel, about, {
     taken: () => new Set(Object.keys(draft.output ?? {})),
     outline: (selector) => run.matches(selector),
-    add: addPicked,
+    async add(...added) {
+      const { said, isDone } = await addPicked(...added);
+      // Unless something else was picked meanwhile.
+      if (isDone && panel.contains(shown)) site.beside.done();
+      return said;
+    },
     isInLoop: () => placeOf().isInLoop,
     use(selector) {
       const step = selectedRow()?.step;
@@ -274,6 +285,10 @@ function showPick(about) {
       return `It is the selector of ${step.id} now`;
     },
   });
+  const shown = panel.firstElementChild;
+  if (!site.about) return;
+  site.beside.place();
+  panel.querySelector("button")?.focus({ preventScroll: true });
 }
 
 /** Where new steps go: at which row, whether after it, and whether the run goes on after them. */
@@ -293,7 +308,7 @@ function placeOf() {
   return { row: all.filter((row) => row.depth === 0).at(-1), isAfter: true, isInLoop: false };
 }
 
-/** Adds a step where the run is, and runs it if `isRun`. Says how that went. */
+/** Adds a step where the run is, and runs it if `isRun`. Says how that went, and whether it is done. */
 async function addPicked({ step, output, trial = step, isEntered }, isRun) {
   const { place } = run.now;
   const { row, isAfter } = placeOf();
@@ -308,20 +323,20 @@ async function addPicked({ step, output, trial = step, isEntered }, isRun) {
   }
   const { id } = selectedRow().step;
   changed(undefined, true);
-  if (!isRun) return `Added ${id}${isAfter ? "" : ". This run goes on after it"}`;
-  if (!place) return `Added ${id}. It was not run, since the run is not paused`;
+  if (!isRun) return { said: `Added ${id}${isAfter ? "" : ". This run goes on after it"}`, isDone: true };
+  if (!place) return { said: `Added ${id}. It was not run, since the run is not paused` };
   await ready();
   if (isEntered) {
     run.enter(id);
-    return `Added ${id}. The bot runs again to get there. Turn on Pick when it is paused inside ${id}`;
+    return { said: `Added ${id}. The bot runs again to get there. Turn on Pick when it is paused inside ${id}` };
   }
   try {
     const done = await ask("command", { name: "run", params: { step: trial } });
     if (!done.error && isAfter) await ask("command", { name: "passed", params: { id } });
     run.showHere();
-    return done.error ? `Added ${id}, but it failed: ${done.error.message}` : `Added ${id}, and it worked`;
+    return done.error ? { said: `Added ${id}, but it failed: ${done.error.message}` } : { said: `Added ${id}, and it worked`, isDone: true };
   } catch (error) {
-    return `Added ${id}, but it could not run: ${error.message}`;
+    return { said: `Added ${id}, but it could not run: ${error.message}` };
   }
 }
 

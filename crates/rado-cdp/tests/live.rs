@@ -370,3 +370,23 @@ async fn edt_11_pickers_are_told_of_and_answered() {
     person.sees("many.value", "x").await;
     assert!(page.open_picker().await.unwrap().is_none());
 }
+
+/// Copying is no act, but keys before and after it keep their order.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_11_copying_and_pasting_take_their_turn() {
+    // Keys that the page takes its time over.
+    let body = "<textarea id=t autofocus></textarea><script>
+        t.onkeydown = () => { const until = performance.now() + 100; while (performance.now() < until); }</script>";
+    let person = Person::at(&html(body)).await;
+    let page = &person.page;
+    page.evaluate::<Option<()>>("t.focus()").await.unwrap();
+    person.presses("a", "KeyA", 65, 0);
+    let (turn, mut taken) = Act::turn();
+    person.does(turn);
+    person.presses("b", "KeyB", 66, 0);
+    taken.comes().await;
+    assert_eq!(page.evaluate::<String>("t.value").await.unwrap(), "a");
+    page.paste("-").await.unwrap();
+    drop(taken);
+    person.sees("t.value", "a-b").await;
+}

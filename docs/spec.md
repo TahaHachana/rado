@@ -532,6 +532,8 @@ Editor 2, from what the first person who used the editor said:
     - The site can be moved to a window at any time, and back. That starts another Chrome, and ends the run. It takes along the address, the cookies, the local storage of the pages that are open, and the session storage of the one that shows, so logins last. If no window can be opened, the site stays in the editor.
   - Pictures go only through the editor's WebSocket (SAF-4), and are never written to disk. The protocol log leaves them out. Secrets that are on the page can be seen in them, as in any browser. In addresses and titles they are masked (SAF-1).
 - **EDT-12 (M4b)** Picking (EDT-4) happens in the live page: elements are outlined under the mouse there, and the actions for what was picked appear beside it.
+  - What was picked stays outlined until the page is scrolled. Once a step was added, only what came of it is said, below the site, so that the next element can be picked.
+  - Turning on picking shows the tab that the run is in.
 - **EDT-13 (M4b)** The steps show as a graph instead of a list. It is drawn from the nested steps (Q1), so the bot's file has no positions in it, and nobody has to lay anything out.
   - Steps follow each other downwards, joined by lines. `each`, `visit`, `within` and `paginate` are boxes around their steps. The branches of `if` and `try` are side by side.
   - A step is added on the line where it is to go, and moved by dragging it to another line. Boxes can be folded. The graph can be moved and zoomed, and shows the selected step.

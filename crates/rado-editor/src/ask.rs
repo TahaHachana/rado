@@ -26,6 +26,26 @@ pub struct Questions {
     changed: Notify,
     /// How many steps the person runs while the run is paused.
     running: AtomicUsize,
+    /// How many pickers are being closed.
+    closing: Arc<AtomicUsize>,
+    /// How many questions were answered so far.
+    answered: AtomicUsize,
+}
+
+/// Counts a picker as being closed, until this is dropped.
+struct Closing(Arc<AtomicUsize>);
+
+impl Closing {
+    fn new(count: &Arc<AtomicUsize>) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Self(count.clone())
+    }
+}
+
+impl Drop for Closing {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 #[derive(Debug)]
@@ -108,10 +128,15 @@ impl Questions {
 
     /// Answers all as a run does, which goes on and cannot wait for a person.
     pub fn give_up(&self) {
+        self.answered.fetch_add(1, Ordering::SeqCst);
         let asked = std::mem::take(&mut *self.asked.lock().unwrap());
         self.changed.notify_one();
         for question in asked {
-            tokio::spawn(async move { question.by.dismiss().await });
+            let closing = Closing::new(&self.closing);
+            tokio::spawn(async move {
+                question.by.dismiss().await;
+                drop(closing);
+            });
         }
     }
 
@@ -133,6 +158,7 @@ impl Questions {
         params: &Value,
         files: Result<Vec<FilePayload>, String>,
     ) -> Result<Value, Failure> {
+        let _closing;
         let question = {
             let mut asked = self.asked.lock().unwrap();
             let at = asked
@@ -140,6 +166,8 @@ impl Questions {
                 .position(|q| params["id"].as_u64() == Some(q.id as u64));
             // Another tab was quicker, or the page is gone.
             let Some(at) = at else { return Ok(json!({})) };
+            _closing = Closing::new(&self.closing);
+            self.answered.fetch_add(1, Ordering::SeqCst);
             asked.remove(at)
         };
         self.changed.notify_one();
@@ -271,20 +299,28 @@ pub fn listen(state: &Arc<State>, page: &Page) {
 pub fn look_for_picker(state: &Arc<State>, page: &Page) {
     let (state, page) = (state.clone(), page.clone());
     tokio::spawn(async move {
+        let questions = &state.site.questions;
         let mut found = None;
         // Chrome can open it a moment after it had the key.
         for wait in [0, 50, 200] {
             tokio::time::sleep(Duration::from_millis(wait)).await;
+            // One that was answered is still open for a moment, and is not asked about again.
+            let answered = questions.answered.load(Ordering::SeqCst);
+            if questions.closing.load(Ordering::SeqCst) > 0 {
+                continue;
+            }
             // A dialog can hold up the page.
             let looked = tokio::time::timeout(LONG, page.open_picker()).await;
             let Ok(Ok(picker)) = looked else { return };
+            if questions.answered.load(Ordering::SeqCst) != answered {
+                continue;
+            }
             found = picker;
             if found.is_some() {
                 break;
             }
         }
         let Some(picker) = found else { return };
-        let questions = &state.site.questions;
         let mut about = picker.about.clone();
         about["isInMain"] = picker.is_in_main.into();
         questions.add(&page, By::Picker(picker), about);

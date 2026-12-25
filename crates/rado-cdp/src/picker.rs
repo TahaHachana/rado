@@ -218,6 +218,7 @@ fn inspect(mode: overlay::InspectMode) -> overlay::SetInspectModeParams {
         mode,
         highlight_config: Some(overlay::HighlightConfig {
             show_info: Some(true),
+            show_accessibility_info: Some(false),
             content_color: Some(color(0.15)),
             border_color: Some(color(1.0)),
             ..Default::default()

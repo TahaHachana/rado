@@ -143,6 +143,7 @@ async fn file(uri: Uri) -> Response {
         "/past.js" => ("text/javascript", include_str!("../page/past.js")),
         "/run.js" => ("text/javascript", include_str!("../page/run.js")),
         "/form.js" => ("text/javascript", include_str!("../page/form.js")),
+        "/beside.js" => ("text/javascript", include_str!("../page/beside.js")),
         "/ask.js" => ("text/javascript", include_str!("../page/ask.js")),
         "/site.js" => ("text/javascript", include_str!("../page/site.js")),
         "/tree.js" => ("text/javascript", include_str!("../page/tree.js")),
@@ -208,7 +209,12 @@ async fn talk(mut socket: WebSocket, editor: &Editor) -> Result<(), axum::Error>
                     }
                     Ok(Some(request)) if waits_for_page(&request) => {
                         let (editor, answers) = (editor.clone(), answers.clone());
+                        let is_typed = request["method"] == "copy" || request["method"] == "paste";
+                        let mut turn = is_typed.then(|| state.site.take_turn());
                         tokio::spawn(async move {
+                            if let Some(turn) = &mut turn {
+                                turn.comes().await;
+                            }
                             let done = with_page(&editor.state, &request).await;
                             let _ = answers.send(answer(&request["id"], done));
                         });

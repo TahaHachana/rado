@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T06:34:58.936101375Z",
+    "saved_at": "2026-12-25T07:47:45.316595839Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -98,29 +98,6 @@
         "status": "Done",
         "title": "Copy and trim the browser driver from agito",
         "updated_at": "2026-12-24T13:55:26.464560672Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 48,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T21:28:06.690865674Z",
-        "description": "Spec: EDT-12\nAfter: Show the live page in the editor\n\nOutlines under the mouse in the live page, and the fitting actions beside what was picked.\n\nDone when: the list/detail bot is made in a test with the mouse in the editor's page only, also with elements in an iframe and a shadow root.",
-        "due_date": null,
-        "id": "4ea19e87-f50f-4f7f-947b-1f89e57d736e",
-        "labels": [
-          "M4b",
-          "editor"
-        ],
-        "points": null,
-        "position": 2,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Pick in the live page",
-        "updated_at": "2026-12-24T21:28:06.690865674Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1260,6 +1237,29 @@
         "status": "Done",
         "title": "Show what Chrome draws outside of the page",
         "updated_at": "2026-12-25T06:34:58.935983722Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 48,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T07:47:45.316272771Z",
+        "created_at": "2026-12-24T21:28:06.690865674Z",
+        "description": "Spec: EDT-12\nAfter: Show the live page in the editor\n\nOutlines under the mouse in the live page, and the fitting actions beside what was picked.\n\nDone when: the list/detail bot is made in a test with the mouse in the editor's page only, also with elements in an iframe and a shadow root.",
+        "due_date": null,
+        "id": "4ea19e87-f50f-4f7f-947b-1f89e57d736e",
+        "labels": [
+          "M4b",
+          "editor"
+        ],
+        "points": null,
+        "position": 47,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Pick in the live page",
+        "updated_at": "2026-12-25T07:47:45.316272655Z"
       }
     ],
     "columns": [

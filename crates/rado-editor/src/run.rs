@@ -294,7 +294,8 @@ impl State {
                 {
                     return;
                 }
-                self.site.choose(pause.page);
+                self.site.run_is_in(pause.page);
+                self.site.show_run();
                 self.tell_rows(&mut now);
                 now.run.last = Some(pause.step.to_owned());
                 now.run.state = Status::Paused;
@@ -404,6 +405,9 @@ impl State {
             let control = control.ok_or_else(|| Failure::Other("the bot does not run".into()))?;
             let on = params.get("on") == Some(&Value::Bool(true));
             let done = control.pick(on).await.map_err(CommandError::from)?;
+            if on {
+                self.site.show_run();
+            }
             let mut now = self.now();
             // It may have gone on meanwhile.
             now.run.picking = on && now.run.state == Status::Paused;

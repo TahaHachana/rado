@@ -61,6 +61,19 @@ impl Open {
         panic!("never true: {expression}");
     }
 
+    /// Clicks on a link. Chrome ignores clicks on a page that it did not draw yet.
+    async fn follows(&self, (x, y): (f64, f64), url: &str) {
+        let shown = self.tab.locator("#address");
+        for _ in 0..5 {
+            self.click_at(x, y).await;
+            let shown = expect(&shown).with_timeout(Duration::from_secs(2));
+            if shown.to_have_value(url).await.is_ok() {
+                return;
+            }
+        }
+        panic!("{url} does not show");
+    }
+
     async fn shows_address(&self, url: &str) {
         self.until(&format!(
             "document.getElementById('address').value === {url:?}"
@@ -179,8 +192,8 @@ async fn edt_11_a_person_uses_the_site_in_the_editor_alone() {
     mouse.wheel(0.0, -2000.0).await.unwrap();
     open.is_titled("|0|box").await;
 
-    open.click_at(520.0, 10.0).await;
-    open.shows_address(&format!("{site}/next")).await;
+    let next = format!("{site}/next");
+    open.follows((520.0, 10.0), &next).await;
     open.press(&["Alt+ArrowLeft"]).await;
     open.shows_address(&format!("{site}/")).await;
     open.tab.locator("[data-go=forward]").click().await.unwrap();
@@ -189,8 +202,8 @@ async fn edt_11_a_person_uses_the_site_in_the_editor_alone() {
     open.shows_address(&format!("{site}/")).await;
 
     // A link that opens a tab, and back to the first.
-    open.click_at(520.0, 60.0).await;
-    open.shows_address(&format!("{site}/popup")).await;
+    let popup = format!("{site}/popup");
+    open.follows((520.0, 60.0), &popup).await;
     let tabs = open.tab.locator("#site-tabs");
     expect(&tabs).to_be_visible().await.unwrap();
     let first = "(() => { const e = document.getElementById('site-tabs'); e.selectedIndex = 0; e.dispatchEvent(new Event('change', { bubbles: true })); return true; })()";

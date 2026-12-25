@@ -36,7 +36,7 @@ export class Run {
     });
     $("views").addEventListener("click", ({ target }) => target.dataset.view && this.view(target.dataset.view));
     $("views").addEventListener("keydown", ({ key }) => {
-      const tabs = [...$("views").children];
+      const tabs = [...$("views").children].filter((tab) => tab.checkVisibility());
       const step = { ArrowRight: 1, ArrowLeft: -1 }[key];
       if (!step) return;
       const next = tabs.at((tabs.indexOf(document.activeElement) + step) % tabs.length);
@@ -221,6 +221,7 @@ export class Run {
     for (const name of ["find", "run"]) document.querySelector(`[data-panel] button[data-command=${name}]`).disabled = !isPaused;
     $("pick").disabled = !isPaused;
     $("pick").setAttribute("aria-pressed", Boolean(now.picking));
+    $("screen").classList.toggle("picking", Boolean(now.picking));
     const text = {
       none: () => "Not run yet",
       starting: () => "Starting",

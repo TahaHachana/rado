@@ -77,7 +77,8 @@ export function showPicked(panel, about, { taken, add, use, isInLoop, outline })
   const propose = (list) => {
     // In a loop, the rows are of that. The list goes into a field of them.
     const isInto = isInLoop();
-    const from = [...list.selector.matchAll(/[.#]([A-Za-z][\w-]*)/g)].map(([, name]) => name);
+    // Not after the iframe or shadow root that it is in.
+    const from = [...list.selector.split(" >> ").at(-1).matchAll(/[.#]([A-Za-z][\w-]*)/g)].map(([, name]) => name);
     const into = make("input", { id: "pick-into", value: isInto ? nameOf({ names: from, text: "", kind: "items" }, taken()) : "", autocomplete: "off", spellcheck: "false" });
     const names = isInto ? new Set() : taken();
     const lines = list.fields.map((field) => {

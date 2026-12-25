@@ -1,6 +1,7 @@
 // The site in the editor (EDT-11): it shows pictures of the page, and passes on the person's mouse and keyboard.
 
 import { Ask } from "./ask.js";
+import { Beside } from "./beside.js";
 import { make } from "./make.js";
 
 const $ = (id) => document.getElementById(id);
@@ -31,6 +32,7 @@ export class Site {
     this.listenToKeys();
     const back = () => this.keys.focus({ preventScroll: true });
     this.questions = new Ask({ ask, tell, send, complain, back, boxOf: (box) => this.boxOf(box) });
+    this.beside = new Beside({ back, boxOf: (box) => this.boxOf(box) });
 
     $("site-bar").addEventListener("click", ({ target }) => {
       const { go } = target.closest("button")?.dataset ?? {};
@@ -55,7 +57,7 @@ export class Site {
     $("site").hidden = !about;
     $("bot").classList.toggle("live", Boolean(about));
     this.questions.show(about?.ask ?? null, about?.unshown);
-    if (!about) return;
+    if (!about) return this.beside.close();
     const { tabs, shown, back, forward } = about;
     const page = tabs.find(({ id }) => id === shown);
     if (document.activeElement !== $("address")) $("address").value = page && page.url !== "about:blank" ? page.url : "";
@@ -112,10 +114,11 @@ export class Site {
     const scale = picture.width / this.canvas.width || 1;
     if (!box) {
       const [left, bottom] = [parseFloat(this.keys.style.left) || 0, parseFloat(this.keys.style.top) || 0];
-      return { left, right: left, bottom };
+      return { left, right: left, top: bottom, bottom };
     }
     const left = picture.left - screen.left;
-    return { left: left + box[0] * scale, right: left + box[2] * scale, bottom: picture.top - screen.top + box[3] * scale };
+    const top = picture.top - screen.top;
+    return { left: left + box[0] * scale, right: left + box[2] * scale, top: top + box[1] * scale, bottom: top + box[3] * scale };
   }
 
   listenToMouse() {
@@ -135,6 +138,10 @@ export class Site {
     canvas.addEventListener("mousedown", press);
     addEventListener("mousemove", (event) => {
       if (isHeld || event.target === canvas) this.act("move", { ...this.place(event), buttons: event.buttons });
+    });
+    // Or the last element would stay outlined.
+    canvas.addEventListener("mouseleave", () => {
+      if ($("pick").ariaPressed === "true" && !isHeld) this.act("move", { x: -1, y: -1, buttons: 0, modifiers: 0 });
     });
     addEventListener("mouseup", (event) => {
       if (!isHeld) return;

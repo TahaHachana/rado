@@ -20,6 +20,7 @@ Every change is saved at once, and Ctrl+Z takes it back.
 
 1. Choose **Run**. The bot opens the page and pauses at its end, ready for more steps.
 2. Choose **Pick**, and click the name of the first product in the site. While picking, clicks do nothing on the site.
+   What can be done with the element shows beside it.
 3. Choose **Extract the list of 3 div**. The editor proposes a field for each text and link in the products, with the first values.
    Rename `title` to `name`, and untick `link`.
 4. Choose **Extract these from all 3**. The steps are added and run, and the rows appear under **Rows**.

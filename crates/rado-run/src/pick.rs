@@ -66,6 +66,7 @@ async fn about(
         path.push((outer.clone(), inner.owner_element(&outer).await?));
         inner = outer;
     }
+    let edges = edges(&path).await?;
     let from = path.iter().position(|(f, _)| f.id() == scope.frame.id());
     let mut from_scope = None;
     if let Some(at) = from {
@@ -93,11 +94,30 @@ async fn about(
         at -= 1;
         about = path[at].1.evaluate(&PICK, &[]).await?;
     }
+    about["box"] = edges.into();
     let selectors = about["selectors"].as_array_mut().into_iter().flatten();
     prepend(selectors, &prefix);
     let lists = about["lists"].as_array_mut().into_iter().flatten();
     prepend(lists.map(|list| &mut list["selector"]), &prefix);
     Ok(about)
+}
+
+/// Where the element is in the page: left, top, right and bottom.
+async fn edges(path: &[(Frame, ElementHandle)]) -> Result<Vec<f64>, rado_cdp::Error> {
+    let script = "function() { const { left, top, right, bottom } = this.getBoundingClientRect(); return [left, top, right, bottom]; }";
+    let mut edges: Vec<f64> = path[0].1.evaluate(script, &[]).await?;
+    let inside = "function() {
+        const { left, top } = this.getBoundingClientRect();
+        const { paddingLeft, paddingTop } = getComputedStyle(this);
+        return [left + this.clientLeft + parseFloat(paddingLeft), top + this.clientTop + parseFloat(paddingTop)];
+    }";
+    for (_, iframe) in &path[1..] {
+        let from: Vec<f64> = iframe.evaluate(inside, &[]).await?;
+        for (edge, from) in edges.iter_mut().zip(from.iter().cycle()) {
+            *edge += from;
+        }
+    }
+    Ok(edges)
 }
 
 fn prepend<'v>(selectors: impl Iterator<Item = &'v mut Value>, prefix: &str) {
