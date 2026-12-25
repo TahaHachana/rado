@@ -58,8 +58,20 @@
       <button type="button" data-act="down" title="Move down (Alt+↓)" aria-label="Move down">↓</button>
       <button type="button" data-act="in" title="Move into the step before (Alt+→)" aria-label="Move into the step before">→</button>
       <button type="button" data-act="out" title="Move out (Alt+←)" aria-label="Move out">←</button>
+      <span></span>
+      <span id="zoom">
+        <button type="button" data-zoom="0.8" title="Smaller (Ctrl and the wheel)" aria-label="Smaller">−</button>
+        <button type="button" data-zoom="1.25" title="Larger (Ctrl and the wheel)" aria-label="Larger">+</button>
+        <button type="button" data-zoom="fit" title="Show all steps">Fit</button>
+      </span>
+      <button type="button" id="as-graph" aria-pressed="false" title="Show the steps as a graph">Graph</button>
     </div>
-    <div id="tree" role="tree" aria-label="Steps"></div>
+    <div id="graph">
+      <div id="graph-plane">
+        <svg id="graph-lines" aria-hidden="true"><path /></svg>
+        <div id="tree" role="tree" aria-label="Steps"></div>
+      </div>
+    </div>
   </section>
   <section id="step" aria-label="The selected step">
     <ul id="problems" aria-label="Problems"></ul>

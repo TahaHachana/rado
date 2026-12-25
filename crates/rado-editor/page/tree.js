@@ -13,12 +13,13 @@ function summary(step) {
 
 export class Tree {
   /** `keys` are functions by key combination; `select` is called with the key of a row. */
-  constructor(element, { keys, select, toggle }) {
+  constructor(element, { keys, select, toggle, graph }) {
     this.element = element;
     this.rows = [];
     this.closed = new Set();
     this.breaks = new Set();
     this.select = select;
+    this.graph = graph;
     element.addEventListener("click", ({ target }) => {
       const at = this.items().indexOf(target.closest("[role=treeitem]"));
       if (at < 0) return;
@@ -110,11 +111,12 @@ export class Tree {
       item.setAttribute("aria-selected", row.key === selected);
       item.tabIndex = row.key === selected ? 0 : -1;
     });
+    this.graph.place(this.shown, this.element.children, selected);
   }
 
   focus() {
     const item = this.element.querySelector("[aria-selected=true]");
     item?.focus();
-    item?.scrollIntoView({ block: "nearest" });
+    item?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 }

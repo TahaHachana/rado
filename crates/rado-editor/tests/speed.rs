@@ -150,9 +150,13 @@ async fn edt_10_a_change_shows_at_once_with_300_steps() {
         }
         return Math.min(...times);
     })()";
-    let time: f64 = open.tab.evaluate(script).await.unwrap();
-    assert!(time < 100.0 * slack(), "{time} ms");
-    println!("a change takes {time} ms");
+    // As a list, and as a graph (EDT-13).
+    for shown in ["list", "graph"] {
+        let time: f64 = open.tab.evaluate(script).await.unwrap();
+        assert!(time < 100.0 * slack(), "{shown}: {time} ms");
+        println!("a change in the {shown} takes {time} ms");
+        open.tab.locator("#as-graph").click().await.unwrap();
+    }
     open.saved().await;
     open.stop.notify_one();
     open.ended().await;

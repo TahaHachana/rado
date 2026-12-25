@@ -9,6 +9,7 @@ import { Past } from "./past.js";
 import { showPicked } from "./pick.js";
 import { Run } from "./run.js";
 import { Site } from "./site.js";
+import { Graph } from "./graph.js";
 import { Tree } from "./tree.js";
 
 const $ = (id) => document.getElementById(id);
@@ -360,7 +361,9 @@ const sections = [
 const rows = () => [...sections, ...model.rows(draft)];
 const selectedRow = () => rows().find((row) => row.key === selected);
 
+const graph = new Graph();
 const tree = new Tree($("tree"), {
+  graph,
   select(key) {
     select(key);
     tree.focus();
@@ -379,6 +382,12 @@ const tree = new Tree($("tree"), {
     "Alt+ArrowRight": () => act("in"),
     "Alt+ArrowLeft": () => act("out"),
   },
+});
+
+$("as-graph").addEventListener("click", () => {
+  graph.turn(!graph.isOn);
+  $("as-graph").setAttribute("aria-pressed", graph.isOn);
+  showTree();
 });
 
 const past = new Past({

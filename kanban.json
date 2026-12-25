@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T07:47:45.316595839Z",
+    "saved_at": "2026-12-25T07:54:01.260825886Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -121,29 +121,6 @@
         "status": "Done",
         "title": "Define the bot format and step definitions",
         "updated_at": "2026-12-24T14:00:25.064088302Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 49,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T21:28:06.701117303Z",
-        "description": "Spec: EDT-13\n\nLaid out from the nested steps: lines downwards, boxes around the steps of loops and visits, branches of `if` and `try` side by side. Folding, moving and zooming. The bot's file does not change.\n\nDone when: all examples and a bot with every step type that holds others are drawn without overlaps, all of it can be reached with the keyboard and is a tree to screen readers, and a change shows within 100 ms with 300 steps.",
-        "due_date": null,
-        "id": "a5a4b45c-ef7b-407e-9fb1-6b8c91e7e268",
-        "labels": [
-          "M4b",
-          "editor"
-        ],
-        "points": null,
-        "position": 3,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Draw the steps as a graph",
-        "updated_at": "2026-12-24T21:28:06.701117303Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1260,6 +1237,29 @@
         "status": "Done",
         "title": "Pick in the live page",
         "updated_at": "2026-12-25T07:47:45.316272655Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 49,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T07:54:01.260614653Z",
+        "created_at": "2026-12-24T21:28:06.701117303Z",
+        "description": "Spec: EDT-13\n\nLaid out from the nested steps: lines downwards, boxes around the steps of loops and visits, branches of `if` and `try` side by side. Folding, moving and zooming. The bot's file does not change.\n\nDone when: all examples and a bot with every step type that holds others are drawn without overlaps, all of it can be reached with the keyboard and is a tree to screen readers, and a change shows within 100 ms with 300 steps.",
+        "due_date": null,
+        "id": "a5a4b45c-ef7b-407e-9fb1-6b8c91e7e268",
+        "labels": [
+          "M4b",
+          "editor"
+        ],
+        "points": null,
+        "position": 48,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Draw the steps as a graph",
+        "updated_at": "2026-12-25T07:54:01.260614555Z"
       }
     ],
     "columns": [

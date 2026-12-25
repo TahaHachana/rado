@@ -16,6 +16,8 @@ a passkey, choose **Window** above the site: it moves to a Chrome window of its 
 
 Every change is saved at once, and Ctrl+Z takes it back.
 
+**Graph**, above the steps, shows them as a graph instead of a list. Drag it to move it, and turn the wheel with Ctrl to zoom.
+
 ## The list
 
 1. Choose **Run**. The bot opens the page and pauses at its end, ready for more steps.

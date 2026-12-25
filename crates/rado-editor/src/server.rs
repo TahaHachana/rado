@@ -146,6 +146,7 @@ async fn file(uri: Uri) -> Response {
         "/beside.js" => ("text/javascript", include_str!("../page/beside.js")),
         "/ask.js" => ("text/javascript", include_str!("../page/ask.js")),
         "/site.js" => ("text/javascript", include_str!("../page/site.js")),
+        "/graph.js" => ("text/javascript", include_str!("../page/graph.js")),
         "/tree.js" => ("text/javascript", include_str!("../page/tree.js")),
         "/editor.css" => ("text/css", include_str!("../page/editor.css")),
         _ => return StatusCode::NOT_FOUND.into_response(),

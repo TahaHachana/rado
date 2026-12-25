@@ -535,7 +535,7 @@ Editor 2, from what the first person who used the editor said:
   - What was picked stays outlined until the page is scrolled. Once a step was added, only what came of it is said, below the site, so that the next element can be picked.
   - Turning on picking shows the tab that the run is in.
 - **EDT-13 (M4b)** The steps show as a graph instead of a list. It is drawn from the nested steps (Q1), so the bot's file has no positions in it, and nobody has to lay anything out.
-  - Steps follow each other downwards, joined by lines. `each`, `visit`, `within` and `paginate` are boxes around their steps. The branches of `if` and `try` are side by side.
+  - Steps follow each other downwards, joined by lines. `each`, `visit`, `within` and `paginate` are boxes around their steps. The branches of `if` and `try` are side by side. A step type that holds one list of steps is a box, and one with several has branches.
   - A step is added on the line where it is to go, and moved by dragging it to another line. Boxes can be folded. The graph can be moved and zoomed, and shows the selected step.
   - All of it works with the keyboard, and is read out as a tree by screen readers. A change shows within 100 ms with 300 steps (EDT-10).
 - **EDT-14 (M4b)** The graph shows the run: the step it is at, those that are done, how often a loop has gone round, errors, warnings and breakpoints. The same holds for a finished run (EDT-7).
