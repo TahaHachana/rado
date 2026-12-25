@@ -137,7 +137,7 @@ fn fmt(args: &file::Args, check: bool) -> Result<ExitCode, ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     if changed {
-        std::fs::write(&args.file, &formatted).map_err(|e| {
+        rado_run::replace_file(std::path::Path::new(&args.file), &formatted).map_err(|e| {
             args.fail(
                 "invalid_arguments",
                 &format!("cannot write {}: {e}", args.file),

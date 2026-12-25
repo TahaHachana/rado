@@ -290,7 +290,12 @@ impl State {
         // A file that only has another form is left as it is.
         if wrong.is_some() || now.bot.as_deref() != Some(&bot) {
             let text = bot.to_text();
-            std::fs::write(&self.file, &text).map_err(|e| {
+            // It may be gone, which the person knows then.
+            let written = match self.file.exists() {
+                true => rado_run::replace_file(&self.file, &text),
+                false => std::fs::write(&self.file, &text),
+            };
+            written.map_err(|e| {
                 Failure::Other(format!("cannot write {}: {e}", self.file.display()))
             })?;
             now.source = text;

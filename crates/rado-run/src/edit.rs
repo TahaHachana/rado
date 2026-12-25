@@ -201,7 +201,7 @@ impl Draft {
             return Err(invalid(&message));
         }
         let text = parse(&self.json)?.to_text();
-        std::fs::write(&*path, &text)
+        crate::replace_file(path, &text)
             .map_err(|e| invalid(&format!("cannot write {shown}: {e}")))?;
         *source = text;
         self.changed.clear();

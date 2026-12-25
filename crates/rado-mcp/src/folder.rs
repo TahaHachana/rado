@@ -40,7 +40,8 @@ impl Folder {
                 return Err(format!("{file} exists; `replace` lets it be replaced"));
             }
             let path = self.existing(file)?;
-            return std::fs::write(path, text).map_err(|e| format!("cannot write {file}: {e}"));
+            return rado_run::replace_file(&path, text)
+                .map_err(|e| format!("cannot write {file}: {e}"));
         }
         let folder = path.parent().unwrap_or(&self.root);
         let folder = folder.canonicalize().map_err(|e| match e.kind() {
