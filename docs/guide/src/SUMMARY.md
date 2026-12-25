@@ -4,7 +4,7 @@
 
 # Guides
 
-- [First rows]()
+- [First rows](first.md)
 - [Making a bot in the editor](editor.md)
 - [Writing a bot by hand]()
 - [Mending a broken bot](debugging.md)

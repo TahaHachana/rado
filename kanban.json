@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T15:41:38.981365150Z",
+    "saved_at": "2026-12-25T15:46:49.326767940Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -52,6 +52,29 @@
         "status": "Done",
         "title": "Set up the workspace and CI",
         "updated_at": "2026-12-24T13:55:26.451285699Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 57,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-25T13:46:15.175385025Z",
+        "description": "Spec: DOC-2, DOC-4\nAfter: Take the pictures of the editor with a command\n\nInstalling rado and Chrome, and the first rows in five minutes. Then the guide to the editor, rewritten around the pictures and around what stopped the person in card 53.\n\nDone when: a test follows both guides and gets the rows that they show, and the user has read them.",
+        "due_date": null,
+        "id": "72d1e786-31d7-4dd6-8b36-a860ffd1bea4",
+        "labels": [
+          "M4c",
+          "docs"
+        ],
+        "points": null,
+        "position": 0,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Write \"First rows\" and the guide to the editor",
+        "updated_at": "2026-12-25T15:46:49.326609478Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -121,29 +144,6 @@
         "status": "Done",
         "title": "Define the bot format and step definitions",
         "updated_at": "2026-12-24T14:00:25.064088302Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 57,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-25T13:46:15.175385025Z",
-        "description": "Spec: DOC-2, DOC-4\nAfter: Take the pictures of the editor with a command\n\nInstalling rado and Chrome, and the first rows in five minutes. Then the guide to the editor, rewritten around the pictures and around what stopped the person in card 53.\n\nDone when: a test follows both guides and gets the rows that they show, and the user has read them.",
-        "due_date": null,
-        "id": "72d1e786-31d7-4dd6-8b36-a860ffd1bea4",
-        "labels": [
-          "M4c",
-          "docs"
-        ],
-        "points": null,
-        "position": 3,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Write \"First rows\" and the guide to the editor",
-        "updated_at": "2026-12-25T13:46:15.175385025Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",

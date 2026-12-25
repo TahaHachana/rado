@@ -264,7 +264,7 @@ fn take_pictures() -> Result<(), String> {
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let status = std::process::Command::new(env!("CARGO"))
         .args(["test", "--quiet", "--package", "rado-editor"])
-        .args(["--features", "integration", "--test", "pictures"])
+        .args(["--features", "integration", "--test", "guides"])
         .env("RADO_PICTURES", &folder)
         .current_dir(&root)
         .status()

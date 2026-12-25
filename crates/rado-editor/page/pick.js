@@ -88,7 +88,7 @@ export function showPicked(panel, about, { taken, add, use, isInLoop, outline })
       kept.checked = field.keep;
       const input = make("input", { value: name, class: "field-name", "aria-label": "Name", autocomplete: "off", spellcheck: "false" });
       const types = make("select", { "aria-label": `Type of ${name}` }, ...[...new Set([field.type, ...(field.type === "list" ? [] : ["string", "number", "integer", "url"])])].map((type) => make("option", {}, type)));
-      const values = make("ul", {}, ...field.values.map((value) => make("li", {}, value === null ? "nothing" : value || "no text")));
+      const values = make("ul", {}, ...field.values.map((value) => make("li", { title: value || undefined }, value === null ? "nothing" : value || "no text")));
       const row = make("tr", {}, make("td", {}, kept), make("td", {}, input), make("td", {}, types), make("td", {}, values), make("td", {}, make("code", {}, `${field.at}${field.get ? ` ${field.get}` : ""}`)));
       return { field, kept, input, types, row };
     });
