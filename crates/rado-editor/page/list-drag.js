@@ -1,13 +1,15 @@
 // Moves steps by dragging them in the list (EDT-3). The graph has its own way, since steps have places there.
 
+import { isInside } from "./model.js";
+
 const $ = (id) => document.getElementById(id);
 
 /** How far to drag before it counts, how much deeper each level is, and how near the edge the list scrolls. */
 const [FAR, DEEPER, EDGE] = [5, 18, 30];
 
 export class ListDrag {
-  /** `isOn` says whether the list shows, and `move` moves a step before or after another. */
-  constructor({ isOn, move }) {
+  /** `isOn` says whether the list shows, `moved` which rows go with one, and `move` moves those before or after another. */
+  constructor({ isOn, moved, move }) {
     const list = $("tree");
     this.rows = [];
     list.addEventListener("pointerdown", (event) => {
@@ -15,7 +17,7 @@ export class ListDrag {
       const row = this.rows[[...list.children].indexOf(item)];
       // A finger scrolls.
       if (!isOn() || event.button !== 0 || event.pointerType === "touch" || !row?.step || event.target.closest(".fold, .break, .menu")) return;
-      this.drag = { item, row, x: event.clientX, y: event.clientY };
+      this.drag = { row, items: [], x: event.clientX, y: event.clientY };
     });
     list.addEventListener("pointermove", (event) => {
       const { drag } = this;
@@ -27,7 +29,9 @@ export class ListDrag {
         // Not before, or it would be no click any more.
         list.setPointerCapture(event.pointerId);
         drag.isMoving = true;
-        drag.item.classList.add("dragged");
+        drag.rows = moved(drag.row);
+        drag.items = [...list.children].filter((_, i) => drag.rows.some(({ key }) => key === this.rows[i].key));
+        for (const item of drag.items) item.classList.add("dragged");
         list.classList.add("dragging");
       }
       const view = $("steps");
@@ -79,10 +83,8 @@ export class ListDrag {
         place = { row, isAfter: true, line: bottom };
       }
     }
-    const { keys, index } = this.drag.row;
-    const inside = [...keys, index];
     // Not into itself.
-    return inside.every((key, i) => place.row.keys[i] === key) ? undefined : place;
+    return isInside(place.row, this.drag.rows) ? undefined : place;
   }
 
   showPlace(place) {
@@ -97,7 +99,7 @@ export class ListDrag {
   /** Ends a drag, and leaves the step where it was. */
   drop() {
     if (!this.drag) return;
-    this.drag.item.classList.remove("dragged");
+    for (const item of this.drag.items) item.classList.remove("dragged");
     this.drag = undefined;
     $("tree").classList.remove("dragging");
     $("drop-line").hidden = true;

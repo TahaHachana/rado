@@ -2,6 +2,7 @@
 // file knows nothing of it.
 
 import { make } from "./make.js";
+import { isInside } from "./model.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -106,8 +107,8 @@ export function lay(rows) {
 }
 
 export class Graph {
-  /** `add` is asked for a step in a place, and `move` moves a step to one. */
-  constructor({ add, move }) {
+  /** `add` is asked for a step in a place, `moved` says which rows go with one, and `move` moves those to a place. */
+  constructor({ add, moved, move }) {
     this.isOn = false;
     this.zoom = 1;
     const view = $("graph");
@@ -135,7 +136,7 @@ export class Graph {
     });
     view.addEventListener("pointermove", (event) => from && view.scrollTo(from.x - event.clientX, from.y - event.clientY));
     for (const name of ["pointerup", "pointercancel"]) view.addEventListener(name, () => (from = undefined));
-    this.listenToDrags(move);
+    this.listenToDrags(moved, move);
     $("graph-slots").addEventListener("mousedown", (event) => event.preventDefault());
     $("graph-slots").addEventListener("click", ({ target }) => {
       const slot = this.slots[[...$("graph-slots").children].indexOf(target)];
@@ -149,7 +150,7 @@ export class Graph {
   }
 
   /** Moves steps that are dragged. */
-  listenToDrags(move) {
+  listenToDrags(moved, move) {
     const view = $("graph");
     /** Where the mouse is in the graph, whatever is scrolled and zoomed. */
     const at = ({ clientX, clientY }) => {
@@ -160,7 +161,7 @@ export class Graph {
       const item = event.target.closest("[role=treeitem]");
       const row = this.rows?.[[...$("tree").children].indexOf(item)];
       if (!this.isOn || event.button !== 0 || !row?.step || event.target.closest(".fold, .break, .menu")) return;
-      this.drag = { item, row, from: at(event), pointer: event.pointerId };
+      this.drag = { row, items: [], from: at(event), pointer: event.pointerId };
     });
     view.addEventListener("pointermove", (event) => {
       const { drag } = this;
@@ -175,15 +176,16 @@ export class Graph {
         view.setPointerCapture(drag.pointer);
         drag.isMoving = true;
         view.classList.add("dragging");
-        drag.item.classList.add("dragged");
+        drag.rows = moved(drag.row);
+        drag.items = [...$("tree").children].filter((_, i) => drag.rows.some(({ key }) => key === this.rows[i].key));
+        for (const item of drag.items) item.classList.add("dragged");
       }
-      drag.item.style.transform = `translate(${right}px, ${down}px)`;
-      const inside = [...drag.row.keys, drag.row.index];
+      for (const item of drag.items) item.style.transform = `translate(${right}px, ${down}px)`;
       let near = REACH;
       let nearest = -1;
       this.slots.forEach((slot, i) => {
         const far = Math.hypot(slot.x - x, slot.y - y);
-        if (far >= near || inside.every((key, n) => slot.row.keys[n] === key)) return;
+        if (far >= near || isInside(slot.row, drag.rows)) return;
         [near, nearest] = [far, i];
       });
       drag.slot = this.slots[nearest];
@@ -209,10 +211,12 @@ export class Graph {
   /** Ends a drag, and leaves the step where it was. */
   drop() {
     if (!this.drag) return;
-    const { item } = this.drag;
+    const { items } = this.drag;
     this.drag = undefined;
-    item.classList.remove("dragged");
-    item.style.transform = "";
+    for (const item of items) {
+      item.classList.remove("dragged");
+      item.style.transform = "";
+    }
     $("graph").classList.remove("dragging");
     $("graph-slots").querySelector(".nearest")?.classList.remove("nearest");
   }

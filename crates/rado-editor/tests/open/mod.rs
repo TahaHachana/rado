@@ -148,10 +148,28 @@ impl Open {
 
     /// Chooses something in the menu of the selected step (EDT-17).
     pub async fn act(&self, name: &str) {
-        let dots = self.tab.locator("#tree [aria-selected=true] > .menu");
+        let dots = self.tab.locator("#tree [tabindex='0'] > .menu");
         dots.click().await.unwrap();
         let item = self.tab.locator(&format!("#step-menu [data-act={name}]"));
         item.click().await.unwrap();
+    }
+
+    /// Clicks a step while keys are held: 2 for Ctrl, 8 for Shift.
+    pub async fn click_with(&self, id: &str, modifiers: u32) {
+        let script = "(id) => { const e = [...document.querySelectorAll('#tree > *')].find((e) => e.querySelector('.id').textContent === id); e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const b = e.getBoundingClientRect(); return [b.left + 90, b.top + b.height / 2]; }";
+        let script = format!("({script})('{id}')");
+        let (x, y): (f64, f64) = self.tab.evaluate(&script).await.unwrap();
+        let options = rado_cdp::ClickOptions {
+            modifiers,
+            ..Default::default()
+        };
+        self.tab.mouse().click(x, y, options).await.unwrap();
+    }
+
+    /// The ids of all selected steps.
+    pub async fn chosen(&self) -> String {
+        let script = "[...document.querySelectorAll('#tree [aria-selected=true] .id')].map((e) => e.textContent).join(' ')";
+        self.tab.evaluate(script).await.unwrap()
     }
 
     /// Selects a step by its id, or chooses the tab of a part of the bot.

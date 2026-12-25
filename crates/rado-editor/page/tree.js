@@ -66,8 +66,9 @@ function signs({ ran = 0, rounds = 0, failed = 0, absorbed = 0, error } = {}, wa
 }
 
 export class Tree {
-  /** `keys` are functions by key combination; `select` is called with the key of a row, and `menu` with a place for it. */
-  constructor(element, { keys, select, toggle, menu, graph, drag }) {
+  /** `keys` are functions by key combination; `select` is called with the key of a row, and `menu` with a place for it.
+   * `extend` selects the rows from the last one that was selected to another too, and `add` one more, or one less. */
+  constructor(element, { keys, select, extend, add, toggle, menu, graph, drag }) {
     this.element = element;
     this.rows = [];
     this.closed = new Set();
@@ -77,37 +78,49 @@ export class Tree {
     this.select = select;
     this.graph = graph;
     this.drag = drag;
-    element.addEventListener("click", ({ target }) => {
+    this.chosen = new Set();
+    element.addEventListener("click", (event) => {
+      const { target } = event;
       const at = this.items().indexOf(target.closest("[role=treeitem]"));
       if (at < 0) return;
       if (target.closest(".fold")) this.fold(this.shown[at]);
       else if (target.closest(".break") && this.shown[at].step) toggle(this.shown[at].step.id);
+      else if (target.closest(".menu")) {
+        const { left, bottom } = target.getBoundingClientRect();
+        openMenu(this.shown[at].key, left, bottom + 4);
+      }
+      else if (event.shiftKey) extend(this.shown[at].key);
+      else if (event.ctrlKey || event.metaKey) add(this.shown[at].key);
       else select(this.shown[at].key);
-      const dots = target.closest(".menu")?.getBoundingClientRect();
-      if (dots) menu(dots.left, dots.bottom + 4);
     });
+    // It is for all selected steps if it was opened on one of them.
+    const openMenu = (key, x, y) => {
+      if (!this.chosen.has(key)) select(key);
+      menu(x, y);
+    };
     // Also what the menu key and Shift+F10 do.
     element.addEventListener("contextmenu", (event) => {
       const item = event.target.closest("[role=treeitem]");
       const at = this.items().indexOf(item);
       if (at < 0) return;
       event.preventDefault();
-      select(this.shown[at].key);
       const { left, bottom } = item.getBoundingClientRect();
-      if (event.button === 2) menu(event.clientX, event.clientY);
-      else menu(left, bottom + 4);
+      if (event.button === 2) openMenu(this.shown[at].key, event.clientX, event.clientY);
+      else openMenu(this.shown[at].key, left, bottom + 4);
     });
     element.addEventListener("keydown", (event) => {
       const at = this.shown.findIndex((row) => row.key === this.selected);
       const row = this.shown[at];
-      const go = (to) => to && select(to.key);
+      const isExtended = event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+      const go = (to) => to && (isExtended ? extend(to.key) : select(to.key));
       const moves = {
         ArrowDown: () => go(this.shown[at + 1]),
         ArrowUp: () => go(this.shown[at - 1]),
         Home: () => go(this.shown[0]),
         End: () => go(this.shown.at(-1)),
-        ArrowRight: () => (this.closed.has(row.key) ? this.fold(row) : row.holds && go(this.shown[at + 1])),
-        ArrowLeft: () => (row.holds && !this.closed.has(row.key) ? this.fold(row) : go(row.holder)),
+        // Not while they select more, or they would fold.
+        ...(!isExtended && { ArrowRight: () => (this.closed.has(row.key) ? this.fold(row) : row.holds && go(this.shown[at + 1])),
+          ArrowLeft: () => (row.holds && !this.closed.has(row.key) ? this.fold(row) : go(row.holder)) }),
         ...keys,
       };
       const key = (graph.isOn && across[event.key]) || event.key;
@@ -168,9 +181,9 @@ export class Tree {
     });
   }
 
-  /** `wrong` are the keys of rows with problems, and `warnings` texts by the key of a row. */
-  show(rows, selected, wrong, warnings = this.warnings) {
-    Object.assign(this, { rows, selected, wrong, warnings });
+  /** `wrong` are the keys of rows with problems, `warnings` texts by the key of a row, and `chosen` the keys of all selected rows. */
+  show(rows, selected, wrong, warnings = this.warnings, chosen = this.chosen) {
+    Object.assign(this, { rows, selected, wrong, warnings, chosen });
     // A selected step is never hidden.
     let holder = rows.find((row) => row.key === selected)?.holder;
     for (; holder; holder = holder.holder) this.closed.delete(holder.key);
@@ -217,7 +230,7 @@ export class Tree {
       if (row.holds) item.setAttribute("aria-expanded", isOpen);
       else item.removeAttribute("aria-expanded");
       item.setAttribute("aria-invalid", wrong.has(row.key));
-      item.setAttribute("aria-selected", row.key === selected);
+      item.setAttribute("aria-selected", chosen.has(row.key));
       item.tabIndex = row.key === selected ? 0 : -1;
     });
     this.follow(this.run);
@@ -226,7 +239,7 @@ export class Tree {
   }
 
   focus() {
-    const item = this.element.querySelector("[aria-selected=true]");
+    const item = this.element.querySelector("[tabindex='0']");
     item?.focus();
     item?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }

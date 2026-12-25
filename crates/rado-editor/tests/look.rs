@@ -176,7 +176,7 @@ async fn edt_15_forms_are_short_and_the_bar_shows_what_can_be_done() {
     assert_eq!(open.buttons().await, "Run, Run to selected, Start paused");
     open.start("paused").await;
     open.runs_until("Paused before open").await;
-    let paused = "Continue, Step, Over, Out, Stop, To selected, Pick, Run again ▾";
+    let paused = "Continue, Step, Over, Out, Stop, Pick, Run again ▾";
     assert_eq!(open.buttons().await, paused);
     // The keyboard stays where it is, as steps go by.
     open.tab
@@ -193,7 +193,7 @@ async fn edt_15_forms_are_short_and_the_bar_shows_what_can_be_done() {
     }
     open.click("[data-command=continue]").await;
     open.runs_until("Failed at read").await;
-    let failed = "Continue, Retry, Skip, Step, Over, Out, Stop, To selected, Pick, Run again ▾";
+    let failed = "Continue, Retry, Skip, Step, Over, Out, Stop, Pick, Run again ▾";
     assert_eq!(open.buttons().await, failed);
     open.click("#again").await;
     expect(&open.tab.locator("[data-start=to]"))

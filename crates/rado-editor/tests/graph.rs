@@ -326,6 +326,14 @@ async fn edt_13_steps_are_added_and_dragged_on_the_lines() {
     open.has_no_faults("moved").await;
     open.press(&["Control+z"]).await;
     assert_eq!(open.shape().await, "a loop(b) if(c)");
+    // Several at once.
+    open.select("a").await;
+    open.click_with("if", 2).await;
+    open.drags(open.step("if").await, open.slot(3).await).await;
+    assert_eq!(open.lets_go().await, "loop(b a if(c))");
+    assert_eq!(open.chosen().await, "a if");
+    open.press(&["Control+z"]).await;
+    assert_eq!(open.shape().await, "a loop(b) if(c)");
     open.drags(open.step("a").await, open.slot(7).await).await;
     assert_eq!(open.lets_go().await, "loop(b) if(c)(a)");
     // The whole loop, with what is in it.

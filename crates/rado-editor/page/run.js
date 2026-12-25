@@ -321,7 +321,7 @@ export class Run {
     this.inBar = undefined;
     const can = { stop: isGoing, pause: state === "running", retry: failed, skip: failed };
     const isAtEnd = isPaused && place.reason === "end";
-    for (const name of ["step", "over", "out", "to"]) can[name] = isPaused && !isAtEnd;
+    for (const name of ["step", "over", "out"]) can[name] = isPaused && !isAtEnd;
     $("run-bar").querySelector("[data-command=continue]").classList.toggle("main", !failed);
     for (const element of $("run-bar").querySelectorAll("[data-command], #pick")) {
       element.hidden = !(can[element.dataset.command] ?? isPaused);

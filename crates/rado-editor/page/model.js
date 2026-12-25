@@ -110,7 +110,7 @@ export function newStep(bot, type) {
   return step;
 }
 
-// Changes to the list of steps. Each returns the id of the step to select then, or a row's key.
+// Changes to the list of steps. Those that add or remove return the id of the step to select then, or a row's key.
 
 export function insert(bot, row, step) {
   listAt(bot, row.keys, true).splice(row.step ? row.index + 1 : 0, 0, step);
@@ -146,7 +146,7 @@ export function stepsIn(text) {
   return steps.length && steps.every(isStep) ? steps : undefined;
 }
 
-/** Adds copied steps after a row. Ids that the bot has already are made anew. */
+/** Adds copies of steps after a row, and returns their ids. Those that the bot has already are made anew. */
 export function paste(bot, row, steps) {
   const taken = idsOf(bot);
   const added = clone(steps);
@@ -155,78 +155,91 @@ export function paste(bot, row, steps) {
     else taken.add(step.id);
   }
   listAt(bot, row.keys, true).splice(row.step ? row.index + 1 : 0, 0, ...added);
-  return added.at(-1).id;
+  return added.map(({ id }) => id);
 }
 
-/** Puts a copy of a step after it. */
-export function duplicate(bot, row) {
-  const taken = idsOf(bot);
-  const step = clone(row.step);
-  for (const inner of allSteps([step])) inner.id = freshId(inner.id, taken);
-  return insert(bot, row, step);
+/** Takes steps out of their lists, which are all found first, since taking one out moves others. */
+function takeOut(bot, taken) {
+  const lists = taken.map((row) => listAt(bot, row.keys));
+  taken.forEach(({ step }, i) => lists[i].splice(lists[i].indexOf(step), 1));
 }
 
-export function remove(bot, row) {
-  const steps = listAt(bot, row.keys);
-  if (!row.step) {
-    // Of alternatives, an empty one can go.
-    const [n] = row.keys.slice(-1);
-    if (typeof n !== "number") return row.key;
-    listAt(bot, row.keys.slice(0, -1)).splice(n, 1);
-    return row.holder.key;
-  }
-  steps.splice(row.index, 1);
-  return (steps[row.index] ?? steps[row.index - 1])?.id ?? row.keys.reduce(pathTo, "");
+/** Removes steps, none of which is in another. */
+export function remove(bot, removed) {
+  const last = removed.at(-1);
+  const steps = listAt(bot, last.keys);
+  const gone = new Set(removed.map(({ step }) => step));
+  const isLeft = (step) => !gone.has(step);
+  const next = steps.slice(last.index + 1).find(isLeft) ?? steps.slice(0, last.index).findLast(isLeft);
+  takeOut(bot, removed);
+  // Where that list is now, if it has no steps any more.
+  return next?.id ?? rows(bot).find((row) => listAt(bot, row.keys) === steps).key;
+}
+
+/** Removes an empty list, if it is one of alternatives. */
+export function removeList(bot, row) {
+  const [n] = row.keys.slice(-1);
+  if (typeof n !== "number") return row.key;
+  listAt(bot, row.keys.slice(0, -1)).splice(n, 1);
+  return row.holder.key;
 }
 
 /** Moves a step up or down: in its list, or to the list before or after that in the same step. */
-export function move(bot, row, by) {
+function move(bot, row, by) {
   const steps = listAt(bot, row.keys);
-  if (!row.step) return row.key;
   let [to, index] = [steps, row.index + by];
   if (index < 0 || index >= steps.length) {
-    if (!row.holder) return row.key;
+    if (!row.holder) return;
     const lists = listsOf(row.holder.step);
     const inner = row.keys.slice(row.holder.keys.length + 1);
     const next = lists[lists.findIndex((list) => String(list.keys) === String(inner)) + by];
-    if (!next) return row.key;
+    if (!next) return;
     to = listAt(row.holder.step, next.keys, true);
     index = by > 0 ? 0 : to.length;
   }
   steps.splice(row.index, 1);
   to.splice(index, 0, row.step);
-  return row.key;
 }
 
-/** Moves a step into the one before it. */
-export function moveIn(bot, row) {
-  const before = row.step && listAt(bot, row.keys)[row.index - 1];
-  const list = before && listsOf(before)[0];
-  if (!list) return row.key;
-  listAt(bot, row.keys).splice(row.index, 1);
-  listAt(before, list.keys, true).push(row.step);
-  return row.key;
-}
+/** Whether a place is in one of some steps. */
+export const isInside = (to, rows) => rows.some((row) => [...row.keys, row.index].every((key, i) => to.keys[i] === key));
 
-/** Moves a step out of the one that holds it, to after that. */
-export function moveOut(bot, row) {
-  if (!row.step || !row.holder) return row.key;
-  listAt(bot, row.keys).splice(row.index, 1);
-  listAt(bot, row.holder.keys).splice(row.holder.index + 1, 0, row.step);
-  return row.key;
-}
-
-/** Moves a step before or after another, or into the list without steps that `to` stands for. */
-export function moveTo(bot, row, to, isAfter) {
-  const inside = [...row.keys, row.index];
-  // Not into itself.
-  if (inside.every((key, i) => to.keys[i] === key)) return row.key;
+/** Moves steps before or after another, or to the end of the list that `to` is in if it stands for no step. */
+export function moveTo(bot, moved, to, isAfter) {
+  // Not into themselves.
+  if (isInside(to, moved)) return;
+  const steps = moved.map(({ step }) => step);
   const list = listAt(bot, to.keys, true);
-  const next = to.step && list[to.index + (isAfter ? 1 : 0)];
-  if (next === row.step) return row.key;
-  listAt(bot, row.keys).splice(row.index, 1);
-  list.splice(next ? list.indexOf(next) : list.length, 0, row.step);
-  return row.key;
+  // What comes after them then.
+  const next = to.step && list.slice(to.index + (isAfter ? 1 : 0)).find((step) => !steps.includes(step));
+  takeOut(bot, moved);
+  list.splice(next ? list.indexOf(next) : list.length, 0, ...steps);
+}
+
+/** Whether steps are in the same list, so that they can be moved by one place. */
+export const areTogether = (rows) => rows.every((row) => String(row.keys) === String(rows[0].keys));
+
+/** Moves steps of a list past the one before or after them. */
+export function moveBy(bot, moved, by) {
+  if (moved.length === 1) return move(bot, moved[0], by);
+  const { keys } = moved[0];
+  const index = by < 0 ? moved[0].index - 1 : moved.at(-1).index + 1;
+  const step = listAt(bot, keys)[index];
+  if (step) moveTo(bot, moved, { keys, index, step }, by > 0);
+}
+
+/** Moves steps into the one before them. */
+export function moveIn(bot, moved) {
+  const [{ keys, index }] = moved;
+  const before = listAt(bot, keys)[index - 1];
+  const list = before && listsOf(before)[0];
+  if (list) moveTo(bot, moved, { keys: [...keys, index - 1, ...list.keys] });
+}
+
+/** Moves steps out of the one that holds them, to after that. */
+export function moveOut(bot, moved) {
+  const { holder } = moved[0];
+  if (holder) moveTo(bot, moved, holder, true);
 }
 
 // Renaming.

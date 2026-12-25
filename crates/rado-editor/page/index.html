@@ -63,7 +63,6 @@
         <button type="button" class="tool" data-command="out" title="Out: run to the end of the steps this one is in (Shift+F11)" aria-label="Out"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 9.500v-7M5 5l3-3 3 3M8 13.500h.01"/></svg></button>
         <button type="button" class="tool" data-command="pause" title="Pause before the next step" aria-label="Pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.500 3.500v9M10.500 3.500v9"/></svg></button>
         <button type="button" class="tool" data-command="stop" title="Stop: end the run" aria-label="Stop"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4h8v8H4z"/></svg></button>
-        <button type="button" data-command="to" title="Run until the selected step is next">To selected</button>
         <button type="button" id="pick" aria-pressed="false" title="Choose an element of the site (F9)">Pick</button>
         <button type="button" id="again" popovertarget="starts" title="End this run, and start another">Run again ▾</button>
       </div>
@@ -82,7 +81,7 @@
     <div id="graph">
       <div id="graph-plane">
         <svg id="graph-lines" aria-hidden="true"><path /></svg>
-        <div id="tree" role="tree" aria-label="Steps"></div>
+        <div id="tree" role="tree" aria-label="Steps" aria-multiselectable="true"></div>
         <div id="graph-slots" aria-hidden="true"></div>
         <div id="drop-line" hidden></div>
       </div>
@@ -97,6 +96,7 @@
     </div>
     <div id="of-step">
       <ul id="problems" aria-label="Problems"></ul>
+      <p id="several" class="help" role="status" hidden></p>
       <label id="json-switch"><input type="checkbox" id="as-json"> Edit as JSON</label>
       <div id="form"></div>
     </div>

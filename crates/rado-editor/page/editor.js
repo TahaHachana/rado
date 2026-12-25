@@ -24,8 +24,11 @@ let draft = null;
 /** The bot as rado has it, which the draft was made from. */
 let base = null;
 let version = 0;
-/** The key of the selected step. */
+/** The key of the selected step, whose form shows. */
 let selected = null;
+/** The keys of steps that are selected beside it, and of the one that a range starts from. */
+let others = new Set();
+let from = null;
 /** Which form shows: that of the selected step, or the key of a part of the bot. */
 let part = "step";
 let problems = [];
@@ -168,7 +171,7 @@ function isTouched(row, bot) {
 /** Goes on from what somebody else made of the bot, with what is not saved yet. */
 function bring(theirs, choices) {
   const { merged, conflicts } = merge(base, draft, theirs, choices);
-  if (conflicts.length && !choices) return choose(theirs, conflicts);
+  if (conflicts.length && !choices) return settle(theirs, conflicts);
   isChoosing = false;
   const hasOwn = !same(draft, base);
   // What was taken over is no change of the person's, so there is nothing to undo.
@@ -180,7 +183,7 @@ function bring(theirs, choices) {
 }
 
 /** Asks which of two changes to keep. Until then nothing is saved. */
-function choose(theirs, conflicts) {
+function settle(theirs, conflicts) {
   isChoosing = true;
   const side = (key, value, title, text) =>
     make("label", {}, make("input", { type: "radio", name: key, value, required: true }), ` ${title}`, make("pre", {}, text || "deleted"));
@@ -221,7 +224,10 @@ function goBack(from, to, isUndo) {
   to.push(change);
   draft = merged;
   applied = JSON.stringify(draft);
-  if (isUndo) ({ selected, part } = change);
+  if (isUndo) {
+    ({ part } = change);
+    choose(change.selected);
+  }
   show();
   save();
 }
@@ -331,9 +337,9 @@ async function addPicked({ step, output, trial = step, isEntered }, isRun) {
   if (output) Object.assign((draft.output ??= {}), output);
   if (step.do === "extract" && before && extracts.has(before.id) && before.do === "extract") {
     Object.assign(before.fields, step.fields);
-    selected = before.id;
+    choose(before.id);
   } else {
-    selected = model.insertAt(draft, row, step, isAfter);
+    choose(model.insertAt(draft, row, step, isAfter));
     if (step.do === "extract") extracts.add(selected);
   }
   const { id } = selectedRow().step;
@@ -387,17 +393,63 @@ function showPart(name) {
   showForm();
 }
 
-/** Moves a step that was dragged. */
+/** Selects a step, and maybe more beside it. */
+function choose(key, more = []) {
+  selected = key;
+  others = new Set(more);
+  others.delete(key);
+  from = key;
+}
+
+const isChosen = (row) => row.key === selected || (others.has(row.key) && row.step !== undefined);
+
+/** The rows of the selected steps in their order, without those in another one. */
+function chosenRows() {
+  const isInChosen = (row) => row !== undefined && (isChosen(row) || isInChosen(row.holder));
+  return rows().filter((row) => row.step && isChosen(row) && !isInChosen(row.holder));
+}
+
+/** Selects all steps from the one that was selected last to this one. */
+function extend(key) {
+  const start = from;
+  const shown = tree.shown;
+  const [a, b] = [start, key].map((key) => shown.findIndex((row) => row.key === key));
+  if (a < 0 || !shown[b].step) return choose(key);
+  choose(key, shown.slice(Math.min(a, b), Math.max(a, b) + 1).filter((row) => row.step).map((row) => row.key));
+  from = start;
+}
+
+/** Selects one more step, or one less. */
+function add(key) {
+  const all = rows();
+  const row = all.find((row) => row.key === key);
+  const rest = all.filter((other) => other.step && other !== row && isChosen(other)).map(({ key }) => key);
+  if (!row.step || !selectedRow().step) choose(key);
+  else if (!isChosen(row)) choose(key, rest);
+  else if (rest.length) choose(key === selected ? rest.at(-1) : selected, rest);
+}
+
+/** The rows that are dragged with one. */
+const moved = (row) => (isChosen(row) ? chosenRows() : [row]);
+
+/** Moves steps that were dragged. */
 function move(row, to, isAfter) {
   const before = JSON.stringify(draft);
-  selected = model.moveTo(draft, row, to, isAfter);
+  if (!isChosen(row)) choose(row.key);
+  model.moveTo(draft, moved(row), to, isAfter);
   part = "step";
   if (JSON.stringify(draft) !== before) changed(undefined, true);
   tree.focus();
 }
 
-const graph = new Graph({ add: (row, isAfter) => pick({ row, isAfter }), move });
-const drag = new ListDrag({ isOn: () => !graph.isOn, move });
+/** The same for what is done in the tree, which keeps the keyboard. */
+function chooseHere(change) {
+  selectMore(change);
+  tree.focus();
+}
+
+const graph = new Graph({ add: (row, isAfter) => pick({ row, isAfter }), moved, move });
+const drag = new ListDrag({ isOn: () => !graph.isOn, moved, move });
 const tree = new Tree($("tree"), {
   graph,
   drag,
@@ -405,6 +457,8 @@ const tree = new Tree($("tree"), {
     select(key);
     tree.focus();
   },
+  extend: (key) => chooseHere(() => extend(key)),
+  add: (key) => chooseHere(() => add(key)),
   toggle: (id) => run.toggle(id),
   menu: (x, y) => menu.open(x, y),
   keys: {
@@ -417,6 +471,8 @@ const tree = new Tree($("tree"), {
     "Ctrl+d": () => act("duplicate"),
     "Ctrl+c": () => act("copy"),
     "Ctrl+x": () => act("cut"),
+    "Ctrl+a": () => chooseHere(() => choose(selected, tree.shown.filter((row) => row.step).map((row) => row.key))),
+    Escape: () => chooseHere(() => choose(selected)),
     "Alt+ArrowUp": () => act("up"),
     "Alt+ArrowDown": () => act("down"),
     "Alt+ArrowRight": () => act("in"),
@@ -428,14 +484,26 @@ const menu = new Menu({
   act,
   leave: () => tree.focus(),
   prepare(menu) {
-    const { step } = selectedRow();
-    // Without a step, one can only be put there.
-    for (const item of menu.querySelectorAll("button")) item.disabled = !step && !["add", "paste"].includes(item.dataset.act);
-    const isBreak = step && run.breakpoints.some(({ id }) => id === step.id);
-    menu.querySelector("[data-act=break] > span").textContent = isBreak ? "Do not pause before it" : "Pause before it";
+    const chosen = chosenRows();
+    const isSeveral = chosen.length > 1;
+    // Without a step, one can only be put there, and an empty branch can go.
+    for (const item of menu.querySelectorAll("button")) item.disabled = !chosen.length && !["add", "paste", "remove"].includes(item.dataset.act);
+    const name = (act, text) => (menu.querySelector(`[data-act=${act}] > span`).textContent = text);
+    for (const [act, does] of [["cut", "Cut"], ["copy", "Copy"], ["duplicate", "Duplicate"], ["remove", "Delete"]]) {
+      name(act, isSeveral ? `${does} ${chosen.length} steps` : does);
+    }
+    const it = isSeveral ? "them" : "it";
+    name("add", `Add a step after ${it}`);
+    name("paste", `Paste after ${it}`);
+    name("break", areBreaks(chosen) ? `Do not pause before ${it}` : `Pause before ${it}`);
+    if (isSeveral) menu.querySelector("[data-act=here]").disabled = true;
+    if (isSeveral && !model.areTogether(chosen)) for (const act of ["up", "down", "in", "out"]) menu.querySelector(`[data-act=${act}]`).disabled = true;
     if (!run.canRunTo()) menu.querySelector("[data-act=here]").disabled = true;
   },
 });
+
+/** Whether the run pauses before all of these steps. */
+const areBreaks = (chosen) => chosen.length > 0 && chosen.every(({ step }) => run.breakpoints.some(({ id }) => id === step.id));
 
 function showAsGraph(isOn) {
   graph.turn(isOn);
@@ -473,17 +541,24 @@ const site = new Site({ ask, tell, send, complain, leave: () => document.querySe
 function show() {
   $("name").textContent = draft.name;
   document.title = `${draft.name} - rado`;
-  if (!selectedRow()) selected = rows()[0].key;
+  if (!selectedRow()) choose(rows()[0].key);
   showTree();
   showForm();
 }
 
 function select(key) {
-  if (key === selected && part === "step") return;
-  selected = key;
+  if (key === selected && part === "step" && !others.size) return;
+  selectMore(() => choose(key));
+}
+
+/** Shows what `change` selects. */
+function selectMore(change) {
+  const before = [selected, part].join();
+  change();
   part = "step";
   showTree();
-  showForm();
+  // What is being typed there is left alone.
+  if ([selected, part].join() !== before) showForm();
 }
 
 /** The rows that a problem is in: the innermost, and those around it. */
@@ -501,7 +576,11 @@ function showTree() {
     if (kind === "warning") row && warned.set(row.key, message);
     else for (let around = row; around; around = around.holder) wrong.add(around.key);
   }
-  tree.show(rows(), selected, wrong, warned);
+  const shown = rows();
+  const chosen = shown.filter(isChosen).map((row) => row.key);
+  tree.show(shown, selected, wrong, warned, new Set(chosen));
+  $("several").hidden = chosen.length < 2 || part !== "step";
+  $("several").textContent = `${chosen.length} steps are selected. This is the form of ${selected}.`;
   chooseTab($("forms"), (tab) => tab.dataset.form === part);
   for (const tab of $("forms").children) tab.classList.toggle("wrong", wrong.has(tab.dataset.form));
   $("saved").textContent = problems.length ? `Not saved: ${problems.length} problem${problems.length === 1 ? "" : "s"}` : "Saved";
@@ -606,7 +685,7 @@ function jsonForm(row) {
     }
     complain("");
     model.listAt(draft, row.keys)[row.index] = step;
-    selected = step.id;
+    choose(step.id);
     changed(undefined, true);
   };
   return make("div", { "data-path": row.path }, text, make("button", { type: "button", onclick: apply }, "Apply"));
@@ -688,54 +767,65 @@ function focusForm() {
 
 // Doing.
 
-const actions = {
-  remove: model.remove,
-  duplicate: model.duplicate,
-  up: (bot, row) => model.move(bot, row, -1),
-  down: (bot, row) => model.move(bot, row, 1),
+/** What is done to the selected steps where they are. */
+const moves = {
+  up: (bot, chosen) => model.moveBy(bot, chosen, -1),
+  down: (bot, chosen) => model.moveBy(bot, chosen, 1),
   in: model.moveIn,
   out: model.moveOut,
 };
 
 function act(name) {
-  const row = selectedRow();
   if (name === "add") return pick();
   if (name === "undo") return goBack(done, undone, true);
   if (name === "redo") return goBack(undone, done, false);
   if (name === "paste") return paste(copied);
   if (name === "here") return run.toSelected();
-  if (name === "break") return row.step && run.toggle(row.step.id);
+  const chosen = chosenRows();
+  if (name === "break") {
+    const isOn = areBreaks(chosen);
+    for (const { step } of chosen) if (areBreaks([{ step }]) === isOn) run.toggle(step.id);
+    return;
+  }
   if (name === "copy" || name === "cut") {
-    if (!row.step) return;
-    copy(row.step);
-    if (name === "copy") return;
+    if (chosen.length) copy(chosen.map(({ step }) => step));
+    if (name === "copy" || !chosen.length) return;
     name = "remove";
   }
   const before = JSON.stringify(draft);
-  part = "step";
-  selected = actions[name](draft, row);
+  if (name === "remove") choose(chosen.length ? model.remove(draft, chosen) : model.removeList(draft, selectedRow()));
+  else if (!chosen.length) return;
+  else if (name === "duplicate") chooseAll(model.paste(draft, chosen.at(-1), chosen.map(({ step }) => step)));
+  else if (model.areTogether(chosen)) moves[name](draft, chosen);
   if (JSON.stringify(draft) === before) return;
+  part = "step";
   changed(undefined, true);
   tree.focus();
 }
 
+/** Selects steps that were just added. The form is that of the last. */
+const chooseAll = (keys) => choose(keys.at(-1), keys);
+
+/** The row that something new goes after. */
+const lastRow = () => chosenRows().at(-1) ?? selectedRow();
+
 /** What was copied here last, as text. */
 let copied = "";
 
-/** Copies a step, also for the editors of other bots. */
-function copy(step) {
-  copied = JSON.stringify(step, null, 2);
+/** Copies steps, also for the editors of other bots. */
+function copy(steps) {
+  copied = JSON.stringify(steps.length === 1 ? steps[0] : steps, null, 2);
   // Without permission for that, it is still copied for this editor.
   navigator.clipboard?.writeText(copied).catch(() => {});
 }
 
-/** Adds steps that were copied after the selected one. */
+/** Adds steps that were copied after the selected ones. */
 function paste(text) {
   const steps = model.stepsIn(text);
   if (!steps) return complain(text ? "What was copied is not a step" : "Copy or cut a step first");
   complain("");
   part = "step";
-  selected = model.paste(draft, selectedRow(), steps);
+  chooseAll(model.paste(draft, lastRow(), steps));
   changed(undefined, true);
   tree.focus();
 }
@@ -757,7 +847,7 @@ function pick(place) {
     $("types").close();
     const step = model.newStep(draft, type);
     part = "step";
-    selected = place ? model.insertAt(draft, place.row, step, place.isAfter) : model.insert(draft, selectedRow(), step);
+    choose(place ? model.insertAt(draft, place.row, step, place.isAfter) : model.insert(draft, lastRow(), step));
     changed(undefined, true);
     // The id is there already, so the first thing to fill in is after it.
     const fields = shownControls();

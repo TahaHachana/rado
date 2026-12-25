@@ -140,9 +140,12 @@ async fn edt_7_every_command_has_a_control() {
         if command.name == "edit" || command.name == "save" {
             continue;
         }
-        let control = open
-            .tab
-            .locator(&format!("[data-command={}]", command.name));
+        // That is in the menu of a step.
+        let control = match command.name {
+            "to" => "#step-menu [data-act=here]".to_owned(),
+            name => format!("[data-command={name}]"),
+        };
+        let control = open.tab.locator(&control);
         assert_eq!(control.count().await.unwrap(), 1, "{}", command.name);
     }
 
@@ -182,7 +185,7 @@ async fn edt_7_every_command_has_a_control() {
         .await
         .unwrap();
     open.select("read").await;
-    open.command("to").await;
+    open.act("here").await;
     open.is("Paused before read in books[3]").await;
     open.press(&["Shift+F11"]).await;
     open.is("At the end").await;

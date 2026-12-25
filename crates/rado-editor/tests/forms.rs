@@ -653,6 +653,15 @@ async fn edt_3_steps_are_dragged_in_the_list() {
     open.press(&["Control+z"]).await;
     assert_eq!(now().await, "loop(a if(c)(b) d)");
 
+    // Several go together, and none of them into itself.
+    open.select("a").await;
+    open.click_with("d", 2).await;
+    drags("a", "loop", 0.2, 0.0).await;
+    assert_eq!(lets_go().await, "a d loop(if(c)(b))");
+    assert_eq!(open.chosen().await, "a d");
+    open.press(&["Control+z"]).await;
+    assert_eq!(now().await, "loop(a if(c)(b) d)");
+
     // Not into itself, and not after Escape.
     drags("loop", "c", 0.2, 2.0).await;
     expect(&line).to_be_hidden().await.unwrap();
@@ -662,6 +671,110 @@ async fn edt_3_steps_are_dragged_in_the_list() {
     open.press(&["Escape"]).await;
     expect(&line).to_be_hidden().await.unwrap();
     assert_eq!(lets_go().await, "loop(a if(c)(b) d)");
+    open.stop.notify_one();
+    open.ended().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_17_several_steps_are_changed_at_once() {
+    let open = Open::new("several", Some(nested()), IDLE).await;
+    let size = rado_cdp::Viewport {
+        width: 1600,
+        height: 1200,
+    };
+    open.tab.set_viewport(size).await.unwrap();
+    open.has("#window", "Chrome is open").await;
+    let live = open.tab.locator("#bot.live");
+    expect(&live).to_have_count(1).await.unwrap();
+    let now = async || shape(&open.saved().await["steps"]);
+    let start = "a loop(b if(c)) d";
+
+    // One more, and all in between, of which those in others go with them.
+    open.select("a").await;
+    open.click_with("d", 2).await;
+    assert_eq!(open.chosen().await, "a d");
+    let said = "2 steps are selected. This is the form of d.";
+    open.has("#several", said).await;
+    open.act("copy").await;
+    open.press(&["Control+v"]).await;
+    assert_eq!(now().await, "a loop(b if(c)) d a-2 d-2");
+    assert_eq!(open.chosen().await, "a-2 d-2");
+    open.press(&["Control+z"]).await;
+    assert_eq!(now().await, start);
+    open.select("a").await;
+    open.click_with("b", 8).await;
+    assert_eq!(open.chosen().await, "a loop b");
+    open.press(&["Control+d"]).await;
+    assert_eq!(now().await, "a loop(b if(c)) a-2 loop-2(b-2 if-2(c-2)) d");
+    open.press(&["Control+z"]).await;
+    open.select("a").await;
+    open.click_with("b", 8).await;
+    open.press(&["Control+x"]).await;
+    assert_eq!(now().await, "d");
+    open.press(&["Control+v"]).await;
+    assert_eq!(now().await, "d a loop(b if(c))");
+    assert_eq!(open.chosen().await, "a loop");
+    open.press(&["Alt+ArrowUp"]).await;
+    assert_eq!(now().await, start);
+    open.press(&["Alt+ArrowDown"]).await;
+    assert_eq!(now().await, "d a loop(b if(c))");
+    open.press(&["Alt+ArrowUp"]).await;
+
+    // One less, also the one whose form shows.
+    open.click_with("loop", 2).await;
+    assert_eq!(open.chosen().await, "a");
+    open.press(&["Delete"]).await;
+    assert_eq!(now().await, "loop(b if(c)) d");
+    open.press(&["Control+z"]).await;
+
+    // From different lists: a step that is gone moves the others.
+    open.select("a").await;
+    open.click_with("c", 2).await;
+    open.press(&["Delete"]).await;
+    assert_eq!(now().await, "loop(b if()) d");
+    open.press(&["Control+z"]).await;
+    assert_eq!(now().await, start);
+
+    // Into the step before, and out again.
+    open.select("b").await;
+    open.click_with("if", 2).await;
+    open.press(&["Alt+ArrowLeft"]).await;
+    assert_eq!(now().await, "a loop() b if(c) d");
+    open.press(&["Alt+ArrowRight"]).await;
+    assert_eq!(now().await, start);
+
+    // With the keyboard.
+    open.select("a").await;
+    open.press(&["Shift+ArrowDown", "Shift+ArrowDown", "Shift+ArrowUp"])
+        .await;
+    assert_eq!(open.chosen().await, "a loop");
+    open.act("break").await;
+    let stops = open.tab.locator("#tree [aria-label=Breakpoint]");
+    expect(&stops).to_have_count(2).await.unwrap();
+    open.act("break").await;
+    expect(&stops).to_have_count(0).await.unwrap();
+    open.press(&["Escape"]).await;
+    assert_eq!(open.chosen().await, "loop");
+    open.press(&["Control+a"]).await;
+    assert_eq!(open.chosen().await, "a loop b if c d");
+    open.press(&["Delete"]).await;
+    assert_eq!(now().await, "");
+    open.press(&["Control+z"]).await;
+    assert_eq!(now().await, start);
+
+    // The menu is for all of them.
+    open.select("a").await;
+    open.click_with("d", 2).await;
+    open.tab
+        .locator("#tree [aria-selected=true] > .menu")
+        .last()
+        .click()
+        .await
+        .unwrap();
+    open.has("#step-menu [data-act=remove] > span", "Delete 2 steps")
+        .await;
+    open.press(&["Escape"]).await;
+    assert_eq!(open.chosen().await, "a d");
     open.stop.notify_one();
     open.ended().await;
 }

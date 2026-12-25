@@ -548,6 +548,7 @@ Editor 2, from what the first person who used the editor said:
 - **EDT-16 (M4b)** The borders between the steps and the parts around them can be dragged, and moved with the arrow keys. A double click puts them back. The sizes are kept for next time, apart for when the site is shown.
 - **EDT-17 (M4b)** The bar over the steps plays them, and has what is for all of them: undoing, zooming, and list or graph. What can be done to one step is in its menu.
   - The menu opens with a right click, the ⋯ on the step, or the menu key, and says the keys for each action. It can also run the bot to that step, and set a breakpoint.
+  - Several steps can be selected: with Ctrl and a click one more or less, with Shift and a click or the arrows all in between, and with Ctrl+A all. They are cut, copied, duplicated, moved, dragged, deleted and given breakpoints together, with one undo. The form is that of the last one, and says so.
   - Inputs, output and settings are tabs beside the form of the step (EDT-8), and no steps. The step stays selected meanwhile.
 - **EDT-15 (M4b)** A form shows first what the step needs and what is set, and the rest folded away under "More". The run bar shows only what can be done now. Step types have icons and
   colours, which are never the only sign of something. There is a light and a dark look, and both have enough contrast (WCAG AA).
