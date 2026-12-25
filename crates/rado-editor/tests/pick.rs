@@ -369,9 +369,8 @@ async fn edt_6_a_selector_shows_what_it_matches_as_it_is_typed() {
     assert_eq!(open.saved().await["steps"][1]["at"], "li.book");
 
     // What was picked goes in a step that is there.
-    let start = open.tab.locator("[data-start=to]");
     open.select("in").await;
-    start.click().await.unwrap();
+    open.start("to").await;
     open.is("Paused before in in all[0]").await;
     site.again().await;
     let open = &site.open;
@@ -541,7 +540,7 @@ async fn edt_3_the_list_detail_bot_is_made_without_json() {
 
     // Into the page of the first.
     site.open.select("emit").await;
-    site.click("[data-start=to]").await;
+    site.open.start("to").await;
     site.open.is("Paused before emit in each[0]").await;
     site.tab("products.html").await;
     site.start().await;
@@ -593,7 +592,7 @@ async fn edt_3_the_list_detail_bot_is_made_without_json() {
     // The whole bot, from the start.
     site.click("[data-command=stop]").await;
     site.open.is("Ended (3 rows").await;
-    site.click("[data-start='']").await;
+    site.open.start("").await;
     site.open.is("At the end").await;
     site.click("[data-command=continue]").await;
     site.open.is("Ended (3 rows").await;

@@ -113,7 +113,7 @@ impl Open {
         field("name").fill("shop").await.unwrap();
         field("url").fill(url).await.unwrap();
         self.clicks_on("#create button").await;
-        self.clicks_on("[data-start='']").await;
+        self.start("").await;
         self.is("At the end").await;
         let [list, detail] = inner;
 
@@ -130,7 +130,7 @@ impl Open {
 
         // Into the page of the first.
         self.select("emit").await;
-        self.clicks_on("[data-start=to]").await;
+        self.start("to").await;
         self.is("Paused before emit in each[0]").await;
         let picked = self.tab.locator("#picked");
         expect(&picked).to_be_hidden().await.unwrap();
@@ -161,7 +161,7 @@ impl Open {
         // The whole bot.
         self.clicks_on("[data-command=stop]").await;
         self.is("Ended").await;
-        self.clicks_on("[data-start='']").await;
+        self.start("").await;
         self.is("At the end").await;
         self.clicks_on("[data-command=continue]").await;
         self.is("Ended (3 rows").await;
@@ -252,7 +252,7 @@ async fn edt_12_picking_shows_the_page_of_the_run() {
     let bot = json!({ "rado": 1, "name": "tabs", "steps": steps });
     let open = Open::new("live-pick-tab", Some(bot), IDLE).await;
     open.has("#window", "Chrome is open").await;
-    open.clicks_on("[data-start='']").await;
+    open.start("").await;
     open.is("At the end").await;
     // The person looks at something else.
     let shown = "document.getElementById('site-tabs').selectedOptions[0]?.text";

@@ -124,6 +124,22 @@ impl Open {
         }
     }
 
+    /// Starts a run, from the menu if there is one already: `""`, `to` or `paused`.
+    pub async fn start(&self, how: &str) {
+        let again = self.tab.locator("#again");
+        if again.is_visible().await.unwrap() {
+            again.click().await.unwrap();
+        }
+        let start = self.tab.locator(&format!("[data-start='{how}']"));
+        start.click().await.unwrap();
+    }
+
+    /// Opens "More" where that is in the form, as it is folded at first (EDT-15).
+    pub async fn unfold(&self) {
+        let script = "document.querySelectorAll('#form .more').forEach((more) => more.open || more.firstElementChild.click())";
+        self.tab.evaluate::<Value>(script).await.unwrap();
+    }
+
     /// Types where the focus is.
     pub async fn write(&self, text: &str) {
         self.tab.keyboard().insert_text(text).await.unwrap();

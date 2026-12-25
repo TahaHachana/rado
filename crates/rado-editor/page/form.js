@@ -11,9 +11,35 @@ const inside = (at, key, set) => ({ ...at, path: pathTo(at.path, key), set });
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-/** The form of an object: one field per key. */
-export function object(def, value, at, but = []) {
-  return def.keys.filter((key) => !but.includes(key.name) && applies(def, key, value)).map((key) => {
+/** Keys that need not be given, but that people often want. */
+const usual = {
+  click: [], press: ["at"], set: ["fields", "vars"], js: ["at", "to"], each: ["max", "into"], paginate: ["max"], load_more: ["max"],
+  scroll: ["at", "until"], wait: ["for", "ms"], fail: ["message"], stop: ["message"],
+  Read: ["at", "get", "optional"], Settings: ["timeout", "navigationTimeout", "delay"], Field: ["items", "fields"], Input: ["items", "fields", "default"],
+};
+
+/** Where "More" was opened, by the step and the path in it. */
+const opened = new Set();
+
+/** The form of an object: one field per key. What is neither needed nor set nor usual is folded away (EDT-15). */
+export function object(def, value, at) {
+  const keys = def.keys.filter((key) => applies(def, key, value));
+  const isShown = ({ name, required }) => def.name === "Bot" || required || value[name] !== undefined || def.oneOf?.includes(name) || usual[def.name]?.includes(name);
+  const rest = keys.filter((key) => !isShown(key));
+  // One alone takes no more room than what would hide it.
+  if (rest.length < 2) return fields(def, keys, value, at);
+  const more = make(
+    "details",
+    { class: "more", open: opened.has(at.within(at.path)) },
+    make("summary", {}, "More ", make("span", { class: "help" }, rest.map((key) => key.name).join(", "))),
+    ...fields(def, rest, value, at),
+  );
+  more.addEventListener("toggle", () => (more.open ? opened.add(at.within(at.path)) : opened.delete(at.within(at.path))));
+  return [...fields(def, keys.filter(isShown), value, at), more];
+}
+
+function fields(def, keys, value, at) {
+  return keys.map((key) => {
     const here = inside(at, key.name, (given, anew) => {
       if (given === undefined || (!key.required && same(given, key.default))) delete value[key.name];
       else value[key.name] = given;
@@ -339,12 +365,8 @@ export function stepForm(step, def, at) {
   const [id, ...common] = format.common;
   const alternatives = stepKeys(def).filter((key) => key.shape.of.is === "list");
   const own = def.keys.filter((key) => !stepKeys(def).includes(key) || alternatives.includes(key));
-  const fields = (keys) => object({ ...def, keys }, step, at);
-  return [
-    ...fields([id]),
-    ...fields(own),
-    def.oneOf.length ? make("p", { class: "help" }, `Give one of ${def.oneOf.join(" and ")}.`) : undefined,
-    make("h3", {}, "For every step"),
-    ...fields(common),
-  ].filter(Boolean);
+  const form = object({ ...def, keys: [id, ...own, ...common] }, step, at);
+  // After the id.
+  if (def.oneOf.length) form.splice(1, 0, make("p", { class: "help" }, `Give one of ${def.oneOf.join(" and ")}.`));
+  return form;
 }

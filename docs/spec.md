@@ -545,6 +545,9 @@ Editor 2, from what the first person who used the editor said:
 - **EDT-16 (M4b)** The borders between the steps and the parts around them can be dragged, and moved with the arrow keys. A double click puts them back. The sizes are kept for next time, apart for when the site is shown.
 - **EDT-15 (M4b)** A form shows first what the step needs and what is set, and the rest folded away under "More". The run bar shows only what can be done now. Step types have icons and
   colours, which are never the only sign of something. There is a light and a dark look, and both have enough contrast (WCAG AA).
+  - A few keys that people often want show too, though they are not set. "More" names what is in it, and opens by itself for a problem or for what is being typed.
+  - While there is a run, the ways to start another are in a menu. The bar does not flicker while a person steps.
+  - The look is that of the computer until the person chooses one, which is kept for next time.
 
 ## 9. Safety
 

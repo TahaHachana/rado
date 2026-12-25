@@ -32,7 +32,10 @@ export class Run {
 
     $("run-bar").addEventListener("click", ({ target }) => {
       const { start, command } = target.closest("button")?.dataset ?? {};
-      if (start !== undefined) this.start(start);
+      if (start !== undefined) {
+        if ($("starts").popover) $("starts").hidePopover();
+        this.start(start);
+      }
       else if (command) this.go(command);
     });
     $("views").addEventListener("click", ({ target }) => target.dataset.view && this.view(target.dataset.view));
@@ -59,6 +62,11 @@ export class Run {
       keys[name]();
     });
 
+    $("starts").addEventListener("toggle", ({ newState }) => {
+      if (newState !== "open") return;
+      const [box, { width }] = [$("again").getBoundingClientRect(), $("starts").getBoundingClientRect()];
+      Object.assign($("starts").style, { top: `${box.bottom + 4}px`, left: `${Math.max(8, Math.min(box.left, innerWidth - width - 8))}px` });
+    });
     $("past-did").querySelector("button").addEventListener("click", () => {
       this.older = undefined;
       this.follow();
@@ -216,15 +224,16 @@ export class Run {
     const isPaused = state === "paused";
     const isGoing = isPaused || state === "running";
     const failed = isPaused && place.reason === "error";
-    for (const element of $("run-bar").querySelectorAll("button")) {
-      const { start, command } = element.dataset;
-      if (start !== undefined) element.disabled = state === "starting";
-      else if (command === "stop") element.disabled = !isGoing;
-      else if (command === "pause") element.disabled = state !== "running";
-      else element.disabled = !isPaused || (!failed && (command === "retry" || command === "skip"));
+    // A step often takes no time, and buttons that go and come back at once would only flicker.
+    clearTimeout(this.waiting);
+    if (was.state === "paused" && state === "running") {
+      this.inBar ??= $("run-bar").contains(document.activeElement) ? document.activeElement : undefined;
+      for (const element of $("run-bar").querySelectorAll("[data-command]:not([data-command=stop]), #pick")) element.disabled = true;
+      this.waiting = setTimeout(() => this.showBar(), 300);
+    } else {
+      this.showBar();
     }
     for (const name of ["find", "run"]) document.querySelector(`[data-panel] button[data-command=${name}]`).disabled = !isPaused;
-    $("pick").disabled = !isPaused;
     $("pick").setAttribute("aria-pressed", Boolean(now.picking));
     $("screen").classList.toggle("picking", Boolean(now.picking));
     const text = {
@@ -300,6 +309,34 @@ export class Run {
     // It has not ended yet, as it can be tried again.
     const failed = error && { [step]: { ...steps[step], failed: 1, error: error.message } };
     this.tree.follow({ steps: { ...steps, ...failed }, current: step, isPaused: true });
+  }
+
+  /** Shows the buttons for what can be done now, and no others (EDT-15). */
+  showBar() {
+    const { state, place } = this.now;
+    const isPaused = state === "paused";
+    const isGoing = isPaused || state === "running";
+    const failed = isPaused && place.reason === "error";
+    const had = this.inBar ?? document.activeElement;
+    this.inBar = undefined;
+    const can = { stop: isGoing, pause: state === "running", retry: failed, skip: failed };
+    const isAtEnd = isPaused && place.reason === "end";
+    for (const name of ["step", "over", "out", "to"]) can[name] = isPaused && !isAtEnd;
+    $("run-bar").querySelector("[data-command=continue]").classList.toggle("main", !failed);
+    for (const element of $("run-bar").querySelectorAll("[data-command], #pick")) {
+      element.hidden = !(can[element.dataset.command] ?? isPaused);
+      element.disabled = false;
+    }
+    // While there is a run, the ways to start another are in a menu.
+    const starts = $("starts");
+    $("again").hidden = !isGoing;
+    if (isGoing) starts.popover = "auto";
+    else starts.removeAttribute("popover");
+    starts.hidden = state === "starting";
+    // Whoever uses the keyboard goes on from there.
+    if (!$("run-bar").contains(had)) return;
+    if (had.checkVisibility()) had.focus();
+    else [...$("run-bar").querySelectorAll("button:not([data-command=stop])")].find((button) => button.checkVisibility())?.focus();
   }
 
   /** Where the run is paused: the element, the row and the variables. */

@@ -434,7 +434,7 @@ async fn edt_14_a_run_is_followed_in_the_graph() {
     open.turns_to_graph().await;
     open.signs("").await;
     open.select("out").await;
-    open.click("[data-start=to]").await;
+    open.start("to").await;
     open.runs_until("Paused before out in books[0]").await;
     open.signs(
         "open: ✓, books: ↻ 1, either: ✓, first: ✓ ! 1, second: ✓, maybe: ✓ ! 1, read: ✓, out: Ⅱ",
@@ -472,7 +472,7 @@ async fn edt_14_a_run_is_followed_in_the_graph() {
     open.set("in:steps[1].steps[2].fields.title.at", "b, i")
         .await;
     open.saved().await;
-    open.click("[data-start='']").await;
+    open.start("").await;
     open.runs_until("At the end").await;
     open.click("[data-command=stop]").await;
     open.runs_until("Ended (3 rows").await;
@@ -499,7 +499,7 @@ async fn edt_14_a_run_is_followed_in_the_graph() {
     open.select("open").await;
     open.set("in:steps[0].url", &format!("{url}/never")).await;
     open.saved().await;
-    open.click("[data-start='']").await;
+    open.start("").await;
     open.signs("open: ▶").await;
     open.click("[data-command=stop]").await;
     open.runs_until("Ended").await;

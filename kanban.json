@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T12:01:26.357901994Z",
+    "saved_at": "2026-12-25T12:21:24.711915985Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -192,29 +192,6 @@
         "status": "Done",
         "title": "Build the selector engine",
         "updated_at": "2026-12-24T14:16:48.770438427Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 52,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T21:28:06.726599663Z",
-        "description": "Spec: EDT-15\nAfter: Pick in the live page; Change the steps in the graph\n\nShort forms with the rest under \"More\", a run bar with only what can be done now, icons and colours for step types, light and dark.\n\nDone when: the user approves screenshots of both looks before the work is finished, contrast is checked by a test, and no colour is the only sign of something.",
-        "due_date": null,
-        "id": "f85fd684-d3d3-4a6f-85ca-b7ee7f96c680",
-        "labels": [
-          "M4b",
-          "editor"
-        ],
-        "points": null,
-        "position": 6,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Give the editor a new look",
-        "updated_at": "2026-12-24T21:28:06.726599663Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1260,6 +1237,29 @@
         "status": "Done",
         "title": "Show the run in the graph",
         "updated_at": "2026-12-25T12:01:26.357784586Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 52,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T12:21:24.711793580Z",
+        "created_at": "2026-12-24T21:28:06.726599663Z",
+        "description": "Spec: EDT-15\nAfter: Pick in the live page; Change the steps in the graph\n\nShort forms with the rest under \"More\", a run bar with only what can be done now, icons and colours for step types, light and dark.\n\nDone when: the user approves screenshots of both looks before the work is finished, contrast is checked by a test, and no colour is the only sign of something.",
+        "due_date": null,
+        "id": "f85fd684-d3d3-4a6f-85ca-b7ee7f96c680",
+        "labels": [
+          "M4b",
+          "editor"
+        ],
+        "points": null,
+        "position": 51,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Give the editor a new look",
+        "updated_at": "2026-12-25T12:21:24.711793542Z"
       }
     ],
     "columns": [

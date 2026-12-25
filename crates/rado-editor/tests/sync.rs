@@ -124,6 +124,7 @@ async fn edt_2_an_unfinished_change_goes_on_beside_another() {
     open.set("in:steps[2].steps[0].at", "c[").await;
     open.has("#saved", "Not saved: 1 problem").await;
     // And one that is still being typed.
+    open.unfold().await;
     open.tab
         .locator("[id='in:steps[2].steps[0].timeout']")
         .click()

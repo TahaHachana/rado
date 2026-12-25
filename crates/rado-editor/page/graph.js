@@ -6,7 +6,7 @@ import { make } from "./make.js";
 const $ = (id) => document.getElementById(id);
 
 /** The size of a step, and of what is less than one: a section, or the place of the first step. */
-const [WIDTH, HEIGHT, LOW] = [200, 46, 28];
+const [WIDTH, HEIGHT, LOW] = [212, 46, 28];
 /** Between steps, between branches, around steps in a box, and for the word above a branch. */
 const [GAP, APART, INSIDE, WORD] = [28, 12, 12, 18];
 /** Around all of it. */

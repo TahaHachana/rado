@@ -34,7 +34,7 @@ async fn edt_1_the_editor_shows_the_bot() {
         "Settings",
         "goto open https://example.com",
         "▾each items li",
-        "▾if check {\"exists\":\"b\"}",
+        "▾if check b exists",
         // The graph has a word for each branch.
         if open::is_graph() {
             "thenstop a"

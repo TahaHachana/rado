@@ -80,7 +80,7 @@ impl Open {
 async fn edt_7_a_broken_bot_is_mended_and_goes_on() {
     let open = Open::new("mend", Some(bot(&shop().await, "em")), IDLE).await;
     open.has("#window", "Chrome is open").await;
-    open.click("[data-start='']").await;
+    open.start("").await;
     open.is("Failed at read in books[0]").await;
     open.has("#tree [aria-current] .id", "read").await;
     open.has("#tree [aria-selected=true] .id", "read").await;
@@ -124,7 +124,7 @@ async fn edt_7_a_broken_bot_is_mended_and_goes_on() {
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_7_every_command_has_a_control() {
     let open = Open::new("commands", Some(bot(&shop().await, "b")), IDLE).await;
-    open.click("[data-start=paused]").await;
+    open.start("paused").await;
     open.is("Paused before open").await;
     open.view("breaks").await;
     open.select("out").await;
@@ -196,7 +196,7 @@ async fn edt_7_every_command_has_a_control() {
     open.set("in:steps[1].steps[0].fields.title.at", "em").await;
     open.click("#tree [aria-selected=true] .break").await;
     open.has("#tree [aria-label=Breakpoint]", "●").await;
-    open.click("[data-start='']").await;
+    open.start("").await;
     open.is("Paused before read in books[0]").await;
     open.press(&["F8"]).await;
     open.is("Failed at read in books[0]").await;
@@ -215,7 +215,7 @@ async fn edt_7_every_command_has_a_control() {
         .unwrap();
     // Started again while it is paused, up to a step.
     open.select("books").await;
-    open.click("[data-start=to]").await;
+    open.start("to").await;
     open.is("Paused before books").await;
     open.end().await;
 }
@@ -225,7 +225,7 @@ async fn edt_7_every_command_has_a_control() {
 async fn edt_7_a_paused_run_gets_what_is_changed() {
     let open = Open::new("grows", Some(bot(&shop().await, "b")), IDLE).await;
     open.select("books").await;
-    open.click("[data-start=to]").await;
+    open.start("to").await;
     open.is("Paused before books").await;
     // Changed by somebody else.
     let source = std::fs::read_to_string(&open.file).unwrap();
@@ -242,7 +242,7 @@ async fn edt_7_a_paused_run_gets_what_is_changed() {
     std::fs::write(&open.file, now.to_string()).unwrap();
     open.is("since the bot's inputs changed: run it again")
         .await;
-    open.click("[data-start=paused]").await;
+    open.start("paused").await;
     open.is("Paused before open").await;
     let state = open.tab.locator("#run-state").text_content().await.unwrap();
     assert!(!state.unwrap().contains("again"));
@@ -270,7 +270,7 @@ async fn edt_8_a_secret_is_found_nowhere() {
         .evaluate::<Value>(&format!("(() => {{ {heard} }})()"))
         .await
         .unwrap();
-    open.click("[data-start='']").await;
+    open.start("").await;
     open.is("Did not start: ").await;
     open.contains("#run-state", "password").await;
     // The values are shown then.
@@ -289,7 +289,7 @@ async fn edt_8_a_secret_is_found_nowhere() {
         .fill("7")
         .await
         .unwrap();
-    open.click("[data-start=paused]").await;
+    open.start("paused").await;
     open.is("Paused before open").await;
     open.view("here").await;
     open.contains("[data-panel=here] [data-command=vars] pre", "\"count\": 7")
@@ -365,7 +365,7 @@ async fn edt_9_the_last_1000_rows_are_shown() {
         ] },
     ] });
     let open = Open::new("rows", Some(bot), IDLE).await;
-    open.click("[data-start='']").await;
+    open.start("").await;
     open.is("At the end").await;
     open.has("[data-view=rows]", "Rows (1500)").await;
     open.count(1000).await;
@@ -391,7 +391,7 @@ async fn edt_7_a_failed_run_shows_its_cause() {
         .to_be_visible()
         .await
         .unwrap();
-    open.click("[data-start='']").await;
+    open.start("").await;
     open.is("Failed at read in books[2]").await;
     open.command("stop").await;
     open.is("Failed at read").await;
@@ -449,7 +449,7 @@ async fn edt_7_a_failed_run_shows_its_cause() {
     open.click("#keep-pages").await;
     open.set("in:steps[1].steps[0].fields.title.at", "b, i")
         .await;
-    open.click("[data-start='']").await;
+    open.start("").await;
     open.is("At the end").await;
     open.command("stop").await;
     open.is("Ended (4 rows").await;
@@ -490,7 +490,7 @@ async fn edt_7_a_run_with_10000_steps_opens_within_a_second() {
         ] },
     ] });
     let open = Open::new("long", Some(bot), IDLE).await;
-    open.click("[data-start='']").await;
+    open.start("").await;
     // Only how soon it opens is timed. Shared computers can take long to run it.
     let state = open.tab.locator("#run-state");
     let state = expect(&state).with_timeout(Duration::from_secs(90));

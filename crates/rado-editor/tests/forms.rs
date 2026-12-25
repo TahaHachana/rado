@@ -441,6 +441,7 @@ async fn edt_3_fields_of_steps_and_of_the_output_are_the_same() {
     open.set("name:steps[0].fields.new", "price").await;
     assert_eq!(output().await, json!({ "price": string }));
     // Its type fits how it is read, until somebody chooses one.
+    open.unfold().await;
     click("[id='in:steps[0].fields.price.all']").await;
     let list = json!({ "type": "list", "items": string });
     assert_eq!(output().await, json!({ "price": list }));

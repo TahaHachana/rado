@@ -239,7 +239,7 @@ async fn edt_11_the_page_of_the_bot_shows() {
     let open = Open::new("live-bot", Some(bot), IDLE).await;
     open.has("#window", "Chrome is open").await;
     open.select("title").await;
-    open.tab.locator("[data-start=to]").click().await.unwrap();
+    open.start("to").await;
     open.shows_address(&format!("{site}/next")).await;
     let state = open.tab.locator("#run-state");
     expect(&state)
@@ -397,7 +397,7 @@ async fn edt_11_dialogs_of_steps_are_dismissed() {
     steps.push(json!({ "id": "ask", "do": "click", "at": "#c" }));
     let open = Open::new("asks-bot", Some(bot), IDLE).await;
     open.has("#window", "Chrome is open").await;
-    open.clicks_on("[data-start='']").await;
+    open.start("").await;
     let state = open.tab.locator("#run-state");
     expect(&state)
         .with_timeout(Duration::from_secs(20))

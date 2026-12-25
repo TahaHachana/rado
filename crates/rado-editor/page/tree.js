@@ -1,14 +1,41 @@
 // The list of steps. Rows are kept and changed in place, so that a click on one still counts when an edit is applied
 // at the same moment.
 
+import { icon } from "./icons.js";
 import { make } from "./make.js";
+
+const plain = (value) => (typeof value === "string" ? value : JSON.stringify(value));
+const selector = (value) => [value].flat().map(plain).join(" or ");
+
+/** A condition as people say it. */
+export function said(condition) {
+  if (typeof condition !== "object" || condition === null) return plain(condition) ?? "";
+  const [[name, value] = []] = Object.entries(condition);
+  const all = (word) => value.map((one) => (one?.all || one?.any ? `(${said(one)})` : said(one))).join(` ${word} `);
+  switch (name) {
+    case "exists": return `${selector(value)} exists`;
+    case "missing": return `${selector(value)} is missing`;
+    case "equals": return Array.isArray(value) ? value.map(plain).join(" = ") : plain(value);
+    case "matches": return Array.isArray(value) ? value.map(plain).join(" matches ") : plain(value);
+    case "all": return Array.isArray(value) ? all("and") : plain(value);
+    case "any": return Array.isArray(value) ? all("or") : plain(value);
+    case "not": return `not: ${said(value)}`;
+    case "js": return plain(value);
+    default: return JSON.stringify(condition);
+  }
+}
 
 /** What a step does, in a few words. */
 function summary(step) {
-  const { at, url, next, when, message, key, fields } = step;
-  const of = url ?? at ?? next ?? message ?? key ?? when ?? step.for ?? (fields && Object.keys(fields).join(", "));
-  if (of === undefined) return "";
-  return typeof of === "string" ? of : JSON.stringify(of);
+  const { at, url, next, when, message, key, fields, vars, ms } = step;
+  const where = at ?? next;
+  if (url !== undefined) return plain(url);
+  if (where !== undefined) return selector(where);
+  const of = message ?? key;
+  if (of !== undefined) return plain(of);
+  if ((when ?? step.for) !== undefined) return said(when ?? step.for);
+  if (ms !== undefined) return `${ms} ms`;
+  return Object.keys({ ...fields, ...vars }).join(", ");
 }
 
 /** The arrows in the graph, where steps follow each other to the right, as those of the list. */
@@ -142,6 +169,7 @@ export class Tree {
         make("span", { class: "break", title: "Pause before this step (b)" }),
         make("span", { class: "fold", "aria-hidden": "true" }),
         make("span", { class: "word" }),
+        make("span", { class: "icon" }),
         make("code"),
         " ",
         make("span", { class: "id" }),
@@ -152,7 +180,7 @@ export class Tree {
     }
     this.shown.forEach((row, i) => {
       const item = this.element.children[i];
-      const [stop, fold, word, type, id, about] = item.children;
+      const [stop, fold, word, drawn, type, id, about] = item.children;
       const set = (element, text) => element.textContent !== text && (element.textContent = text);
       const isOpen = !this.closed.has(row.key);
       const breaks = this.breaks.has(row.step?.id);
@@ -162,6 +190,10 @@ export class Tree {
       set(fold, row.holds ? (isOpen ? "▾" : "▸") : "");
       set(word, row.word);
       set(type, row.section ? "" : (row.step?.do ?? ""));
+      if (item.dataset.type !== (row.step?.do ?? "")) {
+        item.dataset.type = row.step?.do ?? "";
+        drawn.replaceWith(row.step ? icon(row.step.do) : make("span", { class: "icon" }));
+      }
       set(id, row.section ?? row.step?.id ?? "No steps");
       set(about, row.step ? summary(row.step) : "");
       item.className = [row.section && "section", !row.step && !row.section && "none", wrong.has(row.key) && "wrong"].filter(Boolean).join(" ");

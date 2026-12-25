@@ -146,6 +146,7 @@ async fn file(uri: Uri) -> Response {
         "/beside.js" => ("text/javascript", include_str!("../page/beside.js")),
         "/ask.js" => ("text/javascript", include_str!("../page/ask.js")),
         "/site.js" => ("text/javascript", include_str!("../page/site.js")),
+        "/icons.js" => ("text/javascript", include_str!("../page/icons.js")),
         "/split.js" => ("text/javascript", include_str!("../page/split.js")),
         "/graph.js" => ("text/javascript", include_str!("../page/graph.js")),
         "/tree.js" => ("text/javascript", include_str!("../page/tree.js")),

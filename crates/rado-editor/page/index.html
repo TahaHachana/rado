@@ -13,6 +13,7 @@
   <span id="file"></span>
   <span id="saved" role="status"></span>
   <span id="window" role="status"></span>
+  <button id="look" type="button" title="Change between the light and the dark look"></button>
   <button id="to-editor" type="button" title="Show the site above the steps, with its logins. This ends the run." hidden>Show the site here</button>
   <button id="open-window" type="button" hidden>Open Chrome</button>
 </header>
@@ -82,20 +83,22 @@
   </section>
   <section id="run" aria-label="The run">
     <div id="run-bar" role="toolbar" aria-label="Run the bot">
-      <button type="button" data-start="" title="Run the bot from the start (F8)">Run</button>
-      <button type="button" data-start="paused" title="Start, and pause before the first step">Start paused</button>
-      <button type="button" data-start="to" title="Start, and pause before the selected step">Run to selected</button>
-      <span></span>
-      <button type="button" data-command="continue" title="Run to the next breakpoint, error or the end (F8)">Continue</button>
+      <span id="starts" role="group" aria-label="Start a run">
+        <button type="button" class="main" data-start="" title="Run the bot from the start (F8)">Run</button>
+        <button type="button" data-start="to" title="Start, and pause before the selected step">Run to selected</button>
+        <button type="button" data-start="paused" title="Start, and pause before the first step">Start paused</button>
+      </span>
+      <button type="button" class="main" data-command="continue" title="Run to the next breakpoint, error or the end (F8)">Continue</button>
+      <button type="button" class="main" data-command="retry" title="Run the failed step again">Retry</button>
+      <button type="button" data-command="skip" title="Go on after the failed step">Skip</button>
       <button type="button" data-command="step" title="Run to the next step, going into loops and conditions (F11)">Step</button>
       <button type="button" data-command="over" title="Run this step with everything in it (F10)">Over</button>
       <button type="button" data-command="out" title="Run to the end of the steps this one is in (Shift+F11)">Out</button>
       <button type="button" data-command="to" title="Run until the selected step is next">To selected</button>
-      <button type="button" data-command="retry" title="Run the failed step again">Retry</button>
-      <button type="button" data-command="skip" title="Go on after the failed step">Skip</button>
       <button type="button" data-command="pause" title="Pause before the next step">Pause</button>
-      <button type="button" data-command="stop" title="End the run">Stop</button>
       <button type="button" id="pick" aria-pressed="false" title="Choose an element of the site (F9)">Pick</button>
+      <button type="button" data-command="stop" title="End the run">Stop</button>
+      <button type="button" id="again" popovertarget="starts" title="End this run, and start another">Run again ▾</button>
       <p id="run-state" role="status"></p>
     </div>
     <div id="views" role="tablist" aria-label="About the run">

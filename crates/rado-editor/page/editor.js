@@ -4,6 +4,7 @@
 import * as forms from "./form.js";
 import { make } from "./make.js";
 import { merge, same } from "./merge.js";
+import { icon, kindOf, kinds } from "./icons.js";
 import * as model from "./model.js";
 import { Past } from "./past.js";
 import { showPicked } from "./pick.js";
@@ -490,6 +491,7 @@ function showForm() {
   isShowing = false;
   const again = now && $("form").contains($(now)) && $(now);
   if (again) {
+    unfold(again);
     again.focus();
     // What was typed and not applied yet stays.
     if (before !== undefined && value !== before) again.value = value;
@@ -501,6 +503,8 @@ function showForm() {
 function formOf(row) {
   const at = {
     path: row.step ? row.path : "",
+    // Its place in the step, which stays the same when steps before it come or go.
+    within: (path) => `${row.key} ${row.step ? path.slice(row.path.length) : path}`,
     complain,
     focus: focusPath,
     renamed,
@@ -516,7 +520,7 @@ function formOf(row) {
   if (!row.step) return [make("h2", {}, "No steps"), make("p", {}, "Add the first with the button above, or with +.")];
   const def = model.definition(row.step);
   const isJson = $("as-json").checked;
-  const title = make("h2", {}, make("code", {}, row.step.do));
+  const title = make("h2", {}, icon(row.step.do), make("code", {}, row.step.do));
   if (isJson || !def) return [title, jsonForm(row)];
   return [title, make("p", { class: "help" }, def.help), ...forms.stepForm(row.step, def, at)];
 }
@@ -604,6 +608,7 @@ function mark() {
   for (const { path, message, suggestion } of problems) {
     const field = fieldAt(path);
     if (!field) continue;
+    unfold(field);
     field.querySelector("input, select, textarea")?.setAttribute("aria-invalid", "true");
     field.append(make("p", { class: "wrong-here" }, `${message}${suggestion ? `; did you mean ${suggestion}?` : ""}`));
   }
@@ -617,14 +622,22 @@ function fieldAt(path) {
 
 const controls = "input, select, textarea, button";
 
+/** Opens what a part of the form is folded in. */
+function unfold(part) {
+  for (let more = part?.closest("details"); more; more = more.parentElement.closest("details")) more.open = true;
+}
+
+const shownControls = () => [...$("form").querySelectorAll(controls)].filter((control) => control.checkVisibility());
+
 function focusPath(path, prefix = "in:") {
   const control = $(prefix + path) ?? fieldAt(path)?.querySelector(controls) ?? $("form").querySelector(controls);
+  unfold(control);
   control?.focus();
   control?.select?.();
 }
 
 function focusForm() {
-  $("form").querySelector(controls)?.focus();
+  shownControls()[0]?.focus();
 }
 
 // Doing.
@@ -667,11 +680,13 @@ function pick(place) {
     selected = place ? model.insertAt(draft, place.row, step, place.isAfter) : model.insert(draft, at, step);
     changed(undefined, true);
     // The id is there already, so the first thing to fill in is after it.
-    const fields = [...$("form").querySelectorAll(controls)];
+    const fields = shownControls();
     (fields[1] ?? fields[0])?.focus();
   };
-  $("type-list").replaceChildren(...model.format.steps.map((def) =>
-    make("button", { type: "button", onclick: () => add(def.name) }, make("code", {}, def.name), " ", make("span", {}, def.help))));
+  const order = Object.keys(kinds);
+  const types = model.format.steps.toSorted((a, b) => order.indexOf(kindOf(a.name)) - order.indexOf(kindOf(b.name)));
+  $("type-list").replaceChildren(...types.map((def) =>
+    make("button", { type: "button", onclick: () => add(def.name) }, make("code", {}, def.name), icon(def.name), make("span", {}, def.help), make("span", { class: "kind" }, kinds[kindOf(def.name)].title))));
   $("type-filter").value = "";
   $("types").showModal();
   $("type-filter").focus();
@@ -728,3 +743,19 @@ $("create").addEventListener("submit", async (event) => {
 $("open-window").addEventListener("click", () => ask("openWindow").catch((error) => complain(error.message)));
 
 connect();
+
+// The look: that of the computer, until the person chooses.
+
+const look = $("look");
+const prefersDark = matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => (document.documentElement.dataset.look ?? (prefersDark.matches ? "dark" : "light")) === "dark";
+const showLook = () => (look.textContent = isDark() ? "Light look" : "Dark look");
+const chosenLook = /(?:^|; )rado-look=(light|dark)(?:;|$)/.exec(document.cookie)?.[1];
+if (chosenLook) document.documentElement.dataset.look = chosenLook;
+prefersDark.addEventListener("change", showLook);
+look.addEventListener("click", () => {
+  document.documentElement.dataset.look = isDark() ? "light" : "dark";
+  document.cookie = `rado-look=${document.documentElement.dataset.look}; max-age=31536000; samesite=strict`;
+  showLook();
+});
+showLook();

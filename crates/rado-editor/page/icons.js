@@ -1,0 +1,53 @@
+// What step types look like (EDT-15). The name of the type is always beside the icon.
+
+import { make } from "./make.js";
+
+/** Kinds of steps, each with its colour, and what the steps of that kind look like on 16 by 16 dots. */
+export const kinds = {
+  go: { title: "Go to pages", types: {
+    goto: "M2 8h11M9 4l4 4-4 4",
+    visit: "M7 3H3v10h10V9M9.5 2.5h4v4M13.5 2.5 7.5 8.5",
+    back: "M14 8H3M7 4 3 8l4 4",
+    reload: "M13 8a5 5 0 1 1-1.5-3.6M13.3 2v3.2h-3.2",
+  } },
+  use: { title: "Use the page", types: {
+    click: "M4 2.5l9 5.2-4 1.1-1.8 3.9z",
+    fill: "M10.8 2.6l2.6 2.6-7.8 7.8-3.1.5.5-3.1zM9.2 4.2l2.6 2.6",
+    select: "M2.5 4.5h11v7h-11zM6 7l2 2 2-2",
+    check: "M3 3h10v10H3zM5.5 8l2 2 3.2-4",
+    press: "M2 4.500h12v7H2zM5 9.300h6M4.8 6.800h.1M8 6.800h.1M11.2 6.800h.1",
+    js: "M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4",
+  } },
+  read: { title: "Read and output", types: {
+    extract: "M3 5V3h2M11 3h2v2M13 11v2h-2M5 13H3v-2M5.5 8h5",
+    set: "M3 6h10M3 10h10",
+    emit: "M8 2.500v7.500M4.8 7 8 10.2 11.2 7M3 13.500h10",
+  } },
+  repeat: { title: "Repeat", types: {
+    each: "M3 7.500V6a2 2 0 0 1 2-2h7.500M10.5 2l2 2-2 2M13 8.500V10a2 2 0 0 1-2 2H3.500M5.5 10l-2 2 2 2",
+    paginate: "M3 5h7v8.500H3zM6 5V2.500h7V11h-3",
+    load_more: "M8 3v10M3 8h10",
+    scroll: "M8 2.500v11M5 10.500l3 3 3-3M5 5.500l3-3 3 3",
+  } },
+  flow: { title: "Decide and wait", types: {
+    if: "M3 8h3l4-4h3M6 8l4 4h3M11.5 2.5 13 4l-1.5 1.500M11.5 10.5 13 12l-1.5 1.5",
+    try: "M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4zM5.8 8l1.7 1.7 2.8-3.2",
+    within: "M2.5 2.500h11v11h-11zM5.5 5.500h5v5h-5z",
+    wait: "M8 2.500a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 5v3l2 1.5",
+    fail: "M8 2.500a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM6 6l4 4M10 6l-4 4",
+    stop: "M8 2.500a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM6 6h4v4H6z",
+  } },
+};
+
+export const kindOf = (type) => Object.keys(kinds).find((kind) => Object.hasOwn(kinds[kind].types, type)) ?? "flow";
+
+/** The icon of a step type. A type that is new in the format has a dot. */
+export function icon(type) {
+  const kind = kindOf(type);
+  const space = document.getElementById("graph-lines").namespaceURI;
+  const [drawing, path] = ["svg", "path"].map((name) => document.createElementNS(space, name));
+  drawing.setAttribute("viewBox", "0 0 16 16");
+  path.setAttribute("d", kinds[kind].types[type] ?? "M7 8h2");
+  drawing.append(path);
+  return make("span", { class: "icon", "aria-hidden": "true", "data-kind": kind }, drawing);
+}

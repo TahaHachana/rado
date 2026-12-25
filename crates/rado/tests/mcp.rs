@@ -301,6 +301,19 @@ mod with_chrome {
         found.unwrap().success()
     }
 
+    /// Waits until the Chrome of a server is gone. Its helpers can end a moment after it does.
+    #[cfg(unix)]
+    fn chrome_ends(client: &Client) {
+        let since = Instant::now();
+        while has_chrome(client) {
+            assert!(
+                since.elapsed() < Duration::from_secs(10),
+                "Chrome is still running"
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
     /// Writes a bot that reads the items at `base`, and then runs `last`.
     fn write_bot(client: &mut Client, base: &str, last: Value) {
         let bot = json!({
@@ -543,7 +556,7 @@ mod with_chrome {
                 (&json!(true), &json!(1))
             );
             #[cfg(unix)]
-            assert!(!has_chrome(&client));
+            chrome_ends(&client);
 
             // One whose call is cancelled.
             client.calls += 1;
@@ -560,16 +573,7 @@ mod with_chrome {
                 &json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": params }),
             );
             #[cfg(unix)]
-            {
-                let since = Instant::now();
-                while has_chrome(&client) {
-                    assert!(
-                        since.elapsed() < Duration::from_secs(10),
-                        "Chrome is still running"
-                    );
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-            }
+            chrome_ends(&client);
 
             // Those that still run when the client goes away.
             let ran = json_of(&client.call("run", json!({ "file": "bot.json" })).unwrap());
@@ -577,7 +581,7 @@ mod with_chrome {
             client.stdin = None;
             assert!(client.child.wait().unwrap().success());
             #[cfg(unix)]
-            assert!(!has_chrome(&client));
+            chrome_ends(&client);
         });
     }
 

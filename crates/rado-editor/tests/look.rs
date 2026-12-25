@@ -1,0 +1,232 @@
+//! What the editor looks like (EDT-15).
+#![cfg(feature = "integration")]
+
+#[path = "../../rado-cdp/tests/common/mod.rs"]
+mod common;
+mod open;
+
+use std::time::Duration;
+
+use common::{expect, serve};
+use open::Open;
+use rado_bot::Action;
+use serde_json::{Value, json};
+
+const IDLE: Duration = Duration::from_secs(60);
+
+/// What does not stand out enough from what is behind it (WCAG 2, AA): 4.5 for text, and 3 for icons
+/// and for the edges of what can be typed in.
+const FAINT: &str = "(() => {
+    const pen = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+    const rgba = (color) => { pen.clearRect(0, 0, 1, 1); pen.fillStyle = color; pen.fillRect(0, 0, 1, 1); const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data; return [r, g, b, a / 255]; };
+    const over = ([r, g, b, a], under) => [r, g, b].map((c, i) => c * a + under[i] * (1 - a));
+    const behind = (e) => {
+        const layers = [];
+        for (; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); layers.unshift(c); }
+        return layers.reduce((under, layer) => over(layer, under), [255, 255, 255]);
+    };
+    const light = (c) => { const [r, g, b] = c.map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((x, y) => y - x); return (x + 0.05) / (y + 0.05); };
+    const faint = new Set();
+    let count = 0;
+    const check = (what, e, color, back, least) => {
+        count++;
+        const is = contrast(over(rgba(color), back), back);
+        if (is < least) faint.add(`${what} ${e.tagName}.${e.className?.baseVal ?? e.className}#${e.id} ${e.textContent.slice(0, 30)}: ${is.toFixed(2)}`);
+    };
+    for (const e of document.querySelectorAll('body *')) {
+        if (!e.checkVisibility() || e.closest(':disabled, canvas, #site-keys, option')) continue;
+        const style = getComputedStyle(e);
+        const has = [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim());
+        const typed = e.matches('input:not([type=checkbox], [type=radio]), textarea, select');
+        if (has || typed) check('text', e, style.color, behind(e), 4.5);
+        if (typed) check('edge', e, style.borderTopColor, behind(e.parentElement), 3);
+        if (typed && e.placeholder) check('placeholder', e, getComputedStyle(e, '::placeholder').color, behind(e), 4.5);
+        if (e.matches('.icon:not(:empty)')) check('icon', e, style.color, behind(e), 3);
+    }
+    return [count, [...faint]];
+})()";
+
+impl Open {
+    async fn runs_until(&self, text: &str) {
+        let state = self.tab.locator("#run-state");
+        let state = expect(&state).with_timeout(Duration::from_secs(20));
+        state.to_contain_text(text).await.unwrap();
+    }
+
+    async fn click(&self, selector: &str) {
+        self.tab.locator(selector).click().await.unwrap();
+    }
+
+    /// The buttons of the run that show.
+    async fn buttons(&self) -> String {
+        let script = "[...document.querySelectorAll('#run-bar button')].filter((b) => b.checkVisibility()).map((b) => b.textContent).join(', ')";
+        self.tab.evaluate(script).await.unwrap()
+    }
+
+    /// Checks both looks, and leaves the one there was.
+    async fn stands_out(&self, what: &str) {
+        for _ in 0..2 {
+            let look: String = self
+                .tab
+                .evaluate("document.getElementById('look').textContent")
+                .await
+                .unwrap();
+            let (count, faint): (usize, Vec<String>) = self.tab.evaluate(FAINT).await.unwrap();
+            assert!(count > 40, "{count}");
+            assert!(faint.is_empty(), "{what}, not the {look}: {faint:#?}");
+            let turn = "document.getElementById('look').click()";
+            self.tab.evaluate::<Value>(turn).await.unwrap();
+        }
+    }
+
+    async fn end(self) {
+        self.stop.notify_one();
+        self.ended().await;
+    }
+}
+
+fn bot(url: &str) -> Value {
+    let kinds = ["click", "scroll", "wait", "js"];
+    let mut steps = vec![
+        json!({ "id": "open", "do": "goto", "url": url }),
+        json!({ "id": "all", "do": "each", "at": "li", "steps": [
+            { "id": "maybe", "do": "extract", "fields": { "a": { "at": "em" } }, "timeout": 100, "onError": "continue" },
+            { "id": "read", "do": "extract", "fields": { "a": { "at": "b" } }, "timeout": 100 },
+            { "id": "out", "do": "emit" },
+        ] }),
+        json!({ "id": "when", "do": "if", "when": { "all": [{ "exists": "p" }, { "not": { "missing": "li" } }] }, "steps": [] }),
+    ];
+    steps.extend(kinds.map(|kind| match kind {
+        "click" => json!({ "id": kind, "do": kind, "at": "a" }),
+        "wait" => json!({ "id": kind, "do": kind, "ms": 5 }),
+        "js" => json!({ "id": kind, "do": kind, "code": "return 1" }),
+        _ => json!({ "id": kind, "do": kind, "until": "end" }),
+    }));
+    json!({ "rado": 1, "name": "looks", "output": { "a": { "type": "string" } }, "steps": steps })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_15_both_looks_have_enough_contrast() {
+    let page = "<ul><li><b>1</b></li><li><i>2</i></li></ul>";
+    let url = serve(&[("/", 200, page)]).await;
+    let open = Open::new("contrast", Some(bot(&url)), IDLE).await;
+    open.has("#window", "Chrome is open").await;
+    open.stands_out("the list").await;
+    let summary = "#tree > :nth-child(9) .summary";
+    open.has(summary, "p exists and not: li is missing").await;
+    open.click("#as-graph").await;
+    open.start("").await;
+    open.runs_until("Failed at read").await;
+    open.stands_out("a failed step in the graph").await;
+    for view in ["here", "try", "breaks", "values", "log", "past"] {
+        open.click(&format!("[data-view={view}]")).await;
+        open.stands_out(view).await;
+    }
+    open.click("#as-graph").await;
+    open.click("[data-command=stop]").await;
+    expect(&open.tab.locator("#again"))
+        .to_be_hidden()
+        .await
+        .unwrap();
+    open.stands_out("a failed run in the list").await;
+    open.click("[data-view=rows]").await;
+    open.select("Output").await;
+    open.stands_out("the output").await;
+    open.select("open").await;
+    open.click("#form .more summary").await;
+    open.set("in:steps[0].timeout", "soon").await;
+    open.has("#saved", "Not saved: 1 problem").await;
+    open.stands_out("a problem").await;
+    open.click("[data-act=add]").await;
+    open.stands_out("the step types").await;
+    open.press(&["Escape"]).await;
+    open.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_15_forms_are_short_and_the_bar_shows_what_can_be_done() {
+    let page = "<ul><li><b>1</b></li><li><i>2</i></li></ul>";
+    let url = serve(&[("/", 200, page)]).await;
+    let open = Open::new("short", Some(bot(&url)), IDLE).await;
+    open.has("#window", "Chrome is open").await;
+    let fields = "[...document.querySelectorAll('#form .field > :is(label, .label)')].filter((e) => e.checkVisibility()).map((e) => e.textContent).join(', ')";
+    open.select("click").await;
+    assert_eq!(open.tab.evaluate::<String>(fields).await.unwrap(), "id, at");
+    // What is set shows, and what is wrong is never folded away.
+    open.select("maybe").await;
+    let shown: String = open.tab.evaluate(fields).await.unwrap();
+    assert!(shown.ends_with("onError, timeout"), "{shown}");
+    let more = open.tab.locator("#form > .more");
+    expect(&more).to_have_count(1).await.unwrap();
+    open.click("#form > .more > summary").await;
+    open.set("in:steps[1].steps[0].retry", "x").await;
+    open.has("#saved", "Not saved: 1 problem").await;
+    open.select("open").await;
+    open.click("#problems button").await;
+    let focused = "document.activeElement.id";
+    let focused: String = open.tab.evaluate(focused).await.unwrap();
+    assert_eq!(focused, "in:steps[1].steps[0].retry");
+    open.set("in:steps[1].steps[0].retry", "").await;
+    open.saved().await;
+
+    assert_eq!(open.buttons().await, "Run, Run to selected, Start paused");
+    open.start("paused").await;
+    open.runs_until("Paused before open").await;
+    let paused = "Continue, Step, Over, Out, To selected, Pick, Stop, Run again ▾";
+    assert_eq!(open.buttons().await, paused);
+    // The keyboard stays where it is, as steps go by.
+    open.tab
+        .locator("[data-command=step]")
+        .focus()
+        .await
+        .unwrap();
+    for place in ["all", "maybe in all[0]"] {
+        open.press(&["Enter"]).await;
+        open.runs_until(&format!("Paused before {place}")).await;
+        let command = "document.activeElement.dataset.command";
+        let command: String = open.tab.evaluate(command).await.unwrap();
+        assert_eq!(command, "step");
+    }
+    open.click("[data-command=continue]").await;
+    open.runs_until("Failed at read").await;
+    let failed = "Continue, Retry, Skip, Step, Over, Out, To selected, Pick, Stop, Run again ▾";
+    assert_eq!(open.buttons().await, failed);
+    open.click("#again").await;
+    expect(&open.tab.locator("[data-start=to]"))
+        .to_be_visible()
+        .await
+        .unwrap();
+    open.press(&["Escape"]).await;
+    open.click("[data-command=stop]").await;
+    // The text is the same as before, but the menu goes.
+    expect(&open.tab.locator("#again"))
+        .to_be_hidden()
+        .await
+        .unwrap();
+    assert_eq!(open.buttons().await, "Run, Run to selected, Start paused");
+    open.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_15_every_step_type_has_its_own_icon() {
+    let open = Open::new(
+        "icons",
+        Some(json!({ "rado": 1, "name": "a", "steps": [] })),
+        IDLE,
+    )
+    .await;
+    open.click("[data-act=add]").await;
+    let script = "[...document.querySelectorAll('#type-list button')].map((b) => [b.querySelector('code').textContent, b.querySelector('path').getAttribute('d'), b.querySelector('.kind').textContent])";
+    let types: Vec<(String, String, String)> = open.tab.evaluate(script).await.unwrap();
+    assert_eq!(types.len(), Action::defs().len());
+    let mut drawings: Vec<_> = types.iter().map(|(_, drawing, _)| drawing).collect();
+    drawings.sort();
+    drawings.dedup();
+    assert_eq!(drawings.len(), types.len());
+    // That is what a type without one has.
+    assert!(!drawings.iter().any(|drawing| *drawing == "M7 8h2"));
+    assert!(types.iter().all(|(_, _, kind)| !kind.is_empty()));
+    open.press(&["Escape"]).await;
+    open.end().await;
+}
