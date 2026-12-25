@@ -160,6 +160,7 @@ impl State {
             "site": self.site.to_json(),
             "run": now.run.to_json(),
             "rows": now.run.all_rows(),
+            "did": now.run.did.to_json(),
             "breakpoints": now.kept.breakpoints(),
             "values": now.bot.as_ref().map(|bot| now.kept.values(bot)),
         });

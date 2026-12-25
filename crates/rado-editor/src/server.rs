@@ -146,6 +146,7 @@ async fn file(uri: Uri) -> Response {
         "/beside.js" => ("text/javascript", include_str!("../page/beside.js")),
         "/ask.js" => ("text/javascript", include_str!("../page/ask.js")),
         "/site.js" => ("text/javascript", include_str!("../page/site.js")),
+        "/split.js" => ("text/javascript", include_str!("../page/split.js")),
         "/graph.js" => ("text/javascript", include_str!("../page/graph.js")),
         "/tree.js" => ("text/javascript", include_str!("../page/tree.js")),
         "/editor.css" => ("text/css", include_str!("../page/editor.css")),
@@ -323,7 +324,7 @@ async fn with_page(state: &State, request: &Value) -> Result<Value, Failure> {
 }
 
 fn is_about_runs(request: &Value) -> bool {
-    let methods = ["runs", "steps", "event", "rows", "origin"];
+    let methods = ["runs", "steps", "event", "rows", "origin", "did"];
     methods.iter().any(|method| request["method"] == *method)
 }
 

@@ -508,7 +508,7 @@ impl<'r> Run<'r> {
             | Action::Paginate(_)
             | Action::If(_)
             | Action::Try(_) => (self.on_event)(Event::Started(&start)),
-            _ => Next::Continue(()),
+            _ => (self.on_event)(Event::Reached(&start)),
         };
         self.depth += 1;
         let (result, attempts) = match go_on {

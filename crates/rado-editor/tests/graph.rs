@@ -29,6 +29,9 @@ const FAULTS: &str = "(() => {
     const held = (item) => { const i = items.indexOf(item); let n = i + 1; while (n < items.length && level(items[n]) > level(item)) n++; return items.slice(i, n); };
     items.forEach((a, i) => items.slice(i + 1).forEach((b) => { if (!apart(at(a), at(b))) faults.push(`${id(a)} is over ${id(b)}`); }));
     slots.forEach((slot, n) => { for (const other of [...items, ...slots.slice(n + 1)]) if (!apart(at(slot), at(other))) faults.push(`a place is over ${other.textContent}`); });
+    for (const did of document.querySelectorAll('#tree .did:not(:empty)')) {
+        for (const other of [...items.filter((item) => !item.contains(did)), ...document.querySelectorAll('#tree .fold:not(:empty)')]) if (!apart(at(did), at(other))) faults.push(`the sign ${did.textContent} is over ${other.textContent}`);
+    }
     for (const word of document.querySelectorAll('#tree .word:not(:empty)')) {
         for (const item of items) if (!apart(at(word), at(item))) faults.push(`the word ${word.textContent} is over ${id(item)}`);
     }
@@ -372,4 +375,189 @@ async fn edt_13_the_view_is_the_one_that_was_used_last() {
     is_graph("false").await;
     open.end().await;
     other.end().await;
+}
+
+impl Open {
+    /// Waits until the state of the run contains `text`.
+    async fn runs_until(&self, text: &str) {
+        let state = self.tab.locator("#run-state");
+        let state = expect(&state).with_timeout(Duration::from_secs(20));
+        state.to_contain_text(text).await.unwrap();
+    }
+
+    async fn click(&self, selector: &str) {
+        self.tab.locator(selector).click().await.unwrap();
+    }
+
+    /// Waits until the signs of the steps that have one are these, such as `read: ✓ 2`.
+    async fn signs(&self, wanted: &str) {
+        let script = "[...document.querySelectorAll('#tree > *')].filter((e) => e.lastElementChild.textContent).map((e) => `${e.querySelector('.id').textContent}: ${e.lastElementChild.textContent.replaceAll('\\ufe0e', '')}`).join(', ')";
+        let mut signs = String::new();
+        for _ in 0..100 {
+            signs = self.tab.evaluate(script).await.unwrap();
+            if signs == wanted {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(signs, wanted);
+    }
+
+    /// What is said of a step that ran.
+    async fn said(&self, id: &str) -> String {
+        let script = format!(
+            "[...document.querySelectorAll('#tree > *')].find((e) => e.querySelector('.id').textContent === '{id}').lastElementChild.getAttribute('aria-label')"
+        );
+        self.tab.evaluate(&script).await.unwrap()
+    }
+}
+
+/// A run is followed, and the cause of a failed one is found, without leaving the graph.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_14_a_run_is_followed_in_the_graph() {
+    let page = "<ul><li><b>One</b></li><li><b>Two</b></li><li><i>Three</i></li></ul>";
+    let url = common::serve(&[("/", 200, page), ("/never", 200, "")]).await;
+    let read = |id: &str, at: &str| json!({ "id": id, "do": "extract", "fields": { "title": { "at": at } }, "timeout": 200 });
+    let mut optional = read("maybe", "em");
+    optional["onError"] = "continue".into();
+    let bot = json!({ "rado": 1, "name": "signs", "output": { "title": { "type": "string" } }, "steps": [
+        { "id": "open", "do": "goto", "url": url },
+        { "id": "books", "do": "each", "at": "li", "steps": [
+            { "id": "either", "do": "try", "any": [[read("first", "u")], [{ "id": "second", "do": "wait", "ms": 1 }]] },
+            optional,
+            read("read", "b"),
+            { "id": "out", "do": "emit" },
+        ] },
+    ] });
+    let open = Open::new("graph-run", Some(bot), IDLE).await;
+    open.has("#window", "Chrome is open").await;
+    open.turns_to_graph().await;
+    open.signs("").await;
+    open.select("out").await;
+    open.click("[data-start=to]").await;
+    open.runs_until("Paused before out in books[0]").await;
+    open.signs(
+        "open: ✓, books: ↻ 1, either: ✓, first: ✓ ! 1, second: ✓, maybe: ✓ ! 1, read: ✓, out: Ⅱ",
+    )
+    .await;
+    open.has("#tree [aria-current] .id", "out").await;
+    open.has_no_faults("paused").await;
+
+    // It says why it failed on the step.
+    open.click("[data-command=continue]").await;
+    open.runs_until("Failed at read in books[2]").await;
+    open.signs("open: ✓, books: ↻ 3, either: ✓ 3, first: ✓ 3 ! 3, second: ✓ 3, maybe: ✓ 3 ! 3, read: Ⅱ ✗, out: ✓ 2").await;
+    let said = open.said("read").await;
+    assert!(said.contains("nothing matched b"), "{said}");
+    // In a folded step, it is shown there.
+    open.select("books").await;
+    open.press(&["ArrowUp"]).await;
+    open.has("#tree [aria-current] .id", "books").await;
+    open.press(&["ArrowDown"]).await;
+    open.has("#tree [aria-current] .id", "read").await;
+    open.click("[data-command=stop]").await;
+    open.runs_until("Failed at read").await;
+    let over = "open: ✓, books: ✗ ↻ 3, either: ✓ 3, first: ✓ 3 ! 3, second: ✓ 3, maybe: ✓ 3 ! 3, read: ✗, out: ✓ 2";
+    open.signs(over).await;
+    let said = open.said("read").await;
+    assert!(
+        said.contains("ran 3 times, failed, title: nothing matched b"),
+        "{said}"
+    );
+    let current = open.tab.locator("#tree [aria-current]");
+    expect(&current).to_have_count(0).await.unwrap();
+
+    // Another run, and then the one before.
+    open.select("read").await;
+    open.set("in:steps[1].steps[2].fields.title.at", "b, i")
+        .await;
+    open.saved().await;
+    open.click("[data-start='']").await;
+    open.runs_until("At the end").await;
+    open.click("[data-command=stop]").await;
+    open.runs_until("Ended (3 rows").await;
+    let fine = "open: ✓, books: ↻ 3, either: ✓ 3, first: ✓ 3 ! 3, second: ✓ 3, maybe: ✓ 3 ! 3, read: ✓ 3, out: ✓ 3";
+    open.signs(fine).await;
+    open.click("[data-view=past]").await;
+    let options = open.tab.locator("#past-run option");
+    expect(&options).to_have_count(2).await.unwrap();
+    let older = "(() => { const s = document.getElementById('past-run'); s.selectedIndex = 1; s.dispatchEvent(new Event('change')); })()";
+    open.tab.evaluate::<Value>(older).await.unwrap();
+    open.signs(over).await;
+    let line = open.tab.locator("#past-did");
+    expect(&line)
+        .to_contain_text("ended early, 2 rows")
+        .await
+        .unwrap();
+    open.click("#past-did button").await;
+    open.signs(fine).await;
+    expect(&line).to_be_hidden().await.unwrap();
+
+    // While a step takes its time, it is the one that shows.
+    let steps = open.tab.locator("#past-run");
+    expect(&steps).to_be_visible().await.unwrap();
+    open.select("open").await;
+    open.set("in:steps[0].url", &format!("{url}/never")).await;
+    open.saved().await;
+    open.click("[data-start='']").await;
+    open.signs("open: ▶").await;
+    open.click("[data-command=stop]").await;
+    open.runs_until("Ended").await;
+    open.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_16_the_steps_get_as_much_room_as_wanted() {
+    let open = Open::new("graph-room", Some(small()), IDLE).await;
+    open.has("#window", "Chrome is open").await;
+    let live = open.tab.locator("#bot.live");
+    expect(&live).to_have_count(1).await.unwrap();
+    let size = async || -> (f64, f64) {
+        let script = "(() => { const [a, b] = ['steps', 'bot'].map((id) => document.getElementById(id).getBoundingClientRect()); return [a.width / b.width, a.height / b.height]; })()";
+        open.tab.evaluate(script).await.unwrap()
+    };
+    let is = async |wide: f64, high: f64| {
+        let now = size().await;
+        assert!(
+            (now.0 - wide).abs() < 0.02 && (now.1 - high).abs() < 0.02,
+            "{now:?} is not {wide} and {high}"
+        );
+    };
+    is(0.6, 0.4).await;
+    let (x, y) = open.middle("document.getElementById('split-down')").await;
+    let bot = "document.getElementById('bot').getBoundingClientRect()";
+    let (width, height): (f64, f64) = open
+        .tab
+        .evaluate(&format!("[{bot}.width, {bot}.height]"))
+        .await
+        .unwrap();
+    open.drags((x, y), (x, y - height * 0.3)).await;
+    open.tab.mouse().up(Default::default()).await.unwrap();
+    is(0.6, 0.7).await;
+    let (x, y) = open.middle("document.getElementById('split-across')").await;
+    // Not without end.
+    open.drags((x, y), (width - 1.0, y)).await;
+    open.tab.mouse().up(Default::default()).await.unwrap();
+    is(0.8, 0.7).await;
+    // With the keyboard.
+    open.press(&["ArrowLeft"; 5]).await;
+    is(0.7, 0.7).await;
+    let border = open.tab.locator("#split-across");
+    let border = expect(&border);
+    border
+        .to_have_attribute("aria-valuenow", "70")
+        .await
+        .unwrap();
+
+    // The same next time.
+    open.tab.reload().await.unwrap();
+    expect(&live).to_have_count(1).await.unwrap();
+    is(0.7, 0.7).await;
+    open.tab.locator("#split-down").dblclick().await.unwrap();
+    is(0.7, 0.4).await;
+    // Without the site, the steps have a size of their own.
+    let plain = "document.getElementById('bot').classList.remove('live') ?? (document.getElementById('site').hidden = true)";
+    open.tab.evaluate::<Value>(plain).await.unwrap();
+    is(0.4, 0.6).await;
+    open.end().await;
 }

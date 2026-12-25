@@ -8,6 +8,7 @@ use base64::prelude::BASE64_STANDARD;
 use rado_run::history::{History, describe, fit, runs};
 use serde_json::{Value, json};
 
+use crate::did::Did;
 use crate::state::Failure;
 
 /// How many runs are listed. No more of a bot are kept anyway.
@@ -61,6 +62,7 @@ impl Past {
                     .collect();
                 Ok(json!({ "total": total, "rows": rows }))
             }
+            "did" => Ok(Did::of(&history)?.to_json()),
             "event" => event(&history, number("n").unwrap_or_default()),
             _ => Err(Failure::Other(format!("there is no method {method:?}"))),
         }

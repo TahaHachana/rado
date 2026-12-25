@@ -66,6 +66,7 @@
       </span>
       <button type="button" id="as-graph" aria-pressed="false" title="Show the steps as a graph">Graph</button>
     </div>
+    <p id="past-did" hidden><span></span> <button type="button" title="Do not show that run on the steps any more">Clear</button></p>
     <div id="graph">
       <div id="graph-plane">
         <svg id="graph-lines" aria-hidden="true"><path /></svg>
@@ -158,6 +159,8 @@
     </div>
     <div data-panel="log" role="tabpanel" aria-label="Log"><ol id="log"></ol></div>
   </section>
+  <div id="split-down" role="separator" aria-orientation="horizontal" aria-label="Height of the steps" tabindex="0" title="Drag it to give the steps more or less room. A double click puts it back."></div>
+  <div id="split-across" role="separator" aria-orientation="vertical" aria-label="Width of the left side" tabindex="0" title="Drag it to give the left side more or less room. A double click puts it back."></div>
 </main>
 <dialog id="types" aria-label="Add a step">
   <input id="type-filter" aria-label="Find a step type" placeholder="Find a step type" autocomplete="off" spellcheck="false">

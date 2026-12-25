@@ -161,3 +161,48 @@ async fn edt_10_a_change_shows_at_once_with_300_steps() {
     open.stop.notify_one();
     open.ended().await;
 }
+
+/// A run with 10,000 steps does not slow the graph down (EDT-14).
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_14_a_long_run_does_not_slow_the_graph() {
+    let _alone = ALONE.lock().await;
+    let page = "<body><script>for (let i = 0; i < 5000; i++) document.body.append(document.createElement('p'))</script>";
+    let url = serve(&[("/", 200, page)]).await;
+    // Many steps to draw as well.
+    let after = (0..296).map(|i| json!({ "id": format!("s{i}"), "do": "wait", "ms": 0 }));
+    let mut steps = vec![
+        json!({ "id": "open", "do": "goto", "url": url }),
+        json!({ "id": "all", "do": "each", "at": "p", "steps": [
+            { "id": "read", "do": "extract", "fields": { "text": {} } },
+            { "id": "out", "do": "emit" },
+        ] }),
+    ];
+    steps.extend(after);
+    let bot = json!({ "rado": 1, "name": "long", "output": { "text": { "type": "string" } }, "steps": steps });
+    let open = Open::new("graph-long", Some(bot), IDLE).await;
+    open.has("#window", "Chrome is open").await;
+    open.tab.locator("#as-graph").click().await.unwrap();
+    // How long the page is busy with one thing, from the start to the end of the run.
+    let script = "(async () => {
+        const state = document.getElementById('run-state');
+        const sign = () => [...document.querySelectorAll('#tree > *')].find((e) => e.querySelector('.id').textContent === 'all').lastElementChild.textContent;
+        const seen = new Set();
+        document.querySelector('[data-start=\"\"]').click();
+        let worst = 0;
+        let last = performance.now();
+        const channel = new MessageChannel();
+        while (!state.textContent.startsWith('At the end')) {
+            await new Promise((done) => { channel.port1.onmessage = done; channel.port2.postMessage(0); });
+            const now = performance.now();
+            if (state.textContent === 'Running') { worst = Math.max(worst, now - last); seen.add(sign()); }
+            last = now;
+        }
+        return [worst, seen.size, sign()];
+    })()";
+    let (worst, seen, sign): (f64, usize, String) = open.tab.evaluate(script).await.unwrap();
+    eprintln!("busy for {worst:.0} ms at most, and showed {seen} counts");
+    assert_eq!(sign, "↻ 5000");
+    assert!(seen > 3, "{seen}");
+    assert!(worst < 100.0 * slack(), "{worst}");
+    open.end().await;
+}

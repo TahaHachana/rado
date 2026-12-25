@@ -539,6 +539,10 @@ Editor 2, from what the first person who used the editor said:
   - A step is added on the line where it is to go, and moved by dragging it to another line, all with one undo. With the keyboard, both work as in the list. Boxes can be folded. The graph can be moved and zoomed, and shows the selected step.
   - All of it works with the keyboard, whose arrows follow the direction of the graph, and is read out as a tree by screen readers. A change shows within 100 ms with 300 steps (EDT-10).
 - **EDT-14 (M4b)** The graph shows the run: the step it is at, those that are done, how often a loop has gone round, errors, warnings and breakpoints. The same holds for a finished run (EDT-7).
+  - Each step has a sign for this, with the words for it as its tooltip and for screen readers. The list has them too. An error that the run went on after looks different from one that ended it.
+  - The run under way or the last one shows. Opening another one under "Runs" shows that on the steps, says so, and can be cleared. The steps go back to the live run when one starts.
+  - The signs change about ten times a second, however fast and long the run is.
+- **EDT-16 (M4b)** The borders between the steps and the parts around them can be dragged, and moved with the arrow keys. A double click puts them back. The sizes are kept for next time, apart for when the site is shown.
 - **EDT-15 (M4b)** A form shows first what the step needs and what is set, and the rest folded away under "More". The run bar shows only what can be done now. Step types have icons and
   colours, which are never the only sign of something. There is a light and a dark look, and both have enough contrast (WCAG AA).
 

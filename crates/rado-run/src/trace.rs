@@ -144,7 +144,7 @@ impl Trace {
                 events.push(b'}');
             }
             // The events of their steps say the same.
-            Event::Absorbed(_) | Event::LoopEnded { .. } => return,
+            Event::Reached(_) | Event::Absorbed(_) | Event::LoopEnded { .. } => return,
             Event::Paused(_) | Event::Picked(_) | Event::Resumed => return,
         }
         events.push(b'\n');

@@ -11,11 +11,12 @@ use rado_run::{
 };
 use serde_json::{Map, Value, json};
 
+use crate::did::Did;
 use crate::state::{Failure, Now, State, notification};
 
 /// How many rows are shown (EDT-9).
 pub const ROWS: usize = 1000;
-/// How often new rows are shown. Fast bots output thousands in a second.
+/// How often new rows, and what steps did, are shown. Fast bots output thousands in a second.
 const OFTEN: Duration = Duration::from_millis(100);
 
 /// What a tab wants from the window.
@@ -66,6 +67,8 @@ pub struct Run {
     has: Option<Arc<Bot>>,
     /// The step it was paused at last.
     last: Option<String>,
+    /// What its steps did.
+    pub did: Did,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -184,15 +187,15 @@ impl State {
         self.tell(None, notification("run", &now.run.to_json()));
     }
 
-    /// Shows new rows now and then, for ever.
+    /// Shows new rows and what steps did now and then, for ever.
     pub async fn show_rows(&self) {
         loop {
             tokio::time::sleep(OFTEN).await;
-            self.tell_rows(&mut self.now());
+            self.tell_new(&mut self.now());
         }
     }
 
-    fn tell_rows(&self, now: &mut Now) {
+    fn tell_new(&self, now: &mut Now) {
         let run = &mut now.run;
         let new = run.total.saturating_sub(run.shown).min(run.rows.len());
         if new > 0 {
@@ -201,6 +204,9 @@ impl State {
             self.tell(None, notification("rows", &rows));
         }
         run.shown = run.total;
+        if std::mem::take(&mut run.did.is_new) {
+            self.tell(None, notification("did", &run.did.to_json()));
+        }
     }
 
     /// The values for a run: those that were typed, and secrets from the environment.
@@ -224,6 +230,7 @@ impl State {
         };
         self.tell_run(&now);
         self.tell(None, notification("rows", &now.run.all_rows()));
+        self.tell(None, notification("did", &now.run.did.to_json()));
     }
 
     /// Has a control for the run, which got as far as its first pause.
@@ -262,7 +269,7 @@ impl State {
 
     pub(crate) fn run_ended(&self, summary: Value) {
         let mut now = self.now();
-        self.tell_rows(&mut now);
+        self.tell_new(&mut now);
         now.run.state = Status::Ended;
         now.run.place = Value::Null;
         now.run.stale = None;
@@ -274,6 +281,7 @@ impl State {
     /// Hears what happens in the run. `start` says what to do at its first pause.
     pub(crate) fn hear(&self, event: &Event<'_>, start: &Start) {
         let mut now = self.now();
+        now.run.did.hear(event);
         match event {
             Event::Paused(pause) => {
                 if let Some(bot) = now.bot.clone() {
@@ -296,7 +304,7 @@ impl State {
                 }
                 self.site.run_is_in(pause.page);
                 self.site.show_run();
-                self.tell_rows(&mut now);
+                self.tell_new(&mut now);
                 now.run.last = Some(pause.step.to_owned());
                 now.run.state = Status::Paused;
                 now.run.place = json!({

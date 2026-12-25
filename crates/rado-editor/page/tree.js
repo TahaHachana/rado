@@ -14,6 +14,30 @@ function summary(step) {
 /** The arrows in the graph, where steps follow each other to the right, as those of the list. */
 const across = { ArrowRight: "ArrowDown", ArrowLeft: "ArrowUp", ArrowDown: "ArrowRight", ArrowUp: "ArrowLeft" };
 
+const times = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/** What a step did in a run, as a sign and in words. */
+function signs({ ran = 0, rounds = 0, failed = 0, absorbed = 0, error } = {}, warning, here) {
+  // Without the last character, some computers draw a picture.
+  const sign = [
+    here && (here.isPaused ? "Ⅱ" : "▶\ufe0e"),
+    failed ? "✗" : ran && !rounds ? "✓" : "",
+    rounds ? `↻ ${rounds}` : ran > 1 && !failed ? ran : "",
+    absorbed ? `! ${absorbed}` : "",
+    warning && "⚠\ufe0e",
+  ].filter(Boolean).join(" ");
+  const words = [
+    here && (here.isPaused ? "The run is paused here" : "The run is here"),
+    ran && `ran ${times(ran, "time")}`,
+    rounds && `went round ${times(rounds, "time")}`,
+    absorbed && `${times(absorbed, "error")} passed over`,
+    failed && "failed",
+    error,
+    warning && `warning: ${warning}`,
+  ].filter(Boolean).join(", ");
+  return [sign, words];
+}
+
 export class Tree {
   /** `keys` are functions by key combination; `select` is called with the key of a row. */
   constructor(element, { keys, select, toggle, graph }) {
@@ -21,6 +45,8 @@ export class Tree {
     this.rows = [];
     this.closed = new Set();
     this.breaks = new Set();
+    this.run = { steps: {} };
+    this.warnings = new Map();
     this.select = select;
     this.graph = graph;
     element.addEventListener("click", ({ target }) => {
@@ -60,20 +86,54 @@ export class Tree {
     this.show(this.rows, this.selected, this.wrong);
   }
 
-  /** Shows the steps with breakpoints, or the one where the run is paused. */
+  /** Shows the steps with breakpoints. */
   mark(marks) {
     Object.assign(this, marks);
     if (this.rows.length) this.show(this.rows, this.selected, this.wrong);
   }
 
-  /** `wrong` are the keys of rows with problems. */
-  show(rows, selected, wrong) {
-    Object.assign(this, { rows, selected, wrong });
+  isHidden(row) {
+    return row.holder !== undefined && (this.closed.has(row.holder.key) || this.isHidden(row.holder));
+  }
+
+  /**
+   * Shows what a run did: `steps` by their id, `current` where it is, and `isPaused`. This is asked for many times in
+   * a second, so only what changed is touched, and nothing is laid out again.
+   */
+  follow(run) {
+    this.run = run;
+    // Inside a folded step, it is shown there.
+    let current = run.current && this.rows.find((row) => row.step?.id === run.current);
+    while (current && this.isHidden(current)) current = current.holder;
+    this.shown?.forEach((row, i) => {
+      const item = this.element.children[i];
+      const did = Object.hasOwn(run.steps, row.step?.id) ? run.steps[row.step.id] : undefined;
+      const warning = this.warnings.get(row.key);
+      const isCurrent = current !== undefined && row === current;
+      const [sign, words] = signs(did, warning, isCurrent && run);
+      const badge = item.lastElementChild;
+      if (badge.textContent !== sign) badge.textContent = sign;
+      if (badge.title !== words) {
+        badge.title = words;
+        if (words) badge.setAttribute("aria-label", words);
+        else badge.removeAttribute("aria-label");
+      }
+      if (isCurrent !== item.hasAttribute("aria-current")) {
+        if (isCurrent) item.setAttribute("aria-current", "step");
+        else item.removeAttribute("aria-current");
+      }
+      for (const name of ["ran", "failed", "absorbed"]) item.classList.toggle(name, Boolean(did?.[name]));
+      item.classList.toggle("warned", warning !== undefined);
+    });
+  }
+
+  /** `wrong` are the keys of rows with problems, and `warnings` texts by the key of a row. */
+  show(rows, selected, wrong, warnings = this.warnings) {
+    Object.assign(this, { rows, selected, wrong, warnings });
     // A selected step is never hidden.
     let holder = rows.find((row) => row.key === selected)?.holder;
     for (; holder; holder = holder.holder) this.closed.delete(holder.key);
-    const isHidden = (row) => row.holder && (this.closed.has(row.holder.key) || isHidden(row.holder));
-    this.shown = rows.filter((row) => !isHidden(row));
+    this.shown = rows.filter((row) => !this.isHidden(row));
     while (this.element.children.length > this.shown.length) this.element.lastChild.remove();
     while (this.element.children.length < this.shown.length) {
       this.element.append(make(
@@ -87,6 +147,7 @@ export class Tree {
         make("span", { class: "id" }),
         " ",
         make("span", { class: "summary" }),
+        make("span", { class: "did", role: "img" }),
       ));
     }
     this.shown.forEach((row, i) => {
@@ -95,12 +156,9 @@ export class Tree {
       const set = (element, text) => element.textContent !== text && (element.textContent = text);
       const isOpen = !this.closed.has(row.key);
       const breaks = this.breaks.has(row.step?.id);
-      const isCurrent = row.step !== undefined && row.step.id === this.current;
       set(stop, breaks ? "●" : "");
       if (breaks) stop.setAttribute("aria-label", "Breakpoint");
       else stop.removeAttribute("aria-label");
-      if (isCurrent) item.setAttribute("aria-current", "step");
-      else item.removeAttribute("aria-current");
       set(fold, row.holds ? (isOpen ? "▾" : "▸") : "");
       set(word, row.word);
       set(type, row.section ? "" : (row.step?.do ?? ""));
@@ -115,6 +173,7 @@ export class Tree {
       item.setAttribute("aria-selected", row.key === selected);
       item.tabIndex = row.key === selected ? 0 : -1;
     });
+    this.follow(this.run);
     this.graph.place(this.shown, this.element.children, selected);
   }
 

@@ -25,6 +25,8 @@ const LIST: usize = 20;
 pub enum Event<'e> {
     /// A step that holds others starts.
     Started(&'e StepStart<'e>),
+    /// A step that holds no others starts. Traces leave it out, since its end says the same.
+    Reached(&'e StepStart<'e>),
     /// A step ended.
     Ended(&'e StepEnd<'e>),
     /// A row was output.

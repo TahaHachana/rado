@@ -10,9 +10,9 @@ const ended = ({ ok, interrupted, rows, started, run }) => {
 };
 
 export class Past {
-  /** `ask` asks rado; `select` selects a step of the bot; `showRows` shows the rows of a run. */
-  constructor({ ask, complain, select, showRows }) {
-    Object.assign(this, { ask, complain, select, showRows });
+  /** `ask` asks rado; `select` selects a step of the bot; `showRows` shows the rows of a run, and `showDid` what its steps did. */
+  constructor({ ask, complain, select, showRows, showDid }) {
+    Object.assign(this, { ask, complain, select, showRows, showDid });
     this.items = [];
     $("past-run").addEventListener("change", () => this.open($("past-run").value));
     $("past-failed").addEventListener("change", () => this.steps());
@@ -82,7 +82,8 @@ export class Past {
     $("past-said").textContent = [error?.message, given.length ? `Inputs: ${given.join(", ")}` : ""].filter(Boolean).join("\n");
     $("past-failed").checked = ok === false && Boolean(error);
     $("past-step").replaceChildren();
-    await this.steps();
+    const [did] = await Promise.all([this.asked("did", {}), this.steps()]);
+    if (did) this.showDid(run, $("past-run").selectedOptions[0]?.text ?? run, did);
   }
 
   /** Shows the steps, and what failed last if only those that failed are shown. */

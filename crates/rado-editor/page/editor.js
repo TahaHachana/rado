@@ -8,6 +8,7 @@ import * as model from "./model.js";
 import { Past } from "./past.js";
 import { showPicked } from "./pick.js";
 import { Run } from "./run.js";
+import "./split.js";
 import { Site } from "./site.js";
 import { Graph } from "./graph.js";
 import { Tree } from "./tree.js";
@@ -70,7 +71,7 @@ function send(bytes) {
 }
 
 const told = {
-  state({ file, bot, warnings, version: now, outside, format, window, site: pages, run: now_, rows, breakpoints, values }) {
+  state({ file, bot, warnings, version: now, outside, format, window, site: pages, run: now_, rows, did, breakpoints, values }) {
     complain("");
     model.setFormat(format);
     $("file").textContent = file;
@@ -85,6 +86,7 @@ const told = {
     run.setBreakpoints(breakpoints);
     run.setValues(values);
     run.allRows(rows);
+    run.setDid(did);
     run.show(now_);
   },
   run(now) {
@@ -96,6 +98,7 @@ const told = {
     if (isOver && !document.querySelector("[data-panel=past]").hidden) past.list();
   },
   rows: (rows) => (rows.rows.length ? run.newRows(rows) : run.allRows(rows)),
+  did: (did) => run.setDid(did),
   log: (line) => run.log(line),
   picked: (about) => showPick(about),
   site(about) {
@@ -410,6 +413,7 @@ const past = new Past({
   complain,
   select: (id) => rows().some((row) => row.key === id) && select(id),
   showRows: (id, all) => run.showRows(id, all),
+  showDid: (id, name, did) => run.showDid(id, name, did),
 });
 
 const run = new Run({
@@ -446,13 +450,17 @@ function rowOf(path) {
 }
 
 function showTree() {
+  // Finding the row takes a while, so once for each.
+  const all = [...problems, ...warnings.map((warning) => ({ ...warning, kind: "warning" }))].map((problem) => ({ ...problem, row: rowOf(problem.path) }));
   const wrong = new Set();
-  for (const { path } of problems) for (let row = rowOf(path); row; row = row.holder) wrong.add(row.key);
-  tree.show(rows(), selected, wrong);
+  const warned = new Map();
+  for (const { row, kind, message } of all) {
+    if (kind === "warning") row && warned.set(row.key, message);
+    else for (let around = row; around; around = around.holder) wrong.add(around.key);
+  }
+  tree.show(rows(), selected, wrong, warned);
   $("saved").textContent = problems.length ? `Not saved: ${problems.length} problem${problems.length === 1 ? "" : "s"}` : "Saved";
-  const all = [...problems, ...warnings.map((warning) => ({ ...warning, kind: "warning" }))];
-  $("problems").replaceChildren(...all.map(({ path, message, suggestion, kind }) => {
-    const row = rowOf(path);
+  $("problems").replaceChildren(...all.map(({ path, message, suggestion, kind, row }) => {
     const text = `${message}${suggestion ? `; did you mean ${suggestion}?` : ""}`;
     const go = () => {
       if (row) select(row.key);

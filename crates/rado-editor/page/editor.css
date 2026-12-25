@@ -4,6 +4,8 @@
   --line: light-dark(#d5d8dc, #3b4046);
   --quiet: light-dark(#5b636b, #a0a8b0);
   --chosen: light-dark(#dce9fb, #26405f);
+  --good: light-dark(#1c6b35, #7fd69a);
+  --now: light-dark(#a35c00, #ffb347);
   --bad: light-dark(#a81818, #ff9a90);
   --bad-back: light-dark(#fdeceb, #40201e);
   font: 14px/1.5 system-ui, sans-serif;
@@ -31,7 +33,7 @@ code, .code { font-family: ui-monospace, monospace; font-size: 13px; }
 #create label { display: grid; gap: 4px; }
 #create button { justify-self: start; }
 
-#bot { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280px, 2fr) 3fr; }
+#bot { flex: 1; min-height: 0; display: grid; position: relative; --left: 40%; --left-live: 60%; --steps: 60%; --steps-live: 40%; grid-template-columns: var(--left) minmax(0, 1fr); }
 #bot > section { overflow: auto; padding: 8px 16px 32px; }
 #bot > section + section { border-left: 1px solid var(--line); }
 @media (max-width: 700px) {
@@ -135,9 +137,18 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 
 .break { align-self: stretch; width: 12px; flex: none; color: var(--bad); cursor: pointer; font-size: 11px; }
 [role=treeitem]:hover .break:empty::before { content: "○"; }
-[aria-current=step] { box-shadow: inset 3px 0 light-dark(#c77700, #ffb347); }
+[aria-current=step] { box-shadow: inset 3px 0 var(--now); }
+.graph [role=treeitem][aria-current=step] { border-color: var(--now); box-shadow: 0 0 0 2px var(--now); }
+.did { flex: none; padding: 0 6px; border: 1px solid; border-radius: 8px; color: var(--quiet); background: var(--back); font-size: 11px; line-height: 14px; }
+.did:empty { display: none; }
+.ran > .did { color: var(--good); }
+:is(.warned, .absorbed) > .did { color: var(--now); }
+.failed > .did { color: var(--bad); }
+.graph .did { position: absolute; right: 8px; top: -13px; }
+#past-did { margin: 0; padding: 4px 16px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+#past-did button { padding: 0 6px; }
 .bad { color: var(--bad); }
-#bot { grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+#bot { grid-template-rows: var(--steps) minmax(0, 1fr); }
 #bot > #run { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; padding: 0 16px 8px; overflow: hidden; }
 #run-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 0; }
 #run-bar span { width: 12px; }
@@ -204,7 +215,7 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 #picked.done { left: 8px; bottom: 8px; pointer-events: none; }
 #picked.done :is(#picked-close, #picked-panel > :not(#pick-said)) { display: none; }
 #bot.live [data-view=picked] { display: none; }
-#bot.live { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr); }
+#bot.live { grid-template-columns: var(--left-live) minmax(0, 1fr); grid-template-rows: min(40%, 100% - var(--steps-live)) minmax(0, 1fr) var(--steps-live); }
 #bot.live > #site { grid-area: 1 / 1 / 3; padding: 8px 16px; overflow: hidden; }
 #bot.live > #steps { grid-area: 3 / 1; border-left: 0; border-top: 1px solid var(--line); }
 #bot.live > #step { grid-area: 1 / 2; }
@@ -214,3 +225,12 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
   #bot.live > :is(#site, #step, #steps, #run) { grid-area: auto; border-left: 0; }
   #bot.live > #site { height: 60vh; }
 }
+
+/* The borders between the parts, over the edge that both share. */
+#bot > [role=separator] { position: absolute; z-index: 2; touch-action: none; }
+#bot > [role=separator]:is(:hover, :focus-visible, :active) { background: Highlight; opacity: 0.6; outline: none; }
+#split-down { left: 0; right: 0; top: calc(var(--steps) - 3px); height: 7px; cursor: row-resize; }
+#split-across { left: calc(var(--left) - 3px); top: 0; height: var(--steps); width: 7px; cursor: col-resize; }
+#bot.live > #split-down { right: auto; width: var(--left-live); top: calc(100% - var(--steps-live) - 3px); }
+#bot.live > #split-across { left: calc(var(--left-live) - 3px); height: 100%; }
+@media (max-width: 700px) { #bot > [role=separator] { display: none; } }

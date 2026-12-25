@@ -26,6 +26,7 @@ export class Run {
     Object.assign(this, { ask, complain, ready, selected, select, tree, past });
     this.now = { state: "none" };
     this.breakpoints = [];
+    this.last = { steps: {} };
     this.columns = [];
     this.view("rows");
 
@@ -58,6 +59,10 @@ export class Run {
       keys[name]();
     });
 
+    $("past-did").querySelector("button").addEventListener("click", () => {
+      this.older = undefined;
+      this.follow();
+    });
     $("pick").addEventListener("click", () => this.command("pick", { on: !this.now.picking }));
     $("form").addEventListener("focusin", ({ target }) => this.showMatches(target, 0));
     $("form").addEventListener("input", ({ target }) => this.showMatches(target, 150));
@@ -245,7 +250,9 @@ export class Run {
     $("run-state").classList.toggle("bad", state === "failed" || Boolean(failed || summary?.error));
     if (state === "failed" && was.state !== "failed" && $("values").children.length) this.view("values");
     if (state === "starting") $("log").replaceChildren();
-    this.tree.mark({ current: isPaused ? place.step : undefined });
+    // The steps show what it does from now on.
+    if (isGoing || state === "starting") this.older = undefined;
+    this.follow();
     // The run before may still tell something.
     if (this.entering && state === "starting") this.entering.isStarted = true;
     if (this.entering?.isStarted && isPaused) {
@@ -264,6 +271,35 @@ export class Run {
       this.asked = undefined;
       for (const box of document.querySelectorAll("[data-panel=here] pre")) box.textContent = "";
     }
+  }
+
+  /** What the steps of the run did by now. */
+  setDid(did) {
+    this.last = did;
+    this.follow();
+  }
+
+  /** Shows on the steps what they did in a run that is over, unless one is under way. */
+  showDid(run, name, did) {
+    if (["starting", "running", "paused"].includes(this.now.state)) return;
+    this.older = run === this.now.id ? undefined : { name, did };
+    this.follow();
+  }
+
+  /** Shows a run on the steps (EDT-14). */
+  follow() {
+    const { older, last, now: { state, place } } = this;
+    $("past-did").hidden = !older;
+    if (older) {
+      $("past-did").firstElementChild.textContent = `On the steps: the run of ${older.name}`;
+      return this.tree.follow({ steps: older.did.steps });
+    }
+    if (state !== "paused") return this.tree.follow({ steps: last.steps, current: state === "running" ? last.at : undefined });
+    const { steps } = last;
+    const { step, error } = place;
+    // It has not ended yet, as it can be tried again.
+    const failed = error && { [step]: { ...steps[step], failed: 1, error: error.message } };
+    this.tree.follow({ steps: { ...steps, ...failed }, current: step, isPaused: true });
   }
 
   /** Where the run is paused: the element, the row and the variables. */

@@ -16,7 +16,9 @@ a passkey, choose **Window** above the site: it moves to a Chrome window of its 
 
 Every change is saved at once, and Ctrl+Z takes it back.
 
-**Graph**, above the steps, shows them as a graph instead of a list. The wheel scrolls it, and with Ctrl it zooms. A **+** on a line adds a step there, and a step is moved by dragging it to one. The editor opens with the view that you used last.
+**Graph**, above the steps, shows them as a graph instead of a list. The wheel scrolls it, and with Ctrl it zooms. A **+** on a line adds a step there, and a step is moved by dragging it to one. The editor opens with the view that you used last. Drag the borders between the parts to give the steps more room.
+
+The steps show the run: **✓ 4** ran four times, **↻ 3** went round three times, **! 1** had an error that the run went on after, **✗** failed, and **▶** or **Ⅱ** is where the run is. Point at a sign for the words, such as why a step failed. Open an earlier run under **Runs** to see that one on the steps.
 
 ## The list
 

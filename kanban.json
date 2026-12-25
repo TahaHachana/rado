@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T11:49:31.456718155Z",
+    "saved_at": "2026-12-25T12:01:26.357901994Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -169,30 +169,6 @@
         "status": "Done",
         "title": "Add rado fmt, rado schema and rado steps",
         "updated_at": "2026-12-24T14:11:11.588444097Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 51,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-24T21:28:06.717693423Z",
-        "description": "Spec: EDT-14\nAfter: Draw the steps as a graph\n\nThe current step, those that are done, how often loops went round, errors, warnings and breakpoints. The same for a finished run.\n\nDone when: a test follows a run in the graph and finds the cause of a failed one there, and a run with 10,000 steps does not slow the graph down.",
-        "due_date": null,
-        "id": "271e88ee-aceb-4085-9546-7e8ee152374d",
-        "labels": [
-          "M4b",
-          "editor",
-          "debug"
-        ],
-        "points": null,
-        "position": 5,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Show the run in the graph",
-        "updated_at": "2026-12-24T21:28:06.717693423Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1260,6 +1236,30 @@
         "status": "Done",
         "title": "Change the steps in the graph",
         "updated_at": "2026-12-25T11:49:31.456601601Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 51,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T12:01:26.357784623Z",
+        "created_at": "2026-12-24T21:28:06.717693423Z",
+        "description": "Spec: EDT-14\nAfter: Draw the steps as a graph\n\nThe current step, those that are done, how often loops went round, errors, warnings and breakpoints. The same for a finished run.\n\nDone when: a test follows a run in the graph and finds the cause of a failed one there, and a run with 10,000 steps does not slow the graph down.",
+        "due_date": null,
+        "id": "271e88ee-aceb-4085-9546-7e8ee152374d",
+        "labels": [
+          "M4b",
+          "editor",
+          "debug"
+        ],
+        "points": null,
+        "position": 50,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Show the run in the graph",
+        "updated_at": "2026-12-25T12:01:26.357784586Z"
       }
     ],
     "columns": [
