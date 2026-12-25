@@ -1,0 +1,99 @@
+{
+  "steps": {
+    "goto": ["Open the page to start from.", [{ "id": "open", "do": "goto", "url": "https://books.toscrape.com/" }]],
+    "visit": ["Read a detail page for each book. The list stays open in its own tab.", [
+      { "id": "books", "do": "each", "at": "article.product_pod", "steps": [
+        { "id": "detail", "do": "visit", "at": "h3 a", "steps": [
+          { "id": "read", "do": "extract", "fields": { "description": { "at": "#product_description:next", "optional": true } } }
+        ] },
+        { "id": "save", "do": "emit" }
+      ] }
+    ]],
+    "back": ["Look at another page and return.", [
+      { "id": "about", "do": "click", "at": "a.about" },
+      { "id": "read", "do": "extract", "fields": { "title": { "at": "h1" } } },
+      { "id": "return", "do": "back" }
+    ]],
+    "reload": ["Load the page again, now that a cookie is set.", [
+      { "id": "currency", "do": "js", "code": "document.cookie = 'currency=EUR'" },
+      { "id": "again", "do": "reload" }
+    ]],
+    "click": ["Press the button of a form.", [{ "id": "search", "do": "click", "at": "button[type=submit]" }]],
+    "fill": ["Write an input of the bot into a search field.", [{ "id": "query", "do": "fill", "at": "input[name=q]", "value": "${input.query}" }]],
+    "select": ["Choose the option that is most like a text.", [{ "id": "size", "do": "select", "at": "select[name=size]", "option": "large", "closest": true }]],
+    "check": ["Tick one checkbox, and untick another.", [
+      { "id": "terms", "do": "check", "at": "[name=terms]" },
+      { "id": "news", "do": "check", "at": "[name=news]", "checked": false }
+    ]],
+    "press": ["Send a search with the Enter key.", [{ "id": "send", "do": "press", "key": "Enter", "at": "input[name=q]" }]],
+    "extract": ["Read a title, a price as a number, and the address of a link.", [
+      { "id": "read", "do": "extract", "fields": {
+        "title": { "at": "h3 a", "get": "attr:title" },
+        "price": { "at": ".price", "clean": [{ "number": "." }] },
+        "url": { "at": "h3 a", "get": "attr:href" }
+      } }
+    ]],
+    "set": ["Fill a field without reading it from the page.", [{ "id": "source", "do": "set", "fields": { "title": "Results for ${input.query}" } }]],
+    "js": ["Close a banner with JavaScript.", [{ "id": "banner", "do": "js", "code": "document.querySelector('#banner')?.remove()" }]],
+    "emit": ["Output a row for each item of a list.", [
+      { "id": "items", "do": "each", "at": "li.item", "steps": [
+        { "id": "read", "do": "extract", "fields": { "title": { "at": "h2" } } },
+        { "id": "save", "do": "emit" }
+      ] }
+    ]],
+    "each": ["Read the rows of a table, without its first.", [
+      { "id": "rows", "do": "each", "at": "table tr", "skip": 1, "steps": [
+        { "id": "read", "do": "extract", "fields": { "title": { "at": "td:nth-child(1)" }, "price": { "at": "td:nth-child(2)", "clean": [{ "number": "." }] } } },
+        { "id": "save", "do": "emit" }
+      ] }
+    ]],
+    "paginate": ["Read the list on each page of results, but on no more than ten.", [
+      { "id": "pages", "do": "paginate", "next": "li.next a", "max": 10, "steps": [
+        { "id": "items", "do": "each", "at": "li.item", "steps": [
+          { "id": "read", "do": "extract", "fields": { "title": { "at": "h2" } } },
+          { "id": "save", "do": "emit" }
+        ] }
+      ] }
+    ]],
+    "load_more": ["Click “Show more” until it is gone.", [{ "id": "more", "do": "load_more", "at": "button.show-more" }]],
+    "scroll": ["Scroll down until nothing new loads.", [{ "id": "all", "do": "scroll", "until": "end" }]],
+    "within": ["Read from one part of the page only.", [
+      { "id": "main", "do": "within", "at": "main", "steps": [
+        { "id": "read", "do": "extract", "fields": { "title": { "at": "h1" } } }
+      ] }
+    ]],
+    "if": ["Close a cookie banner when there is one.", [
+      { "id": "cookies", "do": "if", "when": { "exists": "#cookies" }, "steps": [
+        { "id": "accept", "do": "click", "at": "#cookies button" }
+      ] }
+    ]],
+    "try": ["Use the search field, or a link if there is none.", [
+      { "id": "find", "do": "try", "any": [
+        [{ "id": "query", "do": "fill", "at": "input[name=q]", "value": "${input.query}" }],
+        [{ "id": "link", "do": "click", "at": "a.all-items" }]
+      ] }
+    ]],
+    "wait": ["Wait until the results are there.", [{ "id": "results", "do": "wait", "for": { "exists": ".results li" } }]],
+    "fail": ["End the run as failed when the site asks for a login.", [
+      { "id": "login", "do": "if", "when": { "exists": "form.login" }, "steps": [
+        { "id": "end", "do": "fail", "message": "The site asks for a login" }
+      ] }
+    ]],
+    "stop": ["End the run early, but as successful, when nothing was found.", [
+      { "id": "none", "do": "if", "when": { "exists": ".no-results" }, "steps": [
+        { "id": "end", "do": "stop", "message": "Nothing was found" }
+      ] }
+    ]]
+  },
+  "commands": {
+    "run": ["Run a bot for three rows, and write them to a table.", "rado run books.json --max-rows 3 --out books.csv"],
+    "debug": ["Pause before the first step, in a browser that you can see.", "rado debug books.json"],
+    "edit": ["Open a bot in the editor, or start a new one.", "rado edit books.json"],
+    "trace": ["Show the steps that failed in the latest run.", "rado trace --failed"],
+    "mcp": ["Let an agent work on the bots in one folder. An agent's program starts this itself: see [Connecting an agent](../agents.md).", "rado mcp --dir bots"],
+    "check": ["Find mistakes in a bot, without opening a browser.", "rado check books.json"],
+    "fmt": ["Lay out a bot's file in the usual way.", "rado fmt books.json"],
+    "schema": ["Keep the schema in a file, for a text editor that can use it.", "rado schema > rado.schema.json"],
+    "steps": ["Describe one step type.", "rado steps each"]
+  }
+}

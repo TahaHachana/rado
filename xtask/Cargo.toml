@@ -10,6 +10,7 @@ workspace = true
 [dependencies]
 base64 = "0.23.1"
 flate2 = "1.1.11"
+rado-bot = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = "0.11.2"

@@ -10,6 +10,9 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
+/// The folders of the guide.
+const PARTS: [&str; 3] = [GUIDE, "docs/guide/src/steps", "docs/guide/src/commands"];
+
 /// The Markdown files in a folder, but not in those inside it.
 fn pages(folder: &str) -> Vec<String> {
     let files = std::fs::read_dir(root().join(folder)).unwrap();
@@ -67,7 +70,14 @@ fn fault(page: &str, link: &str) -> Option<String> {
         folder.join(target)
     };
     let is_in_guide = page.starts_with(GUIDE) && !target.contains("://");
-    if is_in_guide && target.split('/').any(|part| part == "..") {
+    // How many folders of the guide the link is in, part by part.
+    let mut depth =
+        folder.components().count() as isize - Path::new(GUIDE).components().count() as isize;
+    let leaves = target.split('/').any(|part| {
+        depth += if part == ".." { -1 } else { 1 };
+        depth < 0
+    });
+    if is_in_guide && leaves {
         return Some(format!("{page}: {link} is not in the site"));
     }
     let path = root().join(&file);
@@ -85,7 +95,7 @@ fn fault(page: &str, link: &str) -> Option<String> {
 #[test]
 fn doc_1_links_and_pictures_lead_somewhere() {
     let mut files = vec!["README.md".to_owned()];
-    for folder in ["docs", "examples", GUIDE] {
+    for folder in ["docs", "examples"].iter().chain(&PARTS) {
         files.extend(pages(folder));
     }
     let mut count = 0;
@@ -123,6 +133,9 @@ fn doc_1_a_link_that_leads_nowhere_is_found() {
     ] {
         assert!(is_wrong(link), "{link}");
     }
+    let step = "docs/guide/src/steps/each.md";
+    assert!(fault(step, "../steps.md#keys-of-every-step").is_none());
+    assert!(fault(step, "../../book.toml").is_some());
     for link in [
         "editor.md",
         "editor.md#the-list",
@@ -141,8 +154,8 @@ fn doc_1_a_link_that_leads_nowhere_is_found() {
 #[test]
 fn doc_1_every_page_is_in_the_summary() {
     let summary = std::fs::read_to_string(root().join(GUIDE).join("SUMMARY.md")).unwrap();
-    for page in pages(GUIDE) {
-        let name = page.rsplit('/').next().unwrap();
+    for page in PARTS.into_iter().flat_map(pages) {
+        let name = &page[GUIDE.len() + 1..];
         let is_named = links(&summary).contains(&name);
         assert!(is_named || name == "SUMMARY.md", "{name}");
     }

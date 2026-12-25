@@ -1,0 +1,17 @@
+# rado schema
+
+<!-- Made by `cargo xtask docs`. Changes here are lost. -->
+
+Print the JSON Schema of the bot format.
+
+```sh
+rado schema
+```
+
+## Example
+
+Keep the schema in a file, for a text editor that can use it.
+
+```sh
+rado schema > rado.schema.json
+```

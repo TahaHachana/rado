@@ -3,11 +3,14 @@
 //! - `cargo xtask codegen [--check]` regenerates the CDP bindings in
 //!   `crates/rado-cdp/src/cdp` from the vendored protocol JSON in
 //!   `crates/rado-cdp/protocol`, or checks that they are current.
+//! - `cargo xtask docs [--check]` writes the reference of steps and commands in `docs/guide/src`,
+//!   or checks that it is current.
 //! - `cargo xtask update-protocol [--version <npm version>] [--dry-run]` vendors a
 //!   `devtools-protocol` release from npm (`latest` by default), shows how it differs, then
 //!   regenerates the bindings and checks that the workspace still builds.
 
 mod codegen;
+mod docs;
 mod naming;
 mod schema;
 mod select;
@@ -36,6 +39,7 @@ const DOMAINS: &[&str] = &[
 ];
 
 const USAGE: &str = "usage: cargo xtask codegen [--check]
+       cargo xtask docs [--check]
        cargo xtask update-protocol [--version <npm version>] [--dry-run]";
 
 fn main() -> ExitCode {
@@ -45,6 +49,13 @@ fn main() -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("codegen failed: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        Some("docs") => match run_docs(args.iter().any(|a| a == "--check")) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("docs failed: {e}");
                 ExitCode::FAILURE
             }
         },
@@ -205,6 +216,35 @@ fn run_codegen(check: bool) -> Result<(), String> {
         std::fs::write(out_dir.join(name), formatted).map_err(|e| e.to_string())?;
     }
     println!("wrote {} files to {}", files.len(), out_dir.display());
+    Ok(())
+}
+
+fn run_docs(check: bool) -> Result<(), String> {
+    let root = workspace_root();
+    let rado = |args: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO"))
+            .args(["run", "--quiet", "--package", "rado", "--"])
+            .args(args)
+            .current_dir(&root)
+            .stderr(std::process::Stdio::inherit())
+            .output()
+            .map_err(|e| format!("could not run rado: {e}"))?;
+        if !out.status.success() {
+            return Err(format!("`rado {}` failed", args.join(" ")));
+        }
+        String::from_utf8(out.stdout).map_err(|e| e.to_string())
+    };
+    let pages = docs::pages(&root, rado)?;
+    if check {
+        let stale = docs::stale(&root, &pages);
+        if stale.is_empty() {
+            println!("The reference is up to date");
+            return Ok(());
+        }
+        return Err(format!("not up to date: {}", stale.join(", ")));
+    }
+    let written = docs::write(&root, &pages).map_err(|e| e.to_string())?;
+    println!("changed {} of {} pages", written.len(), pages.len());
     Ok(())
 }
 

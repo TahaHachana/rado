@@ -22,7 +22,7 @@ cargo install rado
 - [Mending a broken bot](debugging.md): find out why a bot fails, and change it on the page where it failed
 - [Connecting an agent](agents.md): let an AI agent build, run and mend bots
 
-`rado steps` lists what a bot can do, and `rado steps click` explains one of those steps.
+The reference has all [steps](steps.md) that a bot can take, and all [commands](commands.md). `rado steps` and `rado help` list them too.
 
 The guides use pages that come with rado's source code. To follow them, get that first, and run the commands in its folder:
 

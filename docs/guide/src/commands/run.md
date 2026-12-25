@@ -1,0 +1,40 @@
+# rado run
+
+<!-- Made by `cargo xtask docs`. Changes here are lost. -->
+
+Run a bot.
+
+```sh
+rado run [OPTIONS] <FILE>
+```
+
+## Example
+
+Run a bot for three rows, and write them to a table.
+
+```sh
+rado run books.json --max-rows 3 --out books.csv
+```
+
+## Arguments
+
+| Argument | What it means |
+|---|---|
+| `<FILE>` | The bot's file, or `-` for standard input. |
+
+## Options
+
+| Option | What it means |
+|---|---|
+| `--json` | Print the result as JSON. |
+| `--input <NAME=VALUE>` | An input of the bot. Lists and objects are given as JSON. |
+| `--inputs <FILE>` | A JSON file with an object of inputs. Those given with `--input` win. |
+| `--connect <URL>` | Join a running browser, such as http://127.0.0.1:9222, and share its logins. |
+| `--profile <DIR>` | Use this Chrome profile directory, and keep its logins. |
+| `--trace <LEVEL>` | What to keep of the run in .rado/runs: off; basic, for all events, and the page at errors; or full, for the page after every step. Default: `basic`. One of: `off`, `basic`, `full`. |
+| `--keep <N>` | How many runs of this bot to keep in .rado/runs. Default: `20`. |
+| `--allow-file` | Let the bot open file: URLs. |
+| `--out <FILE>` | Write rows to a .jsonl, .json or .csv file, replacing it, and not to standard output. |
+| `--headed` | Show the browser. |
+| `--max-rows <N>` | Stop after this many rows. |
+| `--strict` | Fail if any step failed, even if its onError let the run go on. |

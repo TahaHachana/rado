@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T14:04:44.381798370Z",
+    "saved_at": "2026-12-25T15:32:37.161869913Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -75,29 +75,6 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 55,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-25T13:46:15.159211773Z",
-        "description": "Spec: DOC-3\nAfter: Set up the documentation site\n\n`cargo xtask docs` writes a page for each step type and command from the definitions that `rado steps` and `--help` use, each step with an example. `--check` says whether they are up to date.\n\nDone when: every step type and command has a page, and a test fails when a definition changes and the pages do not.",
-        "due_date": null,
-        "id": "b8e6741a-9484-4d98-9026-0b66c1f36f19",
-        "labels": [
-          "M4c",
-          "docs"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Generate the reference of steps and commands",
-        "updated_at": "2026-12-25T13:46:15.159211773Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1398,6 +1375,29 @@
         "status": "Done",
         "title": "Set up the documentation site",
         "updated_at": "2026-12-25T14:04:44.381421979Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 55,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T15:32:37.161743151Z",
+        "created_at": "2026-12-25T13:46:15.159211773Z",
+        "description": "Spec: DOC-3\nAfter: Set up the documentation site\n\n`cargo xtask docs` writes a page for each step type and command from the definitions that `rado steps` and `--help` use, each step with an example. `--check` says whether they are up to date.\n\nDone when: every step type and command has a page, and a test fails when a definition changes and the pages do not.",
+        "due_date": null,
+        "id": "b8e6741a-9484-4d98-9026-0b66c1f36f19",
+        "labels": [
+          "M4c",
+          "docs"
+        ],
+        "points": null,
+        "position": 54,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Generate the reference of steps and commands",
+        "updated_at": "2026-12-25T15:32:37.161743087Z"
       }
     ],
     "columns": [
