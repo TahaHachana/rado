@@ -594,6 +594,7 @@ Editor 2, from what the first person who used the editor said:
 | **M3 Agents** | MCP server | An agent builds a working list/detail bot for an unfamiliar site using only rado's tools |
 | **M4 Editor** | Editor, reading numbers in one step | A person builds the list/detail bot of M3 without writing JSON |
 | **M4b Editor 2** | The site in the editor, steps as a graph, a new look | A person builds a list/detail bot for a site they choose in one window, without help or the guide |
+| **M4c Documentation** | Section 13 | A person who has not used rado installs it and gets rows from a site they choose, with the documentation alone |
 | **M5 Breadth** | Remaining steps, parallel runs | Every "M5" row in appendix A works |
 | **M6 Pipes** | Section 11 | To be specified |
 
@@ -618,6 +619,7 @@ Decided 2026-12-24:
 | Q6 | Agents (M3) come before the editor (M4) |
 | Q3 | The site is shown in a real Chrome window beside the editor, not streamed into it. Logging in works normally (EDT-1). Changed for M4b: it is streamed into the editor (EDT-11), and the window stays as an option. Measured with a prototype: a change shows after 20 to 40 ms, and scrolling gives 52 to 60 pictures a second |
 | Q4 | The editor is plain HTML, CSS and JavaScript (EDT-10), served with `axum`. `cargo install rado` stays all there is to install |
+| Q9 | The documentation is a site made with mdBook on GitHub Pages (section 13), decided 2026-12-25. It is Markdown in this repository, has search, and is what people who write Rust know |
 | Q8 | The editor saves at once, with undo (EDT-2), so an agent always sees the same bot as the person |
 
 Open:
@@ -626,6 +628,23 @@ Open:
 |---|---|---|
 | Q5 | Import dexi robots? | Not planned. A one-way converter is possible, since the steps map closely |
 | Q7 | Respect `robots.txt`? | Warn by default when a page is disallowed, with a setting to enforce it |
+
+## 13. Documentation
+
+This specification is for building rado. The documentation is for people who use it, and assumes no knowledge of rado, Rust or JSON until a page needs it.
+
+- **DOC-1 (M4c)** The documentation is a site on GitHub Pages, made with mdBook from Markdown in `docs/guide`. In full:
+  - It describes the last release, since that is what `cargo install rado` gives, so it is published with each release. CI builds it for every change.
+  - It works on a phone, and has search and a light and a dark look, all of which mdBook brings.
+  - `cargo test` finds links and pictures that lead nowhere. It needs no mdBook for that.
+- **DOC-2 (M4c)** It teaches in this order: first rows in five minutes, making a bot in the editor, writing one by hand, finding out what went wrong, common problems, and connecting an agent.
+  The pages that need a site use the example pages or `books.toscrape.com`, so that readers get the same rows. The guides that are in `examples` move there.
+  - "Writing a bot by hand" explains selectors, inputs, output fields, values and loops by building one bot step by step.
+  - "Common problems" starts from what people see: missing rows, a selector that matches nothing, slow pages, logins, blocked requests and cookie banners.
+- **DOC-3 (M4c)** Each step type and command has a reference page, generated from what `rado steps` and `--help` print (ARC-2). A test fails when they are not up to date.
+- **DOC-4 (M4c)** Every bot in the documentation is valid, and those for the example pages give the rows that the text shows. Tests run them.
+- **DOC-5 (M4c)** The pictures of the editor are taken by a command, from the example pages, in both looks. So they are renewed when the editor changes, and show nothing private. Each has a text for people who cannot see it.
+- **DOC-6 (M4c)** The readme stays short: what rado is, one picture, how to install it, and where the documentation is.
 
 ## Appendix A. dexi steps in rado
 

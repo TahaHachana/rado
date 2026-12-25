@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T12:25:55.799426058Z",
+    "saved_at": "2026-12-25T13:46:15.191388119Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -23,10 +23,10 @@
         "sprint_name_used_count": 0,
         "sprint_names": [],
         "sprint_prefix": null,
-        "task_list_view": "Flat",
+        "task_list_view": "ColumnView",
         "task_sort_field": "Default",
         "task_sort_order": "Ascending",
-        "updated_at": "2026-12-24T12:33:01.951688411Z"
+        "updated_at": "2026-12-25T13:33:34.745836308Z"
       }
     ],
     "cards": [
@@ -78,6 +78,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 54,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T13:46:15.149184626Z",
+        "description": "Spec: DOC-1, DOC-6\nAfter: Accept Editor 2 with a person\n\nmdBook in `docs/guide`, with the pages of DOC-2 as an outline and the guides from `examples` moved in. CI builds it for every change and publishes it to GitHub Pages with a release. A test finds links and pictures that lead nowhere. The readme gets shorter and links to the site.\n\nTurning on GitHub Pages is a setting of the repository: ask the user first.\n\nDone when: CI builds the site, the test fails for a broken link, the site can be published by hand once to look at it, and no link to a moved guide is broken.",
+        "due_date": null,
+        "id": "e5cf8c02-7771-48ac-b5fd-96e66f481b24",
+        "labels": [
+          "M4c",
+          "docs"
+        ],
+        "points": null,
+        "position": 0,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Set up the documentation site",
+        "updated_at": "2026-12-25T13:46:15.149184626Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 2,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.459147838Z",
@@ -98,6 +121,29 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 55,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T13:46:15.159211773Z",
+        "description": "Spec: DOC-3\nAfter: Set up the documentation site\n\n`cargo xtask docs` writes a page for each step type and command from the definitions that `rado steps` and `--help` use, each step with an example. `--check` says whether they are up to date.\n\nDone when: every step type and command has a page, and a test fails when a definition changes and the pages do not.",
+        "due_date": null,
+        "id": "b8e6741a-9484-4d98-9026-0b66c1f36f19",
+        "labels": [
+          "M4c",
+          "docs"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Generate the reference of steps and commands",
+        "updated_at": "2026-12-25T13:46:15.159211773Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -124,6 +170,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 56,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T13:46:15.166862879Z",
+        "description": "Spec: DOC-5\nAfter: Set up the documentation site; Accept Editor 2 with a person\n\nA command opens the editor with the example pages, goes through the guide and saves its pictures, light and dark. The site shows the one that fits the reader's look.\n\nDone when: one command renews all pictures, each has a text for people who cannot see it, and none shows a path, name or site of whoever took it.",
+        "due_date": null,
+        "id": "43770e29-4a36-4ec6-b110-51c139953598",
+        "labels": [
+          "M4c",
+          "docs"
+        ],
+        "points": null,
+        "position": 2,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Take the pictures of the editor with a command",
+        "updated_at": "2026-12-25T13:46:15.166862879Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 4,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:00:25.064088347Z",
@@ -144,6 +213,29 @@
         "status": "Done",
         "title": "Define the bot format and step definitions",
         "updated_at": "2026-12-24T14:00:25.064088302Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 57,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T13:46:15.175385025Z",
+        "description": "Spec: DOC-2, DOC-4\nAfter: Take the pictures of the editor with a command\n\nInstalling rado and Chrome, and the first rows in five minutes. Then the guide to the editor, rewritten around the pictures and around what stopped the person in card 53.\n\nDone when: a test follows both guides and gets the rows that they show, and the user has read them.",
+        "due_date": null,
+        "id": "72d1e786-31d7-4dd6-8b36-a860ffd1bea4",
+        "labels": [
+          "M4c",
+          "docs"
+        ],
+        "points": null,
+        "position": 3,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Write \"First rows\" and the guide to the editor",
+        "updated_at": "2026-12-25T13:46:15.175385025Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -171,6 +263,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 58,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T13:46:15.183447278Z",
+        "description": "Spec: DOC-2, DOC-4\nAfter: Generate the reference of steps and commands\n\n\"Writing a bot by hand\" builds one bot step by step: selectors, inputs, output fields, values and loops. \"Common problems\" starts from what people see: missing rows, a selector that matches nothing, slow pages, logins, blocked requests and cookie banners. The guides to debugging and agents are brought up to date.\n\nDone when: tests run every bot in the guides, those for the example pages give the rows shown, and each problem is reproduced and solved as described.",
+        "due_date": null,
+        "id": "4fa2a85d-664f-45cd-b3c4-aa66c980f98c",
+        "labels": [
+          "M4c",
+          "docs"
+        ],
+        "points": null,
+        "position": 4,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Write the guides to bots by hand and to common problems",
+        "updated_at": "2026-12-25T13:46:15.183447278Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 6,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:11:11.588444260Z",
@@ -192,6 +307,29 @@
         "status": "Done",
         "title": "Add rado fmt, rado schema and rado steps",
         "updated_at": "2026-12-24T14:11:11.588444097Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 59,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-25T13:46:15.191229204Z",
+        "description": "Spec: section 10, M4c \"Done when\"\nAfter: all other M4c cards\n\nSomebody who has not used rado installs it and gets rows from a site they choose, with the documentation alone. What stopped them is mended. Extend the test that every requirement is named by a test to M4c.\n\nDone when: they have the right rows, the site is published, and every M4c requirement ID is named by a test.",
+        "due_date": null,
+        "id": "1f51ee02-e406-410a-b07e-d36c3ccfa520",
+        "labels": [
+          "M4c",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 5,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Accept the documentation with a person",
+        "updated_at": "2026-12-25T13:46:15.191229204Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1308,7 +1446,7 @@
     "labels": [],
     "prefixes": [
       {
-        "card_counter": 53,
+        "card_counter": 59,
         "name": "task",
         "sprint_counter": 0
       }
