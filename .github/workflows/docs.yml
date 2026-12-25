@@ -44,3 +44,11 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v5
         id: publish
+      - name: The site is online
+        env:
+          SITE: ${{ steps.publish.outputs.page_url }}
+        run: |
+          for page in "" first.html steps/each.html pictures/editor-light.png; do
+            curl -sSfL --retry 8 --retry-delay 5 --retry-all-errors -o page -w "%{http_code} %{remote_ip} %{size_download} bytes  %{url}\n" "$SITE$page"
+          done
+          curl -sSf "$SITE" | grep "<title>"
