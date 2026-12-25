@@ -306,3 +306,21 @@ async fn stp_7_a_page_that_is_slow_to_draw_is_no_end() {
     assert!(ran.error.is_none(), "{:?}", ran.error);
     assert_eq!(ran.rows, ["1", "2", "3", "4"]);
 }
+
+/// Many pages look only at the first of what they are told at once, which may be old.
+#[tokio::test(flavor = "multi_thread")]
+async fn stp_7_a_page_that_misses_its_end_is_told_again() {
+    let page = "<style>li { height: 900px }</style><ul><li>1</ul><p>end</p><script>
+        const list = document.querySelector('ul');
+        let missed = 0;
+        new IntersectionObserver(([entry], observer) => {
+            if (!entry.isIntersecting || list.children.length === 3 || missed++ % 2 === 0) return;
+            observer.unobserve(entry.target);
+            list.insertAdjacentHTML('beforeend', `<li>${list.children.length + 1}`);
+            observer.observe(entry.target);
+        }).observe(document.querySelector('p'));</script>";
+    let steps = json!([{ "id": "s", "do": "scroll", "until": "end" }, items("li")]);
+    let ran = run(&[("/", 200, page)], steps).await;
+    assert!(ran.error.is_none(), "{:?}", ran.error);
+    assert_eq!(ran.rows, ["1", "2", "3"]);
+}

@@ -183,29 +183,50 @@ impl<'r> Run<'r> {
                 break LoopEnd::Max;
             }
             let ignored = self.page.loading();
-            let height = self.scroll(true).await?;
+            let height = self.scroll("end").await?;
             scrolls += 1;
             // Before that, nothing new says nothing.
-            let most = EARLIER.min(self.timeout(step)).as_millis() as u64;
-            let _: Value = self.scope.frame.call(DRAWN, &[most.into()]).await?;
+            self.wait_until_drawn(step).await?;
             tokio::time::sleep(pause).await;
-            let mut quiet = Quiet::new(self.timeout(step), ignored);
+            let mut quiet = Quiet::new(self.timeout(step), ignored.clone());
+            let mut is_again = false;
             loop {
                 tokio::time::sleep(POLL).await;
-                if self.scroll(false).await? > height {
+                if self.scroll("stay").await? > height {
                     self.drawn = true;
                     break;
                 }
                 if quiet.is_over(&self.page) {
-                    return Ok(self.ended(step, LoopEnd::Unchanged, scrolls));
+                    let deadline = quiet.deadline;
+                    // A page can miss that its end came into view, so it comes into view once more.
+                    let is_last = is_again || Instant::now() >= deadline;
+                    if is_last || self.scroll("back").await? == 0.0 {
+                        return Ok(self.ended(step, LoopEnd::Unchanged, scrolls));
+                    }
+                    is_again = true;
+                    self.wait_until_drawn(step).await?;
+                    self.scroll("end").await?;
+                    self.wait_until_drawn(step).await?;
+                    quiet = Quiet {
+                        deadline,
+                        ..Quiet::new(self.timeout(step), ignored.clone())
+                    };
                 }
             }
         };
         Ok(self.ended(step, end, scrolls))
     }
 
-    /// The height of what scrolls, after going to its end if `go`.
-    async fn scroll(&mut self, go: bool) -> Result<f64> {
+    /// Waits until Chrome has drawn the page as it is now.
+    async fn wait_until_drawn(&mut self, step: &Step) -> Result<()> {
+        let most = EARLIER.min(self.timeout(step)).as_millis() as u64;
+        let _: Value = self.scope.frame.call(DRAWN, &[most.into()]).await?;
+        Ok(())
+    }
+
+    /// The height of what scrolls, after going to its `end`, or as it is with `stay`. With `back`, goes
+    /// back a little instead, and says how far.
+    async fn scroll(&mut self, go: &str) -> Result<f64> {
         let script = include_str!("scroll.js");
         let height = self.scope.call(script, &[go.into()]).await?;
         Ok(height.as_f64().unwrap_or_default())

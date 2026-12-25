@@ -16,7 +16,9 @@
     }
   };
   // More stories load when the end of the page comes into view.
-  new IntersectionObserver(async ([entry], observer) => {
+  new IntersectionObserver(async (entries, observer) => {
+    // The last is how it is now.
+    const entry = entries.at(-1);
     if (!entry.isIntersecting) return;
     observer.unobserve(entry.target);
     await more(3);
