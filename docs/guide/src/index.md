@@ -1,0 +1,32 @@
+# rado
+
+rado collects data from websites. You make a **bot**, which says where to go and what to read there, and rado runs it in Chrome and
+gives you rows: as JSON, or as a table for a spreadsheet.
+
+A bot is a small file. You can make one by clicking on the site, write it yourself, or have an AI agent do it. All three work
+on the same file, so you can change from one to another at any time.
+
+## Installing
+
+You need Chrome or Chromium, and [Rust](https://rustup.rs). Then:
+
+```
+cargo install rado
+```
+
+## Where to go from here
+
+- [Making a bot in the editor](editor.md): click on what you want, without writing anything
+- [Mending a broken bot](debugging.md): find out why a bot fails, and change it on the page where it failed
+- [Connecting an agent](agents.md): let an AI agent build, run and mend bots
+
+`rado steps` lists what a bot can do, and `rado steps click` explains one of those steps.
+
+The guides use pages that come with rado's source code. To follow them, get that first, and run the commands in its folder:
+
+```
+git clone https://github.com/TahaHachana/rado
+cd rado
+```
+
+There are more [example bots](https://github.com/TahaHachana/rado/tree/main/examples) in it.

@@ -1,0 +1,15 @@
+[book]
+title = "rado"
+description = "Web scraping bots that people and AI agents build the same way"
+language = "en"
+src = "src"
+
+[build]
+build-dir = "../../target/guide"
+# A page that is named but missing is a mistake, not one to be made.
+create-missing = false
+
+[output.html]
+site-url = "/rado/"
+git-repository-url = "https://github.com/TahaHachana/rado"
+edit-url-template = "https://github.com/TahaHachana/rado/edit/main/docs/guide/{path}"

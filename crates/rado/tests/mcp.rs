@@ -254,7 +254,10 @@ fn agt_7_bots_stay_in_one_folder() {
 /// The guide for people who connect an agent.
 #[test]
 fn agt_3_the_guide_names_all_tools() {
-    let guide = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/agents.md");
+    let guide = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/guide/src/agents.md"
+    );
     let guide = std::fs::read_to_string(guide).unwrap();
     let json = guide
         .split("```json")

@@ -156,7 +156,7 @@ async fn the_examples_give_the_right_rows() {
 }
 
 /// Milestone 2 is done when a broken bot is understood from its trace alone, and mended in a debug
-/// session without a restart: `examples/debugging.md`, word for word.
+/// session without a restart: `docs/guide/src/debugging.md`, word for word.
 #[cfg(feature = "integration")]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_guide_mends_a_broken_bot() {
@@ -164,7 +164,7 @@ async fn the_guide_mends_a_broken_bot() {
     use std::process::Stdio;
 
     let site = serve_pages().await;
-    let guide = std::fs::read_to_string(examples().join("debugging.md")).unwrap();
+    let guide = std::fs::read_to_string(examples().join("../docs/guide/src/debugging.md")).unwrap();
     // Nothing on these pages comes late.
     let guide = guide.replace("\r\n", "\n").replace("10000 ms", "1000 ms");
     let guide = guide.replace("http://localhost:8000", &site);
