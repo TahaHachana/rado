@@ -79,6 +79,14 @@ async fn edt_11_the_picture_is_quick() {
     open.tab.locator("#address").fill(&site).await.unwrap();
     open.press(&["Enter"]).await;
     open.is_titled("start").await;
+    // The title can come before the picture, and a place in the site is only known with that.
+    let shows = "(() => {
+        const picture = document.getElementById('picture');
+        const small = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+        const light = (y) => { small.drawImage(picture, 640, y, 1, 1, 0, 0, 1, 1); return small.getImageData(0, 0, 1, 1).data[0] > 128; };
+        return picture.width === 1280 && light(100) && !light(500);
+    })()";
+    open.until(shows).await;
     let (x, y) = open.at(640.0, 500.0).await;
     // From the press in the editor to the frame that has its result.
     let watch = "(() => {
