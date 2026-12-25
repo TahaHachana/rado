@@ -31,6 +31,7 @@ rado debug books.json
 | `--inputs <FILE>` | A JSON file with an object of inputs. Those given with `--input` win. |
 | `--connect <URL>` | Join a running browser, such as http://127.0.0.1:9222, and share its logins. |
 | `--profile <DIR>` | Use this Chrome profile directory, and keep its logins. |
+| `--session <FILE>` | Keep the logins of the bot's `session` steps in this file. Whoever has it is signed in too. |
 | `--trace <LEVEL>` | What to keep of the run in .rado/runs: off; basic, for all events, and the page at errors; or full, for the page after every step. Default: `basic`. One of: `off`, `basic`, `full`. |
 | `--keep <N>` | How many runs of this bot to keep in .rado/runs. Default: `20`. |
 | `--files <DIR>` | Where files that the bot saves go, each run in a folder of its own. Default: `files`. |

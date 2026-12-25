@@ -307,6 +307,12 @@ steps! {
         to: Option<Target> = None,
     },
 
+    /// Keep a login from one run to the next, in the file that `rado run --session` names.
+    Session = "session" {
+        /// What to do with the login.
+        action: SessionAction,
+    },
+
     /// Output the row.
     Emit = "emit" {},
 
@@ -416,6 +422,18 @@ words! {
         Middle = "middle",
         /// The right button.
         Right = "right",
+    }
+}
+
+words! {
+    /// What `session` does.
+    pub enum SessionAction {
+        /// Put the cookies and local storage of the file in the browser. Nothing happens if there is no file yet.
+        Load = "load",
+        /// Replace the file with those that the browser has now.
+        Save = "save",
+        /// Sign out of everything in the browser. The file stays as it is.
+        Clear = "clear",
     }
 }
 

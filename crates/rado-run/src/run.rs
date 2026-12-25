@@ -63,6 +63,9 @@ pub struct Options {
     /// Where files that the bot saves go, in a folder with the id of the run (RUN-8):
     /// [`FILES`](crate::FILES) if nothing is given.
     pub files: Option<PathBuf>,
+    /// The file that keeps logins from one run to the next (STP-14). Without it, the bot's
+    /// `session` steps load and save nothing. Not for a browser that was joined or has a profile.
+    pub session: Option<PathBuf>,
     /// When to keep what the page shows, for [`StepEnd::files`].
     pub capture: Capture,
     /// Pauses the run where its [`Control`](crate::Control) says. It is then never read ahead.
@@ -806,6 +809,10 @@ impl<'r> Run<'r> {
                 if next.await?.is_break() {
                     return Ok(Flow::Stop);
                 }
+            }
+            Action::Session(session) => {
+                self.session(session.action, timeout(settings.timeout))
+                    .await?;
             }
             Action::Download(download) => {
                 let next = self.download(step, download, timeout(settings.timeout));

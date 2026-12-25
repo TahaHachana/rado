@@ -56,6 +56,9 @@ pub struct Common {
     /// Use this Chrome profile directory, and keep its logins.
     #[arg(long, value_name = "DIR")]
     profile: Option<PathBuf>,
+    /// Keep the logins of the bot's `session` steps in this file. Whoever has it is signed in too.
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["connect", "profile"])]
+    session: Option<PathBuf>,
     /// What to keep of the run in .rado/runs: off; basic, for all events, and the page at errors;
     /// or full, for the page after every step.
     #[arg(long, value_name = "LEVEL", default_value = "basic")]
@@ -103,6 +106,10 @@ impl Common {
     /// Plans a run with the inputs.
     pub fn plan<'b>(&self, bot: &'b Bot) -> Result<Plan<'b>, ExitCode> {
         let inputs = self.inputs(bot).map_err(|message| self.invalid(&message))?;
+        // Better now than once the bot has signed in.
+        if let Some(session) = &self.session {
+            rado_run::read_session(session).map_err(|message| self.invalid(&message))?;
+        }
         Plan::new(bot, &inputs).map_err(|errors| {
             let json: Vec<_> = errors.iter().map(Error::to_json).collect();
             self.bot.print_errors(&json, || {
@@ -138,6 +145,7 @@ impl Common {
         Options {
             allow_file: self.allow_file,
             files: Some(self.files.clone()),
+            session: self.session.clone(),
             capture: match self.trace {
                 _ if report.trace.is_none() => Capture::Never,
                 Level::Off => Capture::Never,
@@ -203,6 +211,7 @@ impl Args {
             let read = [
                 Some(PathBuf::from(&self.common.bot.file)),
                 self.common.inputs.clone(),
+                self.common.session.clone(),
             ];
             let mut read = read.iter().flatten();
             if read.any(|read| read.canonicalize().is_ok_and(|read| read == out)) {
@@ -359,6 +368,9 @@ impl Report {
                 "other programs can see the secret {name} in the command line; use {} instead",
                 rado_run::secret_variable(name)
             ));
+        }
+        if args.session.is_none() && rado_run::needs_session(plan.bot()) {
+            self.warn("the bot keeps a login with `session`, but only if --session names a file");
         }
         if !session.ignored_settings.is_empty() {
             let names = session.ignored_settings.join(", ");

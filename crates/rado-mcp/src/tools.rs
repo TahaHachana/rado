@@ -1,6 +1,7 @@
 //! The tools: what agents are told of them, and what they do (AGT-3).
 
 use std::fmt::Write;
+use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use rado_bot::{Bot, Problem, step_docs, step_list};
@@ -81,6 +82,7 @@ pub fn list() -> Vec<Tool> {
             json!({
                 "file": { "type": "string", "description": "The bot's .json file" },
                 "inputs": { "type": "object", "description": "Values for the bot's inputs. Secrets are not taken" },
+                "session_file": { "type": "string", "description": "A .json file for the bot's `session` steps, which keep a login for later runs. What is in it is not shown" },
                 "max_rows": { "type": "integer", "minimum": 1, "description": "End after this many rows, such as 5 to try a bot" },
             }),
             &["file"],
@@ -110,6 +112,7 @@ pub fn list() -> Vec<Tool> {
                 "file": { "type": "string", "description": "The bot's .json file" },
                 "url": { "type": "string", "description": "The page to explore" },
                 "inputs": { "type": "object", "description": "Values for the bot's inputs. Secrets are not taken" },
+                "session_file": { "type": "string", "description": "A .json file for the bot's `session` steps, which keep a login for later runs. What is in it is not shown" },
             }),
             &[],
         )
@@ -171,6 +174,7 @@ struct Run {
     file: String,
     #[serde(default)]
     inputs: Map<String, Value>,
+    session_file: Option<String>,
     max_rows: Option<usize>,
 }
 
@@ -205,6 +209,7 @@ struct Open {
     url: Option<String>,
     #[serde(default)]
     inputs: Map<String, Value>,
+    session_file: Option<String>,
 }
 
 /// What is left are the parameters of the command.
@@ -308,11 +313,17 @@ impl Server {
         })
     }
 
+    fn session_file(&self, file: Option<&str>) -> Result<Option<PathBuf>, Failure> {
+        let session = file.map(|file| self.folder.session(file)).transpose();
+        Ok(session?)
+    }
+
     async fn run(&self, run: Run, cancelled: &CancellationToken) -> Result<Value, Failure> {
         let id = self.runs.start(Job {
             source: self.folder.read(&run.file)?,
             file: Some(self.folder.existing(&run.file)?),
             inputs: run.inputs,
+            session: self.session_file(run.session_file.as_deref())?,
             max_rows: run.max_rows,
             debug: false,
         });
@@ -378,6 +389,7 @@ impl Server {
             source,
             file,
             inputs: open.inputs,
+            session: self.session_file(open.session_file.as_deref())?,
             max_rows: None,
             debug: true,
         });

@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T18:12:15.143364917Z",
+    "saved_at": "2026-12-25T18:54:55.798431716Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -144,29 +144,6 @@
         "status": "Done",
         "title": "Define the bot format and step definitions",
         "updated_at": "2026-12-24T14:00:25.064088302Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 62,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-25T17:07:11.140942493Z",
-        "description": "Spec: STP-14, SAF-7\n\nThe `session` step and `--session file`, for `run`, `debug` and the MCP server.\n\nDone when: on the example login, the first run signs in and the second does not have to; local storage comes back too; only the owner can read the file; nothing of it is in the trace or in an agent's results; and `--connect` and `--profile` with it are refused.",
-        "due_date": null,
-        "id": "125d1cb5-dae5-4e17-b215-38a05789fa04",
-        "labels": [
-          "M5",
-          "runner"
-        ],
-        "points": null,
-        "position": 3,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Keep a login with session",
-        "updated_at": "2026-12-25T17:07:11.140942493Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1721,6 +1698,29 @@
         "status": "Done",
         "title": "Add the screenshot and pdf steps",
         "updated_at": "2026-12-25T18:12:15.143218198Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 62,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-25T18:54:55.798006382Z",
+        "created_at": "2026-12-25T17:07:11.140942493Z",
+        "description": "Spec: STP-14, SAF-7\n\nThe `session` step and `--session file`, for `run`, `debug` and the MCP server.\n\nDone when: on the example login, the first run signs in and the second does not have to; local storage comes back too; only the owner can read the file; nothing of it is in the trace or in an agent's results; and `--connect` and `--profile` with it are refused.",
+        "due_date": null,
+        "id": "125d1cb5-dae5-4e17-b215-38a05789fa04",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 59,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Keep a login with session",
+        "updated_at": "2026-12-25T18:54:55.798006273Z"
       }
     ],
     "columns": [

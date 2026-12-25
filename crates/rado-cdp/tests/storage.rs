@@ -161,3 +161,52 @@ async fn an_empty_context_has_an_empty_state() -> rado_cdp::Result<()> {
     );
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sites_that_were_left_are_in_the_whole_state() -> rado_cdp::Result<()> {
+    let context = common::context().await?;
+    context
+        .route("**", |route| async move {
+            let page = "<script>localStorage.setItem('at', location.host + (localStorage.at || ''))</script>";
+            let _ = route.fulfill(FulfillOptions::html(page)).await;
+        })
+        .await?;
+    let page = context.new_page().await?;
+    for site in ["https://one.test/", "https://two.test/", "about:blank"] {
+        page.goto(site).await?;
+    }
+    let mut host = Cookie::new("__Host-id", "1", "https://one.test");
+    host.secure = true;
+    context.add_cookies(&[host]).await?;
+    assert_eq!(context.storage_state().await?.origins, []);
+    let mut state = context.whole_storage_state().await?;
+    let told = |state: &StorageState| -> Vec<(String, String)> {
+        let origins = state.origins.iter();
+        let told = origins.map(|o| (o.origin.clone(), o.local_storage[0].value.clone()));
+        told.collect()
+    };
+    // No script of the sites ran again.
+    let expected = [("one", "one.test"), ("two", "two.test")];
+    let expected = expected.map(|(name, at)| (format!("https://{name}.test"), at.to_owned()));
+    assert_eq!(told(&state), expected);
+    assert_eq!(context.pages().len(), 1);
+
+    // Cookies for a frame in one site only, and for one host only, stay that.
+    let mut apart = state.cookies[0].clone();
+    apart.name = "apart".into();
+    apart.same_site = Some(SameSite::None);
+    apart.partition_key = Some("https://two.test".into());
+    apart.has_cross_site_ancestor = Some(true);
+    state.cookies.push(apart);
+    let other = context.browser().new_context(Default::default()).await?;
+    other.set_storage_state(&state).await?;
+    let mut again = other.whole_storage_state().await?;
+    again.cookies.sort_by(|a, b| a.name.cmp(&b.name));
+    assert_eq!(again, state);
+
+    context.clear_storage().await?;
+    let left = context.whole_storage_state().await?;
+    assert_eq!(left, StorageState::default());
+    assert!(!other.whole_storage_state().await?.origins.is_empty());
+    Ok(())
+}

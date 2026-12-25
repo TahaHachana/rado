@@ -308,6 +308,8 @@ while it still loads, as when a login is asked for, is followed to the page that
   the run opened. `"action": "load"` puts them in the browser, `save` replaces the file with what the browser has now, and `clear` empties the
   browser and leaves the file. If there is no such file yet, `load` does nothing. The file is replaced at once, so runs in parallel can share it. So a bot loads, opens the page, signs in only `if` it has to, and saves.
   Without `--session`, `load` and `save` do nothing, and the run says so.
+  Sites that the browser has left count too. `clear` is an error with `--connect` and `--profile`, since it would sign the person out of every site. A file that `session` did not save is an
+  error before the run starts, so a name given by mistake replaces nothing.
 - **STP-15 (M5)** `cookies` works on the site of the current page, or that of `url`, which a bot needs to set a cookie before its first `goto`. `"read": name` gives the value to
   `to`, or null; `"set": { name: value }` sets them until the run ends; `"remove": name` removes one, and `"clear": true` all of that site. It never touches
   other sites.
@@ -669,7 +671,7 @@ Editor 2, from what the first person who used the editor said:
   - It reads only files that the person gives as inputs of the type `file`. Such an input cannot have a `default` if `upload` uses it, since the bot would then choose the file.
   - The session file (STP-14) is named only on the command line. It holds logins, so only its owner can read it, and it is never in a trace. `--session` together with `--connect` is an error,
     since it would copy the logins of the person's own browser; with `--profile` too, which keeps them already.
-  - An agent (AGT-7) can give files and a session only from the server's folder, and the server never shows what is in a session.
+  - An agent (AGT-7) can give files and a session (`session_file` of `run` and `open`) only from the server's folder, and the server never shows what is in a session.
 
 ## 10. Milestones
 

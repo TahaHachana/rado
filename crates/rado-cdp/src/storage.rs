@@ -15,7 +15,11 @@
 //! }
 //! ```
 
+use std::ffi::OsString;
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -65,7 +69,9 @@ impl StorageState {
         })
     }
 
-    /// Writes the state to a file, creating its directory if needed.
+    /// Writes the state to a file, creating its directory if needed. A file that exists is
+    /// replaced at once, so whoever reads it meanwhile gets the old state or the new one. Only
+    /// the user can read it, where the system has such permissions, since it holds logins.
     pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
         let path = path.as_ref();
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
@@ -73,8 +79,36 @@ impl StorageState {
                 .map_err(|e| Error::io(format!("creating {}", dir.display()), e))?;
         }
         let json = serde_json::to_string_pretty(self).expect("a storage state serializes");
-        std::fs::write(path, json).map_err(|e| Error::io(format!("writing {}", path.display()), e))
+        write_private(path, json.as_bytes())
+            .map_err(|e| Error::io(format!("writing {}", path.display()), e))
     }
+}
+
+fn write_private(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    // A link stays one.
+    let path = match path.canonicalize() {
+        Ok(path) => path,
+        Err(_) => path.to_owned(),
+    };
+    let mut name = OsString::from(".");
+    name.push(path.file_name().unwrap_or_default());
+    let count = COUNT.fetch_add(1, Ordering::Relaxed);
+    name.push(format!(".{}-{count}.new", std::process::id()));
+    let new = path.with_file_name(name);
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(&new)?;
+    let written = file.write_all(contents).and_then(|()| {
+        drop(file);
+        std::fs::rename(&new, &path)
+    });
+    if written.is_err() {
+        let _ = std::fs::remove_file(&new);
+    }
+    written
 }
 
 /// A cookie as a storage state records it: everything needed to set it again, including its
@@ -99,6 +133,17 @@ pub struct StoredCookie {
     /// When it is sent with cross-site requests; the browser's default (`Lax`) when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub same_site: Option<SameSite>,
+    /// The site that a page must be on for this cookie to be sent from a frame in it, if it is
+    /// kept apart for each.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partition_key: Option<String>,
+    /// Whether the frame was in one of another site.
+    #[serde(
+        default,
+        rename = "_crHasCrossSiteAncestor",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub has_cross_site_ancestor: Option<bool>,
 }
 
 /// A cookie's `SameSite` policy.
@@ -188,6 +233,20 @@ mod tests {
         };
         state.save(&path).unwrap();
         assert_eq!(StorageState::load(&path).unwrap(), state);
+        state.save(&path).unwrap();
+        assert_eq!(
+            std::fs::read_dir(path.parent().unwrap()).unwrap().count(),
+            1
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let readers = |mode| std::fs::set_permissions(&path, PermissionsExt::from_mode(mode));
+            readers(0o644).unwrap();
+            state.save(&path).unwrap();
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
         std::fs::write(&path, "not json").unwrap();
         let err = StorageState::load(&path).unwrap_err().to_string();
         assert!(err.contains("is not a storage state file"), "{err}");

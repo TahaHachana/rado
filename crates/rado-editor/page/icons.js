@@ -24,6 +24,7 @@ export const kinds = {
     download: "M3 2.500h6l4 4v7H3zM9 2.500v4h4M8 7v4M6 9.300l2 2 2-2",
     screenshot: "M2.500 5h2.500l1-1.500h4L11 5h2.500v8h-11zM8 6.800a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
     pdf: "M4 2.500h5l3 3v8H4zM9 2.500v3h3M6 8h4M6 10.500h4",
+    session: "M5.500 7V5a2.500 2.500 0 0 1 5 0v2M3.500 7h9v6.500h-9zM8 9.500v1.500",
     emit: "M8 2.500v7.500M4.8 7 8 10.2 11.2 7M3 13.500h10",
   } },
   repeat: { title: "Repeat", types: {

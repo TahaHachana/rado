@@ -2207,6 +2207,13 @@ async fn event_pump(
                     // The session that commits a frame's document is the one that owns it.
                     data.session_id = child.clone();
                 }
+                if f.parent_id.is_none()
+                    && let Ok(url) = url::Url::parse(&f.url)
+                    && matches!(url.scheme(), "http" | "https")
+                {
+                    let origin = url.origin().ascii_serialization();
+                    inner.context.inner.origins.lock().unwrap().insert(origin);
+                }
                 let handlers = inner.navigated_handlers.lock().unwrap().clone();
                 if !handlers.is_empty() {
                     let frame = Frame::new(Page::from_inner(inner.clone()), f.id.clone());

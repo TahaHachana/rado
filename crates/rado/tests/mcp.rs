@@ -342,6 +342,74 @@ mod with_chrome {
             .unwrap();
     }
 
+    /// SAF-7: an agent can use a login, and is not shown it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn stp_14_agents_keep_logins_they_cannot_read() {
+        let page = "<b></b><script>b = document.querySelector('b');
+            b.textContent = localStorage.token ? 'back' : 'new'; localStorage.token = 'xyz-token'</script>";
+        let base = common::serve(&[("/", 200, page)]).await;
+        tokio::task::block_in_place(|| {
+            let mut client = Client::new("login");
+            let bot = json!({
+                "rado": 1,
+                "name": "test",
+                "output": { "was": { "type": "string" } },
+                "steps": [
+                    { "id": "load", "do": "session", "action": "load" },
+                    { "id": "open", "do": "goto", "url": base },
+                    { "id": "was", "do": "extract", "fields": { "was": { "at": "b" } } },
+                    { "id": "save", "do": "session", "action": "save" },
+                    { "id": "picture", "do": "screenshot" },
+                    { "id": "row", "do": "emit" },
+                ],
+            });
+            let write = json!({ "bot": bot, "file": "bot.json" });
+            client.call("check", write).unwrap();
+            let without = client.call("run", json!({ "file": "bot.json" })).unwrap();
+            assert!(without.contains("no `session_file`"), "{without}");
+            // RUN-8: it is told where files are.
+            let ran = json_of(&without);
+            let folder = client.folder.join(ran["files"]["folder"].as_str().unwrap());
+            assert_eq!(ran["files"]["saved"], 1);
+            assert!(folder.join("picture.png").exists());
+            let with = json!({ "file": "bot.json", "session_file": "login.json" });
+            for was in ["new", "back"] {
+                let ran = client.call("run", with.clone()).unwrap();
+                assert!(ran.contains(was) && !ran.contains("xyz-token"), "{ran}");
+                assert!(!ran.contains("session_file"), "{ran}");
+                let trace = client.call("results", json!({ "trace": true })).unwrap();
+                let event = client.call("results", json!({ "event": 4 })).unwrap();
+                assert!(!(trace + &event).contains("xyz-token"));
+            }
+            let kept = std::fs::read_to_string(client.folder.join("login.json")).unwrap();
+            assert!(kept.contains("xyz-token"));
+
+            // A file with a login is no bot, and is left as it is.
+            for (tool, arguments) in [
+                ("check", json!({ "file": "login.json" })),
+                ("run", json!({ "file": "login.json" })),
+                ("open", json!({ "file": "login.json" })),
+                (
+                    "check",
+                    json!({ "file": "login.json", "bot": bot, "replace": true }),
+                ),
+                (
+                    "run",
+                    json!({ "file": "bot.json", "session_file": "bot.json" }),
+                ),
+                (
+                    "run",
+                    json!({ "file": "bot.json", "session_file": "../login.json" }),
+                ),
+            ] {
+                let error = client.call(tool, arguments.clone()).unwrap_err();
+                assert!(!error.contains("xyz-token"), "{arguments}: {error}");
+            }
+            let after = std::fs::read_to_string(client.folder.join("login.json")).unwrap();
+            assert_eq!(after, kept);
+        });
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn agt_5_rows_and_traces_are_read_page_by_page() {
         let items: String = (0..1000)

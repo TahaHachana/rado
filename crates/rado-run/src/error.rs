@@ -49,6 +49,8 @@ codes! {
     DownloadFailed = "download_failed",
     /// A file is larger than the bot allows.
     TooLarge = "too_large",
+    /// The file of a login could not be read or written, or is something else.
+    SessionFailed = "session_failed",
     /// A picture or PDF would show a secret.
     SecretVisible = "secret_visible",
     /// Any other error from the browser.

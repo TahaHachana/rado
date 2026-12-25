@@ -106,6 +106,7 @@ async fn trc_2_every_step_type_has_an_event() {
         { "id": "if", "do": "if", "when": { "exists": "h6" }, "steps": [
             { "id": "never", "do": "wait", "ms": 1 }] },
         { "id": "look", "do": "visit", "at": "#go", "steps": [{ "id": "save", "do": "emit" }] },
+        { "id": "login", "do": "session", "action": "load" },
         { "id": "end", "do": "stop", "message": "done" },
     ]);
     let (events, _) = run(steps).await;
@@ -158,6 +159,7 @@ async fn trc_2_every_step_type_has_an_event() {
             json!({ "selector": "#go", "matched": 1, "url": "/item" }),
         ),
         ("save", json!({ "number": 1 })),
+        ("login", json!({ "nothing": "no --session" })),
         ("end", json!({ "message": "done" })),
     ] {
         assert_eq!(facts(id), expected, "{id}");

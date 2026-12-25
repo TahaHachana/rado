@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 /// The keys of an answer whose values are only from rado, the bot or the agent. All others hold
 /// text from pages, or could.
-const OWN: [&str; 21] = [
+const OWN: [&str; 23] = [
     "ok",
     "run",
     "session",
@@ -15,6 +15,8 @@ const OWN: [&str; 21] = [
     "seconds",
     "interrupted",
     "closed",
+    "files",
+    "login",
     "running",
     "ended",
     "wait",

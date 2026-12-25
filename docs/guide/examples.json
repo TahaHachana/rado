@@ -43,6 +43,16 @@
       { "id": "read", "do": "extract", "fields": { "title": { "at": "h1" } } },
       { "id": "print", "do": "pdf", "name": "${row.title}" }
     ]],
+    "session": ["Sign in only if the login of an earlier run is gone, and keep it for the next. Run it with `--session login.json`.", [
+      { "id": "login", "do": "session", "action": "load" },
+      { "id": "open", "do": "goto", "url": "https://example.com/account" },
+      { "id": "signed-out", "do": "if", "when": { "exists": "input[type=password]" }, "steps": [
+        { "id": "password", "do": "fill", "at": "input[type=password]", "value": "${input.password}" },
+        { "id": "enter", "do": "press", "key": "Enter" },
+        { "id": "in", "do": "wait", "for": { "missing": "input[type=password]" } },
+        { "id": "keep", "do": "session", "action": "save" }
+      ] }
+    ]],
     "emit": ["Output a row for each item of a list.", [
       { "id": "items", "do": "each", "at": "li.item", "steps": [
         { "id": "read", "do": "extract", "fields": { "title": { "at": "h2" } } },

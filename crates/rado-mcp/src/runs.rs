@@ -61,6 +61,8 @@ pub struct Job {
     /// Where it came from, if that is a file.
     pub file: Option<PathBuf>,
     pub inputs: Map<String, Value>,
+    /// The file for its logins.
+    pub session: Option<PathBuf>,
     pub max_rows: Option<usize>,
     /// Whether to pause it, as a session.
     pub debug: bool,
@@ -291,6 +293,8 @@ impl Runs {
             "seconds",
             "interrupted",
             "closed",
+            "files",
+            "login",
             "message",
             "error",
         ] {
@@ -452,6 +456,7 @@ async fn execute(
     let mut options = Options {
         capture: Capture::Errors,
         files: Some(folder.join(FILES)),
+        session: job.session.clone(),
         ..Default::default()
     };
     let session = job.debug.then(|| {
@@ -509,6 +514,9 @@ async fn execute(
     if saved > 0 {
         let folder = Path::new(FILES).join(plan.id());
         summary["files"] = json!({ "saved": saved, "folder": folder.to_string_lossy() });
+    }
+    if job.session.is_none() && rado_run::needs_session(&bot) {
+        summary["login"] = "not kept, since there was no `session_file`".into();
     }
     let error = match ended {
         None => {

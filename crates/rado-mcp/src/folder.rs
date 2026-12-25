@@ -28,7 +28,11 @@ impl Folder {
 
     pub fn read(&self, file: &str) -> Result<String, String> {
         let path = self.existing(file)?;
-        std::fs::read_to_string(path).map_err(|e| format!("cannot read {file}: {e}"))
+        let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {file}: {e}"))?;
+        match rado_run::is_session(&text) {
+            true => Err(format!("{file} has logins, which are not shown")),
+            false => Ok(text),
+        }
     }
 
     /// Writes a file. One that exists is only replaced if `replace`.
@@ -40,21 +44,41 @@ impl Folder {
                 return Err(format!("{file} exists; `replace` lets it be replaced"));
             }
             let path = self.existing(file)?;
+            if matches!(rado_run::read_session(&path), Ok(Some(_))) {
+                return Err(format!("{file} has logins, and is not replaced"));
+            }
             return rado_run::replace_file(&path, text)
                 .map_err(|e| format!("cannot write {file}: {e}"));
         }
+        // Fails if somebody just made one.
+        let created = std::fs::File::create_new(self.new_file(&path, file)?);
+        created
+            .and_then(|mut new| new.write_all(text.as_bytes()))
+            .map_err(|e| format!("cannot write {file}: {e}"))
+    }
+
+    /// Where a file with logins is, or will be. One that exists must have some.
+    pub fn session(&self, file: &str) -> Result<PathBuf, String> {
+        let path = self.path(file)?;
+        if path.symlink_metadata().is_err() {
+            return self.new_file(&path, file);
+        }
+        let path = self.existing(file)?;
+        match rado_run::read_session(&path) {
+            Ok(_) => Ok(path),
+            Err(_) => Err(format!("{file} is not a file that `session` saved")),
+        }
+    }
+
+    /// Where a file that does not exist really will be.
+    fn new_file(&self, path: &Path, file: &str) -> Result<PathBuf, String> {
         let folder = path.parent().unwrap_or(&self.root);
         let folder = folder.canonicalize().map_err(|e| match e.kind() {
             ErrorKind::NotFound => format!("the folder of {file} does not exist"),
             _ => format!("cannot write {file}: {e}"),
         })?;
         self.check(&folder, file)?;
-        let name = path.file_name().unwrap_or_default();
-        // Fails if somebody just made one.
-        let created = std::fs::File::create_new(folder.join(name));
-        created
-            .and_then(|mut new| new.write_all(text.as_bytes()))
-            .map_err(|e| format!("cannot write {file}: {e}"))
+        Ok(folder.join(path.file_name().unwrap_or_default()))
     }
 
     /// Where a file that exists really is.
@@ -124,6 +148,22 @@ mod tests {
         folder.write("sub/a.json", "2", true).unwrap();
         assert_eq!(folder.read("sub/a.json").unwrap(), "2");
 
+        let login = r#"{ "cookies": [], "origins": [] }"#;
+        let session = folder.session("sub/login.json").unwrap();
+        assert_eq!(session, folder.root().join("sub/login.json"));
+        std::fs::write(&session, login).unwrap();
+        assert_eq!(folder.session("sub/login.json").unwrap(), session);
+        assert!(
+            folder
+                .read("sub/login.json")
+                .unwrap_err()
+                .contains("logins")
+        );
+        assert!(folder.write("sub/login.json", "1", true).is_err());
+        for file in ["sub/a.json", "../new.json", "new.txt", "none/new.json"] {
+            assert!(folder.session(file).is_err(), "{file}");
+        }
+
         let out = base.join("out.json");
         let new = base.join("new.json");
         for file in [
@@ -158,6 +198,7 @@ mod tests {
                 assert!(folder.read(file).is_err(), "{file}");
                 assert!(folder.write(file, "x", true).is_err(), "{file}");
                 assert!(folder.write(file, "x", false).is_err(), "{file}");
+                assert!(folder.session(file).is_err(), "{file}");
             }
             assert!(folder.write("up/new.json", "x", true).is_err());
             assert!(!new.exists());

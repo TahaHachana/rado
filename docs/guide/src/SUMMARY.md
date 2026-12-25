@@ -29,6 +29,7 @@
   - [download](steps/download.md)
   - [screenshot](steps/screenshot.md)
   - [pdf](steps/pdf.md)
+  - [session](steps/session.md)
   - [emit](steps/emit.md)
   - [each](steps/each.md)
   - [paginate](steps/paginate.md)
