@@ -147,3 +147,20 @@ fn doc_1_every_page_is_in_the_summary() {
         assert!(is_named || name == "SUMMARY.md", "{name}");
     }
 }
+
+#[test]
+fn doc_6_rado_is_described_the_same_everywhere() {
+    let line = "A web scraping tool for humans and AI agents";
+    for file in [
+        "README.md",
+        "docs/guide/src/index.md",
+        "docs/guide/book.toml",
+        "crates/rado/Cargo.toml",
+        "crates/rado/src/main.rs",
+    ] {
+        let text = std::fs::read_to_string(root().join(file)).unwrap();
+        assert!(text.contains(line), "{file}");
+    }
+    let readme = std::fs::read_to_string(root().join("README.md")).unwrap();
+    assert!(readme.split_whitespace().count() < 250, "it stays short");
+}

@@ -1,6 +1,6 @@
 # Summary
 
-[rado](index.md)
+[Introduction](index.md)
 
 # Guides
 

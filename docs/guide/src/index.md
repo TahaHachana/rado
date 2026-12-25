@@ -1,5 +1,7 @@
 # rado
 
+**A web scraping tool for humans and AI agents**
+
 rado collects data from websites. You make a **bot**, which says where to go and what to read there, and rado runs it in Chrome and
 gives you rows: as JSON, or as a table for a spreadsheet.
 

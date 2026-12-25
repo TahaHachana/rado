@@ -13,7 +13,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use serde_json::json;
 
-/// Build, run and debug web scraping bots.
+/// A web scraping tool for humans and AI agents.
 #[derive(Parser)]
 #[command(name = "rado", version, arg_required_else_help = true)]
 struct Cli {

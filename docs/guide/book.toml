@@ -1,6 +1,6 @@
 [book]
 title = "rado"
-description = "Web scraping bots that people and AI agents build the same way"
+description = "A web scraping tool for humans and AI agents"
 language = "en"
 src = "src"
 

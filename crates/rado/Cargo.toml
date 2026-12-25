@@ -1,6 +1,6 @@
 [package]
 name = "rado"
-description = "A web scraping tool: bots are JSON files, run in Chrome"
+description = "A web scraping tool for humans and AI agents"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

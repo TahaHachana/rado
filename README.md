@@ -1,6 +1,6 @@
 # rado
 
-A web scraping tool. A bot is a JSON file, and `rado` runs it in Chrome. Humans and AI agents write bots the same way.
+A web scraping tool for humans and AI agents. A bot is a JSON file that either can write, and `rado` runs it in Chrome.
 
 ```
 cargo install rado
