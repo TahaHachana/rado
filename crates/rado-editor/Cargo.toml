@@ -18,6 +18,7 @@ workspace = true
 axum = { workspace = true }
 base64 = { workspace = true }
 getrandom = { workspace = true }
+indexmap = { workspace = true }
 rado-bot = { workspace = true }
 rado-cdp = { workspace = true }
 rado-run = { workspace = true }

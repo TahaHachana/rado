@@ -14,6 +14,7 @@ mod work;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -29,6 +30,7 @@ use self::rows::{FileRows, Given};
 use self::script::{Answers, ScriptSource, scripts_of};
 use self::sources::{JoinSource, MergeSource};
 use self::store::StoreFile;
+pub use self::store::{empty_store, store_rows};
 use self::way::Place;
 pub use self::way::Way;
 use self::work::{Row, Took, Values, Work};
@@ -141,6 +143,36 @@ pub struct StageCount {
     pub dropped: u64,
     /// How long it worked. For a bot, that is while at least one ran.
     pub time: Duration,
+    pub state: StageState,
+}
+
+/// What a stage does right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StageState {
+    /// It has no rows to work on.
+    Waits,
+    Works,
+    /// No more rows will come out of it.
+    Done,
+}
+
+impl StageState {
+    fn of(is_over: bool, works: bool) -> Self {
+        match (is_over, works) {
+            (true, _) => Self::Done,
+            (_, true) => Self::Works,
+            _ => Self::Waits,
+        }
+    }
+
+    /// The state in one word.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Waits => "waits",
+            Self::Works => "works",
+            Self::Done => "done",
+        }
+    }
 }
 
 impl StageCount {
@@ -203,6 +235,30 @@ impl<'f> FlowPlan<'f> {
         options: Options,
         store: Option<&Path>,
     ) -> std::result::Result<Self, Vec<Error>> {
+        Self::plan(checked, inputs, session, options, store, None)
+    }
+
+    /// The same for a trial, which takes the first `most` rows of each source. It compares with the
+    /// file `store`, and changes nothing in it.
+    pub fn trial(
+        checked: &'f Checked,
+        inputs: &Map<String, Value>,
+        session: SessionOptions,
+        options: Options,
+        store: Option<&Path>,
+        most: NonZeroU32,
+    ) -> std::result::Result<Self, Vec<Error>> {
+        Self::plan(checked, inputs, session, options, store, Some(most))
+    }
+
+    fn plan(
+        checked: &'f Checked,
+        inputs: &Map<String, Value>,
+        session: SessionOptions,
+        options: Options,
+        store: Option<&Path>,
+        most: Option<NonZeroU32>,
+    ) -> std::result::Result<Self, Vec<Error>> {
         let flow = &checked.flow;
         let inputs = convert::inputs(&flow.inputs, inputs)?;
         let secrets = Secrets::new(&flow.inputs, &inputs);
@@ -220,7 +276,11 @@ impl<'f> FlowPlan<'f> {
         let invalid = |message: String| vec![Error::new(Code::InvalidArguments, message)];
         let store = match (store, has_store(&flow.stages)) {
             (Some(path), true) => {
-                let store = StoreFile::open(path, secrets.clone(), values.time.clone());
+                let open = match most {
+                    Some(_) => StoreFile::compare,
+                    None => StoreFile::open,
+                };
+                let store = open(path, secrets.clone(), values.time.clone());
                 Some(Arc::new(store.map_err(invalid)?))
             }
             (Some(_), false) => {
@@ -241,6 +301,7 @@ impl<'f> FlowPlan<'f> {
             checked,
             values: &values,
             shares,
+            most: most.map(|most| most.get().into()),
         };
         let chain = building.chain(&flow.stages)?;
         let mut open_inputs = values.inputs.clone();
@@ -426,6 +487,11 @@ impl<'f> FlowPlan<'f> {
     }
 }
 
+/// Whether a flow has a stage `store`, for which it needs a file.
+pub fn needs_store(flow: &Flow) -> bool {
+    has_store(&flow.stages)
+}
+
 /// Whether a stage `store` is among these, or in one of them.
 fn has_store(stages: &[Stage]) -> bool {
     stages.iter().any(|stage| match &stage.work {
@@ -476,6 +542,10 @@ struct Tell<'t> {
 /// Stages that rows go through, from one that makes them.
 struct Chain<'f> {
     source: Source<'f>,
+    /// How many rows of the source are taken, if it is one that makes rows from nothing.
+    most: Option<u64>,
+    /// How many were taken.
+    taken: u64,
     /// Those after the source.
     stages: Vec<Running<'f>>,
 }
@@ -532,6 +602,8 @@ struct Building<'f, 'v> {
     store: Option<&'v Arc<StoreFile>>,
     /// How many runs of a bot go at the same time, by stage.
     shares: HashMap<&'f str, usize>,
+    /// How many rows of each source are taken, for a trial.
+    most: Option<u64>,
 }
 
 impl<'f> Building<'f, '_> {
@@ -562,6 +634,7 @@ impl<'f> Building<'f, '_> {
         is_first: bool,
     ) -> std::result::Result<Option<Chain<'f>>, Vec<Error>> {
         let invalid = |message: String| vec![Error::new(Code::InvalidArguments, message)];
+        let mut most = None;
         let source = match &stage.work {
             Defined::Read(read) => {
                 let name = &read.file.0;
@@ -571,6 +644,7 @@ impl<'f> Building<'f, '_> {
                         "it needs a file; give one with --input {name}=FILE"
                     ))
                 })?;
+                most = self.most;
                 Source::File(FileSource {
                     stage,
                     id: stage.common.id.0.as_str().into(),
@@ -586,6 +660,9 @@ impl<'f> Building<'f, '_> {
             Defined::RunBot(run) => {
                 if chain.is_none() && !is_first {
                     return Ok(None);
+                }
+                if is_first {
+                    most = self.most;
                 }
                 let (bot, source) = &self.checked.bots[&run.bot.0];
                 let share = self.shares[&*stage.common.id.0];
@@ -627,12 +704,16 @@ impl<'f> Building<'f, '_> {
                     if let Some(other) = joined {
                         return Chain {
                             source: Source::Join(JoinSource::new(running, chain, other)),
+                            most: None,
+                            taken: 0,
                             stages: Vec::new(),
                         };
                     }
                     if !scripts_of(&stage.work).is_empty() {
                         return Chain {
                             source: Source::Script(ScriptSource::new(running, stage, chain)),
+                            most: None,
+                            taken: 0,
                             stages: Vec::new(),
                         };
                     }
@@ -643,6 +724,8 @@ impl<'f> Building<'f, '_> {
         };
         Ok(Some(Chain {
             source,
+            most,
+            taken: 0,
             stages: Vec::new(),
         }))
     }
@@ -706,11 +789,16 @@ impl Chain<'_> {
                 went: file.went,
                 dropped: file.dropped,
                 time: file.time,
+                state: StageState::of(file.rows.is_none(), file.number > 0),
             }),
             Source::Bot(bot) => bot.counts(counts),
             Source::Script(script) => script.counts(counts),
             Source::Merge(merge) => merge.counts(counts),
             Source::Join(join) => join.counts(counts),
+        }
+        // It may have been quicker than the stages after it.
+        if let (Some(most), Some(source)) = (self.most, counts.last_mut()) {
+            source.went = source.went.min(most);
         }
         counts.extend(self.stages.iter().map(Running::count));
     }
@@ -744,6 +832,12 @@ impl Chain<'_> {
                 }
             };
             if let Some(row) = ready.pop_front() {
+                if at == 0 && self.most.is_some() {
+                    self.taken += 1;
+                    if Some(self.taken) == self.most {
+                        self.source.end();
+                    }
+                }
                 if shared.tells_all_rows {
                     let stage = match at {
                         0 => self.source.id(),
@@ -862,6 +956,7 @@ impl Running<'_> {
             went: self.went,
             dropped: self.dropped,
             time: self.time,
+            state: StageState::of(self.is_over, self.came > 0),
         }
     }
 

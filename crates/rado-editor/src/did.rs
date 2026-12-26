@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use rado_run::history::{Filter, History, fit};
-use rado_run::{Event, Outcome};
+use rado_run::{Error, Event, Outcome, StageCount, StageState};
 use serde_json::{Value, json};
 
 #[derive(Debug, Default)]
@@ -13,6 +13,8 @@ pub struct Did {
     under_way: Vec<UnderWay>,
     /// The steps that failed, while one around them may still pass over that.
     failed: Vec<String>,
+    /// What the stages did, if it is a flow, as tabs get it.
+    stages: serde_json::Map<String, Value>,
     /// Whether tabs do not know all of it.
     pub is_new: bool,
 }
@@ -79,7 +81,37 @@ impl Did {
         self.is_new = true;
     }
 
+    /// Notes how many rows each stage of a flow had. `error` is what ended the flow, once it is
+    /// over: a stage that was not done by then does nothing any more.
+    pub fn count(&mut self, stages: &[StageCount], is_over: bool, error: Option<&Error>) {
+        let about = stages.iter().map(|count| {
+            let error = error.filter(|error| error.step.as_ref() == Some(&count.stage));
+            let state = match (error, count.state) {
+                (Some(_), _) => "failed",
+                (None, StageState::Done) => "done",
+                (None, _) if is_over => "ended",
+                (None, state) => state.name(),
+            };
+            let about = json!({
+                "state": state,
+                "came": count.came,
+                "went": count.went,
+                "ran": u8::from(state == "done"),
+                "failed": u8::from(error.is_some()),
+                "absorbed": count.dropped,
+                "error": error.map(|error| &error.message),
+            });
+            (count.stage.clone(), about)
+        });
+        let stages = about.collect();
+        self.is_new |= self.stages != stages;
+        self.stages = stages;
+    }
+
     pub fn to_json(&self) -> Value {
+        if !self.stages.is_empty() {
+            return json!({ "steps": self.stages });
+        }
         let steps = self.steps.iter().map(|(id, step)| {
             let about = json!({
                 "ran": step.ran,

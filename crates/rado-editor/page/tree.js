@@ -73,7 +73,30 @@ const across = { ArrowRight: "ArrowDown", ArrowLeft: "ArrowUp", ArrowDown: "Arro
 const times = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 /** What a step did in a run, as a sign and in words. */
-function signs({ ran = 0, rounds = 0, failed = 0, absorbed = 0, error } = {}, warning, here) {
+function signs(did = {}, warning, here) {
+  return did.state ? signsOfStage(did, warning) : signsOfStep(did, warning, here);
+}
+
+/** The rows that a stage of a flow had, and what it does (EDT-22). */
+function signsOfStage({ state, came, went, absorbed, error }, warning) {
+  const sign = [
+    { works: "▶\ufe0e", waits: "…", done: "✓", failed: "✗" }[state],
+    came === null ? went : `${came} → ${went}`,
+    absorbed ? `! ${absorbed}` : "",
+    warning && "⚠\ufe0e",
+  ].filter((part) => part || part === 0).join(" ");
+  const words = [
+    { works: "works", waits: "waits for rows", done: "done", failed: "failed", ended: "ended early" }[state],
+    came !== null && `${times(came, "row")} came in`,
+    `${times(went, "row")} went out`,
+    absorbed && `${times(absorbed, "row")} dropped after errors`,
+    error,
+    warning && `warning: ${warning}`,
+  ].filter(Boolean).join(", ");
+  return [sign, words];
+}
+
+function signsOfStep({ ran = 0, rounds = 0, failed = 0, absorbed = 0, error }, warning, here) {
   // Without the last character, some computers draw a picture.
   const sign = [
     here && (here.isPaused ? "Ⅱ" : "▶\ufe0e"),

@@ -694,8 +694,9 @@ People make flows here, and agents over MCP (AGT-10). Nobody has to write or rea
   - The output starts as all fields of the last stage, and follows them until the person changes it.
 - **EDT-22 (M6b)** The flow runs in the editor. Each stage says how many rows came in, went out and were dropped, and whether it works, waits, is done or failed. They change as it runs (EDT-14), and those of the last run stay.
   - "Try" runs it with the first few rows of each source, 5 unless the person says otherwise. "Run" runs all of it.
-  - With a stage `store`, the editor offers a file beside the flow, named after it, and shows which one is used. "Try" compares with it but changes nothing in it, or what was tried would not be new any more. The person can empty it, after a question.
-  - A file for an input is chosen from those in the flow's folder, or named by its path.
+  - With a stage `store`, the editor offers a file beside the flow, named after it, and shows which one is used. "Try" compares with it but changes nothing in it, or what was tried would not be new any more. The person can empty it, after a question. A trial needs no such file, and one that another run uses can be compared with too.
+  - A file for an input is chosen from those in the flow's folder, or named by its path. Bots, flows, stores and logins are not offered.
+  - The run is ended by the person, by starting another, or by opening a bot. After going back from a bot, the counts and rows are there again.
   - A flow is not paused. What a debugger is for is done in its bots.
 - **EDT-23 (M6b)** The rows after any stage show as a table: select the stage, or its line in the graph. They are the first 1,000 (AGT-10), and can be compared with those that came in: which were dropped, and what was changed or added.
   - Selecting a value shows where it came from, back through the stages to the step and selector in a bot, and opens that (FLW-18).

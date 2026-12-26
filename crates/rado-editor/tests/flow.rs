@@ -1,4 +1,4 @@
-//! Flows in the editor (EDT-19).
+//! Flows in the editor (EDT-19, EDT-22).
 #![cfg(feature = "integration")]
 
 #[path = "../../rado-cdp/tests/common/mod.rs"]
@@ -85,7 +85,13 @@ async fn edt_19_a_flow_is_made_with_the_keyboard() {
     open.has("#tree", "No stages").await;
     open.has("#saved", "Not saved: 1 problem").await;
     assert!(!open.file.exists());
-    for hidden in ["#site", "#run", "#run-bar", "#as-graph", "#open-window"] {
+    for hidden in [
+        "#site",
+        "#as-graph",
+        "#open-window",
+        "#pick",
+        "[data-start=to]",
+    ] {
         let hidden = open.tab.locator(hidden);
         expect(&hidden).to_be_hidden().await.unwrap();
     }
@@ -105,13 +111,15 @@ async fn edt_19_a_flow_is_made_with_the_keyboard() {
     open.press(&["Enter"]).await;
     open.has("#form h2", expected[2]).await;
 
-    // The stages have all the height, since there is no site above them.
-    let heights = "['steps', 'step', 'bot'].map((id) => document.getElementById(id).clientHeight)";
-    let heights: Vec<u32> = open.tab.evaluate(heights).await.unwrap();
-    assert!(
-        heights.iter().all(|height| *height == heights[2]),
-        "{heights:?}"
-    );
+    // The stages are at the top, since there is no site above them.
+    let tops = "['steps', 'step', 'bot'].map((id) => document.getElementById(id).getBoundingClientRect().top)";
+    let tops: Vec<f64> = open.tab.evaluate(tops).await.unwrap();
+    assert!(tops.iter().all(|top| *top == tops[2]), "{tops:?}");
+    // It cannot run without a stage.
+    open.start("").await;
+    let said =
+        "Something is wrong with the flow, so it cannot run yet. See the problems of its stages.";
+    open.has("#problem", said).await;
 
     // Each source has a place for its first stage.
     for (row, file) in [(2, "a.json"), (3, "b.json")] {
@@ -427,5 +435,187 @@ async fn edt_19_every_key_of_every_stage_has_a_control() {
             assert!(help.contains(&key.help), "{} {}", def.name, key.name);
         }
     }
+    open.end().await;
+}
+
+/// A flow over the rows of a file, with a bot for each that takes a moment.
+fn slow() -> (Value, [(&'static str, Value); 1]) {
+    let bot = json!({
+        "rado": 1, "name": "each",
+        "inputs": { "name": { "type": "string" } },
+        "output": { "upper": { "type": "string" } },
+        "steps": [
+            { "id": "moment", "do": "wait", "ms": 300 },
+            { "id": "row", "do": "set", "fields": { "upper": "${input.name}!" } },
+            { "id": "give", "do": "emit" },
+        ],
+    });
+    let flow = json!({
+        "rado": 1, "name": "names",
+        "inputs": { "list": { "type": "file" } },
+        "output": { "upper": { "type": "string" }, "is": { "type": "string" } },
+        "stages": [
+            { "id": "names", "do": "read", "file": "${input.list}", "fields": { "name": { "type": "string" } } },
+            { "id": "each", "do": "bot", "bot": "each.json", "with": { "name": "${row.name}" } },
+            { "id": "known", "do": "store", "by": ["name"], "to": "is" },
+        ],
+    });
+    (flow, [("each.json", bot)])
+}
+
+impl Open {
+    /// What a stage had, as its row says it.
+    async fn did(&self, id: &str, expected: &str) {
+        let at = json!(["names", "each", "known"]);
+        let at = at.as_array().unwrap().iter().position(|one| one == id);
+        let badge = format!("#tree > :nth-child({}) > .did", at.unwrap() + 1);
+        self.has(&badge, expected).await;
+    }
+
+    async fn run_is(&self, text: &str) {
+        let state = self.tab.locator("#run-state");
+        let state = expect(&state).with_timeout(Duration::from_secs(20));
+        state.to_contain_text(text).await.unwrap();
+    }
+
+    async fn clicks(&self, selector: &str) {
+        self.tab.locator(selector).click().await.unwrap();
+    }
+
+    /// The last cells of all rows.
+    async fn last_cells(&self) -> String {
+        let script = "[...document.querySelectorAll('#rows tbody tr')].map((row) => row.lastElementChild.textContent).join(' ')";
+        self.tab.evaluate(script).await.unwrap()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_22_a_flow_is_tried_and_run() {
+    let (flow, bots) = slow();
+    let open = Open::flow("runs", Some(flow), &bots).await;
+    let folder = open.file.parent().unwrap().to_owned();
+    let names = ["a", "b", "c", "d", "e", "f", "g"].join("\n");
+    let list = folder.join("list.csv");
+    std::fs::write(&list, format!("name\n{names}\n")).unwrap();
+    let store = folder.join("flow.store.jsonl");
+
+    // Without the file, it says where to choose one, and offers what is in the folder.
+    open.start("").await;
+    let said = "Did not start: names: it needs a file; choose one for list under Values";
+    open.has("#run-state", said).await;
+    let offered = open.tab.locator("#input-files option");
+    expect(&offered).to_have_count(1).await.unwrap();
+    let script = "document.querySelector('#input-files option').value";
+    let offered: String = open.tab.evaluate(script).await.unwrap();
+    assert_eq!(offered, list.to_string_lossy());
+    open.set("value:list", &offered).await;
+    let forget = open.tab.locator("[aria-label='Forget the value of list']");
+    expect(&forget).to_be_visible().await.unwrap();
+
+    open.clicks("[data-view=rows]").await;
+    open.has("#store-file", "Store: flow.store.jsonl ▾").await;
+    open.start("try").await;
+    open.run_is("Tried with 5 rows of each source. Ended (5 rows")
+        .await;
+    open.did("names", "✓ 5").await;
+    open.did("each", "✓ 5 → 5").await;
+    assert_eq!(open.last_cells().await, "new new new new new");
+    assert_eq!(rado_run::store_rows(&store), Ok(Some(0)));
+
+    // The counts change while all of it runs, which can be stopped.
+    let watch = "(() => { const badge = document.querySelector('#tree > :nth-child(2) > .did'); globalThis.seen = []; new MutationObserver(() => seen.push(badge.textContent)).observe(badge, { childList: true, characterData: true, subtree: true }); })()";
+    open.tab.evaluate::<Value>(watch).await.unwrap();
+    open.start("").await;
+    open.run_is("Ended (7 rows").await;
+    open.did("names", "✓ 7").await;
+    open.did("each", "✓ 7 → 7").await;
+    open.did("known", "✓ 7 → 7").await;
+    let seen: Vec<String> = open.tab.evaluate("seen").await.unwrap();
+    let working = seen.iter().filter(|text| text.starts_with('▶'));
+    assert!(working.count() >= 3, "{seen:?}");
+    open.has("#store-said", "It has 7 rows.").await;
+
+    // They are still there after one of its bots was open.
+    open.select("each").await;
+    open.act("open").await;
+    open.has("#name", "each").await;
+    let rows = open.tab.locator("#from option");
+    expect(&rows).to_have_count(7).await.unwrap();
+    open.clicks("#back").await;
+    open.has("#name", "names").await;
+    open.did("each", "✓ 7 → 7").await;
+    open.run_is("Ended (7 rows").await;
+
+    // A trial of fewer rows knows them.
+    let before = std::fs::read_to_string(&store).unwrap();
+    let count = open.tab.locator("#try-rows");
+    count.fill("2").await.unwrap();
+    open.start("try").await;
+    open.run_is("Tried with 2 rows").await;
+    assert_eq!(open.last_cells().await, "same same");
+    assert_eq!(std::fs::read_to_string(&store).unwrap(), before);
+
+    // The store is only emptied after a question.
+    open.clicks("#store-file").await;
+    open.clicks("#store-empty").await;
+    let said = "Forget all 7 rows? Everything is new for the next run then.";
+    open.has("#store-sure span", said).await;
+    open.clicks("#store-keep").await;
+    assert_eq!(std::fs::read_to_string(&store).unwrap(), before);
+    open.clicks("#store-empty").await;
+    open.clicks("#store-forget").await;
+    open.has("#store-said", "It has 0 rows.").await;
+    // Something else is not taken for one.
+    let path = open.tab.locator("#store-path");
+    path.fill(&offered).await.unwrap();
+    open.press(&["Enter"]).await;
+    let said = open.tab.locator("#store-said");
+    let said = expect(&said);
+    said.to_contain_text("is no store of rado").await.unwrap();
+    open.press(&["Escape"]).await;
+
+    open.start("").await;
+    let first = open.tab.locator("#rows tbody tr");
+    let first = expect(&first).with_timeout(Duration::from_secs(20));
+    first.to_have_count(1).await.unwrap();
+    open.clicks("[data-command=stop]").await;
+    open.run_is("Ended early: stopped").await;
+    // What came to the end until then is known.
+    let kept = std::fs::read_to_string(&store).unwrap().lines().count() - 1;
+    assert!((1..7).contains(&kept), "{kept}");
+    let start = open.tab.locator("[data-start='']");
+    expect(&start).to_be_visible().await.unwrap();
+    open.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_22_a_failed_stage_says_so() {
+    let (mut flow, mut bots) = slow();
+    let kept = std::mem::take(&mut bots[0].1["steps"][0]);
+    bots[0].1["steps"][0] = json!({ "id": "gone", "do": "goto", "url": "http://127.0.0.1:9/" });
+    let open = Open::flow("fails", Some(flow.clone()), &bots).await;
+    let list = open.file.with_file_name("list.csv");
+    std::fs::write(&list, "name\na\n").unwrap();
+    open.set("value:list", &list.to_string_lossy()).await;
+    open.start("").await;
+    open.run_is("Failed at each in row 0: each.json: gone: ")
+        .await;
+    open.did("each", "✗ 1 → 0").await;
+
+    // Without an output, it says why there is nothing to see.
+    open.select("Output").await;
+    let field = open.tab.locator("[id='name:output.upper']");
+    expect(&field).to_have_count(1).await.unwrap();
+    bots[0].1["steps"][0] = kept;
+    std::fs::write(open.file.with_file_name("each.json"), bots[0].1.to_string()).unwrap();
+    flow["output"] = json!({});
+    std::fs::write(&open.file, flow.to_string()).unwrap();
+    expect(&field).to_have_count(0).await.unwrap();
+    open.start("").await;
+    open.has(
+        "#origin",
+        "The rows are empty, since the flow has no fields under Output.",
+    )
+    .await;
     open.end().await;
 }

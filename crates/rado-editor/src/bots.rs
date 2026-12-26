@@ -1,6 +1,6 @@
 //! The bots of a flow (EDT-20): which there are, new ones, and rows to try them with.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use rado_bot::{Bot, Reference, Text};
@@ -12,6 +12,8 @@ use serde_json::{Map, Value, json};
 const FILES: usize = 1000;
 /// How large the file of a bot may be to be offered.
 const SIZE: u64 = 1 << 20;
+/// How much of a file is read to see what it is.
+const HEAD: u64 = 1 << 10;
 /// How many rows can be chosen from.
 const ROWS: usize = 100;
 
@@ -25,31 +27,68 @@ pub struct Given {
 
 /// The bots in the folder of a flow and those right below, by their paths.
 pub fn list(folder: &Path) -> Value {
+    let found = files_in(folder).into_iter().filter_map(|(path, file)| {
+        let source = path.ends_with(".json").then(|| read(&file))??;
+        let bot = Bot::parse(&source).ok()?.to_json();
+        Some(json!({
+            "bot": path,
+            "fields": bot["output"].as_object().map(|o| o.keys().collect::<Vec<_>>()),
+            "inputs": bot["inputs"],
+        }))
+    });
+    found.collect()
+}
+
+/// The files that an input can have, from the same folders: all but those of rado. They are named
+/// so that they are found from where the editor runs.
+pub fn files(folder: &Path) -> Value {
+    let found = files_in(folder).into_iter().filter(|(_, file)| {
+        // Bots, flows, stores and logins say what they are at their beginning.
+        let mut head = Vec::new();
+        let opened = std::fs::File::open(file);
+        let is_read = opened.and_then(|open| open.take(HEAD).read_to_end(&mut head));
+        let head = String::from_utf8_lossy(&head);
+        let is_ours = head.trim_start().starts_with('{')
+            && (head.contains("\"rado\"")
+                || read(file).is_some_and(|text| rado_run::is_session(&text)));
+        is_read.is_ok() && !is_ours
+    });
+    let found = found.map(|(_, file)| file.to_string_lossy().into_owned());
+    found.collect()
+}
+
+fn read(file: &Path) -> Option<String> {
+    let is_small = file.metadata().ok()?.len() <= SIZE;
+    is_small.then(|| std::fs::read_to_string(file).ok())?
+}
+
+/// The files in a folder and in those right below, by their paths from it.
+fn files_in(folder: &Path) -> Vec<(String, PathBuf)> {
     let mut found = Vec::new();
     let mut left = FILES;
     let mut below = Vec::new();
     look_in(folder, "", &mut left, &mut found, &mut below);
     for (path, name) in below {
-        look_in(
-            &path,
-            &format!("{name}/"),
-            &mut left,
-            &mut found,
-            &mut Vec::new(),
-        );
+        let before = format!("{name}/");
+        look_in(&path, &before, &mut left, &mut found, &mut Vec::new());
     }
-    found.sort_by(|a, b| a["bot"].as_str().cmp(&b["bot"].as_str()));
-    found.into()
+    found.sort();
+    found
 }
 
 fn look_in(
     folder: &Path,
     before: &str,
     left: &mut usize,
-    found: &mut Vec<Value>,
+    found: &mut Vec<(String, PathBuf)>,
     below: &mut Vec<(PathBuf, String)>,
 ) {
-    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+    // The folder of `flow.json` has an empty path.
+    let there = match folder.as_os_str().is_empty() {
+        true => Path::new("."),
+        false => folder,
+    };
+    for entry in std::fs::read_dir(there).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         // A link could lead out of the folder (FLW-4).
         let Ok(about) = entry.metadata() else {
@@ -59,18 +98,11 @@ fn look_in(
             continue;
         }
         *left -= 1;
+        let path = folder.join(&name);
         if about.is_dir() {
-            below.push((entry.path(), name));
-        } else if about.is_file() && about.len() <= SIZE && name.ends_with(".json") {
-            let source = std::fs::read_to_string(entry.path()).unwrap_or_default();
-            if let Ok(bot) = Bot::parse(&source) {
-                let bot = bot.to_json();
-                found.push(json!({
-                    "bot": format!("{before}{name}"),
-                    "fields": bot["output"].as_object().map(|o| o.keys().collect::<Vec<_>>()),
-                    "inputs": bot["inputs"],
-                }));
-            }
+            below.push((path, name));
+        } else if about.is_file() {
+            found.push((format!("{before}{name}"), path));
         }
     }
 }

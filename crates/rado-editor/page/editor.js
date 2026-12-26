@@ -44,7 +44,7 @@ let shownFile = null;
 const left = new Map();
 
 /** The texts of the page that say something else for a flow. */
-const worded = ["steps", "step", "step-menu", "types", "outside"].flatMap((id) => {
+const worded = ["steps", "step", "step-menu", "types", "outside", "run"].flatMap((id) => {
   const found = [];
   const texts = document.createTreeWalker($(id), NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) {
@@ -105,7 +105,7 @@ function send(bytes) {
 }
 
 const told = {
-  state({ file, back, from, gives: given, bot, warnings, version: now, outside, format, window, site: pages, run: now_, rows, files, session, did, breakpoints, values }) {
+  state({ file, back, from, gives: given, bot, warnings, version: now, outside, format, window, site: pages, run: now_, rows, files, session, store, did, breakpoints, values }) {
     complain("");
     model.setFormat(format);
     dress();
@@ -132,6 +132,7 @@ const told = {
     run.allRows(rows);
     run.setFiles(files);
     run.setSession(session);
+    run.setStore(store);
     run.setDid(did);
     run.show(now_);
   },
@@ -146,6 +147,7 @@ const told = {
   rows: (rows) => (rows.rows.length ? run.newRows(rows) : run.allRows(rows)),
   files: (files) => (files.files.length ? run.moreFiles(files) : run.setFiles(files)),
   session: (session) => run.setSession(session),
+  store: (store) => run.setStore(store),
   did: (did) => run.setDid(did),
   log: (line) => run.log(line),
   picked: (about) => showPick(about),
@@ -628,6 +630,7 @@ const run = new Run({
   ready,
   tree,
   selected: () => selectedRow()?.step,
+  wrong: () => problems.length && "Something is wrong with the flow, so it cannot run yet. See the problems of its stages.",
   select: (id) => rows().some((row) => row.key === id) && select(id),
 });
 
@@ -849,7 +852,7 @@ function listsOfField(path) {
 /** Says which steps fill an output field. */
 function filledBy(path, name) {
   const lists = listsOfField(path);
-  if (!lists) return undefined;
+  if (!lists || model.isFlow()) return undefined;
   const ids = [...new Set(model.fills(draft).filter((fill) => fill.name === name && same(fill.lists, lists)).map(({ id }) => id))];
   if (!ids.length) return make("p", { class: "filled" }, "No step fills it");
   const steps = ids.map((id) => make("button", { type: "button", title: `Select ${id}`, onclick: () => select(id) }, id));

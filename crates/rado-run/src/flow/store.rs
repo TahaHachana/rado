@@ -82,7 +82,8 @@ pub struct StoreFile {
     time: String,
     /// By the id of the stage. Those that the flow does not have any more stay.
     stages: Mutex<IndexMap<String, Rows>>,
-    _lock: Lock,
+    /// `None` if the file is only compared with.
+    lock: Option<Lock>,
 }
 
 impl StoreFile {
@@ -97,43 +98,37 @@ impl StoreFile {
             Err(e) if !path.exists() => return Err(failed(e)),
             Err(_) => {}
         }
+        let given = path;
         let path = path.canonicalize().map_err(failed)?;
         let lock = Lock::new(&path).map_err(failed)?;
         let lock = lock.ok_or_else(|| {
             format!("another run uses the store {shown}; wait for its end, or name another file")
         })?;
-        let text = fs::read(&path).map_err(failed)?;
-        let text = String::from_utf8(text).unwrap_or_default();
-        let mut lines = text.lines().enumerate();
-        let head = lines
-            .next()
-            .and_then(|(_, line)| serde_json::from_str(line).ok());
-        let head: Value = head.unwrap_or_default();
-        if head["rado"] != "store" {
-            return Err(format!(
-                "{shown} is no store of rado, so it is left as it is; name another file, or one \
-                 that is not there yet"
-            ));
-        }
-        if head["version"] != 1 {
-            return Err(format!("a newer rado wrote the store {shown}"));
-        }
-        let mut stages = IndexMap::<String, Rows>::new();
-        for (i, line) in lines.filter(|(_, line)| !line.trim().is_empty()) {
-            let (stage, kept) = read_line(line).ok_or_else(|| {
-                format!(
-                    "line {} of the store {shown} is damaged; mend or delete it",
-                    i + 1
-                )
-            })?;
-            stages.entry(stage).or_default().old.push(kept);
-        }
         Ok(Self {
+            stages: Mutex::new(read(given)?),
             path,
             secrets,
             time,
+            lock: Some(lock),
+        })
+    }
+
+    /// Reads the file, which stays as it is, also if there is none.
+    pub fn compare(
+        path: &Path,
+        secrets: Secrets,
+        time: String,
+    ) -> std::result::Result<Self, String> {
+        let stages = match path.exists() {
+            true => read(path)?,
+            false => IndexMap::new(),
+        };
+        Ok(Self {
+            path: path.to_owned(),
+            secrets,
+            time,
             stages: Mutex::new(stages),
-            _lock: lock,
+            lock: None,
         })
     }
 
@@ -143,6 +138,9 @@ impl StoreFile {
 
     /// Puts the rows that are through in the file, and leaves the others there as they were.
     pub fn save(&self) -> Result<()> {
+        if self.lock.is_none() {
+            return Ok(());
+        }
         let mut stages = self.stages();
         let mut is_new = false;
         for rows in stages.values_mut() {
@@ -178,6 +176,59 @@ impl StoreFile {
             Error::new(Code::StoreFailed, message)
         })
     }
+}
+
+/// What the stages have in a file.
+fn read(path: &Path) -> std::result::Result<IndexMap<String, Rows>, String> {
+    let shown = path.display();
+    let failed = |e: std::io::Error| format!("cannot use the store {shown}: {e}");
+    let text = fs::read(path).map_err(failed)?;
+    let text = String::from_utf8(text).unwrap_or_default();
+    let mut lines = text.lines().enumerate();
+    let head = lines
+        .next()
+        .and_then(|(_, line)| serde_json::from_str(line).ok());
+    let head: Value = head.unwrap_or_default();
+    if head["rado"] != "store" {
+        return Err(format!(
+            "{shown} is no store of rado, so it is left as it is; name another file, or one \
+                 that is not there yet"
+        ));
+    }
+    if head["version"] != 1 {
+        return Err(format!("a newer rado wrote the store {shown}"));
+    }
+    let mut stages = IndexMap::<String, Rows>::new();
+    for (i, line) in lines.filter(|(_, line)| !line.trim().is_empty()) {
+        let (stage, kept) = read_line(line).ok_or_else(|| {
+            format!(
+                "line {} of the store {shown} is damaged; mend or delete it",
+                i + 1
+            )
+        })?;
+        stages.entry(stage).or_default().old.push(kept);
+    }
+    Ok(stages)
+}
+
+/// How many rows the file of `--store` keeps, or `None` if there is no file yet. One that is
+/// something else is an error.
+pub fn store_rows(path: &Path) -> std::result::Result<Option<usize>, String> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    Ok(Some(read(path)?.values().map(|rows| rows.old.len()).sum()))
+}
+
+/// Forgets all rows in the file of `--store`, so that all are new for the next run. One that is
+/// something else, or that a run uses, stays as it is.
+pub fn empty_store(path: &Path) -> std::result::Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let file = StoreFile::open(path, Secrets::default(), String::new())?;
+    replace_file(&file.path, &format!("{HEAD}\n"))
+        .map_err(|e| format!("cannot empty the store {}: {e}", path.display()))
 }
 
 fn read_line(line: &str) -> Option<(String, Kept)> {

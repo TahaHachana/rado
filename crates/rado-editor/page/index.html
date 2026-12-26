@@ -58,6 +58,10 @@
     <div id="bar">
       <div id="run-bar" role="toolbar" aria-label="Run the bot">
         <span id="starts" role="group" aria-label="Start a run">
+          <span id="try-flow">
+            <button type="button" data-start="try" title="Run the bot with the first rows of each source only. The store stays as it is.">Try</button>
+            <label>with <input id="try-rows" type="number" min="1" max="9999" value="5"> rows</label>
+          </span>
           <button type="button" class="main" data-start="" title="Run the bot from the start (F8)">Run</button>
           <button type="button" data-start="to" title="Start, and pause before the selected step">Run to selected</button>
           <button type="button" data-start="paused" title="Start, and pause before the first step">Start paused</button>
@@ -74,6 +78,7 @@
         <button type="button" id="again" popovertarget="starts" title="End this run, and start another">Run again ▾</button>
         <button type="button" id="saved-files" title="Show the files that the run saved" hidden></button>
         <button type="button" id="session-file" popovertarget="session" title="The file that keeps the bot's logins from one run to the next" hidden></button>
+        <button type="button" id="store-file" popovertarget="store" title="The file that keeps the rows of the stages store from one run to the next" hidden></button>
       </div>
       <div id="toolbar" role="toolbar" aria-label="The steps">
         <button type="button" id="add-stage" data-act="add" title="Add a stage after the selected one (+)">Add a stage</button>
@@ -188,6 +193,14 @@
   <div class="line"><input id="session-path" class="code" autocomplete="off" spellcheck="false" placeholder="shop.session"> <button type="submit">Use it</button></div>
   <p class="help">The steps <code>session</code> of the next runs load it and save to it. If there is none yet, it is made. Whoever has the file is signed in too.</p>
   <p id="session-said" role="status"></p>
+</form>
+<form id="store" popover aria-label="Store">
+  <label for="store-path">The file that the stages <code>store</code> compare rows with</label>
+  <div class="line"><input id="store-path" class="code" autocomplete="off" spellcheck="false"> <button type="submit">Use it</button></div>
+  <p id="store-said" role="status"></p>
+  <p class="help">"Run" keeps the rows that came to the end in it. "Try" only compares with it.</p>
+  <div class="line"><button type="button" id="store-empty">Empty it</button></div>
+  <div class="line" id="store-sure" role="group" hidden><span></span> <button type="button" id="store-forget">Forget them</button> <button type="button" id="store-keep">Keep them</button></div>
 </form>
 <div id="step-menu" popover="manual" role="menu" aria-label="The step">
   <button type="button" role="menuitem" data-act="add"><span>Add a step after it</span><kbd>+</kbd></button>

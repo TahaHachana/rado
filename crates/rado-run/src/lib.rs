@@ -47,7 +47,10 @@ pub use debug::{Breakpoint, Control, Debugger, Pause, Reason, Replaced, Resume};
 pub use error::{Code, Error};
 pub use event::{Event, Outcome, StepEnd, StepStart, is_at};
 pub use files::FILES;
-pub use flow::{BotRun, FlowEvent, FlowHistory, FlowPlan, StageCount, Way, bots_in};
+pub use flow::{
+    BotRun, FlowEvent, FlowHistory, FlowPlan, StageCount, StageState, Way, bots_in, empty_store,
+    needs_store, store_rows,
+};
 pub use login::{is_session, needs_session, read_session};
 pub use manners::Manners;
 pub use pages::LoopEnd;

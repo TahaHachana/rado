@@ -1,16 +1,19 @@
 //! Running the bot from the editor (EDT-7 to EDT-9): what tabs show of it, and what they ask for.
 
 use std::collections::{BTreeSet, VecDeque};
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
-use rado_bot::{Bot, Type};
+use indexmap::IndexMap;
+use rado_bot::{Bot, Input, Type};
 use rado_run::history::{Filter, History, describe, fit};
 use rado_run::{
-    Breakpoint, CommandError, Control, Debugger, Error, Event, Plan, Reason, Replaced, Resume,
+    Breakpoint, CommandError, Control, Debugger, Error, Event, FlowEvent, Plan, Reason, Replaced,
+    Resume, StageCount,
 };
 use serde_json::{Map, Value, json};
 
@@ -32,6 +35,11 @@ pub enum Wanted {
     /// A run from the start, after ending one that is under way. Whether to keep the page after
     /// every step.
     Run(Start, bool),
+    /// A run of the flow from the start (EDT-22): all of it, or a trial with so many rows of each
+    /// source.
+    Flow(Option<NonZeroU32>),
+    /// The end of the flow that runs.
+    Stop,
     /// The site in a window of its own, or in the editor (EDT-11).
     Move { to_window: bool },
     /// A bot of the flow instead of it, after ending a run that is under way (EDT-20).
@@ -80,6 +88,8 @@ pub struct Run {
     has: Option<Arc<Bot>>,
     /// The step it was paused at last.
     last: Option<String>,
+    /// How many rows of each source it takes, if it is a trial of a flow.
+    tried: Option<NonZeroU32>,
     /// What its steps did.
     pub did: Did,
 }
@@ -107,6 +117,8 @@ pub struct Kept {
     pub session: Option<PathBuf>,
     /// Whether the browser keeps logins of its own.
     pub has_logins: bool,
+    /// The file for the stages `store` of a flow, if it is not the one beside it (FLW-13).
+    pub store: Option<PathBuf>,
 }
 
 impl Run {
@@ -124,6 +136,7 @@ impl Run {
             "place": self.place,
             "stale": self.stale,
             "picking": self.picking,
+            "tried": self.tried,
             "errors": self.errors,
             "summary": self.summary,
             "total": self.total,
@@ -148,6 +161,14 @@ impl Run {
     /// Whether this is the path of a file that it saved.
     pub fn has_saved(&self, path: &str) -> bool {
         self.files.iter().any(|file| file["path"] == path)
+    }
+
+    fn add_row(&mut self, row: &Map<String, Value>, number: usize) {
+        self.total = number;
+        if self.rows.len() == ROWS {
+            self.rows.pop_front();
+        }
+        self.rows.push_back(json!({ "number": number, "row": row }));
     }
 
     /// Gives the run the latest bot, if it is paused.
@@ -176,19 +197,19 @@ impl Kept {
         json!({ "breakpoints": list.collect::<Vec<_>>(), "errors": self.at_errors })
     }
 
-    /// The file for logins, and whether the bot needs one (EDT-18).
-    pub fn session(&self, bot: &Bot) -> Value {
+    /// The file for logins, and whether one of these bots needs one (EDT-18).
+    pub fn session<'b>(&self, bots: impl IntoIterator<Item = &'b Bot>) -> Value {
         let why = "The browser that was joined, or its profile, keeps the logins.";
         json!({
-            "isNeeded": rado_run::needs_session(bot),
+            "isNeeded": bots.into_iter().any(rado_run::needs_session),
             "file": self.session.as_ref().map(|file| file.to_string_lossy()),
             "why": self.has_logins.then_some(why),
         })
     }
 
     /// The inputs that have a value for the next run. A secret one is not shown.
-    pub fn values(&self, bot: &Bot) -> Value {
-        let inputs = bot.inputs.iter().map(|(name, input)| {
+    pub fn values(&self, inputs: &IndexMap<String, Input>) -> Value {
+        let inputs = inputs.iter().map(|(name, input)| {
             let value = self.values.get(name);
             let there = std::env::var_os(rado_run::secret_variable(name)).is_some();
             json!({
@@ -207,6 +228,9 @@ impl Kept {
 impl State {
     /// Tells tabs, and the run, of another bot.
     pub(crate) fn renewed(&self, now: &mut Now) {
+        self.tell(None, notification("values", &now.values()));
+        self.tell(None, notification("session", &now.session()));
+        self.tell(None, notification("store", &now.store()));
         let Some(bot) = now.bot().cloned() else {
             return;
         };
@@ -219,8 +243,6 @@ impl State {
         if now.kept.breakpoints.len() != count {
             self.tell(None, notification("breakpoints", &now.kept.breakpoints()));
         }
-        self.tell(None, notification("values", &now.kept.values(&bot)));
-        self.tell(None, notification("session", &now.kept.session(&bot)));
     }
 
     fn tell_run(&self, now: &Now) {
@@ -259,11 +281,14 @@ impl State {
     }
 
     /// The values for a run: those that were typed, and secrets from the environment.
-    pub(crate) fn values_for(&self, bot: &Bot) -> Result<Map<String, Value>, String> {
+    pub(crate) fn values_for(
+        &self,
+        inputs: &IndexMap<String, Input>,
+    ) -> Result<Map<String, Value>, String> {
         let mut values = self.now().kept.values.clone();
-        values.retain(|name, _| bot.inputs.contains_key(name));
+        values.retain(|name, _| inputs.contains_key(name));
         let secrets = rado_run::read_secrets(
-            &bot.inputs,
+            inputs,
             |name| values.contains_key(name),
             |name| std::env::var(name).ok(),
         )?;
@@ -296,6 +321,42 @@ impl State {
         now.run.control = Some(control.clone());
         now.run.has = Some(bot);
         self.tell_run(&now);
+    }
+
+    /// The flow runs now, and has these warnings before.
+    pub(crate) fn flow_started(&self, id: &str, most: Option<NonZeroU32>, warnings: &[String]) {
+        let mut now = self.now();
+        now.run.tried = most;
+        now.run.id = id.to_owned();
+        now.run.state = Status::Running;
+        self.tell_run(&now);
+        warnings.iter().for_each(|warning| self.warn(warning));
+    }
+
+    /// Notes what the stages had. `is_over` is why it ended, once it did.
+    pub(crate) fn flow_is_at(&self, stages: &[StageCount], is_over: bool, error: Option<&Error>) {
+        self.now().run.did.count(stages, is_over, error);
+    }
+
+    /// Hears what happens in the run of a flow.
+    pub(crate) fn hear_flow(&self, event: &FlowEvent<'_>) {
+        match event {
+            FlowEvent::Row { row, number, .. } => self.now().run.add_row(row, *number),
+            FlowEvent::Progress(stages) => self.flow_is_at(stages, false, None),
+            FlowEvent::Warning(message) => self.warn(message),
+            FlowEvent::Absorbed(error) => self.say(&error.to_string()),
+            _ => {}
+        }
+    }
+
+    fn warn(&self, message: &str) {
+        self.say(&format!("Warning: {message}"));
+    }
+
+    /// Adds something bad to the log.
+    fn say(&self, text: &str) {
+        let line = json!({ "text": fit(text), "bad": true });
+        self.tell(None, notification("log", &line));
     }
 
     pub(crate) fn run_failed(&self, errors: Vec<Value>) {
@@ -376,14 +437,7 @@ impl State {
                 now.run.place = Value::Null;
                 self.tell_run(&now);
             }
-            Event::Row { row, number, .. } => {
-                let run = &mut now.run;
-                run.total = *number;
-                if run.rows.len() == ROWS {
-                    run.rows.pop_front();
-                }
-                run.rows.push_back(json!({ "number": number, "row": row }));
-            }
+            Event::Row { row, number, .. } => now.run.add_row(row, *number),
             Event::Saved { path, bytes } => {
                 let run = &mut now.run;
                 run.saved += 1;
@@ -392,20 +446,8 @@ impl State {
                 }
                 run.files.push_back(json!({ "path": path, "bytes": bytes }));
             }
-            Event::Warning(message) => {
-                let message = fit(&format!("Warning: {message}"));
-                self.tell(
-                    None,
-                    notification("log", &json!({ "text": message, "bad": true })),
-                );
-            }
-            Event::Absorbed(error) => {
-                let message = fit(&format!("{error}"));
-                self.tell(
-                    None,
-                    notification("log", &json!({ "text": message, "bad": true })),
-                );
-            }
+            Event::Warning(message) => self.warn(message),
+            Event::Absorbed(error) => self.say(&error.to_string()),
             _ => {}
         }
         // Each step as a line would be too much while it runs, so only what was stepped over is
@@ -426,6 +468,18 @@ impl State {
 
     /// Asks for a run from the start.
     pub fn start(&self, params: &Value) -> Result<Value, Failure> {
+        if self.now().flow().is_some() {
+            if self.flow_and_source().is_none() {
+                let message = "the flow is not saved yet, since something is wrong with it";
+                return Err(Failure::Other(message.into()));
+            }
+            let most = params["try"].as_u64().map(|most| {
+                let most = u32::try_from(most).ok().and_then(NonZeroU32::new);
+                most.ok_or_else(|| Failure::Other("a trial needs at least one row".into()))
+            });
+            self.want(Wanted::Flow(most.transpose()?));
+            return Ok(json!({}));
+        }
         let start = match (params["to"].as_str(), params["paused"] == true) {
             (Some(id), _) => Start::To(id.to_owned()),
             (None, true) => Start::Paused,
@@ -441,11 +495,8 @@ impl State {
     /// Keeps a value for the next runs, or forgets it.
     pub fn set_value(&self, name: &str, value: &Value) -> Result<Value, Failure> {
         let mut now = self.now();
-        let Some(bot) = now.bot().cloned() else {
-            return Err(Failure::Other("there is no bot yet".into()));
-        };
-        let Some(input) = bot.inputs.get(name) else {
-            return Err(Failure::Other(format!("the bot has no input {name:?}")));
+        let Some(input) = now.inputs().and_then(|inputs| inputs.get(name)) else {
+            return Err(Failure::Other(format!("there is no input {name:?}")));
         };
         match (value, input.r#type) {
             (Value::String(text), Type::List | Type::Object) => {
@@ -461,7 +512,7 @@ impl State {
                 now.kept.values.remove(name);
             }
         }
-        self.tell(None, notification("values", &now.kept.values(&bot)));
+        self.tell(None, notification("values", &now.values()));
         Ok(json!({}))
     }
 
@@ -473,15 +524,35 @@ impl State {
             rado_run::read_session(file).map_err(Failure::Other)?;
         }
         let mut now = self.now();
-        let Some(bot) = now.bot().cloned() else {
-            return Err(Failure::Other("there is no bot yet".into()));
-        };
         if now.kept.has_logins {
             let message = "a joined browser, or a profile, keeps the logins itself";
             return Err(Failure::Other(message.into()));
         }
         now.kept.session = file;
-        self.tell(None, notification("session", &now.kept.session(&bot)));
+        self.tell(None, notification("session", &now.session()));
+        Ok(json!({}))
+    }
+
+    /// Keeps the rows of the stages `store` in this file from the next run on, or in the one beside
+    /// the flow (EDT-22).
+    pub fn set_store(&self, file: &str) -> Result<Value, Failure> {
+        let file = (!file.is_empty()).then(|| PathBuf::from(file));
+        if let Some(file) = &file {
+            // It must not be written over if it is something else.
+            rado_run::store_rows(file).map_err(Failure::Other)?;
+        }
+        let mut now = self.now();
+        now.kept.store = file;
+        self.tell(None, notification("store", &now.store()));
+        Ok(json!({}))
+    }
+
+    /// Forgets the rows of the stages `store`.
+    pub fn empty_store(&self) -> Result<Value, Failure> {
+        let now = self.now();
+        let emptied = rado_run::empty_store(&now.store_file());
+        self.tell(None, notification("store", &now.store()));
+        emptied.map_err(Failure::Other)?;
         Ok(json!({}))
     }
 
@@ -523,6 +594,15 @@ impl State {
         if name == "edit" || name == "save" {
             let message = "the bot is changed in the editor, and saved at once";
             return Err(Failure::Other(message.into()));
+        }
+        if self.now().flow().is_some() {
+            return match name {
+                "stop" => {
+                    self.want(Wanted::Stop);
+                    Ok(json!({}))
+                }
+                _ => Err(Failure::Other("that is for bots, not for flows".into())),
+            };
         }
         let control = self.now().run.control.clone();
         if name == "pick" {

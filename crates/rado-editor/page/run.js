@@ -2,7 +2,7 @@
 // for.
 
 import { button, make } from "./make.js";
-import { isFlow } from "./model.js";
+import { isFlow, say } from "./model.js";
 import { chooseTab, walkTabs } from "./tabs.js";
 
 const $ = (id) => document.getElementById(id);
@@ -23,10 +23,10 @@ const about = (error) => [error.step && `${error.step}${error.position ? ` in ${
 export class Run {
   /**
    * `ask` asks rado; `ready` is awaited before it is asked to run anything, so that it has the latest bot; `selected`
-   * is the selected step, if one is; `select` selects one by its id; `past` shows runs that are over.
+   * is the selected step, if one is; `wrong` says why a flow cannot run, if so; `select` selects one by its id; `past` shows runs that are over.
    */
-  constructor({ ask, complain, ready, selected, select, tree, past }) {
-    Object.assign(this, { ask, complain, ready, selected, select, tree, past });
+  constructor({ ask, complain, ready, wrong, selected, select, tree, past }) {
+    Object.assign(this, { ask, complain, ready, wrong, selected, select, tree, past });
     this.now = { state: "none" };
     this.breakpoints = [];
     this.last = { steps: {} };
@@ -53,12 +53,12 @@ export class Run {
         F9: () => paused && $("pick").click(),
         "Shift+F11": () => paused && this.go("out"),
       };
-      if (!keys[name] || event.ctrlKey || event.altKey || document.querySelector("dialog[open]") || $("bot").hidden || isFlow()) return;
+      if (!keys[name] || event.ctrlKey || event.altKey || document.querySelector("dialog[open]") || $("bot").hidden) return;
       event.preventDefault();
       keys[name]();
     });
 
-    for (const [opened, by] of [["starts", "again"], ["session", "session-file"]]) {
+    for (const [opened, by] of [["starts", "again"], ["session", "session-file"], ["store", "store-file"]]) {
       $(opened).addEventListener("toggle", ({ newState }) => {
         if (newState !== "open") return;
         const [box, { width }] = [$(by).getBoundingClientRect(), $(opened).getBoundingClientRect()];
@@ -78,6 +78,21 @@ export class Run {
       } catch (error) {
         $("session-said").textContent = error.message;
       }
+    });
+    $("store").addEventListener("submit", (event) => {
+      event.preventDefault();
+      this.store("store", { file: $("store-path").value.trim() });
+    });
+    const sure = (isAsked) => {
+      $("store-sure").hidden = !isAsked;
+      $("store-empty").hidden = isAsked;
+      $(isAsked ? "store-keep" : "store-empty").focus();
+    };
+    $("store-empty").addEventListener("click", () => sure(true));
+    $("store-keep").addEventListener("click", () => sure(false));
+    $("store-forget").addEventListener("click", async () => {
+      await this.store("emptyStore");
+      sure(false);
     });
     $("past-did").querySelector("button").addEventListener("click", () => {
       this.older = undefined;
@@ -125,7 +140,15 @@ export class Run {
   view(name) {
     chooseTab($("views"), (tab) => tab.dataset.view === name);
     for (const panel of document.querySelectorAll("[data-panel]")) panel.hidden = panel.dataset.panel !== name;
+    if (name === "values") this.findFiles();
     if (name === "past" && this.past) this.past.list();
+  }
+
+  /** Offers the files that are there now for inputs. */
+  async findFiles() {
+    if (!$("input-files")) return;
+    const found = await this.ask("inputFiles").catch(() => []);
+    $("input-files")?.replaceChildren(...found.map((value) => make("option", { value })));
   }
 
   /** Runs until the selected step is next, by starting the bot unless it is paused. */
@@ -150,6 +173,13 @@ export class Run {
       const id = this.selected()?.id;
       if (how === "to" && !id) throw new Error("Select a step first");
       await this.ready();
+      if (isFlow()) {
+        const wrong = this.wrong();
+        if (wrong) throw new Error(wrong);
+        const rows = Number($("try-rows").value);
+        await this.ask("run", how === "try" ? { try: rows } : {});
+        return this.complain("");
+      }
       await this.ask("run", { ...(how === "to" ? { to: id } : { paused: how === "paused" }), full: $("keep-pages").checked });
       this.complain("");
     } catch (error) {
@@ -257,7 +287,7 @@ export class Run {
     const text = {
       none: () => "Not run yet",
       starting: () => "Starting",
-      running: () => "Running",
+      running: () => (now.tried ? `Trying the first ${now.tried} rows of each source` : "Running"),
       paused: () => {
         const where = `${place.step}${place.position ? ` in ${place.position}` : ""}`;
         if (place.error) return `Failed at ${where}: ${place.error.message}`;
@@ -266,16 +296,20 @@ export class Run {
       },
       ended: () => {
         const rows = `${summary.rows} row${summary.rows === 1 ? "" : "s"} in ${summary.seconds} s`;
+        const tried = summary.tried ? `Tried with ${summary.tried} rows of each source. ` : "";
         const absorbed = summary.absorbed ? `, ${summary.absorbed} errors absorbed` : "";
-        if (summary.error) return `Failed at ${about(summary.error)} (${rows}${absorbed})`;
-        if (summary.interrupted) return `Ended early: ${summary.closed} (${rows}${absorbed})`;
-        return `Ended${summary.message ? `: ${summary.message}` : ""} (${rows}${absorbed})`;
+        if (summary.error) return `${tried}Failed at ${about(summary.error)} (${rows}${absorbed})`;
+        if (summary.interrupted) return `${tried}Ended early: ${summary.closed} (${rows}${absorbed})`;
+        return `${tried}Ended${summary.message ? `: ${summary.message}` : ""} (${rows}${absorbed})`;
       },
-      failed: () => `Did not start: ${errors.map((error) => error.message).join("; ")}`,
+      failed: () => `Did not start: ${errors.map(about).join("; ")}`,
     }[state]();
     $("run-state").textContent = stale ? `${text}. It has not the latest bot, since ${stale}: run it again` : text;
     $("run-state").classList.toggle("bad", state === "failed" || Boolean(failed || summary?.error));
     if (state === "failed" && was.state !== "failed" && $("values").children.length) this.view("values");
+    if (isFlow() && summary?.rows && !this.columns.length) {
+      $("origin").textContent = "The rows are empty, since the flow has no fields under Output.";
+    }
     if (state === "starting") $("log").replaceChildren();
     // The steps show what it does from now on.
     if (isGoing || state === "starting") this.older = undefined;
@@ -337,7 +371,7 @@ export class Run {
     const failed = isPaused && place.reason === "error";
     const had = this.inBar ?? document.activeElement;
     this.inBar = undefined;
-    const can = { stop: isGoing, pause: state === "running", retry: failed, skip: failed };
+    const can = { stop: isGoing, pause: state === "running" && !isFlow(), retry: failed, skip: failed };
     const isAtEnd = isPaused && place.reason === "end";
     for (const name of ["step", "over", "out"]) can[name] = isPaused && !isAtEnd;
     $("run-bar").querySelector("[data-command=continue]").classList.toggle("main", !failed);
@@ -350,7 +384,8 @@ export class Run {
     $("again").hidden = !isGoing;
     if (isGoing) starts.popover = "auto";
     else starts.removeAttribute("popover");
-    starts.hidden = state === "starting";
+    // A flow has no such menu, as its run cannot be paused and looked at first.
+    starts.hidden = state === "starting" || (isGoing && isFlow());
     // Whoever uses the keyboard goes on from there.
     if (!$("run-bar").contains(had)) return;
     if (had.checkVisibility()) had.focus();
@@ -445,6 +480,7 @@ export class Run {
     cell.tabIndex = 0;
     cell.setAttribute("aria-selected", true);
     cell.focus();
+    if (isFlow()) return;
     const row = Number(cell.parentElement.dataset.row);
     const field = this.columns[cell.cellIndex - 1];
     const chosen = (this.chosen = {});
@@ -510,6 +546,27 @@ export class Run {
   }
 
   /** Whether the bot keeps logins, and in which file. */
+  /** Asks for something about the file of `store`, and says there what is wrong. */
+  async store(method, params = {}) {
+    try {
+      await this.ask(method, params);
+    } catch (error) {
+      $("store-said").textContent = error.message;
+    }
+  }
+
+  setStore({ isNeeded, file, rows, error }) {
+    const [open, input] = [$("store-file"), $("store-path")];
+    open.hidden = !isNeeded;
+    if (!isNeeded) return $("store").matches(":popover-open") && $("store").hidePopover();
+    const count = `${rows} row${rows === 1 ? "" : "s"}`;
+    open.textContent = `Store: ${file.split(/[\\/]/).at(-1)} ▾`;
+    if (document.activeElement !== input) input.value = file;
+    $("store-said").textContent = error ?? (rows === null ? "There is no such file yet. \"Run\" makes it." : `It has ${count}.`);
+    $("store-empty").disabled = !rows;
+    $("store-sure").firstElementChild.textContent = `Forget ${rows === 1 ? "the row" : `all ${count}`}? Everything is new for the next run then.`;
+  }
+
   setSession({ isNeeded, file, why }) {
     const [open, input] = [$("session-file"), $("session-path")];
     open.hidden = !isNeeded;
@@ -562,6 +619,7 @@ export class Run {
         placeholder: secret ? (given ? "typed, not shown" : fromEnvironment ? "from the environment" : "not given") : type === "file" ? "the path of a file" : "as the bot has it",
       });
       if (given && !secret) input.value = written(value);
+      if (type === "file") input.setAttribute("list", "input-files");
       const give = (value) => this.ask("value", { name, value }).then(() => this.complain(""), (error) => this.complain(error.message));
       input.addEventListener("change", () => {
         const text = input.value;
@@ -572,11 +630,16 @@ export class Run {
       const forget = given ? button("Forget", `Forget the value of ${name}`, () => give(null)) : undefined;
       return make("div", { class: "line" }, make("label", { for: input.id }, name), input, make("span", { class: "help" }, secret ? `${type}, secret` : type), forget);
     }));
+    // Those in the folder of the flow or bot. Any other can be typed.
+    if (values?.some(({ type }) => type === "file")) {
+      $("values").append(make("datalist", { id: "input-files" }));
+      this.findFiles();
+    }
     const again = id?.startsWith("value:") && $(id);
     if (again) {
       if (typed) again.value = typed;
       again.focus();
     }
-    if (!values?.length) $("values").append(make("p", {}, "The bot has no inputs. They are added under Inputs, beside Step."));
+    if (!values?.length) $("values").append(make("p", {}, say("The bot has no inputs. They are added under Inputs, beside Step.")));
   }
 }

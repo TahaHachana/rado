@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use rado_bot::{Bot, Checked, Document, Flow, Problem};
+use indexmap::IndexMap;
+use rado_bot::{Bot, Checked, Document, Flow, Input, Problem};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{broadcast, watch};
@@ -76,6 +77,8 @@ struct Back {
     /// The stage that the bot was opened from, with the rows that it can be tried with.
     stage: String,
     given: Vec<Given>,
+    /// The last run of the flow, which still shows after going back.
+    run: Run,
 }
 
 /// A bot of a flow that is to be opened.
@@ -252,6 +255,13 @@ impl State {
         Some((now.bot().cloned()?, now.source.clone()))
     }
 
+    /// The flow and the text of its file, once it is written.
+    pub(crate) fn flow_and_source(&self) -> Option<(Arc<Checked>, String)> {
+        let now = self.now();
+        let flow = now.flow().filter(|_| !now.source.is_empty())?;
+        Some((flow.clone(), now.source.clone()))
+    }
+
     pub(crate) fn now(&self) -> MutexGuard<'_, Now> {
         self.now.lock().unwrap()
     }
@@ -282,10 +292,11 @@ impl State {
             "run": now.run.to_json(),
             "rows": now.run.all_rows(),
             "files": now.run.all_files(),
-            "session": now.bot().map_or_else(|| json!({}), |bot| now.kept.session(bot)),
+            "session": now.session(),
+            "store": now.store(),
             "did": now.run.did.to_json(),
             "breakpoints": now.kept.breakpoints(),
-            "values": now.bot().map(|bot| now.kept.values(bot)),
+            "values": now.values(),
         });
         notification("state", &state)
     }
@@ -490,6 +501,11 @@ impl State {
         )
     }
 
+    /// The files that an input can have.
+    pub fn files(&self) -> Value {
+        bots::files(folder_of(&self.file()))
+    }
+
     /// The bots that a stage of the flow can have.
     pub fn bots(&self) -> Value {
         bots::list(folder_of(&self.file()))
@@ -560,6 +576,7 @@ impl State {
             stage: target.stage,
             given: target.given,
             file: file.clone(),
+            run: std::mem::take(&mut now.run),
         };
         let row = now.chosen.get(&back.stage).copied().unwrap_or_default();
         now.back = Some(back);
@@ -589,6 +606,7 @@ impl State {
         now.open = Some(back.open);
         now.source = back.source;
         now.turn_from(file);
+        now.run = back.run;
         drop(now);
         self.tell(None, self.message());
     }
@@ -598,9 +616,7 @@ impl State {
         let mut now = self.now();
         now.take_row(row);
         self.tell(None, notification("from", &now.from()));
-        if let Some(bot) = now.bot() {
-            self.tell(None, notification("values", &now.kept.values(bot)));
-        }
+        self.tell(None, notification("values", &now.values()));
         Ok(json!({}))
     }
 
@@ -689,6 +705,60 @@ impl Now {
             Some(Open::Bot(bot)) => Some(bot),
             _ => None,
         }
+    }
+
+    /// The flow, unless it is a bot.
+    pub fn flow(&self) -> Option<&Arc<Checked>> {
+        match &self.open {
+            Some(Open::Flow(flow)) => Some(flow),
+            _ => None,
+        }
+    }
+
+    pub fn inputs(&self) -> Option<&IndexMap<String, Input>> {
+        self.open.as_ref().map(|open| match open {
+            Open::Bot(bot) => &bot.inputs,
+            Open::Flow(checked) => &checked.flow.inputs,
+        })
+    }
+
+    /// The inputs that have a value for the next run.
+    pub fn values(&self) -> Value {
+        self.inputs()
+            .map_or(Value::Null, |inputs| self.kept.values(inputs))
+    }
+
+    /// The file for logins, if one is needed.
+    pub fn session(&self) -> Value {
+        match &self.open {
+            Some(Open::Bot(bot)) => self.kept.session([&**bot]),
+            Some(Open::Flow(flow)) => self.kept.session(flow.bots.values().map(|(bot, _)| bot)),
+            None => json!({}),
+        }
+    }
+
+    /// The file for the stages `store`: the one beside the flow, unless the person named another.
+    pub fn store_file(&self) -> PathBuf {
+        let given = self.kept.store.clone();
+        given.unwrap_or_else(|| self.file.with_extension("store.jsonl"))
+    }
+
+    /// That file, and how many rows are in it (EDT-22).
+    pub fn store(&self) -> Value {
+        if !self
+            .flow()
+            .is_some_and(|flow| rado_run::needs_store(&flow.flow))
+        {
+            return json!({ "isNeeded": false });
+        }
+        let file = self.store_file();
+        let rows = rado_run::store_rows(&file);
+        json!({
+            "isNeeded": true,
+            "file": file.to_string_lossy(),
+            "rows": rows.as_ref().ok(),
+            "error": rows.as_ref().err(),
+        })
     }
 
     /// Whether something new can be started here.
@@ -796,7 +866,7 @@ fn gives_json<'g>(gives: impl IntoIterator<Item = (&'g String, &'g Vec<String>)>
 }
 
 /// The folder of a file.
-fn folder_of(file: &Path) -> &Path {
+pub(crate) fn folder_of(file: &Path) -> &Path {
     file.parent().unwrap_or(Path::new(""))
 }
 

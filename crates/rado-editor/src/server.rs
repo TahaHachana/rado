@@ -391,6 +391,9 @@ fn act(editor: &Editor, tab: &Tab<'_>, request: &Value) -> Result<Value, Failure
             state.change(tab, &params["bot"], version, replaces)
         }
         "bots" => Ok(state.bots()),
+        "inputFiles" => Ok(state.files()),
+        "store" => state.set_store(given("file")),
+        "emptyStore" => state.empty_store(),
         "newBot" => Ok(state.create_bot(given("name"), given("url"), given("from"))?),
         "openBot" => {
             state.open_bot(

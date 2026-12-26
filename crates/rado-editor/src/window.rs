@@ -1,13 +1,14 @@
 //! The Chrome window for the site, and the runs in it.
 
+use std::num::NonZeroU32;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use rado_bot::Bot;
+use rado_bot::{Bot, Checked};
 use rado_run::{
-    Capture, Debugger, Error, Event, FILES, Kept, Next, Options, Plan, Session, SessionOptions,
-    Trace,
+    Capture, Debugger, Error, Event, FILES, FlowEvent, FlowPlan, Kept, Next, Options, Plan,
+    Session, SessionOptions, StageCount, Trace,
 };
 use serde_json::{Map, Value, json};
 use tokio::sync::Notify;
@@ -15,7 +16,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::live::Live;
 use crate::run::{Start, Wanted};
-use crate::state::{State, Window, notification};
+use crate::state::{State, Window, folder_of, notification};
 
 /// How long noting the logins, or going on with them, may take.
 const LONG: Duration = Duration::from_secs(20);
@@ -49,6 +50,16 @@ pub async fn serve<T>(
         result
     };
     tokio::join!(over, windows.serve(wanted)).0
+}
+
+/// An error before a flow runs, in words for people who have no command line.
+fn in_editor(error: &Error) -> Value {
+    let mut json = error.to_json();
+    if let Some((what, option)) = error.message.split_once("; give one with --input ") {
+        let name = option.trim_end_matches("=FILE");
+        json["message"] = format!("{what}; choose one for {name} under Values").into();
+    }
+    json
 }
 
 struct Windows<'s> {
@@ -105,6 +116,10 @@ impl Windows<'_> {
                     self.state.go_back();
                     continue;
                 }
+                Wanted::Flow(most) => {
+                    next = self.run_flow(most, wanted).await;
+                    continue;
+                }
                 want => want,
             };
             let Some((bot, source)) = self.state.bot_and_source() else {
@@ -130,8 +145,8 @@ impl Windows<'_> {
                     self.move_site(&bot, to_window).await;
                     None
                 }
-                // These were done above.
-                Wanted::Open(_) | Wanted::Back => None,
+                // These were done above, or are for a run that is over.
+                Wanted::Open(_) | Wanted::Back | Wanted::Flow(_) | Wanted::Stop => None,
             };
         }
         self.close().await;
@@ -146,13 +161,159 @@ impl Windows<'_> {
     }
 
     fn plan<'b>(&self, bot: &'b Bot) -> Result<Plan<'b>, Vec<Value>> {
-        let values = self.state.values_for(bot);
+        let values = self.state.values_for(&bot.inputs);
         let values = values
             .map_err(|message| vec![json!({ "code": "invalid_arguments", "message": message })])?;
         let plan = Plan::new(bot, &values)
             .map_err(|errors| errors.iter().map(Error::to_json).collect::<Vec<_>>())?;
         self.state.site.keep_secret(plan.secrets());
         Ok(plan)
+    }
+
+    /// Runs the flow, or tries it with the first `most` rows of each source (EDT-22). Returns what
+    /// was wanted meanwhile, which ended the run.
+    async fn run_flow(
+        &mut self,
+        most: Option<NonZeroU32>,
+        wanted: &mut UnboundedReceiver<Wanted>,
+    ) -> Option<Wanted> {
+        let state: &State = self.state;
+        let (checked, source) = state.flow_and_source()?;
+        state.run_starts();
+        let mut plan = match self.plan_flow(&checked, most) {
+            Ok(plan) => plan,
+            Err(errors) => {
+                state.run_failed(errors);
+                return None;
+            }
+        };
+        let file = state.file();
+        let bots = folder_of(&file);
+        let trace = plan.trace(self.folder, &source, Some(&file), bots, Capture::Errors);
+        let trace = match trace {
+            Ok(trace) => trace,
+            Err(e) => {
+                let message = format!("cannot keep the run: {e}");
+                state.run_failed(vec![json!({ "message": message })]);
+                return None;
+            }
+        };
+        state.flow_started(plan.id(), most, &plan.warnings);
+        let since = Instant::now();
+        let (mut rows, mut absorbed) = (0, 0);
+        let mut warnings: Vec<_> = plan.warnings.iter().cloned().map(Value::from).collect();
+        let mut on_event = |event: FlowEvent<'_>| {
+            trace.flow_event(&event);
+            match event {
+                FlowEvent::Row { .. } => rows += 1,
+                FlowEvent::Absorbed(_) => absorbed += 1,
+                FlowEvent::Warning(message) => warnings.push(message.into()),
+                _ => {}
+            }
+            state.hear_flow(&event);
+            Next::Continue(())
+        };
+        let mut next = None;
+        let mut why = None;
+        let summary = {
+            let run = plan.run(&mut on_event);
+            tokio::pin!(run);
+            loop {
+                tokio::select! {
+                    biased;
+                    summary = &mut run => break Some(summary),
+                    () = self.ending.notified() => {
+                        self.is_over = true;
+                        why = Some("the editor ended");
+                    }
+                    want = wanted.recv() => match want {
+                        Some(Wanted::Stop) => why = Some("stopped"),
+                        Some(want @ Wanted::Flow(_)) => {
+                            next = Some(want);
+                            why = Some("started again");
+                        }
+                        Some(want @ (Wanted::Open(_) | Wanted::Back)) => {
+                            next = Some(want);
+                            why = Some("another file was opened");
+                        }
+                        _ => continue,
+                    },
+                }
+                break None;
+            }
+        };
+        let mut error = summary.and_then(|summary| summary.error);
+        if let Err(e) = plan.save() {
+            error.get_or_insert(e);
+        }
+        state.flow_is_at(&plan.counts(), true, error.as_ref());
+        let stages: Vec<_> = plan.counts().iter().map(StageCount::to_json).collect();
+        plan.close().await;
+        let mut told = Map::new();
+        told.insert("ok".into(), (error.is_none() && why.is_none()).into());
+        told.insert("run".into(), plan.id().into());
+        // Then the file of `store` is free for the next run.
+        drop(plan);
+        told.insert("rows".into(), rows.into());
+        told.insert("absorbed".into(), absorbed.into());
+        let seconds = since.elapsed().as_millis() as f64 / 1000.0;
+        told.insert("seconds".into(), seconds.into());
+        told.insert("stages".into(), stages.into());
+        if let Some(most) = most {
+            told.insert("tried".into(), most.get().into());
+        }
+        if !warnings.is_empty() {
+            told.insert("warnings".into(), warnings.into());
+        }
+        if let Some(error) = error {
+            told.insert("error".into(), error.to_json());
+        }
+        if let Some(why) = why {
+            told.insert("interrupted".into(), true.into());
+            told.insert("closed".into(), why.into());
+        }
+        if let Err(e) = trace.end(&told, KEEP) {
+            told.insert("noTrace".into(), e.to_string().into());
+        }
+        state.run_ended(told.into());
+        let store = state.now().store();
+        state.tell(None, notification("store", &store));
+        next
+    }
+
+    fn plan_flow<'c>(
+        &self,
+        checked: &'c Checked,
+        most: Option<NonZeroU32>,
+    ) -> Result<FlowPlan<'c>, Vec<Value>> {
+        let state = self.state;
+        let inputs = state.values_for(&checked.flow.inputs);
+        let inputs = inputs
+            .map_err(|message| vec![json!({ "code": "invalid_arguments", "message": message })])?;
+        let session = SessionOptions {
+            // Its bots come and go, so there is no window to look at.
+            headed: false,
+            ..self.options.clone()
+        };
+        let (login, store) = {
+            let now = state.now();
+            let is_needed = rado_run::needs_store(&checked.flow);
+            (
+                now.kept.session.clone(),
+                is_needed.then(|| now.store_file()),
+            )
+        };
+        let options = Options {
+            files: Some(self.folder.join(FILES)),
+            session: login,
+            ..Default::default()
+        };
+        let store = store.as_deref();
+        let plan = match most {
+            Some(most) => FlowPlan::trial(checked, &inputs, session, options, store, most),
+            None => FlowPlan::new(checked, &inputs, session, options, store),
+        };
+        plan.map_err(|errors| errors.iter().map(in_editor).collect())
     }
 
     fn window(&self, session: &Session) -> Window {

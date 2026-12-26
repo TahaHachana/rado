@@ -16,7 +16,7 @@ use tokio::sync::watch;
 
 use super::way::Place;
 use super::work::Row;
-use super::{BotRun, Chain, FlowEvent, Shared, StageCount, Tell, Tracing};
+use super::{BotRun, Chain, FlowEvent, Shared, StageCount, StageState, Tell, Tracing};
 use crate::browser::SharedBrowser;
 use crate::error::{Code, Error};
 use crate::event::Event;
@@ -193,6 +193,7 @@ impl<'f> BotSource<'f> {
             went: self.went,
             dropped: self.dropped,
             time: self.time + self.since.map_or(Duration::ZERO, |since| since.elapsed()),
+            state: StageState::of(self.is_over, self.since.is_some()),
         });
     }
 

@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use super::order::key;
 use super::way::{Place, Way};
 use super::work::Row;
-use super::{Answers, Chain, Running, Shared, StageCount, Tell};
+use super::{Answers, Chain, Running, Shared, StageCount, StageState, Tell};
 use crate::run::Result;
 
 /// The stage `merge`: its sources, one after the other. A later one starts once those before it
@@ -49,6 +49,7 @@ impl<'f> MergeSource<'f> {
             went: self.went,
             dropped: 0,
             time: Duration::ZERO,
+            state: StageState::of(self.is_over(), self.went > 0),
         });
     }
 
