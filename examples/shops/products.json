@@ -1,0 +1,25 @@
+{
+  "rado": 1,
+  "name": "products",
+  "inputs": { "site": { "type": "string", "default": "http://localhost:8000" } },
+  "output": {
+    "name": { "type": "string", "required": true },
+    "url": { "type": "url", "required": true }
+  },
+  "steps": [
+    { "id": "open", "do": "goto", "url": "${input.site}/products.html" },
+    {
+      "id": "products",
+      "do": "each",
+      "at": ".product",
+      "steps": [
+        {
+          "id": "card",
+          "do": "extract",
+          "fields": { "name": { "at": "h2" }, "url": { "at": "a", "get": "attr:href" } }
+        },
+        { "id": "save", "do": "emit" }
+      ]
+    }
+  ]
+}

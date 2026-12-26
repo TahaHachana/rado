@@ -156,12 +156,16 @@ mod tests {
         assert!(!replace_same(&file, "new", "newer").unwrap());
         writing.write_all(b"theirs").unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), "theirs");
-        // Or it has only opened the file, and writes a little later.
+        // Or it has only opened the file, and writes once that was replaced.
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             let mut opened = OpenOptions::new().write(true).open(&file).unwrap();
+            let place = file.clone();
             let writes = std::thread::spawn(move || {
-                std::thread::sleep(LATE / 4);
+                // As soon as the file has its new contents: a busy computer may sleep too long.
+                while !fs::read_to_string(&place).is_ok_and(|text| text == "newer") {
+                    std::thread::yield_now();
+                }
                 opened.write_all(b"theirs, later").unwrap();
             });
             assert!(!replace_same(&file, "theirs", "newer").unwrap());

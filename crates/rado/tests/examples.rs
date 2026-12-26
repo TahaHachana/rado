@@ -19,12 +19,12 @@ fn rado(args: &[&str]) -> (Option<i32>, String, String) {
 
 #[test]
 fn the_examples_are_valid_and_formatted() {
-    let files = std::fs::read_dir(examples()).unwrap();
-    let paths = files.map(|file| file.unwrap().path());
+    let files = ["", "shops"].map(|folder| std::fs::read_dir(examples().join(folder)).unwrap());
+    let paths = files.into_iter().flatten().map(|file| file.unwrap().path());
     let bots: Vec<_> = paths
         .filter(|path| path.extension().is_some_and(|e| e == "json"))
         .collect();
-    assert_eq!(bots.len(), 8);
+    assert_eq!(bots.len(), 13);
     for bot in bots {
         let bot = bot.to_str().unwrap();
         for args in [&["check", bot][..], &["fmt", "--check", bot]] {
@@ -245,10 +245,12 @@ async fn the_guide_mends_a_broken_bot() {
     std::fs::remove_dir_all(&folder).unwrap();
 }
 
-/// Serves the pages of the examples slowly, and the PDFs only to who is signed in. Also gives what
-/// was asked for, and how much of that at the same time at most.
+/// Serves the pages of a folder slowly, as they are just then, and PDFs only to who is signed in.
+/// Also gives what was asked for, and how much of that at the same time at most.
 #[cfg(feature = "integration")]
-async fn serve_members() -> (
+async fn serve_members(
+    pages: PathBuf,
+) -> (
     String,
     std::sync::Arc<std::sync::Mutex<(Vec<String>, usize)>>,
 ) {
@@ -262,7 +264,7 @@ async fn serve_members() -> (
     let (log, now) = (asked.clone(), Arc::new(AtomicUsize::new(0)));
     tokio::spawn(async move {
         while let Ok((mut socket, _)) = listener.accept().await {
-            let (log, now) = (log.clone(), now.clone());
+            let (log, now, pages) = (log.clone(), now.clone(), pages.clone());
             tokio::spawn(async move {
                 let mut request = Vec::new();
                 while !request.ends_with(b"\r\n\r\n") {
@@ -286,7 +288,7 @@ async fn serve_members() -> (
                     _ => "text/html",
                 };
                 let is_refused = kind == "application/pdf" && !request.contains("member=ann");
-                let page = std::fs::read(examples().join("pages").join(&name[1..]));
+                let page = std::fs::read(pages.join(&name[1..]));
                 let (status, body) = match page {
                     _ if is_refused => ("403 No", Vec::new()),
                     Ok(page) => ("200 OK", page),
@@ -310,7 +312,7 @@ async fn serve_members() -> (
 async fn the_invoices_of_several_years_are_saved() {
     use serde_json::{Value, json};
 
-    let (site, asked) = serve_members().await;
+    let (site, asked) = serve_members(examples().join("pages")).await;
     let readme = std::fs::read_to_string(examples().join("README.md")).unwrap();
     let command = readme.lines().find(|line| line.contains("--session"));
     let command = command.unwrap();
@@ -378,5 +380,144 @@ async fn the_invoices_of_several_years_are_saved() {
         assert_eq!(logins > 0, signs_in, "{asked:?}");
         assert!(*at_once > 1, "{asked:?}");
     }
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// Milestone 6 is done when a flow gets the products of two shops, opens the page of each in
+/// parallel, joins them, and gives only what changed since the last run; and when a failure in it is
+/// explained from the trace alone: `shops/price-watch.json`, as the readme of the examples runs it.
+#[cfg(feature = "integration")]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_prices_of_two_shops_are_watched() {
+    use serde_json::{Value, json};
+
+    let folder = std::env::temp_dir().join(format!("rado-prices-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    // The readme names them from the folder that `examples` is in.
+    let copy = |from: &str| {
+        std::fs::create_dir_all(folder.join(from)).unwrap();
+        for file in std::fs::read_dir(examples().join("..").join(from)).unwrap() {
+            let file = file.unwrap();
+            if file.path().is_file() {
+                std::fs::copy(file.path(), folder.join(from).join(file.file_name())).unwrap();
+            }
+        }
+    };
+    copy("examples/shops");
+    copy("examples/pages");
+    let change = |file: &str, from: &str, to: &str| {
+        let file = folder.join("examples").join(file);
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains(from), "{text}");
+        std::fs::write(file, text.replacen(from, to, 1)).unwrap();
+    };
+    let (site, asked) = serve_members(folder.join("examples/pages")).await;
+    let readme = std::fs::read_to_string(examples().join("README.md")).unwrap();
+    let command = readme.lines().find(|line| line.contains("--store"));
+    let command = command.unwrap().strip_prefix("rado ").unwrap();
+
+    let start = |args: Vec<&str>| {
+        let run = tokio::process::Command::new(env!("CARGO_BIN_EXE_rado"))
+            .args(args)
+            .current_dir(&folder)
+            .kill_on_drop(true)
+            .output();
+        async {
+            let run = tokio::time::timeout(std::time::Duration::from_secs(60), run);
+            let out = run.await.expect("it ends").unwrap();
+            let text = |bytes| String::from_utf8(bytes).unwrap();
+            (out.status.code(), text(out.stdout), text(out.stderr))
+        }
+    };
+    let input = format!("site={site}");
+    let run = async || {
+        let mut args: Vec<_> = command.split(' ').collect();
+        args.extend(["--strict", "--input", &input]);
+        let (code, out, err) = start(args).await;
+        let rows = out.lines().map(|line| serde_json::from_str(line).unwrap());
+        (code, rows.collect::<Vec<Value>>(), err)
+    };
+    let row = |name: &str, price: f64, market: Option<f64>, page: u32, change: &str| {
+        json!({ "name": name, "price": price, "marketPrice": market,
+                "url": format!("{site}/product-{page}.html"), "change": change })
+    };
+
+    let (code, rows, err) = run().await;
+    assert_eq!(code, Some(0), "{err}");
+    let all = [
+        row("Lamp", 49.0, Some(54.9), 1, "new"),
+        row("Chair", 120.5, Some(112.0), 2, "new"),
+        row("Clock", 18.0, None, 3, "new"),
+    ];
+    assert_eq!(rows, all);
+    {
+        let (asked, at_once) = &*asked.lock().unwrap();
+        for page in ["/product-", "/market-"] {
+            let pages = asked.iter().filter(|path| path.starts_with(page));
+            assert_eq!(pages.count(), 3, "{asked:?}");
+        }
+        assert!(*at_once > 1, "{asked:?}");
+    }
+    let (code, rows, err) = run().await;
+    assert_eq!((code, rows), (Some(0), vec![]), "{err}");
+
+    // A price in each of the shops.
+    change("pages/product-1.html", "49.00", "45.00");
+    change("pages/market-1.html", "112,00", "99,00");
+    let (code, rows, err) = run().await;
+    let changed = [
+        row("Lamp", 45.0, Some(54.9), 1, "changed"),
+        row("Chair", 120.5, Some(99.0), 2, "changed"),
+    ];
+    assert_eq!((code, rows), (Some(0), changed.to_vec()), "{err}");
+
+    // One shop changes its page, so a selector of a bot finds nothing.
+    change("pages/market-2.html", "Preis", "Unser Preis");
+    let settings = "\"settings\": { \"timeout\": 1000 }, \"steps\"";
+    change("shops/offer.json", "\"steps\"", settings);
+    let (code, rows, _) = run().await;
+    assert_eq!((code, rows), (Some(1), vec![]));
+    // The trace says which stage, row, bot and step it was,
+    let (_, said, _) = start(vec!["trace", "--failed"]).await;
+    let has = |said: &str, parts: &[&str]| {
+        for part in parts {
+            assert!(said.contains(part), "no {part:?} in {said}");
+        }
+    };
+    has(
+        &said,
+        &[
+            "offer (bot offer.json)",
+            "row 1",
+            "facts",
+            "td:text_is('Preis')",
+        ],
+    );
+    // and names the run of the bot, which has the page as it was.
+    let word =
+        |word: &&str| word.starts_with("20") && folder.join(".rado/runs").join(word).is_dir();
+    let words = said
+        .lines()
+        .skip(1)
+        .flat_map(|line| line.split([' ', '/', '"', ':', ',']));
+    let bot = words.filter(|w| word(w)).last().expect(&said).to_owned();
+    let (_, said, _) = start(vec!["trace", &bot, "--failed"]).await;
+    has(
+        &said,
+        &["facts (extract) #2", ":text_is('Preis') matched 0"],
+    );
+    let (_, said, _) = start(vec!["trace", &bot, "--event", "2"]).await;
+    let page = said
+        .lines()
+        .find(|line| line.ends_with(".html"))
+        .expect(&said);
+    let page = std::fs::read_to_string(folder.join(page.trim())).unwrap();
+    has(&page, &["Unser Preis", "54,90"]);
+
+    // Mended, it goes on from what it knew before.
+    let both = "[\"td:text_is('Preis'):next\", \"td:text_is('Unser Preis'):next\"]";
+    change("shops/offer.json", "\"td:text_is('Preis'):next\"", both);
+    let (code, rows, err) = run().await;
+    assert_eq!((code, rows), (Some(0), vec![]), "{err}");
     std::fs::remove_dir_all(&folder).unwrap();
 }

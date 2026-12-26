@@ -18,6 +18,7 @@ rado run examples/table.json
 | `infinite-scroll.json` | Scrolling until nothing new loads |
 | `form.json` | Filling in a form; try `--input from=Basel` |
 | `invoices.json` | Signing in once, and saving a PDF from the page of each invoice, for several years at a time |
+| `shops/price-watch.json` | A flow: the prices of two shops side by side, and only what changed since the last run |
 
 `invoices.json` needs a password, a list of years and a file for the login:
 
@@ -26,6 +27,14 @@ RADO_SECRET_PASSWORD=rado rado run examples/invoices.json --inputs examples/year
 ```
 
 The PDFs go to the folder `files`. The next run is signed in already.
+
+`shops/price-watch.json` runs the four bots beside it. It keeps the prices in a file, to tell what is new:
+
+```
+rado run examples/shops/price-watch.json --store prices.jsonl
+```
+
+Run it twice, and the second run gives nothing. Change a price in `pages/product-1.html`, and the third gives that product.
 
 [Making a bot in the editor](../docs/guide/src/editor.md) builds one like `list-detail.json` without writing JSON. [Mending a broken bot](../docs/guide/src/debugging.md) shows what to do when one fails, and [connecting an agent](../docs/guide/src/agents.md) how to let an AI
 agent do all this.

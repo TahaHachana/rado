@@ -1,0 +1,15 @@
+{
+  "rado": 1,
+  "name": "product",
+  "inputs": { "url": { "type": "url", "default": "http://localhost:8000/product-1.html" } },
+  "output": { "price": { "type": "number", "required": true } },
+  "steps": [
+    { "id": "open", "do": "goto", "url": "${input.url}" },
+    {
+      "id": "facts",
+      "do": "extract",
+      "fields": { "price": { "at": ".price", "clean": [{ "number": "." }] } }
+    },
+    { "id": "save", "do": "emit" }
+  ]
+}

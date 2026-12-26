@@ -1,0 +1,49 @@
+{
+  "rado": 1,
+  "name": "price-watch",
+  "inputs": { "site": { "type": "string", "default": "http://localhost:8000" } },
+  "output": {
+    "name": { "type": "string", "required": true },
+    "price": { "type": "number" },
+    "marketPrice": { "type": "number" },
+    "url": { "type": "url" },
+    "change": { "type": "string" }
+  },
+  "stages": [
+    { "id": "products", "do": "bot", "bot": "products.json", "with": { "site": "${input.site}" } },
+    {
+      "id": "product",
+      "do": "bot",
+      "bot": "product.json",
+      "with": { "url": "${row.url}" },
+      "parallel": 3
+    },
+    {
+      "id": "key",
+      "do": "set",
+      "fields": { "key": { "value": "${row.name}", "clean": ["trim", "lower"] } }
+    },
+    {
+      "id": "market",
+      "do": "join",
+      "by": ["key"],
+      "fields": { "marketPrice": "price" },
+      "stages": [
+        { "id": "offers", "do": "bot", "bot": "offers.json", "with": { "site": "${input.site}" } },
+        {
+          "id": "offer",
+          "do": "bot",
+          "bot": "offer.json",
+          "with": { "url": "${row.url}" },
+          "parallel": 3
+        },
+        {
+          "id": "offer-key",
+          "do": "set",
+          "fields": { "key": { "value": "${row.title}", "clean": ["trim", "lower"] } }
+        }
+      ]
+    },
+    { "id": "changes", "do": "store", "by": ["key"], "only": ["new", "changed"], "to": "change" }
+  ]
+}

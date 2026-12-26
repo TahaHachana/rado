@@ -1,0 +1,25 @@
+{
+  "rado": 1,
+  "name": "offers",
+  "inputs": { "site": { "type": "string", "default": "http://localhost:8000" } },
+  "output": {
+    "title": { "type": "string", "required": true },
+    "url": { "type": "url", "required": true }
+  },
+  "steps": [
+    { "id": "open", "do": "goto", "url": "${input.site}/market.html" },
+    {
+      "id": "offers",
+      "do": "each",
+      "at": "#offers tr",
+      "steps": [
+        {
+          "id": "line",
+          "do": "extract",
+          "fields": { "title": { "at": "a" }, "url": { "at": "a", "get": "attr:href" } }
+        },
+        { "id": "save", "do": "emit" }
+      ]
+    }
+  ]
+}
