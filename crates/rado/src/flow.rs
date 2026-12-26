@@ -31,14 +31,14 @@ pub fn run(args: &Args, checked: &Checked, source: &str) -> Result<ExitCode, Exi
     let inputs = inputs.map_err(|message| common.invalid(&message))?;
     let session = common.session(args.headed);
     let options = common.options(&Report::new(common, Counter::hidden()));
-    let mut plan =
-        FlowPlan::new(checked, &inputs, session, options).map_err(|e| common.cannot_run(&e))?;
+    let plan = FlowPlan::new(checked, &inputs, session, options, args.store.as_deref());
+    let mut plan = plan.map_err(|e| common.cannot_run(&e))?;
 
     let folder = folder(args);
     let bots = checked.bots.keys().map(|bot| folder.join(bot));
     let files = flow.inputs.iter().filter(|(_, i)| i.r#type == Type::File);
     let files = files.filter_map(|(name, _)| inputs.get(name)?.as_str().map(PathBuf::from));
-    let read: Vec<_> = bots.chain(files).collect();
+    let read: Vec<_> = bots.chain(files).chain(args.store.clone()).collect();
     let output = args.output(&flow.output, &read);
     let mut output = output.map_err(|message| common.invalid(&message))?;
     common.block_on(execute(args, checked, source, &mut plan, &mut output))
@@ -96,6 +96,13 @@ async fn execute(
     };
     if let Some(error) = report.write_error.take() {
         outcome = Outcome::NotWritten(error);
+    }
+    // Not after the browser is closed, which may take long enough to be interrupted again.
+    if let Err(error) = plan.save() {
+        match &mut outcome {
+            Outcome::Ended(summary) if summary.error.is_none() => summary.error = Some(error),
+            _ => report.warning(&error.to_string()),
+        }
     }
     report.stages = plan.counts();
     tokio::select! {

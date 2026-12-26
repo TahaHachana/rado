@@ -53,6 +53,8 @@ codes! {
     TooLarge = "too_large",
     /// The file of a login could not be read or written, or is something else.
     SessionFailed = "session_failed",
+    /// The file of `--store` could not be written.
+    StoreFailed = "store_failed",
     /// The site asks bots not to open the page, and the bot obeys.
     RobotsDisallowed = "robots_disallowed",
     /// A picture or PDF would show a secret.

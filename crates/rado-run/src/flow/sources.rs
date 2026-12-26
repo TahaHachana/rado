@@ -178,6 +178,8 @@ impl<'f> Matches<'f> {
 
     /// Keeps what is needed of a row of the other source.
     pub fn keep(&mut self, mut row: Row) {
+        // It is not a row of the flow any more.
+        std::mem::take(&mut row.tickets).done();
         let Some(key) = Self::key(&row, self.join.by.0.values()) else {
             return;
         };

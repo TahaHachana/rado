@@ -870,3 +870,70 @@ async fn flw_12_bots_are_sources_of_merge_and_join() {
         "{said}"
     );
 }
+
+/// Puts a stage before the bot of [`Folder::products`] that lets only new rows through.
+fn only_new(folder: &Folder) {
+    let flow = std::fs::read_to_string(folder.0.join("flow.json")).unwrap();
+    let mut flow: Value = serde_json::from_str(&flow).unwrap();
+    let keep = json!({ "id": "keep", "do": "store", "by": ["n"], "only": ["new"] });
+    flow["stages"].as_array_mut().unwrap().insert(1, keep);
+    folder.write("flow.json", &flow.to_string());
+}
+
+/// The names of the products in the store.
+fn known(folder: &Folder) -> String {
+    let store = std::fs::read(folder.0.join("seen.jsonl")).unwrap();
+    let rows: Vec<_> = lines(&store)[1..]
+        .iter()
+        .map(|l| l["row"].clone())
+        .collect();
+    all(&rows, "n")
+}
+
+const STORED: [&str; 4] = ["--input", "f=rows.jsonl", "--store", "seen.jsonl"];
+
+/// A product whose page failed, and those that waited, are still new in the next run.
+#[tokio::test(flavor = "multi_thread")]
+async fn flw_13_only_what_went_through_the_bots_is_known() {
+    let site = Site::new().await;
+    let folder = Folder::new("store", &site);
+    folder.products(&site, &["1", "bad", "6"], json!({ "parallel": 3 }));
+    only_new(&folder);
+    let (code, rows, told) = folder.run(&STORED).await;
+    assert_eq!((code, all(&rows, "n").as_str()), (1, "1 1"), "{told:?}");
+    assert_eq!(known(&folder), "1");
+    let how = json!({ "parallel": 3, "onError": "skip" });
+    folder.products(&site, &["1", "bad", "6"], how);
+    only_new(&folder);
+    let (code, rows, _) = folder.run(&STORED).await;
+    assert_eq!((code, all(&rows, "n").as_str()), (0, "6 6"));
+    assert_eq!(known(&folder), "1 bad 6");
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn flw_13_ctrl_c_keeps_what_went_through_and_no_other_run_uses_the_file() {
+    let site = Site::new().await;
+    let folder = Folder::new("store-interrupt", &site);
+    folder.products(&site, &["6", "slow", "1"], json!({ "parallel": 2 }));
+    only_new(&folder);
+    let mut child = folder.command(&STORED).spawn().unwrap();
+    let mut rows = BufReader::new(child.stdout.take().unwrap()).lines();
+    for _ in 0..2 {
+        let row = tokio::time::timeout(Duration::from_secs(30), rows.next_line()).await;
+        assert!(row.expect("a row comes").unwrap().is_some());
+    }
+    let (code, rows, told) = folder.run(&STORED).await;
+    assert_eq!((code, rows.len()), (2, 0));
+    assert!(
+        told[0].to_string().contains("another run uses the store"),
+        "{told:?}"
+    );
+    let id = child.id().unwrap().to_string();
+    let kill = Command::new("kill").args(["-INT", &id]).status();
+    assert!(kill.await.unwrap().success());
+    let out = tokio::time::timeout(Duration::from_secs(20), child.wait_with_output());
+    let out = out.await.expect("it ends").unwrap();
+    assert_eq!(out.status.code(), Some(130));
+    assert_eq!(known(&folder), "6");
+}

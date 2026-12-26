@@ -40,4 +40,5 @@ rado run books.json --max-rows 3 --out books.csv
 | `--out <FILE>` | Write rows to a .jsonl, .json or .csv file, replacing it, and not to standard output. |
 | `--headed` | Show the browser. |
 | `--max-rows <N>` | Stop after this many rows. |
+| `--store <FILE>` | Keep the rows of the stages `store` of a flow in this file, to tell in the next run what is new. The first run makes it. |
 | `--strict` | Fail if any step failed, even if its onError let the run go on. |

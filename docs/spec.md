@@ -810,7 +810,8 @@ same commands. A **stage** takes rows and gives rows, as a step of a bot takes a
 - **FLW-13 (M6)** `store` compares each row with the last one that has the same `by`, from this run or one before, and keeps it. `to` gets `new`, `changed` or `same`, and with `only` just those go on. A row is `changed` if any field that it has is
   another, but for those named in `ignore`.
   - The file is named by the person, with `--store file`, as for logins (STP-14). It has JSON lines, readable without rado. Without `--store`, all rows are `new`, and the run says so.
-  - It is replaced at once when the flow ends, also after a failure or Ctrl-C, with the rows that went through until then. Two runs with one file at the same time are an error for the second.
+  - Its first line says that `store` wrote it. Each other line has the `stage`, when the row was `seen` last, and the `row`, in which secrets are masked.
+  - It is replaced at once when the flow ends, also after a failure or Ctrl-C, with the rows that went through until then: all of the flow, not only `store`. A row that a later stage failed at, or did not get to, comes again in the next run. One that a later stage dropped is through. Two runs with one file at the same time are an error for the second.
   - Several `store` stages share the file, each with rows of its own, by its `id`.
   - Rows that did not come this time stay in it. A flow that failed half-way must not make the other half look gone.
 

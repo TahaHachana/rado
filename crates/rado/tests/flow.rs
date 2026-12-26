@@ -761,3 +761,141 @@ fn flw_12_a_source_without_its_file_is_known_before_the_start() {
         );
     }
 }
+
+/// Runs a flow whose stage `keep` has `store` with these options, over rows with a name and a price.
+fn stored(folder: &Folder, rows: &[Value], how: Value, more: &[Value]) -> (i32, Value, String) {
+    folder.write("rows.jsonl", &lines(rows));
+    let mut keep = json!({ "id": "keep", "do": "store", "by": ["name"], "to": "is" });
+    let how = how.as_object().unwrap().clone();
+    keep.as_object_mut().unwrap().extend(how);
+    let stages = [&[keep], more].concat();
+    let output = json!({ "name": string(), "is": string() });
+    let (code, rows, err) = folder.flow(json!(stages), output, &["--store", "seen.jsonl"]);
+    let list = |row: Value| match row {
+        Value::Object(row) => row.into_iter().map(|(_, value)| value).collect(),
+        other => other,
+    };
+    (code, rows.into_iter().map(list).collect(), err)
+}
+
+fn at(name: &str, price: f64) -> Value {
+    json!({ "name": name, "price": price })
+}
+
+#[test]
+fn flw_13_a_second_run_says_what_is_new() {
+    let folder = Folder::new("store");
+    let all = json!({});
+    let first = [at("a", 1.0), at("b", 0.1), at("a", 2.0), at("a", 2.0)];
+    let (code, rows, err) = stored(&folder, &first, all.clone(), &[]);
+    let expected = json!([["a", "new"], ["b", "new"], ["a", "changed"], ["a", "same"]]);
+    assert_eq!((code, rows), (0, expected), "{err}");
+    let text = folder.read("seen.jsonl");
+    let kept: Vec<Value> = text
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(kept[0], json!({ "rado": "store", "version": 1 }));
+    assert_eq!((kept.len(), &kept[1]["stage"]), (3, &json!("keep")));
+    assert_eq!(
+        (&kept[1]["row"]["name"], &kept[1]["row"]["price"]),
+        (&json!("a"), &json!(2.0))
+    );
+
+    // Those that do not come stay: `b` is not new after a run without it.
+    let only = json!({ "only": ["new", "changed"] });
+    let next = [at("a", 2.0), at("c", 0.1 + 0.2)];
+    let (_, rows, _) = stored(&folder, &next, only.clone(), &[]);
+    assert_eq!(rows, json!([["c", "new"]]));
+    let (_, rows, _) = stored(&folder, &[at("b", 0.1), at("c", 0.1 + 0.2)], only, &[]);
+    assert_eq!(rows, json!([]));
+    let ignore = json!({ "ignore": ["price"] });
+    let (_, rows, _) = stored(&folder, &[at("b", 9.0), at("b", 9.0)], ignore, &[]);
+    assert_eq!(rows, json!([["b", "same"], ["b", "same"]]));
+    // It was kept all the same.
+    let (_, rows, _) = stored(&folder, &[at("b", 9.0)], json!({}), &[]);
+    assert_eq!(rows, json!([["b", "same"]]));
+
+    // Another stage has rows of its own, and leaves those of the first.
+    let (_, rows, _) = stored(&folder, &[at("b", 9.0)], json!({ "id": "other" }), &[]);
+    assert_eq!(rows, json!([["b", "new"]]));
+    let (_, rows, _) = stored(&folder, &[at("a", 2.0)], json!({}), &[]);
+    assert_eq!(rows, json!([["a", "same"]]));
+
+    // Without the file, all are new, and it says so.
+    let stages = json!([{ "id": "keep", "do": "store", "by": ["name"], "to": "is" }]);
+    let (code, rows, err) = folder.flow(stages, json!({ "is": string() }), &[]);
+    assert_eq!((code, rows), (0, vec![json!({ "is": "new" })]));
+    assert!(err.contains("without --store"), "{err}");
+}
+
+#[test]
+fn flw_13_a_row_is_kept_once_it_is_through_the_flow() {
+    let folder = Folder::new("through");
+    let only = json!({ "only": ["new"] });
+    let rows = [at("a", 1.0), at("b", 2.0), at("c", 3.0)];
+    // `b` fails after the store, so it and those after it come again.
+    let fails = json!({ "id": "number", "do": "set", "fields": {
+        "name": { "value": "${row.name}", "clean": [{ "match": "[^b]" }] } } });
+    let (code, given, err) = stored(&folder, &rows, only.clone(), std::slice::from_ref(&fails));
+    assert_eq!((code, given), (1, json!([["a", "new"]])), "{err}");
+    let kept = folder.read("seen.jsonl");
+    assert_eq!(kept.lines().count(), 2, "{kept}");
+    // One that is dropped is through, as is one of a group. A row that `limit` leaves out is not.
+    let mut skips = fails.clone();
+    skips["onError"] = json!("skip");
+    let few = json!({ "id": "few", "do": "limit", "max": 1 });
+    let (code, given, _) = stored(&folder, &rows, only.clone(), &[skips, few]);
+    assert_eq!((code, given), (0, json!([["c", "new"]])));
+    let group = json!({ "id": "all", "do": "group", "by": ["is"], "fields": { "name": { "first": "name" } } });
+    let more = [at("b", 2.0), at("d", 1.0), at("e", 1.0)];
+    let few = json!({ "id": "few", "do": "limit", "max": 1 });
+    let sort = json!({ "id": "order", "do": "sort", "by": ["name"] });
+    let (_, given, _) = stored(&folder, &more, only.clone(), &[sort, few]);
+    assert_eq!(given, json!([["d", "new"]]));
+    let (_, given, _) = stored(&folder, &more, only.clone(), std::slice::from_ref(&group));
+    assert_eq!(given, json!([["e", "new"]]));
+    let (_, given, _) = stored(&folder, &more, only, &[group]);
+    assert_eq!(given, json!([]));
+}
+
+#[test]
+fn saf_8_a_file_that_store_did_not_write_stays_as_it_is() {
+    let folder = Folder::new("foreign");
+    let rows = [at("a", 1.0)];
+    let head = "{\"rado\":\"store\",\"version\":1}\n";
+    for (text, why) in [
+        ("", "is no store of rado"),
+        ("my notes\n", "is no store of rado"),
+        ("{\"name\":\"a\"}\n", "is no store of rado"),
+        ("{\"rado\":\"store\",\"version\":2}\n", "a newer rado"),
+        (
+            &format!("{head}{{\"stage\":\"keep\",\"se"),
+            "line 2 of the store",
+        ),
+    ] {
+        folder.write("seen.jsonl", text);
+        let (code, _, err) = stored(&folder, &rows, json!({}), &[]);
+        assert_eq!(code, 2, "{err}");
+        assert!(err.contains(why), "{err}");
+        assert_eq!(folder.read("seen.jsonl"), text);
+    }
+    let run = |args: &[&str]| {
+        let (code, _, err) = folder.flow(
+            json!([{ "id": "keep", "do": "store", "by": ["name"] }]),
+            json!({ "name": string() }),
+            args,
+        );
+        (code, err)
+    };
+    let (code, err) = run(&["--store", "none/seen.jsonl"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("cannot use the store"), "{err}");
+    folder.write("seen.jsonl", head);
+    let (code, err) = run(&["--store", "seen.jsonl", "--out", "seen.jsonl"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("--out would replace"), "{err}");
+    let (code, _, err) = folder.flow(json!([]), json!({}), &["--store", "seen.jsonl"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("no stage `store`"), "{err}");
+}

@@ -209,6 +209,7 @@ async fn flow(file: &std::path::Path, with_script: bool) -> Duration {
         inputs.as_object().unwrap(),
         Default::default(),
         Default::default(),
+        None,
     )
     .unwrap();
     let summary = plan.run(&mut |_| rado_run::Next::Continue(())).await;

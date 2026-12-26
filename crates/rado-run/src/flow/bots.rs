@@ -339,6 +339,7 @@ impl<'f> BotSource<'f> {
                 let on_error = self.stage.common.on_error;
                 if on_error == OnRowError::Fail {
                     // Those before it were given, so this is told after them.
+                    slot.row.tickets.lose();
                     self.failed = Some(error);
                     self.is_before_over = true;
                     self.waiting.clear();
@@ -350,7 +351,10 @@ impl<'f> BotSource<'f> {
                 if !self.is_first() {
                     match on_error {
                         OnRowError::Continue => self.give_null(slot),
-                        _ => self.dropped += 1,
+                        _ => {
+                            self.dropped += 1;
+                            slot.row.tickets.done();
+                        }
                     }
                     continue;
                 }
@@ -367,6 +371,7 @@ impl<'f> BotSource<'f> {
                 self.give(slot, None);
             } else {
                 self.give_found(&mut slot);
+                slot.row.tickets.done();
             }
         }
         Ok(())

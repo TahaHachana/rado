@@ -41,6 +41,10 @@ pub struct Args {
     /// Stop after this many rows.
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u64).range(1..))]
     pub max_rows: Option<u64>,
+    /// Keep the rows of the stages `store` of a flow in this file, to tell in the next run what is
+    /// new. The first run makes it.
+    #[arg(long, value_name = "FILE")]
+    pub store: Option<PathBuf>,
     /// Fail if any step failed, even if its onError let the run go on.
     #[arg(long)]
     pub strict: bool,
@@ -102,6 +106,10 @@ pub fn run(mut args: Args) -> Result<ExitCode, ExitCode> {
         (Document::Bot(bot), source) => (bot, source),
         (Document::Flow(flow), source) => return crate::flow::run(&args, &flow, &source),
     };
+    if args.store.is_some() {
+        let message = "--store is for a flow with a stage `store`, and this is a bot";
+        return Err(args.common.invalid(message));
+    }
     let mut entries = match args.common.given(&bot.inputs)? {
         Given::Many(entries) => Some(entries),
         Given::One(_) if args.parallel > 1 => {

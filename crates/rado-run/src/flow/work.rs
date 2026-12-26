@@ -3,10 +3,12 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 use rado_bot::stage::{
-    Direction, Group, OnRowError, Set, SetField, SortBy, Split, Summary, Test, Work as Defined,
+    Direction, Group, OnRowError, Set, SetField, SortBy, Split, Stage, Summary, Test,
+    Work as Defined,
 };
 use rado_bot::{Reference, Text};
 use serde_json::{Map, Number, Value};
@@ -14,11 +16,12 @@ use serde_json::{Map, Number, Value};
 use super::order::{Rank, compare, key};
 use super::script::Answers;
 use super::sources::Matches;
+use super::store::{StoreFile, Storing, Tickets};
 use super::way::{Members, Way};
 use crate::clean;
 use crate::condition::equal;
 use crate::convert::convert;
-use crate::error::{Code, Error};
+use crate::error::Error;
 use crate::run::{Result, fill, fill_text};
 
 /// A row on its way through the stages.
@@ -26,6 +29,8 @@ use crate::run::{Result, fill, fill_text};
 pub struct Row {
     pub fields: Map<String, Value>,
     pub way: Way,
+    /// Those of the `store` stages that it came through.
+    pub tickets: Tickets,
 }
 
 impl Row {
@@ -36,8 +41,10 @@ impl Row {
 
 impl From<Map<String, Value>> for Row {
     fn from(fields: Map<String, Value>) -> Self {
-        let way = Way::default();
-        Self { fields, way }
+        Self {
+            fields,
+            ..Self::default()
+        }
     }
 }
 
@@ -113,21 +120,23 @@ pub enum Work<'f> {
         group: &'f Group,
         /// Where each group is in `groups`.
         places: HashMap<String, usize>,
-        groups: Vec<(Map<String, Value>, Vec<Sum>, Members)>,
+        groups: Vec<(Row, Vec<Sum>, Members)>,
     },
     Limit {
         left: u32,
     },
     Join(Matches<'f>),
+    Store(Storing<'f>),
 }
 
 impl<'f> Work<'f> {
     pub fn new(
-        stage: &'f Defined,
+        stage: &'f Stage,
         values: &Values,
+        store: Option<&Arc<StoreFile>>,
         gives: &'f IndexMap<String, Vec<String>>,
     ) -> Result<Self> {
-        Ok(match stage {
+        Ok(match &stage.work {
             Defined::Set(set) => Self::Set(set),
             Defined::Filter(filter) => Self::Filter(&filter.when),
             Defined::Unique(unique) => Self::Unique {
@@ -155,9 +164,11 @@ impl<'f> Work<'f> {
                 let there = last.and_then(|stage| gives.get(&stage.common.id.0));
                 Self::Join(Matches::new(join, there.map_or(&[], Vec::as_slice)))
             }
-            other => {
-                let message = format!("rado cannot run the stage {:?} yet", other.name());
-                return Err(Error::new(Code::InvalidArguments, message));
+            Defined::Store(work) => {
+                Self::Store(Storing::new(&stage.common.id.0, work, store.cloned()))
+            }
+            Defined::RunBot(_) | Defined::Read(_) | Defined::Merge(_) => {
+                unreachable!("these give rows, and take none")
             }
         })
     }
@@ -243,12 +254,14 @@ impl<'f> Work<'f> {
                 let place = places.entry(key_of(&row, &group.by)).or_insert_with(|| {
                     let by = group.by.iter();
                     let kept = by.map(|name| (name.clone(), field(&row, name).clone()));
+                    let kept = Row::from(kept.collect::<Map<_, _>>());
                     let sums = group.fields.values().map(Sum::new).collect();
-                    groups.push((kept.collect(), sums, Members::default()));
+                    groups.push((kept, sums, Members::default()));
                     groups.len() - 1
                 });
-                let (_, sums, members) = &mut groups[*place];
+                let (group_row, sums, members) = &mut groups[*place];
                 members.add(&row.way);
+                group_row.tickets.add(std::mem::take(&mut row.tickets));
                 for (summary, sum) in group.fields.values().zip(sums) {
                     let name = match summary {
                         Summary::Count => None,
@@ -263,6 +276,7 @@ impl<'f> Work<'f> {
                 }
             }
             Self::Join(matches) => took.out.extend(matches.add_to(row)),
+            Self::Store(store) => took.out.extend(store.take(row)),
             Self::Limit { left } => {
                 *left -= 1;
                 took.out.push(row);
@@ -291,11 +305,11 @@ impl<'f> Work<'f> {
                 out.extend(rows.into_iter().map(|(_, row)| row));
             }
             Self::Group { group, groups, .. } => {
-                for (mut fields, sums, members) in std::mem::take(groups) {
+                for (mut row, sums, members) in std::mem::take(groups) {
                     let sums = sums.into_iter().map(Sum::end);
-                    fields.extend(group.fields.keys().cloned().zip(sums));
-                    let way = members.end();
-                    out.push(Row { fields, way });
+                    row.extend(group.fields.keys().cloned().zip(sums));
+                    row.way = members.end();
+                    out.push(row);
                 }
             }
             _ => {}

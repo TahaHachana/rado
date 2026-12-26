@@ -298,6 +298,7 @@ impl FlowHistory {
                         return Some(from);
                     }
                 }
+                "store" if stage["to"] == name => return Some(vec![place]),
                 "group" => {
                     let members = mark["from"].as_array().map(Vec::as_slice);
                     let members = members.unwrap_or_default().iter();

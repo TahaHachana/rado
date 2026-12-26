@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "421f5339-bd24-420f-81bd-4686d3c96c9e",
-    "saved_at": "2026-12-26T14:45:10.307663786Z",
+    "saved_at": "2026-12-26T15:04:30.076103732Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -261,29 +261,6 @@
         "status": "Done",
         "title": "Build the runner core",
         "updated_at": "2026-12-24T14:27:14.794650632Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 81,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-26T12:31:11.772062924Z",
-        "description": "Spec: FLW-13, SAF-8\nAfter: Run flows over the rows of a file\n\nThe `store` stage and `--store`.\n\nDone when: a second run gives only new and changed rows; a run that fails or is interrupted keeps what went through and loses nothing that was there; a file that `store` did not write is refused and left as it is; and two runs at the same time cannot spoil the file.",
-        "due_date": null,
-        "id": "9101a07c-cf6c-4097-9a93-d91350756aaf",
-        "labels": [
-          "M6",
-          "runner"
-        ],
-        "points": null,
-        "position": 7,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Keep rows between runs with store",
-        "updated_at": "2026-12-26T12:31:11.772062924Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1996,6 +1973,29 @@
         "status": "Done",
         "title": "Find why the picture test fails now and then",
         "updated_at": "2026-12-26T14:45:10.307507553Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 81,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-26T15:04:30.075940177Z",
+        "created_at": "2026-12-26T12:31:11.772062924Z",
+        "description": "Spec: FLW-13, SAF-8\nAfter: Run flows over the rows of a file\n\nThe `store` stage and `--store`.\n\nDone when: a second run gives only new and changed rows; a run that fails or is interrupted keeps what went through and loses nothing that was there; a file that `store` did not write is refused and left as it is; and two runs at the same time cannot spoil the file.",
+        "due_date": null,
+        "id": "9101a07c-cf6c-4097-9a93-d91350756aaf",
+        "labels": [
+          "M6",
+          "runner"
+        ],
+        "points": null,
+        "position": 79,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Keep rows between runs with store",
+        "updated_at": "2026-12-26T15:04:30.075940135Z"
       }
     ],
     "columns": [

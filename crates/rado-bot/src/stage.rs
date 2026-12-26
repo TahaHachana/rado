@@ -184,7 +184,8 @@ steps! {
         only: Vec<Change> = Vec::new(),
         /// The field that gets `new`, `changed` or `same`.
         to: Option<String> = None,
-        /// Fields that may differ without the row being `changed`.
+        /// Fields that may differ without the row being `changed`, such as the path of a saved file,
+        /// which is another in every run.
         ignore: Vec<String> = Vec::new(),
     },
 }

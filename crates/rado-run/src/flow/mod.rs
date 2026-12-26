@@ -8,6 +8,7 @@ mod order;
 mod rows;
 mod script;
 mod sources;
+mod store;
 mod way;
 mod work;
 
@@ -27,6 +28,7 @@ pub use self::history::FlowHistory;
 use self::rows::{FileRows, Given};
 use self::script::{Answers, ScriptSource, scripts_of};
 use self::sources::{JoinSource, MergeSource};
+use self::store::StoreFile;
 use self::way::Place;
 pub use self::way::Way;
 use self::work::{Row, Took, Values, Work};
@@ -155,6 +157,7 @@ pub struct FlowPlan<'f> {
     shared: Shared,
     secrets: Secrets,
     chain: Chain<'f>,
+    store: Option<Arc<StoreFile>>,
     /// What people should know before it runs.
     pub warnings: Vec<String>,
 }
@@ -184,12 +187,14 @@ struct Tracing {
 impl<'f> FlowPlan<'f> {
     /// Checks `inputs` against what the flow declares, and opens the files that it reads. Reports
     /// everything that is wrong with them. Its bots run in the browser that `session` describes, as
-    /// `options` say.
+    /// `options` say. The stages `store` keep their rows in the file `store`, which no other run can
+    /// use until this is dropped.
     pub fn new(
         checked: &'f Checked,
         inputs: &Map<String, Value>,
         session: SessionOptions,
         options: Options,
+        store: Option<&Path>,
     ) -> std::result::Result<Self, Vec<Error>> {
         let flow = &checked.flow;
         let inputs = convert::inputs(&flow.inputs, inputs)?;
@@ -205,7 +210,27 @@ impl<'f> FlowPlan<'f> {
                            stage runs its bot one by one, whatever \"parallel\" says";
             warnings.push(message.to_owned());
         }
+        let invalid = |message: String| vec![Error::new(Code::InvalidArguments, message)];
+        let store = match (store, has_store(&flow.stages)) {
+            (Some(path), true) => {
+                let store = StoreFile::open(path, secrets.clone(), values.time.clone());
+                Some(Arc::new(store.map_err(invalid)?))
+            }
+            (Some(_), false) => {
+                let message =
+                    "the flow has no stage `store`, so there is nothing to keep in a file";
+                return Err(invalid(message.to_owned()));
+            }
+            (None, true) => {
+                let message = "without --store, which names the file for the rows, the stage \
+                               `store` keeps none, and all rows are new";
+                warnings.push(message.to_owned());
+                None
+            }
+            (None, false) => None,
+        };
         let building = Building {
+            store: store.as_ref(),
             checked,
             values: &values,
             shares,
@@ -236,6 +261,7 @@ impl<'f> FlowPlan<'f> {
             },
             secrets,
             chain,
+            store,
             warnings,
         })
     }
@@ -286,6 +312,12 @@ impl<'f> FlowPlan<'f> {
         let mut counts = Vec::new();
         self.chain.counts(&mut counts);
         counts
+    }
+
+    /// Puts the rows that went through in the file of the stages `store`. Do this after
+    /// [`run`](Self::run), also if that failed or was dropped.
+    pub fn save(&mut self) -> std::result::Result<(), Error> {
+        self.store.as_ref().map_or(Ok(()), |store| store.save())
     }
 
     /// Ends what still runs, and closes the browser. Needed after [`run`](Self::run), also if that
@@ -346,7 +378,9 @@ impl<'f> FlowPlan<'f> {
                         number: summary.rows,
                         way: &row.way,
                     };
-                    if (tell.on_event)(event).is_break() {
+                    let next = (tell.on_event)(event);
+                    row.tickets.done();
+                    if next.is_break() {
                         break;
                     }
                 }
@@ -364,13 +398,29 @@ impl<'f> FlowPlan<'f> {
     fn output(&self, mut row: Row, number: usize) -> Result<Row> {
         let fields = &self.flow.output;
         leave_out(&mut row, fields);
-        let way = std::mem::take(&mut row.way);
-        let mut fields = convert::row(&row, fields)
+        let converted = convert::row(&row, fields)
             .map_err(mismatch)
-            .map_err(|e| e.at("output", || format!("row {number}")))?;
-        self.secrets.mask_all(&mut fields);
-        Ok(Row { fields, way })
+            .map_err(|e| e.at("output", || format!("row {number}")));
+        row.fields = match converted {
+            Ok(fields) => fields,
+            Err(e) => {
+                row.tickets.lose();
+                return Err(e);
+            }
+        };
+        self.secrets.mask_all(&mut row.fields);
+        Ok(row)
     }
+}
+
+/// Whether a stage `store` is among these, or in one of them.
+fn has_store(stages: &[Stage]) -> bool {
+    stages.iter().any(|stage| match &stage.work {
+        Defined::Store(_) => true,
+        Defined::Merge(merge) => merge.sources.iter().any(|source| has_store(source)),
+        Defined::Join(join) => has_store(&join.stages),
+        _ => false,
+    })
 }
 
 /// Drops what `fields` do not declare, in lists and objects too.
@@ -466,6 +516,7 @@ struct Running<'f> {
 struct Building<'f, 'v> {
     checked: &'f Checked,
     values: &'v Values,
+    store: Option<&'v Arc<StoreFile>>,
     /// How many runs of a bot go at the same time, by stage.
     shares: HashMap<&'f str, usize>,
 }
@@ -542,7 +593,7 @@ impl<'f> Building<'f, '_> {
                 Source::Merge(MergeSource::new(id, &self.checked.gives[id], chains))
             }
             other => {
-                let work = Work::new(other, self.values, &self.checked.gives);
+                let work = Work::new(stage, self.values, self.store, &self.checked.gives);
                 let work = work.map_err(|e| vec![e])?;
                 let joined = match other {
                     Defined::Join(join) => Some(self.chain(&join.stages)?),
@@ -805,9 +856,14 @@ impl Running<'_> {
             on_error,
         };
         let place = |e: Error| e.at(id, || format!("row {number}"));
+        let tickets = row.tickets.clone();
         let taken = self.work.take(row, answers, &shared.values, &mut took);
         self.time += started.elapsed();
-        taken.map_err(place)?;
+        if let Err(e) = taken {
+            tickets.lose();
+            return Err(place(e));
+        }
+        tickets.done();
         if on_error == OnRowError::Skip && !errors.is_empty() {
             self.dropped += 1;
         }
