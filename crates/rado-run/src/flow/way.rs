@@ -1,0 +1,136 @@
+//! The way that a row took through the stages (FLW-18).
+
+use std::sync::Arc;
+
+use serde::ser::{SerializeMap, SerializeSeq};
+use serde::{Serialize, Serializer};
+
+/// How many rows of a group are noted.
+const MEMBERS: usize = 20;
+
+/// Where a row came through, up to now. Empty if no trace is kept.
+#[derive(Debug, Clone, Default)]
+pub struct Way(Option<Arc<Mark>>);
+
+/// A stage on the way.
+#[derive(Debug, Clone)]
+struct Mark {
+    stage: Arc<str>,
+    place: Place,
+    before: Way,
+}
+
+/// What a row was in a stage. All numbers are from 0.
+#[derive(Debug, Clone)]
+pub enum Place {
+    /// The number of the row there.
+    Row(u64),
+    /// An item of the list in a row.
+    Item(u64, u64),
+    /// What a run of a bot gave: the row that it was for, the run, and which of its rows this is, or
+    /// none if it has them all or the run failed.
+    Run(Option<u64>, Option<Arc<str>>, Option<u64>),
+    /// So many rows, with the ways of the first.
+    Group(u64, Vec<Way>),
+}
+
+impl Way {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+
+    /// Goes on through a stage.
+    pub fn pass(&mut self, stage: &Arc<str>, place: Place) {
+        let before = std::mem::take(self);
+        let stage = stage.clone();
+        self.0 = Some(Arc::new(Mark {
+            stage,
+            place,
+            before,
+        }));
+    }
+
+    /// Says which item of the row in the last stage it is.
+    pub fn item(&mut self, number: usize) {
+        if let Some(mark) = &mut self.0 {
+            let mark = Arc::make_mut(mark);
+            if let Place::Row(row) = mark.place {
+                mark.place = Place::Item(row, number as u64);
+            }
+        }
+    }
+}
+
+/// The rows of a group.
+#[derive(Debug, Default)]
+pub struct Members {
+    count: u64,
+    first: Vec<Way>,
+}
+
+impl Members {
+    pub fn add(&mut self, way: &Way) {
+        self.count += 1;
+        if self.first.len() < MEMBERS && !way.is_empty() {
+            self.first.push(way.clone());
+        }
+    }
+
+    /// The way of the row for all of them. The stage is the one that they came to last.
+    pub fn end(self) -> Way {
+        let stage = self.first.first().and_then(|way| way.0.as_ref());
+        let Some(stage) = stage.map(|mark| mark.stage.clone()) else {
+            return Way::default();
+        };
+        let mut way = Way::default();
+        way.pass(&stage, Place::Group(self.count, self.first));
+        way
+    }
+}
+
+/// A list of the stages, from the first.
+impl Serialize for Way {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut marks = Vec::new();
+        let mut way = self;
+        while let Some(mark) = &way.0 {
+            marks.push(&**mark);
+            way = &mark.before;
+        }
+        let mut list = serializer.serialize_seq(Some(marks.len()))?;
+        for mark in marks.into_iter().rev() {
+            list.serialize_element(mark)?;
+        }
+        list.end()
+    }
+}
+
+impl Serialize for Mark {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("stage", &*self.stage)?;
+        match &self.place {
+            Place::Row(row) => map.serialize_entry("row", row)?,
+            Place::Item(row, item) => {
+                map.serialize_entry("row", row)?;
+                map.serialize_entry("item", item)?;
+            }
+            Place::Run(row, run, out) => {
+                if let Some(row) = row {
+                    map.serialize_entry("row", row)?;
+                }
+                if let Some(run) = run {
+                    map.serialize_entry("run", &**run)?;
+                }
+                if let Some(out) = out {
+                    map.serialize_entry("out", out)?;
+                }
+            }
+            Place::Group(rows, first) => {
+                map.serialize_entry("rows", rows)?;
+                map.serialize_entry("from", first)?;
+            }
+        }
+        map.end()
+    }
+}

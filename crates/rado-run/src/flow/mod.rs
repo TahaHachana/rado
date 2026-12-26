@@ -3,14 +3,17 @@
 //! Rows are pulled through the stages from the end, so nothing is read or run that nobody needs.
 
 mod bots;
+mod history;
 mod order;
 mod rows;
+mod way;
 mod work;
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use indexmap::IndexMap;
 use rado_bot::stage::{OnRowError, Read, Stage, Work as Defined};
@@ -18,13 +21,18 @@ use rado_bot::{Checked, Field, Flow, Type};
 use serde_json::{Map, Value, json};
 
 use self::bots::{BotSource, shares};
+pub use self::history::FlowHistory;
 use self::rows::{FileRows, Given};
+use self::way::Place;
+pub use self::way::Way;
 use self::work::{Row, Took, Values, Work, has_script};
 use crate::browser::{SessionOptions, SharedBrowser};
+use crate::capture::Capture;
 use crate::convert::{self, Mismatch, convert};
 use crate::error::{Code, Error};
 use crate::run::{Next, Options, Result, Summary, new_id};
 use crate::secret::Secrets;
+use crate::trace::Trace;
 
 /// How often it tells how far it is.
 const PAUSE: Duration = Duration::from_millis(100);
@@ -53,7 +61,15 @@ pub fn bots_in(folder: &Path) -> impl FnMut(&str) -> std::result::Result<String,
 #[derive(Debug)]
 pub enum FlowEvent<'e> {
     /// A row came to the end.
-    Row(&'e Map<String, Value>),
+    Row {
+        row: &'e Map<String, Value>,
+        /// Which row it is, from 1.
+        number: usize,
+        /// The stages that it came through.
+        way: &'e Way,
+    },
+    /// A run of a bot is over.
+    Ran(&'e BotRun),
     /// An error that `onError` passed over.
     Absorbed(&'e Error),
     /// Something that people should know. Each is told once.
@@ -62,6 +78,42 @@ pub enum FlowEvent<'e> {
     Saved,
     /// How far it is. It comes now and then.
     Progress(&'e [StageCount]),
+}
+
+/// A run of a bot for a stage.
+#[derive(Debug)]
+pub struct BotRun {
+    /// The stage's id.
+    pub stage: String,
+    /// The number of the row that it was for, from 0. The first stage has none.
+    pub row: Option<u64>,
+    /// The run's id.
+    pub run: String,
+    pub rows: usize,
+    pub time: Duration,
+    /// Why it failed.
+    pub error: Option<Error>,
+}
+
+impl BotRun {
+    /// The event in a trace.
+    pub(crate) fn to_json(&self) -> Value {
+        let mut json = json!({ "event": "run", "stage": self.stage });
+        if let Some(row) = self.row {
+            json["row"] = row.into();
+        }
+        json["run"] = self.run.as_str().into();
+        json["rows"] = self.rows.into();
+        json["ms"] = millis(self.time).into();
+        if let Some(error) = &self.error {
+            json["error"] = error.to_json();
+        }
+        json
+    }
+}
+
+fn millis(time: Duration) -> u64 {
+    u64::try_from(time.as_millis()).unwrap_or(u64::MAX)
 }
 
 /// How many rows a stage had.
@@ -75,6 +127,8 @@ pub struct StageCount {
     pub went: u64,
     /// The rows that were dropped after an error.
     pub dropped: u64,
+    /// How long it worked. For a bot, that is while at least one ran.
+    pub time: Duration,
 }
 
 impl StageCount {
@@ -86,6 +140,7 @@ impl StageCount {
         }
         json["out"] = self.went.into();
         json["dropped"] = self.dropped.into();
+        json["ms"] = millis(self.time).into();
         json
     }
 }
@@ -106,6 +161,16 @@ struct Shared {
     /// Started once a bot needs it.
     browser: Arc<SharedBrowser>,
     options: Options,
+    /// `None` if no trace is kept.
+    tracing: Option<Arc<Tracing>>,
+}
+
+/// Where the traces of the bots go.
+struct Tracing {
+    /// The folder that `.rado` is in.
+    folder: PathBuf,
+    /// The folder of the flow.
+    bots: PathBuf,
 }
 
 impl<'f> FlowPlan<'f> {
@@ -144,6 +209,7 @@ impl<'f> FlowPlan<'f> {
                 values,
                 browser: Arc::new(SharedBrowser::new(session)),
                 options,
+                tracing: None,
             },
             secrets,
             chain,
@@ -154,6 +220,42 @@ impl<'f> FlowPlan<'f> {
     /// The run's id.
     pub fn id(&self) -> &str {
         &self.shared.values.id
+    }
+
+    /// The name of the flow.
+    pub fn name(&self) -> &str {
+        &self.flow.name
+    }
+
+    /// When it was planned, in ISO 8601.
+    pub(crate) fn time(&self) -> &str {
+        &self.shared.values.time
+    }
+
+    pub(crate) fn masked_inputs(&self) -> Map<String, Value> {
+        let mut inputs = self.shared.values.inputs.clone();
+        self.secrets.mask_all(&mut inputs);
+        inputs
+    }
+
+    /// Starts a trace in `folder`/`.rado/runs`, and one for each run of a bot, which keeps pages as
+    /// `capture` says. `source` is the text of the flow, `file` where it came from, if that is a
+    /// file, and `bots` the folder of its bots. Give the trace what [`run`](Self::run) tells.
+    pub fn trace(
+        &mut self,
+        folder: &Path,
+        source: &str,
+        file: Option<&Path>,
+        bots: &Path,
+        capture: Capture,
+    ) -> io::Result<Trace> {
+        let trace = Trace::of_flow(folder, self, source, file)?;
+        self.shared.options.capture = capture;
+        self.shared.tracing = Some(Arc::new(Tracing {
+            folder: folder.to_owned(),
+            bots: bots.to_owned(),
+        }));
+        Ok(trace)
     }
 
     /// How many rows each stage had so far.
@@ -215,7 +317,12 @@ impl<'f> FlowPlan<'f> {
             match row {
                 Ok(row) => {
                     summary.rows += 1;
-                    if (tell.on_event)(FlowEvent::Row(&row)).is_break() {
+                    let event = FlowEvent::Row {
+                        row: &row.fields,
+                        number: summary.rows,
+                        way: &row.way,
+                    };
+                    if (tell.on_event)(event).is_break() {
                         break;
                     }
                 }
@@ -233,11 +340,12 @@ impl<'f> FlowPlan<'f> {
     fn output(&self, mut row: Row, number: usize) -> Result<Row> {
         let fields = &self.flow.output;
         leave_out(&mut row, fields);
-        let mut row = convert::row(&row, fields)
+        let way = std::mem::take(&mut row.way);
+        let mut fields = convert::row(&row, fields)
             .map_err(mismatch)
             .map_err(|e| e.at("output", || format!("row {number}")))?;
-        self.secrets.mask_all(&mut row);
-        Ok(row)
+        self.secrets.mask_all(&mut fields);
+        Ok(Row { fields, way })
     }
 }
 
@@ -295,6 +403,8 @@ enum Source<'f> {
 /// The stage `read`.
 struct FileSource<'f> {
     stage: &'f Stage,
+    /// The stage's id.
+    id: Arc<str>,
     read: &'f Read,
     /// `None` once there are no more rows, or nobody needs them.
     rows: Option<FileRows>,
@@ -302,16 +412,20 @@ struct FileSource<'f> {
     number: u64,
     went: u64,
     dropped: u64,
+    time: Duration,
     ready: VecDeque<Row>,
 }
 
 /// A stage at work.
 struct Running<'f> {
     stage: &'f Stage,
+    /// The stage's id.
+    id: Arc<str>,
     work: Work<'f>,
     came: u64,
     went: u64,
     dropped: u64,
+    time: Duration,
     /// Rows that the next stage has not taken yet.
     ready: VecDeque<Row>,
     /// Whether no more rows will come out of it.
@@ -365,11 +479,13 @@ impl<'f> Building<'f, '_> {
                 })?;
                 Source::File(FileSource {
                     stage,
+                    id: stage.common.id.0.as_str().into(),
                     read,
                     rows: Some(FileRows::open(Path::new(path), &read.fields).map_err(invalid)?),
                     number: 0,
                     went: 0,
                     dropped: 0,
+                    time: Duration::ZERO,
                     ready: VecDeque::new(),
                 })
             }
@@ -377,19 +493,21 @@ impl<'f> Building<'f, '_> {
                 if chain.is_none() && !is_first {
                     return Ok(None);
                 }
-                let (bot, _) = &self.checked.bots[&run.bot.0];
+                let (bot, source) = &self.checked.bots[&run.bot.0];
                 let share = self.shares[&*stage.common.id.0];
-                Source::Bot(BotSource::new(stage, run, bot, chain, share))
+                Source::Bot(BotSource::new(stage, run, bot, source, chain, share))
             }
             other => {
                 let work = Work::new(other, self.values)?;
                 return Ok(chain.map(|mut chain| {
                     chain.stages.push(Running {
                         stage,
+                        id: stage.common.id.0.as_str().into(),
                         work,
                         came: 0,
                         went: 0,
                         dropped: 0,
+                        time: Duration::ZERO,
                         ready: VecDeque::new(),
                         is_over: false,
                     });
@@ -414,7 +532,7 @@ impl Source<'_> {
 
     async fn pull(&mut self, shared: &Shared, tell: &mut Tell<'_>) -> Result<()> {
         match self {
-            Self::File(file) => file.pull(tell).await,
+            Self::File(file) => file.pull(shared, tell).await,
             Self::Bot(bot) => bot.pull(shared, tell).await,
         }
     }
@@ -439,6 +557,7 @@ impl Chain<'_> {
                 came: None,
                 went: file.went,
                 dropped: file.dropped,
+                time: file.time,
             }),
             Source::Bot(bot) => bot.counts(counts),
         }
@@ -447,6 +566,7 @@ impl Chain<'_> {
             came: Some(running.came),
             went: running.went,
             dropped: running.dropped,
+            time: running.time,
         }));
     }
 
@@ -479,7 +599,7 @@ impl Chain<'_> {
                     return Ok(Some(row));
                 }
                 at += 1;
-                self.stages[at - 1].take(row, &shared.values, tell)?;
+                self.stages[at - 1].take(row, shared, tell)?;
                 if self.stages[at - 1].work.is_full() {
                     self.end_before(at);
                 }
@@ -509,12 +629,15 @@ impl Chain<'_> {
 
 impl FileSource<'_> {
     /// Gets a row ready, or finds that there are no more.
-    async fn pull(&mut self, tell: &mut Tell<'_>) -> Result<()> {
+    async fn pull(&mut self, shared: &Shared, tell: &mut Tell<'_>) -> Result<()> {
+        let started = Instant::now();
         let Some(rows) = &mut self.rows else {
             return Ok(());
         };
         let id = &self.stage.common.id.0;
-        let Given { line, mut row } = match rows.next().await {
+        let given = rows.next().await;
+        self.time += started.elapsed();
+        let Given { line, row } = match given {
             None => {
                 self.rows = None;
                 return Ok(());
@@ -524,6 +647,10 @@ impl FileSource<'_> {
         };
         let number = self.number;
         self.number += 1;
+        let mut row = Row::from(row);
+        if shared.tracing.is_some() {
+            row.way.pass(&self.id, Place::Row(number));
+        }
         let (mut out, mut errors) = (Vec::with_capacity(1), Vec::new());
         let mut took = Took {
             out: &mut out,
@@ -572,9 +699,13 @@ fn convert_all(read: &Read, row: &mut Row, took: &mut Took<'_>) -> Result<bool> 
 }
 
 impl Running<'_> {
-    fn take(&mut self, row: Row, values: &Values, tell: &mut Tell<'_>) -> Result<()> {
+    fn take(&mut self, mut row: Row, shared: &Shared, tell: &mut Tell<'_>) -> Result<()> {
+        let started = Instant::now();
         let (id, number) = (&self.stage.common.id.0, self.came);
         self.came += 1;
+        if shared.tracing.is_some() {
+            row.way.pass(&self.id, Place::Row(number));
+        }
         let (mut out, mut errors) = (Vec::with_capacity(1), Vec::new());
         let on_error = self.stage.common.on_error;
         let mut took = Took {
@@ -583,7 +714,9 @@ impl Running<'_> {
             on_error,
         };
         let place = |e: Error| e.at(id, || format!("row {number}"));
-        self.work.take(row, values, &mut took).map_err(place)?;
+        let taken = self.work.take(row, &shared.values, &mut took);
+        self.time += started.elapsed();
+        taken.map_err(place)?;
         if on_error == OnRowError::Skip && !errors.is_empty() {
             self.dropped += 1;
         }
@@ -595,8 +728,10 @@ impl Running<'_> {
 
     /// No more rows come in.
     fn finish(&mut self) {
+        let started = Instant::now();
         let mut out = Vec::new();
         self.work.finish(&mut out);
+        self.time += started.elapsed();
         self.went += out.len() as u64;
         self.ready.extend(out);
         self.is_over = true;

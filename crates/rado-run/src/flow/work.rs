@@ -2,6 +2,7 @@
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
+use std::ops::{Deref, DerefMut};
 
 use rado_bot::stage::{
     Direction, Group, OnRowError, Set, SetField, SortBy, Split, Summary, Test, Work as Defined,
@@ -10,13 +11,46 @@ use rado_bot::{Reference, Text};
 use serde_json::{Map, Number, Value};
 
 use super::order::{Rank, compare, key};
+use super::way::{Members, Way};
 use crate::clean;
 use crate::condition::equal;
 use crate::convert::convert;
 use crate::error::{Code, Error};
 use crate::run::{Result, fill, fill_text};
 
-pub type Row = Map<String, Value>;
+/// A row on its way through the stages.
+#[derive(Debug, Clone, Default)]
+pub struct Row {
+    pub fields: Map<String, Value>,
+    pub way: Way,
+}
+
+impl Row {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl From<Map<String, Value>> for Row {
+    fn from(fields: Map<String, Value>) -> Self {
+        let way = Way::default();
+        Self { fields, way }
+    }
+}
+
+impl Deref for Row {
+    type Target = Map<String, Value>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.fields
+    }
+}
+
+impl DerefMut for Row {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.fields
+    }
+}
 
 /// What is the same for all rows of a run.
 #[derive(Debug)]
@@ -76,7 +110,7 @@ pub enum Work<'f> {
         group: &'f Group,
         /// Where each group is in `groups`.
         places: HashMap<String, usize>,
-        groups: Vec<(Row, Vec<Sum>)>,
+        groups: Vec<(Map<String, Value>, Vec<Sum>, Members)>,
     },
     Limit {
         left: u32,
@@ -166,8 +200,9 @@ impl<'f> Work<'f> {
                     return Ok(());
                 };
                 let to = split.to.as_ref();
-                for item in items {
+                for (number, item) in items.into_iter().enumerate() {
                     let mut row = row.clone();
+                    row.way.item(number);
                     match (to, item) {
                         (None, Value::Object(item)) => row.extend(item),
                         (to, item) => {
@@ -190,10 +225,12 @@ impl<'f> Work<'f> {
                     let by = group.by.iter();
                     let kept = by.map(|name| (name.clone(), field(&row, name).clone()));
                     let sums = group.fields.values().map(Sum::new).collect();
-                    groups.push((kept.collect(), sums));
+                    groups.push((kept.collect(), sums, Members::default()));
                     groups.len() - 1
                 });
-                for (summary, sum) in group.fields.values().zip(&mut groups[*place].1) {
+                let (_, sums, members) = &mut groups[*place];
+                members.add(&row.way);
+                for (summary, sum) in group.fields.values().zip(sums) {
                     let name = match summary {
                         Summary::Count => None,
                         Summary::Sum(name)
@@ -227,10 +264,11 @@ impl<'f> Work<'f> {
                 out.extend(rows.into_iter().map(|(_, row)| row));
             }
             Self::Group { group, groups, .. } => {
-                for (mut row, sums) in std::mem::take(groups) {
+                for (mut fields, sums, members) in std::mem::take(groups) {
                     let sums = sums.into_iter().map(Sum::end);
-                    row.extend(group.fields.keys().cloned().zip(sums));
-                    out.push(row);
+                    fields.extend(group.fields.keys().cloned().zip(sums));
+                    let way = members.end();
+                    out.push(Row { fields, way });
                 }
             }
             _ => {}

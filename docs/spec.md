@@ -817,10 +817,13 @@ same commands. A **stage** takes rows and gives rows, as a step of a bot takes a
   A bot that a flow runs has the options of the command: `--session`, `--files`, `--headed`, `--allow-file`. With `--profile` or `--connect`, `parallel` counts as 1, and the run says so. The files of all bots of a flow go in one folder, with the id of the flow's run (RUN-8).
 - **FLW-16 (M6)** `retry` and `onError` work as for steps (STP-1). `fail`, the default, ends the flow; `skip` drops the row; `continue` lets it go on with null in the fields that the stage could not give: for `read` and `set` those that are wrong, for `bot` all. If the first stage is a bot that fails, the flow goes on with the rows that it gave until then. `retry` runs the whole bot again. An error names the row by its number in that stage, from 0. The run says how many rows were dropped by which stage.
 - **FLW-17 (M6)** `rado run flow.json` has the options, output and exit codes of RUN-1 to RUN-5. `--max-rows` counts the flow's rows. A list of `--inputs` is an error that points to `read`, which does the same inside the flow.
-  While it runs, and in the summary, each stage has how many rows went in and out: with `--json`, the summary has `"stages": [{ "stage", "in", "out", "dropped" }]`, where `dropped` counts those that an error cost.
-- **FLW-18 (M6)** A flow's run is in `.rado/runs` like a bot's, with `flow.json` in place of `bot.json`, and an event for each row that a stage took. The runs of its bots are there too, with the `flow` and `stage` that they belong to, and count as one with it (TRC-5).
-  - `rado trace` shows the stages, with rows in, out and dropped, time, and the first errors. `--row n` follows a row back through the stages to the steps of the bots that filled it.
-  - An error in a bot names the stage, the row and the bot's run, and the command that debugs that bot with the same inputs. So a bot is mended on its own, with the tools that there are.
+  While it runs, and in the summary, each stage has how many rows went in and out: with `--json`, the summary has `"stages": [{ "stage", "in", "out", "dropped", "ms" }]`, where `dropped` counts those that an error cost.
+- **FLW-18 (M6)** A flow's run is in `.rado/runs` like a bot's, with `flow.json` in place of `bot.json`. Its events are the rows that came to the end, each with its `way`: its place in every stage; each `run` of a bot; and each `error` that was passed over.
+  A row that only passes through leaves none, so that the trace of a large file stays small; the summary has how many there were.
+  - The runs of its bots are there too, each a run of its own, with the `flow`, `stage` and `row` that it is for. They count as one with the flow (TRC-5), and `--list` leaves them out.
+  - `rado trace` shows the stages, with rows in, out and dropped, time, and the first 10 errors of each. The time of a bot is that in which at least one ran. `--row n` follows a row back through the stages to the steps and selectors of the bots that filled it; of a group, it follows the first 3 rows.
+    `--step` names a stage, and `--at "row 3"` a row in it; with them, all errors and runs are shown.
+  - An error in a bot names the stage, the row and the bot's run, and the command that debugs that bot with the same inputs, from `inputs.json` in its run. So a bot is mended on its own, with the tools that there are. Secrets are not in that file; `rado debug` takes them from the environment (SAF-1).
 
 ### Later
 

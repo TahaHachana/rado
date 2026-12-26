@@ -13,10 +13,13 @@ use serde_json::{Map, Value, json};
 
 use crate::capture::PageFiles;
 use crate::event::{Event, key, write as write_json};
+use crate::flow::{FlowEvent, FlowPlan};
 use crate::run::Plan;
 
 /// Where runs are kept, from the folder rado runs in.
 pub const RUNS: &str = ".rado/runs";
+/// The file with the inputs of a run, for `--inputs`.
+pub(crate) const INPUTS: &str = "inputs.json";
 /// How long events may wait to be written.
 const PAUSE: Duration = Duration::from_millis(100);
 /// How long a run that did not end is left alone, since it may still be going.
@@ -59,24 +62,12 @@ impl Trace {
         source: &str,
         file: Option<&Path>,
     ) -> io::Result<Self> {
-        let runs = folder.join(RUNS);
-        fs::create_dir_all(&runs)?;
-        let ignore = folder.join(".rado/.gitignore");
-        if !ignore.exists() {
-            // Traces hold data from pages, and grow.
-            fs::write(ignore, "*\n")?;
-        }
-        let folder = runs.join(plan.id());
-        fs::create_dir(&folder)?;
-        fs::write(folder.join("bot.json"), source)?;
-
-        let file = file.map(|file| file.canonicalize().unwrap_or_else(|_| file.to_owned()));
         let mut inputs = plan.inputs().clone();
         plan.secrets.mask_all(&mut inputs);
         let about = json!({
             "run": plan.id(),
             "bot": plan.bot().name,
-            "file": file.map(|file| file.to_string_lossy().into_owned()),
+            "file": file.map(whole),
             "inputs": inputs,
             "started": plan.time(),
         });
@@ -87,6 +78,68 @@ impl Trace {
             about.insert("batch".into(), batch.as_str().into());
             about.insert("entry".into(), (*entry).into());
         }
+        if let Some(flow) = &plan.flow {
+            about.insert("flow".into(), flow.run.as_str().into());
+            about.insert("stage".into(), flow.stage.as_str().into());
+            about.extend(flow.row.map(|row| ("row".to_owned(), row.into())));
+        }
+        let trace = Self::start(folder, plan.id(), about, "bot.json", source)?;
+        if plan.flow.is_some() {
+            // To run it again on its own. A secret comes from the environment then too.
+            let declared = &plan.bot().inputs;
+            let given = trace.about["inputs"].as_object().into_iter().flatten();
+            let given = given.filter(|(name, value)| {
+                !value.is_null() && !declared.get(*name).is_some_and(|input| input.secret)
+            });
+            let given: Map<_, _> = given.map(|(k, v)| (k.clone(), v.clone())).collect();
+            let given = format!("{:#}\n", Value::from(given));
+            fs::write(trace.folder.join(INPUTS), given)?;
+        }
+        Ok(trace)
+    }
+
+    /// Starts the trace of a flow, whose text is `source`.
+    pub(crate) fn of_flow(
+        folder: &Path,
+        plan: &FlowPlan<'_>,
+        source: &str,
+        file: Option<&Path>,
+    ) -> io::Result<Self> {
+        let about = [
+            ("run", plan.id().into()),
+            ("name", plan.name().into()),
+            ("file", file.map(whole).into()),
+            ("inputs", plan.masked_inputs().into()),
+            ("started", plan.time().into()),
+        ];
+        let about = about.map(|(key, value): (_, Value)| (key.to_owned(), value));
+        Self::start(
+            folder,
+            plan.id(),
+            about.into_iter().collect(),
+            "flow.json",
+            source,
+        )
+    }
+
+    /// Makes the folder of a run, with its `source` under this name.
+    fn start(
+        folder: &Path,
+        id: &str,
+        about: Map<String, Value>,
+        name: &str,
+        source: &str,
+    ) -> io::Result<Self> {
+        let runs = folder.join(RUNS);
+        fs::create_dir_all(&runs)?;
+        let ignore = folder.join(".rado/.gitignore");
+        if !ignore.exists() {
+            // Traces hold data from pages, and grow.
+            fs::write(ignore, "*\n")?;
+        }
+        let folder = runs.join(id);
+        fs::create_dir(&folder)?;
+        fs::write(folder.join(name), source)?;
         write_summary(&folder, &about)?;
 
         let events = File::create_new(folder.join("events.jsonl"))?;
@@ -156,6 +209,35 @@ impl Trace {
         events.push(b'\n');
     }
 
+    /// Keeps an event of a flow: the way of each row that came to the end, each run of a bot, and
+    /// each error that was passed over (FLW-18).
+    pub fn flow_event(&self, event: &FlowEvent<'_>) {
+        if self.writer.is_finished() {
+            return;
+        }
+        let mut shared = self.shared.lock().unwrap();
+        let Pending { events, rows, .. } = &mut shared.pending;
+        match event {
+            FlowEvent::Row { row, number, way } => {
+                write_json(rows, row);
+                rows.push(b'\n');
+                events.extend(b"{\"event\":\"row\"");
+                key(events, "row", number);
+                key(events, "way", way);
+                events.push(b'}');
+            }
+            FlowEvent::Ran(run) => write_json(events, &run.to_json()),
+            FlowEvent::Absorbed(error) => {
+                write_json(
+                    events,
+                    &json!({ "event": "error", "error": error.to_json() }),
+                );
+            }
+            FlowEvent::Warning(_) | FlowEvent::Saved | FlowEvent::Progress(_) => return,
+        }
+        events.push(b'\n');
+    }
+
     /// Finishes the trace with how the run went, and deletes older runs of the same bot but for
     /// the last `keep`, this one included (TRC-5). With 0, none is deleted.
     pub fn end(self, summary: &Map<String, Value>, keep: usize) -> io::Result<()> {
@@ -175,6 +257,12 @@ impl Trace {
         }
         Ok(())
     }
+}
+
+/// The whole path of a file.
+fn whole(file: &Path) -> String {
+    let file = file.canonicalize().unwrap_or_else(|_| file.to_owned());
+    file.to_string_lossy().into_owned()
 }
 
 /// Replaces `summary.json` in one go, so that it is never half written.
@@ -257,16 +345,31 @@ fn delete_old(runs: &Path, about: &Map<String, Value>, keep: usize) {
         .map(|entry| entry.path());
     // By what they count as. Ids start with the time.
     let mut groups = BTreeMap::<String, Vec<PathBuf>>::new();
+    // The runs of bots, by the run of the flow that they are a part of.
+    let mut parts = BTreeMap::<String, Vec<PathBuf>>::new();
     for path in same {
-        if let Some(summary) = summary(&path).filter(|summary| is_run_of(&path, summary, about)) {
+        let Some(summary) = summary(&path) else {
+            continue;
+        };
+        if let Some(flow) = summary["flow"].as_str() {
+            if is_folder_of(&path, &summary) {
+                parts.entry(flow.to_owned()).or_default().push(path);
+            }
+        } else if is_run_of(&path, &summary, about) {
             groups.entry(group(&summary)).or_default().push(path);
         }
     }
     let own = group(&Value::from(about.clone()));
     let old = groups.into_iter().rev().skip(keep);
-    for path in old.filter(|(id, _)| *id != own).flat_map(|(_, runs)| runs) {
-        if has_ended(&path) {
-            let _ = fs::remove_dir_all(path);
+    for (id, runs) in old.filter(|(id, _)| *id != own) {
+        // Once a flow is over, so are its bots.
+        let is_whole = runs.iter().all(|path| has_ended(path));
+        let parts = parts.remove(&id).filter(|_| is_whole).unwrap_or_default();
+        // The flow goes last, so that nothing is left without it if this is cut short.
+        for path in parts.into_iter().chain(runs) {
+            if is_whole || has_ended(&path) {
+                let _ = fs::remove_dir_all(path);
+            }
         }
     }
 }
@@ -282,15 +385,19 @@ fn summary(folder: &Path) -> Option<Value> {
     serde_json::from_str(&summary).ok()
 }
 
-/// Whether rado made `folder` for a run of the bot that `about` tells of. Bots without a file go
-/// by their name.
+/// Whether rado made `folder` for the run that `summary` tells of.
+fn is_folder_of(folder: &Path, summary: &Value) -> bool {
+    let id = folder.file_name().and_then(|name| name.to_str());
+    id.is_some() && summary["run"].as_str() == id
+}
+
+/// Whether rado made `folder` for a run of the bot or flow that `about` tells of. Those without a
+/// file go by their name.
 fn is_run_of(folder: &Path, summary: &Value, about: &Map<String, Value>) -> bool {
     let is_same = |key: &str| summary.get(key) == about.get(key);
-    let id = folder.file_name().and_then(|name| name.to_str());
-    id.is_some()
-        && summary["run"].as_str() == id
+    is_folder_of(folder, summary)
         && is_same("file")
-        && (!summary["file"].is_null() || is_same("bot"))
+        && (!summary["file"].is_null() || is_same("bot") && is_same("name"))
 }
 
 fn has_ended(folder: &Path) -> bool {

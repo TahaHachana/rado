@@ -49,8 +49,18 @@ pub struct Plan<'b> {
     time: String,
     /// The id of the runs that this is one of, and which one it is.
     pub(crate) entry: Option<(String, usize)>,
-    /// The id of the flow's run that this is a part of, and the stage.
-    pub(crate) flow: Option<(String, String)>,
+    /// The flow that this is a part of.
+    pub(crate) flow: Option<InFlow>,
+}
+
+/// Where in a flow a run is.
+#[derive(Debug, Clone)]
+pub(crate) struct InFlow {
+    /// The id of the flow's run.
+    pub run: String,
+    pub stage: String,
+    /// The number of the row that it is for, from 0. The first stage has none.
+    pub row: Option<u64>,
 }
 
 /// An id for a run or several, with the time in it, and that time in ISO 8601. Each is another
@@ -162,17 +172,17 @@ impl<'b> Plan<'b> {
         }
     }
 
-    /// The run is for a stage of a flow whose run has this id. It saves files in the folder of that.
-    pub fn in_flow(self, flow: &str, stage: &str) -> Self {
+    /// The run is for a stage of a flow. It saves files in the folder of that.
+    pub(crate) fn in_flow(self, flow: InFlow) -> Self {
         Self {
-            flow: Some((flow.to_owned(), stage.to_owned())),
+            flow: Some(flow),
             ..self
         }
     }
 
     /// The name of the folder for the files that it saves (RUN-8).
     fn files(&self) -> &str {
-        self.flow.as_ref().map_or(&self.id, |(flow, _)| flow)
+        self.flow.as_ref().map_or(&self.id, |flow| &flow.run)
     }
 
     /// The bot to run.

@@ -1,9 +1,12 @@
 //! `rado trace`: shows what happened in a run (TRC-4).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use rado_run::FlowHistory;
 use rado_run::history::{self, Filter, History};
+
+use serde_json::Value;
 
 use crate::file;
 use crate::output::print;
@@ -12,16 +15,17 @@ use crate::output::print;
 pub struct Args {
     /// The run: its id, the start of it, or its folder. The latest when left out.
     run: Option<String>,
-    /// Show the steps with this id.
+    /// Show the steps with this id; of a flow, the stage with it.
     #[arg(long, value_name = "ID")]
     step: Option<String>,
-    /// Show the steps at a loop position, such as `books[4]` or `pages[1].books[4]`.
+    /// Show the steps at a loop position, such as `books[4]` or `pages[1].books[4]`; of a flow, what
+    /// happened to a row of a stage, such as "row 3".
     #[arg(long, value_name = "POSITION")]
     at: Option<String>,
-    /// Show the steps that failed.
+    /// Show the steps or stages that failed.
     #[arg(long)]
     failed: bool,
-    /// Show the steps that filled this row, counting from 1.
+    /// Show the steps that filled this row, counting from 1; of a flow, also the stages.
     #[arg(long, value_name = "N")]
     row: Option<u64>,
     /// Show all about the event with this number, and where its files are.
@@ -56,18 +60,38 @@ fn show(args: &Args) -> Result<String, String> {
         Some(folder) => folder.to_owned(),
         None => history::find(Path::new(""), args.run.as_deref())?,
     };
-    let run = History::read(folder)?;
     let filter = Filter {
         step: args.step.clone(),
         at: args.at.clone(),
         failed: args.failed,
         row: args.row,
     };
+    if FlowHistory::is_in(&folder) {
+        return show_flow(args, folder, &filter);
+    }
+    let run = History::read(folder)?;
     let events = match args.event {
         Some(n) if args.json => run.events_of(n)?,
         Some(n) => return run.event_text(n),
         None if args.json => run.events(&filter)?,
         None => return run.tree(&filter),
     };
-    Ok(events.iter().map(|event| format!("{event}\n")).collect())
+    Ok(lines(&events))
+}
+
+fn show_flow(args: &Args, folder: PathBuf, filter: &Filter) -> Result<String, String> {
+    if args.event.is_some() {
+        let message = "--event is for the run of a bot; `rado trace` with the run of a flow and \
+                       --step shows the runs of its bots";
+        return Err(message.into());
+    }
+    let run = FlowHistory::read(folder)?;
+    match args.json {
+        true => Ok(lines(&run.events(filter)?)),
+        false => run.text(filter),
+    }
+}
+
+fn lines(events: &[&Value]) -> String {
+    events.iter().map(|event| format!("{event}\n")).collect()
 }

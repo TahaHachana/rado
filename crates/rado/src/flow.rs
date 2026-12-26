@@ -11,7 +11,7 @@ use crate::inputs::Given;
 use crate::output::Output;
 use crate::run::{Args, Counter, Outcome, Report, Rows, interruptions};
 
-pub fn run(args: &Args, checked: &Checked) -> Result<ExitCode, ExitCode> {
+pub fn run(args: &Args, checked: &Checked, source: &str) -> Result<ExitCode, ExitCode> {
     let common = &args.common;
     let flow = &checked.flow;
     if args.parallel > 1 {
@@ -34,21 +34,27 @@ pub fn run(args: &Args, checked: &Checked) -> Result<ExitCode, ExitCode> {
     let mut plan =
         FlowPlan::new(checked, &inputs, session, options).map_err(|e| common.cannot_run(&e))?;
 
-    let folder = Path::new(&common.bot.file).parent();
-    let folder = folder.unwrap_or(Path::new(""));
+    let folder = folder(args);
     let bots = checked.bots.keys().map(|bot| folder.join(bot));
     let files = flow.inputs.iter().filter(|(_, i)| i.r#type == Type::File);
     let files = files.filter_map(|(name, _)| inputs.get(name)?.as_str().map(PathBuf::from));
     let read: Vec<_> = bots.chain(files).collect();
     let output = args.output(&flow.output, &read);
     let mut output = output.map_err(|message| common.invalid(&message))?;
-    common.block_on(execute(args, checked, &mut plan, &mut output))
+    common.block_on(execute(args, checked, source, &mut plan, &mut output))
+}
+
+/// The folder of the flow, where its bots are.
+fn folder(args: &Args) -> &Path {
+    let folder = Path::new(&args.common.bot.file).parent();
+    folder.unwrap_or(Path::new(""))
 }
 
 /// Runs the flow, and returns the exit code.
 async fn execute(
     args: &Args,
     checked: &Checked,
+    source: &str,
     plan: &mut FlowPlan<'_>,
     output: &mut Output,
 ) -> u8 {
@@ -56,6 +62,7 @@ async fn execute(
     let counter = Counter::new(args);
     let mut report = Report::new(&args.common, counter.clone());
     report.strict = args.strict;
+    report.start_flow_trace(&args.common, plan, source, folder(args));
     report.warn_of_secrets(&args.common, &checked.flow.inputs);
     if args
         .common
@@ -68,10 +75,14 @@ async fn execute(
     }
     let mut rows = Rows::new(output, args.max_rows);
     let mut on_event = |event: FlowEvent<'_>| {
+        if let Some(trace) = &report.trace {
+            trace.flow_event(&event);
+        }
         match event {
-            FlowEvent::Row(row) => return report.write(row, &mut rows),
+            FlowEvent::Row { row, .. } => return report.write(row, &mut rows),
             FlowEvent::Absorbed(error) => report.absorbed(error),
             FlowEvent::Warning(message) => report.warning(message),
+            FlowEvent::Ran(_) => {}
             FlowEvent::Saved => report.saved += 1,
             FlowEvent::Progress(stages) => counter.show(&progress(stages)),
         }

@@ -195,6 +195,27 @@ impl Folder {
         command
     }
 
+    /// Runs rado with other commands. Gives the exit code and all that it says.
+    async fn rado(&self, args: &[&str]) -> (i32, String) {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rado"));
+        let command = command.args(args).current_dir(&self.0);
+        let run = command.stdin(Stdio::null()).kill_on_drop(true).output();
+        let out = tokio::time::timeout(Duration::from_secs(60), run).await;
+        let out = out.expect("it ends").unwrap();
+        let said = [out.stdout, out.stderr].concat();
+        (out.status.code().unwrap(), String::from_utf8(said).unwrap())
+    }
+
+    /// The summaries of the runs that are kept.
+    fn kept(&self) -> Vec<Value> {
+        let runs = std::fs::read_dir(self.0.join(".rado/runs")).unwrap();
+        let summary = |run: std::io::Result<std::fs::DirEntry>| {
+            let summary = std::fs::read_to_string(run.unwrap().path().join("summary.json"));
+            serde_json::from_str(&summary.unwrap()).unwrap()
+        };
+        runs.map(summary).collect()
+    }
+
     /// Runs the flow. Gives the exit code, the rows, and what was told.
     async fn run(&self, args: &[&str]) -> (i32, Vec<Value>, Vec<Value>) {
         let out = tokio::time::timeout(Duration::from_secs(60), self.command(args).output());
@@ -217,6 +238,22 @@ fn lines(text: &[u8]) -> Vec<Value> {
     let text = String::from_utf8_lossy(text);
     let line = |line| serde_json::from_str(line).unwrap_or_else(|_| panic!("{text}"));
     text.lines().map(line).collect()
+}
+
+/// The counts of a summary without how long the stages took.
+fn counts(summary: &Value) -> Value {
+    let mut stages = summary["stages"].clone();
+    for stage in stages.as_array_mut().unwrap() {
+        assert!(
+            stage
+                .as_object_mut()
+                .unwrap()
+                .remove("ms")
+                .unwrap()
+                .is_u64()
+        );
+    }
+    stages
 }
 
 /// The values of a field, one after the other.
@@ -246,7 +283,7 @@ async fn flw_6_each_row_is_opened_in_parallel_and_keeps_its_place() {
     assert_eq!(all(&rows, "n"), "1 2 3 4 5 6");
     assert_eq!(rows[5]["title"], "Product 6");
     assert_eq!(
-        told.last().unwrap()["stages"],
+        counts(told.last().unwrap()),
         json!([
             { "stage": "list", "out": 6, "dropped": 0 },
             { "stage": "detail", "in": 6, "out": 12, "dropped": 0 },
@@ -306,7 +343,7 @@ async fn flw_16_a_bot_that_fails_ends_the_flow_drops_the_row_or_leaves_null() {
     let summary = told.last().unwrap();
     assert_eq!(summary["absorbed"], 1);
     assert_eq!(
-        summary["stages"][1],
+        counts(summary)[1],
         json!({ "stage": "detail", "in": 3, "out": 4, "dropped": 1 })
     );
 
@@ -541,4 +578,252 @@ async fn flw_17_ctrl_c_ends_all_bots_and_keeps_the_rows() {
     let summary = told.last().unwrap();
     assert_eq!(summary["interrupted"], true);
     assert_eq!(summary["rows"], 2);
+}
+
+/// Each field of a row leads to the step that filled it, through all stages.
+#[tokio::test(flavor = "multi_thread")]
+async fn flw_18_a_row_leads_back_to_the_steps_of_the_bots() {
+    let site = Site::new().await;
+    let folder = Folder::new("row", &site);
+    let string = json!({ "type": "string" });
+    folder.flow(
+        json!([
+            { "id": "list", "do": "bot", "bot": "list.json" },
+            { "id": "detail", "do": "bot", "bot": "product.json", "with": { "url": "${row.url}" },
+              "parallel": 3, "into": "all", "fields": { "title": "name", "shade": "color" } },
+            { "id": "parts", "do": "split", "field": "all" },
+            { "id": "blue", "do": "filter", "when": { "equals": ["${row.shade}", "blue"] } },
+            { "id": "label", "do": "set", "fields": { "label": "${row.title} in ${row.shade}" } },
+        ]),
+        json!({ "n": string, "title": string, "label": string }),
+    );
+    let (code, rows, told) = folder.run(&[]).await;
+    assert_eq!(
+        (code, all(&rows, "n").as_str()),
+        (0, "1 2 3 4 5 6"),
+        "{told:?}"
+    );
+    let runs = folder.kept();
+    let of = |stage: &str, row: Value| {
+        let run = runs
+            .iter()
+            .find(|run| run["stage"] == stage && run["row"] == row);
+        run.unwrap()["run"].as_str().unwrap().to_owned()
+    };
+    let (list, detail) = (of("list", Value::Null), of("detail", json!(1)));
+    let flow = told.last().unwrap()["run"].as_str().unwrap();
+    assert!(
+        runs.iter()
+            .all(|run| run["run"] == *flow || run["flow"] == *flow)
+    );
+
+    let (code, said) = folder.rado(&["trace", "--row", "2"]).await;
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.starts_with(flow),
+        "the last run is the flow, not a bot of it: {said}"
+    );
+    let shown: Vec<_> = said.lines().map(str::trim).collect();
+    let line = |start: &str| *shown.iter().find(|line| line.starts_with(start)).unwrap();
+    assert_eq!(
+        line("way: "),
+        "way: list > detail row 1 > parts row 1 item 1 > blue row 3 > label row 1"
+    );
+    let n = line("n: ");
+    assert!(n.starts_with("n: \"2\"  from list: item #"), "{n}");
+    let title = line("title: ");
+    assert!(
+        title.starts_with("title: \"Product 2\"  from detail row 1: name #"),
+        "{title}"
+    );
+    assert!(title.ends_with(", h1"), "{title}");
+    let label = line("label: ");
+    assert!(
+        label.contains("from label, from detail row 1: name #"),
+        "{label}"
+    );
+    assert!(
+        label.contains("and label, from detail row 1: color #"),
+        "{label}"
+    );
+    assert!(
+        shown.contains(&&*format!("rado trace {list} --row 2")),
+        "{said}"
+    );
+    assert!(
+        shown.contains(&&*format!("rado trace {detail} --row 2")),
+        "{said}"
+    );
+    let (code, said) = folder.rado(&["trace", &detail, "--row", "2"]).await;
+    assert!(
+        code == 0 && said.contains("color: \"blue\"  from color #"),
+        "{said}"
+    );
+
+    // Only the flow is listed.
+    let (_, said) = folder.rado(&["trace", "--list"]).await;
+    assert_eq!(said.lines().count(), 1, "{said}");
+    assert!(said.contains("  test: ok, 6 rows"), "{said}");
+    let (_, said) = folder.rado(&["trace", "--row", "7"]).await;
+    assert!(said.contains("there is no row 7: the run gave 6"), "{said}");
+    let (_, said) = folder.rado(&["trace", "--row", "1", "--json"]).await;
+    let event: Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(
+        event["way"][2],
+        json!({ "stage": "parts", "row": 0, "item": 1 })
+    );
+    // The files of the rows are those that were printed.
+    let kept = std::fs::read(folder.0.join(".rado/runs").join(flow).join("rows.jsonl"));
+    assert_eq!(lines(&kept.unwrap()), rows);
+
+    // Without a trace, nothing more is kept.
+    let (code, ..) = folder.run(&["--trace", "off"]).await;
+    assert_eq!((code, folder.kept().len()), (0, runs.len()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn flw_18_errors_have_the_command_that_debugs_the_bot() {
+    let site = Site::new().await;
+    let folder = Folder::new("errors", &site);
+    folder.products(
+        &site,
+        &["6", "bad", "7", "bad"],
+        json!({ "onError": "skip", "retry": 1 }),
+    );
+    let (code, rows, told) = folder
+        .run(&[&PRODUCTS[..], &["--allow-file"]].concat())
+        .await;
+    assert_eq!((code, all(&rows, "n").as_str()), (0, "6 6 7 7"), "{told:?}");
+    let facts = &told[0]["error"]["facts"];
+    let run = facts["run"].as_str().unwrap();
+    let command = facts["debug"].as_str().unwrap();
+    let expected =
+        format!("rado debug product.json --inputs .rado/runs/{run}/inputs.json --allow-file");
+    assert_eq!(command, expected);
+
+    let (_, said) = folder.rado(&["trace"]).await;
+    let lines: Vec<_> = said.lines().collect();
+    assert!(lines[1].starts_with("inputs: f="), "{said}");
+    assert!(lines[2].starts_with("rows (read)  -> 4, "), "{said}");
+    let stage = "detail (bot product.json)  4 -> 4, 2 dropped after errors, 6 runs, ";
+    assert!(lines[3].starts_with(stage), "{said}");
+    assert!(
+        lines[4].starts_with("  row 1: product.json: open: "),
+        "{said}"
+    );
+    assert_eq!(lines[5].trim(), format!("rado trace {run}"));
+    assert_eq!(lines[6].trim(), command);
+    assert!(lines[7].starts_with("  row 3: "), "{said}");
+    assert_eq!(lines.len(), 10, "{said}");
+
+    // One row, with its runs.
+    let (_, said) = folder.rado(&["trace", "--at", "row 1"]).await;
+    assert_eq!(said.matches(": failed, 0 rows, ").count(), 2, "{said}");
+    assert!(!said.contains("row 3"), "{said}");
+    let (_, said) = folder.rado(&["trace", "--step", "rows"]).await;
+    assert!(
+        said.contains("rows (read)") && !said.contains("detail"),
+        "{said}"
+    );
+    let (_, said) = folder.rado(&["trace", "--failed", "--json"]).await;
+    // Both tries of both rows, and what was passed over.
+    assert_eq!(said.lines().count(), 6, "{said}");
+
+    // The command runs the bot with the same inputs, to the same error.
+    let args: Vec<_> = command.split(' ').skip(1).collect();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_rado"));
+    let command = command.args(args).arg("--headless").current_dir(&folder.0);
+    let command = command.stdin(Stdio::piped()).stdout(Stdio::piped());
+    let mut child = command
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut talk = child.stdin.take().unwrap();
+    talk.write_all(b"continue\nstop\n").await.unwrap();
+    let out = tokio::time::timeout(Duration::from_secs(30), child.wait_with_output());
+    let out = out.await.expect("it ends").unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        said.contains("/p/bad"),
+        "{said} {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// A secret is in no file of any run, and the bot asks for it when it is debugged.
+#[tokio::test(flavor = "multi_thread")]
+async fn flw_18_no_trace_has_a_secret() {
+    let site = Site::new().await;
+    let folder = Folder::new("secret", &site);
+    let secret = json!({ "type": "string", "secret": true });
+    let string = json!({ "type": "string" });
+    folder.bot(
+        "use.json",
+        json!({ "key": secret, "n": string }),
+        json!({ "said": string }),
+        json!([
+            { "id": "say", "do": "set", "fields": { "said": "it is ${input.key}" } },
+            { "id": "save", "do": "emit" },
+            { "id": "end", "do": "fail", "message": "not with ${input.key}" },
+        ]),
+    );
+    let flow = json!({ "rado": 1, "name": "test", "inputs": { "token": secret },
+        "output": { "said": string }, "stages": [
+            { "id": "use", "do": "bot", "bot": "use.json", "with": { "key": "${input.token}", "n": "1" } }] });
+    folder.write("flow.json", &flow.to_string());
+    folder.write("secrets.json", r#"{ "token": "hunter22" }"#);
+    let (code, rows, told) = folder.run(&["--inputs", "secrets.json"]).await;
+    assert_eq!((code, all(&rows, "said").as_str()), (1, "it is ***"));
+    assert!(!format!("{told:?}").contains("hunter22"), "{told:?}");
+    let run = told.last().unwrap()["error"]["facts"]["run"]
+        .as_str()
+        .unwrap();
+    let run = folder.0.join(".rado/runs").join(run);
+    let inputs = std::fs::read_to_string(run.join("inputs.json")).unwrap();
+    let inputs: Value = serde_json::from_str(&inputs).unwrap();
+    assert_eq!(inputs, json!({ "n": "1" }));
+    let mut folders = vec![folder.0.join(".rado")];
+    while let Some(path) = folders.pop() {
+        for entry in std::fs::read_dir(path).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let text = std::fs::read(&path).unwrap();
+            assert!(
+                !String::from_utf8_lossy(&text).contains("hunter22"),
+                "{path:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn trc_5_the_runs_of_bots_go_with_their_flow() {
+    let site = Site::new().await;
+    let folder = Folder::new("keep", &site);
+    folder.products(&site, &["6", "7"], json!({}));
+    let keep = [&PRODUCTS[..], &["--keep", "2"]].concat();
+    let mut flows = Vec::new();
+    for _ in 0..3 {
+        let (code, _, told) = folder.run(&keep).await;
+        assert_eq!(code, 0, "{told:?}");
+        flows.push(told.last().unwrap()["run"].clone());
+        // The bot has runs of its own, which are not counted with those of the flow.
+        let url = format!("url={}/p/6", site.base);
+        let (code, said) = folder
+            .rado(&["run", "product.json", "--input", &url, "--keep", "2"])
+            .await;
+        assert_eq!(code, 0, "{said}");
+    }
+    let kept = folder.kept();
+    for (flow, runs) in flows.iter().zip([0, 3, 3]) {
+        let of = kept
+            .iter()
+            .filter(|run| run["run"] == *flow || run["flow"] == *flow);
+        assert_eq!(of.count(), runs, "{kept:?}");
+    }
+    assert_eq!(kept.len(), 6 + 2);
 }

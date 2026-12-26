@@ -10,8 +10,8 @@ use indexmap::IndexMap;
 use rado_bot::{Bot, Field, Input};
 use rado_run::history::clean;
 use rado_run::{
-    Capture, Error, Event, FILES, Next, Options, Plan, Session, SessionOptions, StageCount,
-    Summary, Trace,
+    Capture, Error, Event, FILES, FlowPlan, Next, Options, Plan, Session, SessionOptions,
+    StageCount, Summary, Trace,
 };
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -100,7 +100,7 @@ pub fn run(mut args: Args) -> Result<ExitCode, ExitCode> {
     args.common.bot.errors_to_stderr = true;
     let (bot, source) = match args.common.bot.read_any()? {
         (Document::Bot(bot), source) => (bot, source),
-        (Document::Flow(flow), _) => return crate::flow::run(&args, &flow),
+        (Document::Flow(flow), source) => return crate::flow::run(&args, &flow, &source),
     };
     let mut entries = match args.common.given(&bot.inputs)? {
         Given::Many(entries) => Some(entries),
@@ -200,17 +200,24 @@ impl Common {
         }
     }
 
+    /// When to keep what the page shows.
+    fn capture(&self) -> Capture {
+        match self.trace {
+            Level::Off => Capture::Never,
+            Level::Basic => Capture::Errors,
+            Level::Full => Capture::Always,
+        }
+    }
+
     /// How to run, once the trace was started.
     pub fn options(&self, report: &Report) -> Options {
         Options {
             allow_file: self.allow_file,
             files: Some(self.files.clone()),
             session: self.session.clone(),
-            capture: match self.trace {
-                _ if report.trace.is_none() => Capture::Never,
-                Level::Off => Capture::Never,
-                Level::Basic => Capture::Errors,
-                Level::Full => Capture::Always,
+            capture: match report.trace {
+                Some(_) => self.capture(),
+                None => Capture::Never,
             },
             ..Default::default()
         }
@@ -520,6 +527,24 @@ impl Report {
         }
     }
 
+    /// Starts the trace of a flow, whose bots are in the folder `bots`.
+    pub fn start_flow_trace(
+        &mut self,
+        args: &Common,
+        plan: &mut FlowPlan<'_>,
+        source: &str,
+        bots: &Path,
+    ) {
+        if args.trace == Level::Off {
+            return;
+        }
+        let file = (args.bot.file != "-").then(|| Path::new(&args.bot.file));
+        match plan.trace(Path::new(""), source, file, bots, args.capture()) {
+            Ok(trace) => self.trace = Some(trace),
+            Err(e) => self.warn(&format!("cannot keep a trace of this run: {e}")),
+        }
+    }
+
     /// Finishes the trace, and returns its folder.
     fn end_trace(&mut self, summary: &Map<String, Value>) -> Option<PathBuf> {
         let trace = self.trace.take()?;
@@ -722,11 +747,19 @@ impl Report {
             return code;
         }
         let interrupted = matches!(outcome, Outcome::Interrupted);
+        let debug = |error: &Error| {
+            let command = error.facts.get("debug").and_then(Value::as_str);
+            command.map(str::to_owned)
+        };
+        let mut command = None;
         let (error, message) = match outcome {
-            Outcome::Ended(summary) => (
-                summary.error.map(|error| error.to_string()),
-                summary.message,
-            ),
+            Outcome::Ended(summary) => {
+                command = summary.error.as_ref().and_then(debug);
+                (
+                    summary.error.map(|error| error.to_string()),
+                    summary.message,
+                )
+            }
             Outcome::Failed(error) => (Some(error.to_string()), None),
             Outcome::NotWritten(error) => (Some(format!("cannot write rows: {error}")), None),
             Outcome::Enough | Outcome::Interrupted => (None, None),
@@ -734,6 +767,9 @@ impl Report {
         let failed = error.is_some() || self.absorbed > 0;
         if let Some(error) = error {
             self.say(&format!("error: {error}"));
+        }
+        if let Some(command) = command {
+            self.say(&format!("to go through that run: {command}"));
         }
         if let Some(message) = message {
             self.say(&format!("stopped: {message}"));

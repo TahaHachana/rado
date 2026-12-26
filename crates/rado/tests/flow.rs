@@ -92,6 +92,20 @@ fn through(name: &str, rows: &[Value], stages: Value, output: Value) -> Vec<Valu
     rows.into_iter().map(list).collect()
 }
 
+/// The counts of a stage without how long it took.
+fn without_time(stage: &Value) -> Value {
+    let mut stage = stage.clone();
+    assert!(
+        stage
+            .as_object_mut()
+            .unwrap()
+            .remove("ms")
+            .unwrap()
+            .is_u64()
+    );
+    stage
+}
+
 fn string() -> Value {
     json!({ "type": "string" })
 }
@@ -372,7 +386,7 @@ fn flw_14_rows_stream_and_limit_ends_what_comes_before() {
     assert_eq!((code, rows.len()), (0, 2), "{err}");
     let summary: Value = serde_json::from_str(err.lines().last().unwrap()).unwrap();
     assert_eq!(
-        summary["stages"][1],
+        without_time(&summary["stages"][1]),
         json!({ "stage": "once", "in": 2, "out": 2, "dropped": 0 })
     );
     let (code, rows, _) = folder.flow(json!([once]), output.clone(), &["--max-rows", "3"]);
@@ -420,7 +434,7 @@ fn flw_16_errors_end_the_flow_drop_the_row_or_leave_null() {
     assert_eq!(told[0]["event"], "error");
     assert_eq!(told[1]["absorbed"], 1);
     assert_eq!(
-        told[1]["stages"][1],
+        without_time(&told[1]["stages"][1]),
         json!({ "stage": "size", "in": 3, "out": 2, "dropped": 1 })
     );
 
@@ -500,4 +514,83 @@ fn flw_17_the_options_that_do_not_fit_say_so() {
     let (code, rows, err) = folder.rado(&args[..4]);
     assert_eq!((code, rows), (0, vec![json!({ "name": "a" })]));
     assert!(err.starts_with("  rows   -> 1\n1 row in "), "{err}");
+}
+
+/// A row of a group leads back to the rows in it, and `set` to what it was made of.
+#[test]
+fn flw_18_a_row_leads_back_through_groups_and_lists() {
+    let folder = Folder::new("back");
+    let row = |name: &str, costs: &[u32]| {
+        let offers = costs
+            .iter()
+            .map(|cost| json!({ "shop": "s", "cost": cost }));
+        json!({ "name": name, "offers": offers.collect::<Vec<_>>() })
+    };
+    let rows = [
+        row("a", &[1, 2]),
+        row("b", &[3]),
+        row("a", &[4, 5]),
+        row("c", &[]),
+    ];
+    folder.write("rows.jsonl", &lines(&rows));
+    let stages = json!([
+        { "id": "each", "do": "split", "field": "offers" },
+        { "id": "tax", "do": "set", "fields": { "cost": { "value": "${row.cost}", "type": "number" } } },
+        { "id": "all", "do": "group", "by": ["name"], "fields": { "sum": { "sum": "cost" }, "n": "count" } },
+        { "id": "last", "do": "sort", "by": ["sum"] },
+    ]);
+    let output = json!({ "name": string(), "sum": number(), "n": { "type": "integer" } });
+    let (code, rows, err) = folder.flow(stages, output, &[]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(rows[1], json!({ "name": "a", "sum": 12, "n": 4 }));
+    let show = |args: &[&str]| {
+        let mut out = Command::new(env!("CARGO_BIN_EXE_rado"));
+        let out = out.arg("trace").args(args).current_dir(&folder.0).output();
+        String::from_utf8(out.unwrap().stdout).unwrap()
+    };
+    let said = show(&["--row", "2"]);
+    let shown: Vec<_> = said.lines().skip(3).map(str::trim).collect();
+    assert_eq!(
+        shown,
+        [
+            "row 2",
+            "way: all of 4 rows > last row 0",
+            "name: \"a\"  from rows row 0",
+            "sum: 12  from all of 4 rows: tax, from rows row 0 and tax, from rows row 2 and more",
+            "n: 4  from all of 4 rows",
+        ]
+    );
+    let said = show(&[]);
+    for stage in [
+        "rows (read)  -> 4, ",
+        "each (split)  4 -> 5, ",
+        "last (sort)  2 -> 2, ",
+    ] {
+        assert!(said.contains(stage), "{said}");
+    }
+    assert!(show(&["--step", "nothing"]).contains("no stage is like that"));
+}
+
+/// Rows that only pass through leave nothing in the trace, so that it stays small.
+#[test]
+fn flw_18_only_rows_at_the_end_and_errors_are_noted() {
+    let folder = Folder::new("noted");
+    let rows: Vec<_> = (0..500).map(|n| json!({ "price": n })).collect();
+    folder.write(
+        "rows.jsonl",
+        &format!("{}{}", lines(&rows), json!({ "price": "x" })),
+    );
+    let mut flow = flow(
+        json!([{ "id": "high", "do": "filter", "when": { "at_least": ["${row.price}", 498] } }]),
+        json!({ "price": number() }),
+    );
+    flow["stages"][0]["onError"] = "skip".into();
+    folder.write("flow.json", &flow.to_string());
+    let (code, rows, err) = folder.rado(&["run", "flow.json", "--input", "f=rows.jsonl"]);
+    assert_eq!((code, rows.len()), (0, 2), "{err}");
+    assert!(err.contains("trace: .rado"), "{err}");
+    let (_, events, _) = folder.rado(&["trace", "--json"]);
+    assert_eq!(events.len(), 3, "{events:?}");
+    assert_eq!(events[0]["way"][1], json!({ "stage": "high", "row": 498 }));
+    assert_eq!(events[2]["error"]["position"], "row 500");
 }

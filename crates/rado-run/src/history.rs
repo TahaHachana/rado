@@ -12,7 +12,7 @@ use crate::trace::RUNS;
 /// How many iterations of a loop are shown whatever happened in them.
 const FIRST: usize = 3;
 /// How many more are shown because of errors.
-const FAILED: usize = 10;
+pub(crate) const FAILED: usize = 10;
 /// How long a line can be, before the indent.
 const LINE: usize = 160;
 
@@ -29,7 +29,7 @@ pub struct Filter {
     pub row: Option<u64>,
 }
 
-/// The runs of bots that were started in `folder`, newest first, with their summaries.
+/// The runs that were started in `folder`, newest first, with their summaries.
 pub fn runs(folder: &Path) -> Vec<(PathBuf, Value)> {
     let folders = std::fs::read_dir(folder.join(RUNS))
         .into_iter()
@@ -43,21 +43,30 @@ pub fn runs(folder: &Path) -> Vec<(PathBuf, Value)> {
     runs
 }
 
-fn summary(folder: &Path) -> Option<Value> {
+pub(crate) fn summary(folder: &Path) -> Option<Value> {
     let text = std::fs::read_to_string(folder.join("summary.json")).ok()?;
     serde_json::from_str(&text).ok()
+}
+
+/// Whether a run was started by somebody, and not by a flow.
+fn is_own((_, summary): &(PathBuf, Value)) -> bool {
+    summary["flow"].is_null()
 }
 
 /// Finds a run in `folder` by the start of its id, and the latest without one.
 pub fn find(folder: &Path, run: Option<&str>) -> Result<PathBuf, String> {
     let Some(run) = run else {
-        let latest = runs(folder).into_iter().next();
+        let latest = runs(folder).into_iter().find(is_own);
         return latest.map(|(folder, _)| folder).ok_or_else(|| {
             format!("there are no runs in {RUNS}; `rado run` leaves them where it is started")
         });
     };
     let mut found = runs(folder);
     found.retain(|(_, summary)| text(summary, "run").starts_with(run));
+    // The bots of a flow often start in the same second as it.
+    if found.len() > 1 && found.iter().filter(|run| is_own(run)).count() == 1 {
+        found.retain(is_own);
+    }
     match &found[..] {
         [(folder, _)] => Ok(folder.clone()),
         [] => Err(format!("no run {run:?}; `rado trace --list` lists them")),
@@ -68,10 +77,12 @@ pub fn find(folder: &Path, run: Option<&str>) -> Result<PathBuf, String> {
     }
 }
 
-/// A list of the runs in `folder`, as text or as JSON Lines.
+/// A list of the runs in `folder`, as text or as JSON Lines. Those of the bots of a flow are left
+/// out, since the flow shows them.
 pub fn list(folder: &Path, json: bool) -> String {
     let mut out = String::new();
-    let runs = runs(folder);
+    let mut runs = runs(folder);
+    runs.retain(is_own);
     if runs.is_empty() && !json {
         return format!("no runs in {RUNS}\n");
     }
@@ -80,7 +91,7 @@ pub fn list(folder: &Path, json: bool) -> String {
             let _ = writeln!(out, "{summary}");
             continue;
         }
-        let (id, bot) = (text(&summary, "run"), text(&summary, "bot"));
+        let (id, bot) = (text(&summary, "run"), name(&summary));
         let error = summary["error"]["message"].as_str().unwrap_or_default();
         let entry = match (summary["entry"].as_u64(), summary["batch"].as_str()) {
             (Some(entry), Some(batch)) => format!("  entry {entry} of {batch}"),
@@ -90,6 +101,42 @@ pub fn list(folder: &Path, json: bool) -> String {
         let _ = writeln!(out, "{}", fit(line.trim_end()));
     }
     out
+}
+
+/// The name of the bot or the flow.
+fn name(summary: &Value) -> &str {
+    summary["bot"].as_str().unwrap_or(text(summary, "name"))
+}
+
+/// The first lines about a run: how it went, and with what inputs.
+pub(crate) fn head(summary: &Value) -> String {
+    let (id, name) = (text(summary, "run"), clean(name(summary)));
+    let mut out = format!("{id}  {name}: {}\n", ending(summary));
+    if let Some(inputs) = summary["inputs"].as_object().filter(|i| !i.is_empty()) {
+        let inputs: Vec<_> = inputs.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        let _ = writeln!(out, "{}", fit(&format!("inputs: {}", inputs.join(", "))));
+    }
+    out
+}
+
+/// The JSON in each line of a file.
+pub(crate) fn lines_of(file: &Path) -> Result<Vec<Value>, String> {
+    let text = std::fs::read_to_string(file)
+        .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+    // The last line may be cut, in a run that was killed.
+    let lines = text.lines();
+    Ok(lines
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect())
+}
+
+/// The rows of the run in `folder` from number `from`, counting from 1.
+pub(crate) fn rows_of(folder: &Path, from: usize) -> Vec<Value> {
+    let rows = std::fs::read_to_string(folder.join("rows.jsonl")).unwrap_or_default();
+    let lines = rows.lines().skip(from.saturating_sub(1));
+    lines
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect()
 }
 
 /// How a run went, in a few words.
@@ -135,14 +182,7 @@ struct Step {
 impl History {
     /// Reads the trace in the folder of a run. One that did not end can be read too.
     pub fn read(folder: PathBuf) -> Result<Self, String> {
-        let file = folder.join("events.jsonl");
-        let text = std::fs::read_to_string(&file)
-            .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-        // The last line may be cut, in a run that was killed.
-        let events: Vec<Value> = text
-            .lines()
-            .filter_map(|line| serde_json::from_str(line).ok())
-            .collect();
+        let events = lines_of(&folder.join("events.jsonl"))?;
         let mut steps = BTreeMap::<u64, Step>::new();
         for event in events.iter().filter(|event| event["event"] != "row") {
             let Some(n) = event["n"].as_u64() else {
@@ -190,17 +230,7 @@ impl History {
     /// The run as a tree of the steps that `filter` names, and those around them.
     pub fn tree(&self, filter: &Filter) -> Result<String, String> {
         let chosen = self.chosen(filter)?;
-        let summary = &self.summary;
-        let mut out = format!(
-            "{}  {}: {}\n",
-            text(summary, "run"),
-            clean(text(summary, "bot")),
-            ending(summary)
-        );
-        if let Some(inputs) = summary["inputs"].as_object().filter(|i| !i.is_empty()) {
-            let inputs: Vec<_> = inputs.iter().map(|(k, v)| format!("{k}={v}")).collect();
-            let _ = writeln!(out, "{}", fit(&format!("inputs: {}", inputs.join(", "))));
-        }
+        let mut out = head(&self.summary);
         // With the steps around those that were chosen.
         let visible = chosen.as_ref().map(|chosen| {
             let mut visible = chosen.clone();
@@ -283,24 +313,50 @@ impl History {
         let values = values.unwrap_or_default();
         let _ = writeln!(out, "\nrow {row}");
         for (name, value) in values.as_object().into_iter().flatten() {
-            let from: Vec<_> = numbers(&event["from"][name])
-                .filter_map(|n| Some((n, &self.steps.get(&n)?.event)))
-                .map(|(n, event)| {
-                    let read = &event["facts"]["fields"][name];
-                    let selector = match read["selector"].as_str() {
-                        Some(selector) => format!(", {selector}"),
-                        None => String::new(),
-                    };
-                    format!("{} #{n}{selector}", text(event, "step"))
-                })
-                .collect();
-            let from = match from.is_empty() {
-                true => "not set".into(),
-                false => format!("from {}", from.join(" and ")),
+            let from = match self.set_by(event, name) {
+                from if from.is_empty() => "not set".into(),
+                from => format!("from {from}"),
             };
             let value = cut(&value.to_string(), 80);
             let _ = writeln!(out, "  {}", fit(&format!("{name}: {value}  {from}")));
         }
+    }
+
+    /// The steps that set a field of the row that `event` is about, with their selectors.
+    fn set_by(&self, event: &Value, name: &str) -> String {
+        let steps = numbers(&event["from"][name]);
+        let steps = steps.filter_map(|n| Some((n, &self.steps.get(&n)?.event)));
+        let steps = steps.map(|(n, event)| {
+            let read = &event["facts"]["fields"][name];
+            let selector = match read["selector"].as_str() {
+                Some(selector) => format!(", {selector}"),
+                None => String::new(),
+            };
+            format!("{} #{n}{selector}", text(event, "step"))
+        });
+        steps.collect::<Vec<_>>().join(" and ")
+    }
+
+    /// The steps that set a field of a row, in a few words.
+    pub(crate) fn source(&self, row: u64, name: &str) -> String {
+        let steps = self.row_event(row).map(|event| self.set_by(event, name));
+        match steps.unwrap_or_default() {
+            steps if steps.is_empty() => "not set".into(),
+            steps => steps,
+        }
+    }
+
+    /// Whether a row has a field, if only null.
+    pub(crate) fn has_field(&self, row: u64, name: &str) -> bool {
+        let row = self.rows(row as usize).into_iter().next();
+        row.is_some_and(|row| row.get(name).is_some())
+    }
+
+    /// Whether the bot has this field in its `output`.
+    pub(crate) fn declares(&self, name: &str) -> bool {
+        let bot = std::fs::read_to_string(self.folder.join("bot.json")).unwrap_or_default();
+        let bot: Value = serde_json::from_str(&bot).unwrap_or_default();
+        !bot["output"][name].is_null()
     }
 
     /// Shows steps that are in the same step, or in none.
@@ -419,11 +475,7 @@ impl History {
 
     /// The rows from number `from`, counting from 1.
     pub fn rows(&self, from: usize) -> Vec<Value> {
-        let rows = std::fs::read_to_string(self.folder.join("rows.jsonl")).unwrap_or_default();
-        let lines = rows.lines().skip(from.saturating_sub(1));
-        lines
-            .filter_map(|line| serde_json::from_str(line).ok())
-            .collect()
+        rows_of(&self.folder, from)
     }
 
     /// How the run went. Without `ok` if it did not end.
@@ -507,7 +559,7 @@ fn facts(facts: &Value) -> String {
     said.join("  ")
 }
 
-fn time(ms: f64) -> String {
+pub(crate) fn time(ms: f64) -> String {
     match ms {
         ..10.0 => format!("{ms:.1} ms"),
         ..10_000.0 => format!("{ms:.0} ms"),
@@ -520,7 +572,7 @@ pub fn fit(line: &str) -> String {
     cut(&clean(line), LINE)
 }
 
-fn cut(text: &str, length: usize) -> String {
+pub(crate) fn cut(text: &str, length: usize) -> String {
     match text.char_indices().nth(length) {
         Some((end, _)) => format!("{}...", &text[..end]),
         None => text.to_owned(),
@@ -534,7 +586,7 @@ fn numbers(list: &Value) -> impl Iterator<Item = u64> {
         .filter_map(Value::as_u64)
 }
 
-fn text<'j>(json: &'j Value, key: &str) -> &'j str {
+pub(crate) fn text<'j>(json: &'j Value, key: &str) -> &'j str {
     json[key].as_str().unwrap_or_default()
 }
 
