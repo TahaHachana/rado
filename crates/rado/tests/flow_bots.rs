@@ -915,11 +915,12 @@ async fn flw_13_only_what_went_through_the_bots_is_known() {
 async fn flw_13_ctrl_c_keeps_what_went_through_and_no_other_run_uses_the_file() {
     let site = Site::new().await;
     let folder = Folder::new("store-interrupt", &site);
-    folder.products(&site, &["6", "slow", "1"], json!({ "parallel": 2 }));
+    folder.products(&site, &["6", "1", "slow"], json!({ "parallel": 2 }));
     only_new(&folder);
     let mut child = folder.command(&STORED).spawn().unwrap();
     let mut rows = BufReader::new(child.stdout.take().unwrap()).lines();
-    for _ in 0..2 {
+    // The third is of the second product, so the run for the first is over.
+    for _ in 0..3 {
         let row = tokio::time::timeout(Duration::from_secs(30), rows.next_line()).await;
         assert!(row.expect("a row comes").unwrap().is_some());
     }
@@ -935,5 +936,7 @@ async fn flw_13_ctrl_c_keeps_what_went_through_and_no_other_run_uses_the_file() 
     let out = tokio::time::timeout(Duration::from_secs(20), child.wait_with_output());
     let out = out.await.expect("it ends").unwrap();
     assert_eq!(out.status.code(), Some(130));
-    assert_eq!(known(&folder), "6");
+    // The run for the second may be over too.
+    let known = known(&folder);
+    assert!(["6", "6 1"].contains(&known.as_str()), "{known}");
 }
