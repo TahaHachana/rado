@@ -51,11 +51,14 @@ fn every_requirement_of_the_finished_milestones_has_a_test() {
     let ids: Vec<_> = spec
         .split("**")
         .filter_map(|bold| {
-            let mut finished = [" (M1)", " (M2)", " (M3)", " (M4)", " (M4b)"].iter();
+            let mut finished = [
+                " (M1)", " (M2)", " (M3)", " (M4)", " (M4b)", " (M4c)", " (M5)",
+            ]
+            .iter();
             finished.find_map(|milestone| bold.strip_suffix(milestone))
         })
         .collect();
-    assert!(ids.len() > 60, "{ids:?}");
+    assert!(ids.len() > 90, "{ids:?}");
     let tests = tests();
     let is_named = |id: &str| {
         let name = format!("fn {}_", id.to_lowercase().replace('-', "_"));
@@ -67,6 +70,57 @@ fn every_requirement_of_the_finished_milestones_has_a_test() {
     };
     let missing: Vec<_> = ids.into_iter().filter(|id| !is_named(id)).collect();
     assert!(missing.is_empty(), "no test names {missing:?}");
+}
+
+/// Appendix A says what stands for each step of dexi. What came with milestone 5 is in a bot that a
+/// test runs in Chrome.
+#[test]
+fn every_step_of_milestone_5_in_appendix_a_has_a_test() {
+    let spec = read("docs/spec.md");
+    let appendix = spec.split("## Appendix A.").nth(1).unwrap();
+    let mut files = Vec::new();
+    for folder in ["crates/rado-run/tests", "crates/rado/tests"] {
+        sources(&root().join(folder), &mut files);
+    }
+    let tests: String = files
+        .iter()
+        .map(|path| std::fs::read_to_string(path).unwrap())
+        .collect();
+    let rows = appendix.lines().filter(|line| line.ends_with("| M5 |"));
+    let mut count = 0;
+    for row in rows {
+        // In the second column, code is every second part.
+        let ours = row.split('|').nth(2).unwrap();
+        for name in ours.split('`').skip(1).step_by(2) {
+            let wanted = match name.strip_prefix("get: ") {
+                Some(way) => format!("\"get\": {way}"),
+                None => format!("\"do\": \"{name}\""),
+            };
+            assert!(tests.contains(&wanted), "no test has {wanted}");
+            count += 1;
+        }
+    }
+    assert_eq!(count, 13);
+}
+
+#[test]
+fn doc_2_the_guides_come_in_the_order_of_learning() {
+    let summary = read("docs/guide/src/SUMMARY.md");
+    let guides = summary.split("# Guides").nth(1).unwrap();
+    let guides = guides.split("# Reference").next().unwrap();
+    let files = guides.split("](").skip(1);
+    let files: Vec<_> = files.map(|rest| rest.split(')').next().unwrap()).collect();
+    let order = [
+        "first.md",
+        "editor.md",
+        "by-hand.md",
+        "files.md",
+        "many.md",
+        "debugging.md",
+        "problems.md",
+        "agents.md",
+    ];
+    assert_eq!(files, order);
 }
 
 #[test]

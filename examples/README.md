@@ -17,6 +17,15 @@ rado run examples/table.json
 | `load-more.json` | Clicking a button until everything is there |
 | `infinite-scroll.json` | Scrolling until nothing new loads |
 | `form.json` | Filling in a form; try `--input from=Basel` |
+| `invoices.json` | Signing in once, and saving a PDF from the page of each invoice, for several years at a time |
+
+`invoices.json` needs a password, a list of years and a file for the login:
+
+```
+RADO_SECRET_PASSWORD=rado rado run examples/invoices.json --inputs examples/years.csv --parallel 2 --session login.json
+```
+
+The PDFs go to the folder `files`. The next run is signed in already.
 
 [Making a bot in the editor](../docs/guide/src/editor.md) builds one like `list-detail.json` without writing JSON. [Mending a broken bot](../docs/guide/src/debugging.md) shows what to do when one fails, and [connecting an agent](../docs/guide/src/agents.md) how to let an AI
 agent do all this.

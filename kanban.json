@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "421f5339-bd24-420f-81bd-4686d3c96c9e",
-    "saved_at": "2026-12-26T07:40:56.065888398Z",
+    "saved_at": "2026-12-26T07:58:31.880192890Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -423,29 +423,6 @@
         "status": "Done",
         "title": "Add if and try",
         "updated_at": "2026-12-24T15:14:35.535622594Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 73,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-25T17:07:11.229345833Z",
-        "description": "Spec: section 10, M5 \"Done when\"\nAfter: all other M5 cards\n\nA bot that signs in, goes through a list for each of several inputs in parallel, and saves a file from each detail page. It becomes one of the examples. Extend the test that every requirement is named by a test to M5.\n\nDone when: its rows and files are right, every \"M5\" row in appendix A has a test, and every M5 requirement ID is named by a test.",
-        "due_date": null,
-        "id": "c767fe9a-c1b0-43ac-af95-78b9b744e38f",
-        "labels": [
-          "M5",
-          "acceptance"
-        ],
-        "points": null,
-        "position": 14,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Accept milestone 5 with one large bot",
-        "updated_at": "2026-12-25T17:07:11.229345833Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1744,6 +1721,29 @@
         "status": "Done",
         "title": "Write the guides to files and to running many at once",
         "updated_at": "2026-12-26T07:40:56.065610461Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 73,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-26T07:58:31.880066782Z",
+        "created_at": "2026-12-25T17:07:11.229345833Z",
+        "description": "Spec: section 10, M5 \"Done when\"\nAfter: all other M5 cards\n\nA bot that signs in, goes through a list for each of several inputs in parallel, and saves a file from each detail page. It becomes one of the examples. Extend the test that every requirement is named by a test to M5.\n\nDone when: its rows and files are right, every \"M5\" row in appendix A has a test, and every M5 requirement ID is named by a test.",
+        "due_date": null,
+        "id": "c767fe9a-c1b0-43ac-af95-78b9b744e38f",
+        "labels": [
+          "M5",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 71,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Accept milestone 5 with one large bot",
+        "updated_at": "2026-12-26T07:58:31.880066730Z"
       }
     ],
     "columns": [

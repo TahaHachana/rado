@@ -177,6 +177,9 @@ in it, since they would be in each other's way.
 | a list of your own, such as a table | `--inputs` with `--parallel` |
 | a list on the site, with a page for each item | `"parallel"` in `each` |
 
+The example [`invoices.json`](https://github.com/TahaHachana/rado/blob/main/examples/invoices.json) does both: it signs in, takes a list of years, and
+saves the PDF of each invoice.
+
 ## Going easy on the site
 
 More at a time is more work for the site. A `delay` is the time between two pages of a site in milliseconds. It counts for everything that runs at

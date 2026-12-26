@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Invoices</title>
+<h1>Invoices</h1>
+<div id="list"></div>
+<script src="invoices.js"></script>
+<script>
+  const year = new URLSearchParams(location.search).get('year');
+  if (isMember) {
+    const rows = invoices.filter(({ date }) => date.startsWith(year)).map(({ number, date }) =>
+      `<tr><td>${number}</td><td>${date}</td><td><a href="invoice.html?number=${number}">Details</a></td></tr>`);
+    document.querySelector('#list').innerHTML = `<table><tbody>${rows.join('')}</tbody></table>`;
+  }
+</script>

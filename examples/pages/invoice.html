@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Invoice</title>
+<h1>Invoice</h1>
+<div id="invoice"></div>
+<script src="invoices.js"></script>
+<script>
+  const asked = new URLSearchParams(location.search).get('number');
+  const invoice = invoices.find(({ number }) => number === asked);
+  if (isMember && invoice) {
+    document.querySelector('#invoice').innerHTML =
+      `<p class="total">Total: ${invoice.total}</p><a class="pdf" href="invoice-${invoice.number}.pdf">Invoice as a PDF</a>`;
+  }
+</script>

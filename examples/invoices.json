@@ -1,0 +1,66 @@
+{
+  "rado": 1,
+  "name": "invoices",
+  "inputs": {
+    "site": { "type": "string", "default": "http://localhost:8000" },
+    "year": { "type": "integer", "required": true },
+    "password": { "type": "string", "required": true, "secret": true }
+  },
+  "output": {
+    "number": { "type": "string", "required": true },
+    "date": { "type": "string" },
+    "total": { "type": "number" },
+    "file": { "type": "file", "required": true }
+  },
+  "steps": [
+    { "id": "login", "do": "session", "action": "load" },
+    { "id": "open", "do": "goto", "url": "${input.site}/invoices.html?year=${input.year}" },
+    { "id": "either", "do": "wait", "for": { "exists": "table, [name=password]" } },
+    {
+      "id": "signed-out",
+      "do": "if",
+      "when": { "exists": "[name=password]" },
+      "steps": [
+        { "id": "name", "do": "fill", "at": "[name=user]", "value": "Ann" },
+        { "id": "password", "do": "fill", "at": "[name=password]", "value": "${input.password}" },
+        { "id": "sign-in", "do": "click", "at": "button" },
+        { "id": "in", "do": "wait", "for": { "exists": "#welcome:text(Welcome)" } },
+        { "id": "keep", "do": "session", "action": "save" },
+        { "id": "again", "do": "goto", "url": "${input.site}/invoices.html?year=${input.year}" }
+      ]
+    },
+    {
+      "id": "invoices",
+      "do": "each",
+      "at": "tbody tr",
+      "parallel": 3,
+      "steps": [
+        {
+          "id": "read",
+          "do": "extract",
+          "fields": { "number": { "at": "td:first" }, "date": { "at": "td:eq(1)" } }
+        },
+        {
+          "id": "detail",
+          "do": "visit",
+          "at": "a",
+          "steps": [
+            {
+              "id": "total",
+              "do": "extract",
+              "fields": { "total": { "at": ".total", "clean": [{ "number": "." }] } }
+            },
+            {
+              "id": "pdf",
+              "do": "download",
+              "at": "a.pdf",
+              "name": "${row.number}",
+              "to": "row.file"
+            }
+          ]
+        },
+        { "id": "save", "do": "emit" }
+      ]
+    }
+  ]
+}
