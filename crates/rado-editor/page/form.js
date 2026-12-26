@@ -15,7 +15,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const usual = {
   click: [], download: ["at", "url", "name", "to"], screenshot: ["at", "full", "name", "to"], pdf: ["name", "to"], cookies: ["url", "to"], remove: ["optional"], style: ["optional"], press: ["at"], set: ["fields", "vars"], js: ["at", "to"], each: ["max", "into"], paginate: ["max"], while: ["max"], each_option: ["max", "into"], load_more: ["max"],
   scroll: ["at", "until"], wait: ["for", "ms"], fail: ["message"], stop: ["message"],
-  Read: ["at", "get", "optional"], Settings: ["timeout", "navigationTimeout", "delay"], Field: ["items", "fields"], Input: ["items", "fields", "default"],
+  Read: ["at", "get", "until", "optional"], Settings: ["timeout", "navigationTimeout", "delay"], Field: ["items", "fields"], Input: ["items", "fields", "default"],
 };
 
 /** Where "More" was opened, by the step and the path in it. */
@@ -55,6 +55,7 @@ function fields(def, keys, value, at) {
 
 /** Whether to show a key. What only some types of field have would be in the way of the others. */
 function applies(def, key, value) {
+  if (def.name === "Read" && key.name === "until") return value.until !== undefined || value.get === "range";
   if (def.name !== "Field" && def.name !== "Input") return true;
   if (key.name !== "items" && key.name !== "fields") return true;
   return value[key.name] !== undefined || value.type === { items: "list", fields: "object" }[key.name];

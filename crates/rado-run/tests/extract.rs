@@ -261,3 +261,183 @@ async fn err_2_missing_elements_say_how_far_each_selector_got() {
     let expected = ": body matched 1, h1 matched 1, :text_is(nope) matched 0";
     assert!(message.ends_with(expected), "{message}");
 }
+
+/// Reads `fields` on a page holding `body`: at once, or for each `item` in one call or one by one.
+async fn read_on(body: &str, steps: Value, one_by_one: bool) -> (Vec<Value>, Option<Error>) {
+    let base = common::serve(&[("/", 200, &format!("<!doctype html>{body}"))]).await;
+    let mut all = vec![json!({ "id": "open", "do": "goto", "url": base })];
+    all.extend(steps.as_array().unwrap().iter().cloned());
+    let list = json!({ "type": "list", "items": { "type": "string" } });
+    let text = json!({ "type": "string" });
+    let bot = json!({
+        "rado": 1, "name": "test", "settings": { "timeout": 300 }, "steps": all,
+        "output": { "a": text, "b": text, "c": text, "d": text, "l": list, "m": list, "n": list },
+    });
+    let bot = Bot::parse(&bot.to_string()).unwrap();
+    let plan = Plan::new(&bot, &Default::default()).unwrap();
+    let page = common::page().await.unwrap();
+    let mut rows = Vec::new();
+    let mut on_event = |event: Event<'_>| {
+        if let Event::Row { row, .. } = event {
+            rows.push(Value::Object(row.clone()));
+        }
+        Next::Continue(())
+    };
+    let options = Options {
+        one_by_one,
+        ..Options::default()
+    };
+    let summary = plan.run(&page, &options, &mut on_event).await;
+    (rows, summary.error)
+}
+
+fn fields(fields: Value) -> Value {
+    json!([{ "id": "read", "do": "extract", "fields": fields }, { "id": "save", "do": "emit" }])
+}
+
+#[tokio::test]
+async fn stp_19_texts_that_stand_directly_in_an_element() {
+    let page = "<div id=a>
+          <b>Size</b> 40
+          <b>Colour</b>dark <!-- x -->  red<i> (new)</i>&nbsp;
+          <script>1</script></div>
+        <p id=b><b>only</b></p><ul><li>one<li>two <b>x</b> three</ul>
+        <div id=host><template shadowrootmode=open><p>in <i>x</i> shadow</p></template></div>";
+    let (rows, error) = read_on(
+        page,
+        fields(json!({
+            "l": { "at": "#a", "get": "text_nodes", "clean": ["upper"] },
+            "m": { "at": "li", "get": "text_nodes", "all": true },
+            "n": { "at": "#host >> p", "get": "text_nodes" },
+        })),
+        false,
+    )
+    .await;
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(rows[0]["l"], json!(["40", "DARK RED"]));
+    assert_eq!(rows[0]["m"], json!(["one", "two", "three"]));
+    assert_eq!(rows[0]["n"], json!(["in", "shadow"]));
+    let none = fields(json!({
+        "l": { "at": "#b", "get": "text_nodes" },
+        "m": { "at": "#no", "get": "text_nodes", "optional": true },
+    }));
+    let (rows, error) = read_on(page, none, false).await;
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!((&rows[0]["l"], &rows[0]["m"]), (&json!([]), &json!([])));
+    let (_, error) = read_on(
+        page,
+        fields(json!({ "l": { "at": "#no", "get": "text_nodes" } })),
+        false,
+    )
+    .await;
+    assert_eq!(error.unwrap().code, Code::NotFound);
+}
+
+#[tokio::test]
+async fn stp_19_text_from_one_element_up_to_another() {
+    let page = "<style>.off { display: none }</style><footer>top</footer>
+        <main><h2>One</h2> loose <b>bold</b>,
+          text<br>line<script>1</script><span class=off>hidden</span><p>first</p><p>second <i>x</i></p>
+        <div><div><h2>Two <em>new</em></h2><div>in</div></div>after</div>
+        <section>
+          <p>start</p><p>of <a id=mid>the</a> rest</p></section></main>
+        <h3>Last</h3><p>end</p>
+        <iframe srcdoc='<h2>A</h2>one<h2>B</h2>two<hr>'></iframe>";
+    let range = |at: &str, until: Value| json!({ "at": at, "get": "range", "until": until });
+    let mut all = range("h2", json!(["h2", "h3"]));
+    all["all"] = true.into();
+    let mut framed = range("iframe >> h2", json!(["iframe >> h2", "iframe >> hr"]));
+    framed["all"] = true.into();
+    let mut lost = range("h3", json!("h2"));
+    lost["optional"] = true.into();
+    let (rows, error) = read_on(
+        page,
+        fields(json!({
+            // It ends in the middle of another element, and starts in a deeper one.
+            "a": range("h2:text('Two')", json!("#mid")),
+            // What is in the element does not end it, and what comes before it neither.
+            "b": range("section", json!(["#mid", "footer", "iframe"])),
+            "c": lost,
+            "l": all,
+            "m": framed,
+        })),
+        false,
+    )
+    .await;
+    assert!(error.is_none(), "{error:?}");
+    let row = &rows[0];
+    assert_eq!(row["a"], "Two new\nin\nafter\n\nstart\n\nof");
+    assert_eq!(row["b"], "start\n\nof the rest\n\nLast\n\nend");
+    assert_eq!(row["c"], Value::Null);
+    assert_eq!(
+        row["l"],
+        json!([
+            "One\nloose bold, text\nline\n\nfirst\n\nsecond x",
+            "Two new\nin\nafter\n\nstart\n\nof the rest"
+        ])
+    );
+    assert_eq!(row["m"], json!(["A\none", "B\ntwo"]));
+
+    // It is the text that Chrome gives for the same elements in one.
+    let more = "<main><h2>One</h2>a <b> b </b> c<br><br>d<p>e</p>f<ul><li>g<li>h <i>i</i></ul>
+        <table><tr><td>j<td>k<tr><td>l<td>m</table><pre>n
+  o</pre><div>p<div><p>q</p></div></div><span style='text-transform: uppercase'>r</span><span style='visibility: hidden'>s</span> t</main><h3>Last</h3>";
+    for page in [page, more] {
+        let both = json!({ "a": { "at": "main" }, "b": range("main h2:first", json!("h3")) });
+        let (rows, error) = read_on(page, fields(both), false).await;
+        assert!(error.is_none(), "{error:?}");
+        assert_eq!(rows[0]["a"], rows[0]["b"]);
+    }
+
+    // The end is before the start, or nowhere.
+    for (until, message) in [
+        (
+            json!("footer"),
+            "a: nothing matched footer after h3 within 300 ms",
+        ),
+        (
+            json!(["#no", "h2"]),
+            "a: nothing matched #no or h2 after h3 within 300 ms",
+        ),
+    ] {
+        let (_, error) = read_on(page, fields(json!({ "a": range("h3", until) })), false).await;
+        let error = error.unwrap();
+        assert_eq!(
+            (error.code, error.message.as_str()),
+            (Code::NotFound, message)
+        );
+    }
+}
+
+#[tokio::test]
+async fn perf_2_text_nodes_and_ranges_are_the_same_in_one_call() {
+    let sections: String = (0..100)
+        .map(|i| {
+            let more = if i % 7 == 0 {
+                ""
+            } else {
+                "<p>more <b>text</b></p>"
+            };
+            format!("<h2><b>No.</b> {i} <i>x</i> end</h2>text {i}{more}<div>block</div>")
+        })
+        .collect();
+    let page = format!("{sections}<footer>end</footer>");
+    let steps = json!([{ "id": "each", "do": "each", "at": "h2", "steps": fields(json!({
+        "l": { "get": "text_nodes" },
+        "a": { "get": "range", "until": [":page h2", ":page footer"] },
+        "b": { "get": "range", "until": ":page h2", "optional": true },
+    })) }]);
+    let (together, one_by_one) = tokio::join!(
+        read_on(&page, steps.clone(), false),
+        read_on(&page, steps, true),
+    );
+    assert!(together.1.is_none(), "{:?}", together.1);
+    assert_eq!(together.0.len(), 100);
+    assert_eq!(together.0, one_by_one.0);
+    let row = |i: usize| &together.0[i];
+    assert_eq!(row(3)["l"], json!(["3", "end"]));
+    assert_eq!(row(3)["a"], "No. 3 x end\ntext 3\n\nmore text\n\nblock");
+    assert_eq!(row(7)["a"], "No. 7 x end\ntext 7\nblock");
+    assert_eq!(row(7)["b"], row(7)["a"]);
+    assert_eq!(row(99)["b"], Value::Null);
+}

@@ -40,7 +40,8 @@ fn everything() -> Value {
             { "id": "s8", "do": "check", "at": "input", "checked": false },
             { "id": "s9", "do": "press", "key": "Enter" },
             { "id": "s10", "do": "extract", "fields": { "t": { "get": "attr:href", "clean": [
-                "trim", { "replace": ["a", "b"] }, { "round": 1 }] } } },
+                "trim", { "replace": ["a", "b"] }, { "round": 1 }] },
+                "l": { "get": "text_nodes" } } },
             { "id": "s11", "do": "set", "fields": { "t": [1, null] }, "vars": { "v": "x" } },
             { "id": "s12", "do": "js", "code": "return 1", "to": "var.v" },
             { "id": "s13", "do": "emit" },
@@ -67,6 +68,7 @@ fn everything() -> Value {
             { "id": "s35", "do": "while", "when": { "exists": "a" }, "first": true, "max": 2, "into": "l", "steps": [] },
             { "id": "s36", "do": "each_option", "at": "select", "skip": 1, "steps": [
                 { "id": "s37", "do": "set", "fields": { "t": "${loop.option} ${loop.value}" } }] },
+            { "id": "s38", "do": "extract", "fields": { "t": { "at": "h2", "get": "range", "until": "h3" } } },
             { "id": "s28", "do": "session", "action": "load" },
             { "id": "s25", "do": "download", "at": "img", "name": "${row.t}", "max": 5, "to": "var.v" },
         ],

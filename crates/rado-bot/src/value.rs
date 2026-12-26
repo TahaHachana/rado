@@ -542,13 +542,17 @@ pub enum Get {
     Count,
     /// Whether an element matches.
     Exists,
+    /// The texts that stand directly in the element, as a list (STP-19).
+    TextNodes,
+    /// The text from the element up to another.
+    Range,
 }
 
 impl Format for Get {
     fn shape() -> Shape {
         Shape::String(StringKind::Matching(
-            r"^(text|html|value|count|exists|attr:\S+|css:\S+)$",
-            "text, html, value, count, exists, attr:NAME or css:NAME",
+            r"^(text|html|value|count|exists|text_nodes|range|attr:\S+|css:\S+)$",
+            "text, html, value, count, exists, text_nodes, range, attr:NAME or css:NAME",
         ))
     }
     fn read(json: &Value, reader: &mut Reader) -> Option<Self> {
@@ -560,11 +564,13 @@ impl Format for Get {
             ("value", _) => Some(Self::Value),
             ("count", _) => Some(Self::Count),
             ("exists", _) => Some(Self::Exists),
+            ("text_nodes", _) => Some(Self::TextNodes),
+            ("range", _) => Some(Self::Range),
             (_, Some(("attr", name))) if named(name) => Some(Self::Attr(name.to_owned())),
             (_, Some(("css", name))) if named(name) => Some(Self::Css(name.to_owned())),
             _ => {
                 reader.wrong_type(
-                    "text, html, value, count, exists, attr:NAME or css:NAME",
+                    "text, html, value, count, exists, text_nodes, range, attr:NAME or css:NAME",
                     json,
                 );
                 None
@@ -578,6 +584,8 @@ impl Format for Get {
             Self::Value => "value".into(),
             Self::Count => "count".into(),
             Self::Exists => "exists".into(),
+            Self::TextNodes => "text_nodes".into(),
+            Self::Range => "range".into(),
             Self::Attr(name) => format!("attr:{name}").into(),
             Self::Css(name) => format!("css:{name}").into(),
         }

@@ -131,6 +131,20 @@ impl Step {
                 });
             }
         }
+        if def.name == "extract" {
+            for name in names("fields") {
+                let read = &step["fields"][&name];
+                let is_range = read["get"] == "range";
+                let problem = match (is_range, read.get("until").is_some()) {
+                    (true, false) => ("get", "this needs \"until\""),
+                    (false, true) => ("until", "only for \"get\": \"range\""),
+                    _ => continue,
+                };
+                reader.key("fields", |r| {
+                    r.key(&name, |r| r.key(problem.0, |r| r.problem(problem.1)))
+                });
+            }
+        }
         if def.name == "download"
             && step.contains_key("url")
             && step.get("click") == Some(&true.into())
@@ -575,8 +589,10 @@ object! {
     pub struct Read {
         /// The element; the current one when left out.
         at: Option<Selector> = None,
-        /// What to read: `text`, `html`, `value`, `count`, `exists`, `attr:NAME` or `css:NAME`.
+        /// What to read: `text`, `html`, `value`, `count`, `exists`, `attr:NAME` or `css:NAME`; `text_nodes` for a list of the texts that stand directly in the element, not in others inside it; or `range` for the text from the element up to the one that `until` names.
         get: Get = Get::Text,
+        /// With `range`, the element to stop before: the first match after `at`.
+        until: Option<Selector> = None,
         /// Read every matching element, into a list.
         all: bool = false,
         /// Changes to the value, applied in order. Null is left as it is.

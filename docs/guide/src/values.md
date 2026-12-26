@@ -11,7 +11,8 @@ How to read a field from the page.
 | Key | Takes | What it means |
 |---|---|---|
 | `at` | selector, or a list to try in order; may contain `${...}` | Optional. The element; the current one when left out. |
-| `get` | text, html, value, count, exists, attr:NAME or css:NAME | Default: `"text"`. What to read: `text`, `html`, `value`, `count`, `exists`, `attr:NAME` or `css:NAME`. |
+| `get` | text, html, value, count, exists, text_nodes, range, attr:NAME or css:NAME | Default: `"text"`. What to read: `text`, `html`, `value`, `count`, `exists`, `attr:NAME` or `css:NAME`; `text_nodes` for a list of the texts that stand directly in the element, not in others inside it; or `range` for the text from the element up to the one that `until` names. |
+| `until` | selector, or a list to try in order; may contain `${...}` | Optional. With `range`, the element to stop before: the first match after `at`. |
 | `all` | true or false | Default: `false`. Read every matching element, into a list. |
 | `clean` | list of [Clean](values.md#clean) | Default: `[]`. Changes to the value, applied in order. Null is left as it is. |
 | `optional` | true or false | Default: `false`. Give null when there is no such element, instead of failing. |

@@ -15,7 +15,9 @@ use crate::error::{Code, Error};
 use crate::run::{Result, Run, Wait, written};
 use crate::select::{self, Element, Scope, to_json, with_query};
 
-static READ: LazyLock<String> = LazyLock::new(|| with_query(include_str!("read.js")));
+static READ: LazyLock<String> = LazyLock::new(|| {
+    with_query(include_str!("read.js")).replace("/* TEXTS */", include_str!("texts.js"))
+});
 
 /// Reads the fields of several steps from several elements: a list per element of lists per step.
 static READ_MANY: LazyLock<String> = LazyLock::new(|| {
@@ -53,7 +55,14 @@ impl Run<'_> {
         }
         let mut selectors = Vec::new();
         for read in fields.values() {
-            selectors.push(read.at.as_ref().map(|at| self.queries(at)).transpose()?);
+            let queries = |at: &Option<Selector>| {
+                let at = at.as_ref();
+                at.map(|at| self.queries(at)).transpose()
+            };
+            selectors.push(Selectors {
+                at: queries(&read.at)?,
+                until: queries(&read.until)?,
+            });
         }
         let mut wait = Wait::new(timeout);
         let readings = loop {
@@ -137,15 +146,17 @@ impl Run<'_> {
             };
             let mut calls = Vec::new();
             for read in fields.values() {
-                let queries = match &read.at {
-                    Some(at) => Some(self.constant_queries(at)?),
-                    None => None,
-                };
+                let (at, until) = (read.at.as_ref(), read.until.as_ref());
+                let [queries, until] = [at, until].map(|selector| match selector {
+                    Some(selector) => self.constant_queries(selector).map(Some),
+                    None => Some(None),
+                });
+                let (queries, until) = (queries?, until?);
                 let stays = |query: &Query| stays(query, frame);
-                if !queries.iter().flatten().all(stays) {
+                if !queries.iter().chain(&until).flatten().all(stays) {
                     return None;
                 }
-                calls.push(call(read, queries.as_deref()));
+                calls.push(call(read, queries.as_deref(), until.as_deref()));
             }
             ahead.steps.push(&step.common.id.0);
             ahead.calls.push(calls.into());
@@ -185,7 +196,7 @@ impl Run<'_> {
 
 /// Whether the field gets a list.
 fn is_list(read: &Read) -> bool {
-    read.all && !matches!(read.get, Get::Count | Get::Exists)
+    read.get == Get::TextNodes || (read.all && !matches!(read.get, Get::Count | Get::Exists))
 }
 
 fn value_list(read: &Read, reading: Reading) -> Vec<Value> {
@@ -208,6 +219,12 @@ fn missing<'f, 'g>(
 /// Whether a selector finds elements only in the document it starts from.
 fn stays(query: &Query, frame: &Frame) -> bool {
     query.segments.len() == 1 && (!query.page || frame.is_main())
+}
+
+/// The selectors of a field, with their references filled in.
+struct Selectors {
+    at: Option<Vec<Query>>,
+    until: Option<Vec<Query>>,
 }
 
 /// What the `extract` steps of a loop read from each element.
@@ -259,6 +276,11 @@ fn not_found(name: &str, read: &Read, reading: &Reading, timeout: Duration) -> E
     };
     let message = if reading.total == 0 {
         format!("nothing matched {element}")
+    } else if let Some(until) = &read.until {
+        format!(
+            "nothing matched {} after {element}",
+            written(until).join(" or ")
+        )
     } else {
         let get = rado_bot::Format::write(&read.get);
         format!("{element} has no {}", get.as_str().unwrap_or_default())
@@ -291,21 +313,19 @@ fn absolute(value: Value, field: Option<&Field>, base: &url::Url) -> Value {
 async fn read_all(
     scope: &Scope,
     fields: &IndexMap<String, Read>,
-    selectors: &[Option<Vec<Query>>],
+    selectors: &[Selectors],
 ) -> Result<Vec<Reading>> {
     let mut readings: Vec<_> = fields.iter().map(|_| Reading::default()).collect();
     let mut together = Vec::new();
     let mut calls = Vec::new();
     for (i, (read, selectors)) in fields.values().zip(selectors).enumerate() {
         let stays = |query: &Query| stays(query, &scope.frame);
-        match selectors {
-            Some(queries) if !queries.iter().all(stays) => {
-                readings[i] = read_across(scope, read, queries).await?;
-            }
-            _ => {
-                together.push(i);
-                calls.push(call(read, selectors.as_deref()));
-            }
+        let Selectors { at, until } = selectors;
+        if at.iter().chain(until).flatten().all(stays) {
+            together.push(i);
+            calls.push(call(read, at.as_deref(), until.as_deref()));
+        } else {
+            readings[i] = read_across(scope, read, selectors).await?;
         }
     }
     if !calls.is_empty() {
@@ -318,7 +338,7 @@ async fn read_all(
 }
 
 /// A field in the form `read.js` takes.
-fn call(read: &Read, selectors: Option<&[Query]>) -> Value {
+fn call(read: &Read, at: Option<&[Query]>, until: Option<&[Query]>) -> Value {
     let (get, name) = match &read.get {
         Get::Text => ("text", ""),
         Get::Html => ("html", ""),
@@ -327,14 +347,16 @@ fn call(read: &Read, selectors: Option<&[Query]>) -> Value {
         Get::Css(name) => ("css", name.as_str()),
         Get::Count => ("count", ""),
         Get::Exists => ("exists", ""),
+        Get::TextNodes => ("text_nodes", ""),
+        Get::Range => ("range", ""),
     };
-    let selectors = selectors.map(|queries| {
+    let written = |queries: &[Query]| {
         let queries = queries.iter();
         queries
             .map(|q| json!({ "page": q.page, "segment": to_json(&q.segments[0]) }))
             .collect::<Value>()
-    });
-    json!({ "selectors": selectors, "get": get, "name": name, "all": read.all })
+    };
+    json!({ "selectors": at.map(written), "until": until.map(written), "get": get, "name": name, "all": read.all })
 }
 
 async fn read_here(scope: &Scope, calls: Vec<Value>) -> Result<Vec<Reading>> {
@@ -364,29 +386,67 @@ fn reading(mut result: Value) -> Result<Reading> {
 }
 
 /// Reads a field whose selectors enter iframes or shadow roots, or leave one.
-async fn read_across(scope: &Scope, read: &Read, queries: &[Query]) -> Result<Reading> {
+async fn read_across(scope: &Scope, read: &Read, selectors: &Selectors) -> Result<Reading> {
     let limit = match read.get {
         Get::Count | Get::Exists => 0,
         _ if read.all => usize::MAX,
         _ => 1,
     };
-    let found = select::find(scope, queries, limit).await?;
-    let mut reading = Reading {
-        selector: found.selector,
-        total: found.total,
-        ..Default::default()
-    };
-    for element in found.elements {
-        let itself = Read {
-            all: false,
-            ..read.clone()
-        };
-        let read = read_here(&element.scope(), vec![call(&itself, None)]).await?;
-        for one in read {
-            reading.values.extend(one.values);
-            reading.base = one.base;
+    let mut reading = Reading::default();
+    let found = match (&selectors.at, &scope.element) {
+        (Some(queries), _) => {
+            let found = select::find(scope, queries, limit).await?;
+            (reading.selector, reading.total) = (found.selector, found.total);
+            found.elements
         }
-        let _ = element.handle.dispose().await;
+        (None, element) => {
+            reading.total = 1;
+            let handle = element.clone();
+            let element = handle.map(|handle| Element {
+                frame: scope.frame.clone(),
+                handle,
+            });
+            if element.is_none() {
+                // Nothing comes after a whole document.
+                reading.values.push(Value::Null);
+            }
+            element.into_iter().collect()
+        }
+    };
+    // For each selector of `until`, what it finds.
+    let mut ends = Vec::new();
+    for query in selectors.until.iter().flatten() {
+        let query = std::slice::from_ref(query);
+        ends.push(select::find(scope, query, usize::MAX).await?.elements);
+    }
+    let itself = [Value::from(vec![call(read, None, None)])];
+    for element in found {
+        let mut one = Reading::default();
+        for ends in ends.iter().map(Some).chain(ends.is_empty().then_some(None)) {
+            // An element of another document does not come after this one.
+            let near = ends.into_iter().flatten();
+            let near = near.filter(|end| end.frame == element.frame);
+            let near: Vec<_> = near.map(|end| &end.handle).collect();
+            let read = element.handle.evaluate_with(&READ, &itself, &near).await?;
+            let read: Vec<Value> = read;
+            one = read
+                .into_iter()
+                .map(self::reading)
+                .next()
+                .transpose()?
+                .unwrap_or_default();
+            if !one.values.iter().any(Value::is_null) {
+                break;
+            }
+        }
+        reading.values.extend(one.values);
+        reading.base = one.base;
+        if selectors.at.is_some() {
+            let _ = element.handle.dispose().await;
+        }
+    }
+    for end in ends.into_iter().flatten() {
+        let _ = end.handle.dispose().await;
     }
     Ok(reading)
 }

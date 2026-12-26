@@ -134,7 +134,8 @@ Three things are new:
   purpose: a selector that no longer matches is something you want to know.
 - **`type`** in `output` is what the row has in the end. `number` gives `49.0` and not `"49.00"`.
 
-`extract` reads the text of an element unless `get` says otherwise: `"get": "attr:href"` reads where a link leads.
+`extract` reads the text of an element unless `get` says otherwise: `"get": "attr:href"` reads where a link leads. For pages in which a
+text has no element of its own, there are `text_nodes` and `range`: [all ways to read](values.md#read).
 
 ## Values from outside
 

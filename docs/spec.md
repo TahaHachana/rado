@@ -341,6 +341,10 @@ while it still loads, as when a login is asked for, is followed to the page that
 - **STP-19 (M5)** `get` has two more ways to read. `text_nodes` gives a list of the texts that stand directly in the element, not those in elements inside it, for pages such as
   `<b>Size</b> 40 <b>Colour</b> red`; empty ones are left out. `range` gives the text from the element `at` up to the one that the key `until` names, for pages in which a section has no
   element of its own. The first is included and the last is not. Without a match for `until` after it, it is an error, or null if the field is `optional`.
+  - Both give text as a person sees it: spaces that the page does not show are gone, and so are elements that are not displayed. In a `range`, blocks are on lines of their own.
+  - In `text_nodes`, a comment does not end a text. An element without any gives an empty list. With `all`, the texts of all the elements are in one list.
+  - `until` starts where `at` does, so in a loop over headings it is `:page h2`. It takes the first match that comes after the whole of `at`. Of several selectors, it takes the first
+    with such a match: `[":page h2", ":page footer"]` reads the last section too. With `all`, each element has a range of its own.
 
 ### Returning to a list
 

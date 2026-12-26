@@ -210,7 +210,7 @@ fn bot_4_every_problem_is_reported_in_order() {
             "steps[1]: needs exactly one of url, at",
             "steps[1].steps[0].do: unknown step type \"clik\"; did you mean \"click\"?",
             "steps[1].steps[1].fields.x.get: expected text, html, value, count, exists, \
-             attr:NAME or css:NAME, found \"attr:\"",
+             text_nodes, range, attr:NAME or css:NAME, found \"attr:\"",
             "steps[2].at: a selector cannot be empty",
             "steps[2].every: expected a whole number, 1 or more, found 0",
             "steps[2].steps: expected a list, found an object",
@@ -424,6 +424,23 @@ fn scripts_and_patterns_are_taken_as_written() {
     assert_eq!(read.get, Get::Attr("href".into()));
     assert!(matches!(&read.clean[1], Clean::Replace((p, r)) if p.0.is_match("a") && r == "${1}"));
     assert_eq!(read.clean[2], Clean::Round(2));
+}
+
+#[test]
+fn stp_19_a_range_needs_an_end() {
+    let read =
+        |read: Value| problems(json!([{ "id": "a", "do": "extract", "fields": { "x": read } }]));
+    assert_eq!(
+        read(json!({ "at": "h2", "get": "range" })),
+        ["steps[0].fields.x.get: this needs \"until\""]
+    );
+    assert_eq!(
+        read(json!({ "at": "h2", "until": "h3" })),
+        ["steps[0].fields.x.until: only for \"get\": \"range\""]
+    );
+    let good = json!({ "at": "h2", "get": "range", "until": [":page h2", "footer"] });
+    let step = json!({ "id": "a", "do": "extract", "fields": { "x": good } });
+    assert!(parse(&bot(json!([step]))).is_ok());
 }
 
 #[test]

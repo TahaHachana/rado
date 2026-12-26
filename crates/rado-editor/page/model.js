@@ -336,7 +336,7 @@ function typeFor({ def, isSet, isInto }) {
   if (def.get === "exists") return { type: "boolean" };
   const isNumber = def.clean?.at?.(-1)?.number !== undefined;
   const type = isNumber ? "number" : /^attr:(href|src)$/.test(def.get) ? "url" : "string";
-  return def.all ? { type: "list", items: { type } } : { type };
+  return def.all || def.get === "text_nodes" ? { type: "list", items: { type } } : { type };
 }
 
 const isPlaceholder = (name) => /^new\d*$/.test(name);
