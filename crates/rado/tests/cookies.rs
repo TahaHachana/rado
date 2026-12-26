@@ -23,6 +23,10 @@ async fn serve() -> (u16, Sent) {
             tokio::spawn(async move {
                 let mut request = vec![0; 8192];
                 let n = socket.read(&mut request).await.unwrap_or_default();
+                if n == 0 {
+                    // Chrome opens connections that it may not use.
+                    return;
+                }
                 let request = String::from_utf8_lossy(&request[..n]).into_owned();
                 let header = |name: &str| {
                     let mut lines = request.lines().filter_map(|line| line.split_once(": "));

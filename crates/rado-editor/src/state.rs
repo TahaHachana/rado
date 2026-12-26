@@ -461,7 +461,7 @@ mod tests {
         let text = |bot: &Value| Bot::parse(&bot.to_string()).unwrap().to_text();
         let first = text(&bot("first", "a"));
         let (mut lost, mut met) = (0, 0);
-        for round in 0..400_u32 {
+        for round in 0..100_u32 {
             std::fs::write(&file, &first).unwrap();
             let read = (Bot::parse(&first).unwrap(), first.clone());
             let (state, _wanted) = State::new(file.clone(), Some(read));
@@ -473,7 +473,7 @@ mod tests {
                     start.wait();
                     // At another moment each time.
                     let since = std::time::Instant::now();
-                    while since.elapsed() < Duration::from_micros((round % 100).into()) {}
+                    while since.elapsed() < Duration::from_micros(round.into()) {}
                     std::fs::write(&file, &theirs).unwrap();
                 });
                 start.wait();

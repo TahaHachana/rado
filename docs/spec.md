@@ -579,7 +579,7 @@ The editor is two windows: a web page with the bot, in the person's own browser,
     nothing is written until it is mended. Changes can be undone and redone.
   - Whoever reads the file while rado writes it, here or in another command, gets the old bot or the new one, never a part.
   - What another program writes just as rado saves is not lost: rado puts it back, and its own change counts as one made to an old version. This holds for `rado fmt` and `save` of `rado debug` too, which
-    then write nothing and say so. On Windows, and in folders where two files cannot change places, rado only looks right before it writes.
+    then write nothing and say so. A program that opened the file before that, and begins to write more than 20 ms later, is too late. On Windows, and in folders where two files cannot change places, rado only looks right before it writes.
   - A change made elsewhere shows in the editor within a second. If the file and an unfinished change in the
     editor touch the same step, both are shown and the person chooses. An outside change is never overwritten silently.
     Undoing takes back the person's own change only.

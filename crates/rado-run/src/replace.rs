@@ -3,6 +3,10 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// How long after a file was replaced another program may still begin to write the old one.
+const LATE: Duration = Duration::from_millis(20);
 
 /// Gives a file that exists new contents at once: whoever reads it meanwhile gets the old ones or
 /// the new ones, and so it is left if rado is stopped just then.
@@ -36,7 +40,13 @@ pub fn replace_same(path: &Path, was: &str, text: &str) -> io::Result<bool> {
     }
     // Now the old file is at `new`, with all that was written to it until then.
     let mut is_kept = false;
-    if fs::read(&new)? != was.as_bytes() {
+    let mut is_other = fs::read(&new)? != was.as_bytes();
+    if !is_other {
+        // Somebody may have opened it before, and write only now.
+        std::thread::sleep(LATE);
+        is_other = fs::read(&new)? != was.as_bytes();
+    }
+    if is_other {
         // Whoever is still writing it goes on in it once it is back.
         swap(&new, path)?;
         // Somebody may have written over the new contents too, and that is the latest.
@@ -146,6 +156,18 @@ mod tests {
         assert!(!replace_same(&file, "new", "newer").unwrap());
         writing.write_all(b"theirs").unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), "theirs");
+        // Or it has only opened the file, and writes a little later.
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            let mut opened = OpenOptions::new().write(true).open(&file).unwrap();
+            let writes = std::thread::spawn(move || {
+                std::thread::sleep(LATE / 4);
+                opened.write_all(b"theirs, later").unwrap();
+            });
+            assert!(!replace_same(&file, "theirs", "newer").unwrap());
+            writes.join().unwrap();
+            assert_eq!(fs::read_to_string(&file).unwrap(), "theirs, later");
+        }
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
         fs::remove_dir_all(folder).unwrap();
     }
