@@ -6,6 +6,7 @@ mod bots;
 mod history;
 mod order;
 mod rows;
+mod script;
 mod way;
 mod work;
 
@@ -23,9 +24,10 @@ use serde_json::{Map, Value, json};
 use self::bots::{BotSource, shares};
 pub use self::history::FlowHistory;
 use self::rows::{FileRows, Given};
+use self::script::{Answers, ScriptSource, scripts_of};
 use self::way::Place;
 pub use self::way::Way;
-use self::work::{Row, Took, Values, Work, has_script};
+use self::work::{Row, Took, Values, Work};
 use crate::browser::{SessionOptions, SharedBrowser};
 use crate::capture::Capture;
 use crate::convert::{self, Mismatch, convert};
@@ -160,6 +162,10 @@ struct Shared {
     values: Values,
     /// Started once a bot needs it.
     browser: Arc<SharedBrowser>,
+    /// The browser for scripts, which may be the same.
+    scripts: Arc<SharedBrowser>,
+    /// The inputs that scripts see: all but secrets.
+    open_inputs: Map<String, Value>,
     options: Options,
     /// `None` if no trace is kept.
     tracing: Option<Arc<Tracing>>,
@@ -203,11 +209,26 @@ impl<'f> FlowPlan<'f> {
             shares,
         };
         let chain = building.chain(&flow.stages)?;
+        let mut open_inputs = values.inputs.clone();
+        open_inputs.retain(|name, _| !flow.inputs.get(name).is_some_and(|input| input.secret));
+        // Not in a person's profile, and without a window that shows nothing.
+        let is_apart = session.profile.is_some() || session.headed;
+        let own = SessionOptions {
+            args: session.args.clone(),
+            ..Default::default()
+        };
+        let browser = Arc::new(SharedBrowser::new(session));
+        let scripts = match is_apart {
+            true => Arc::new(SharedBrowser::new(own)),
+            false => browser.clone(),
+        };
         Ok(Self {
             flow,
             shared: Shared {
                 values,
-                browser: Arc::new(SharedBrowser::new(session)),
+                browser,
+                scripts,
+                open_inputs,
                 options,
                 tracing: None,
             },
@@ -271,6 +292,7 @@ impl<'f> FlowPlan<'f> {
         self.chain.end();
         self.chain.close().await;
         self.shared.browser.close().await;
+        self.shared.scripts.close().await;
     }
 
     /// Runs the flow, reporting to `on_event` as it goes. What it did stays if it is dropped.
@@ -398,6 +420,8 @@ enum Source<'f> {
     File(FileSource<'f>),
     /// A bot, with the chain that gives the rows to run it for. So all stages before it are in there.
     Bot(BotSource<'f>),
+    /// A stage with scripts, with the chain before it for the same reason.
+    Script(ScriptSource<'f>),
 }
 
 /// The stage `read`.
@@ -465,9 +489,6 @@ impl<'f> Building<'f, '_> {
         is_first: bool,
     ) -> Result<Option<Chain<'f>>> {
         let invalid = |message: String| Error::new(Code::InvalidArguments, message);
-        if has_script(&stage.work) {
-            return Err(invalid("rado cannot run scripts in flows yet".into()));
-        }
         let source = match &stage.work {
             Defined::Read(read) => {
                 let name = &read.file.0;
@@ -500,7 +521,7 @@ impl<'f> Building<'f, '_> {
             other => {
                 let work = Work::new(other, self.values)?;
                 return Ok(chain.map(|mut chain| {
-                    chain.stages.push(Running {
+                    let running = Running {
                         stage,
                         id: stage.common.id.0.as_str().into(),
                         work,
@@ -510,7 +531,14 @@ impl<'f> Building<'f, '_> {
                         time: Duration::ZERO,
                         ready: VecDeque::new(),
                         is_over: false,
-                    });
+                    };
+                    if !scripts_of(&stage.work).is_empty() {
+                        return Chain {
+                            source: Source::Script(ScriptSource::new(running, stage, chain)),
+                            stages: Vec::new(),
+                        };
+                    }
+                    chain.stages.push(running);
                     chain
                 }));
             }
@@ -527,6 +555,7 @@ impl Source<'_> {
         match self {
             Self::File(file) => (&mut file.ready, file.rows.is_none()),
             Self::Bot(bot) => (&mut bot.ready, bot.is_over),
+            Self::Script(script) => (&mut script.running.ready, script.running.is_over),
         }
     }
 
@@ -534,6 +563,7 @@ impl Source<'_> {
         match self {
             Self::File(file) => file.pull(shared, tell).await,
             Self::Bot(bot) => bot.pull(shared, tell).await,
+            Self::Script(script) => script.pull(shared, tell).await,
         }
     }
 
@@ -544,6 +574,7 @@ impl Source<'_> {
                 file.ready.clear();
             }
             Self::Bot(bot) => bot.end(),
+            Self::Script(script) => script.end(),
         }
     }
 }
@@ -560,14 +591,9 @@ impl Chain<'_> {
                 time: file.time,
             }),
             Source::Bot(bot) => bot.counts(counts),
+            Source::Script(script) => script.counts(counts),
         }
-        counts.extend(self.stages.iter().map(|running| StageCount {
-            stage: running.stage.common.id.0.clone(),
-            came: Some(running.came),
-            went: running.went,
-            dropped: running.dropped,
-            time: running.time,
-        }));
+        counts.extend(self.stages.iter().map(Running::count));
     }
 
     /// Ends all stages.
@@ -577,8 +603,10 @@ impl Chain<'_> {
 
     /// Waits until the bots have closed their pages.
     async fn close(&mut self) {
-        if let Source::Bot(bot) = &mut self.source {
-            bot.close().await;
+        match &mut self.source {
+            Source::File(_) => {}
+            Source::Bot(bot) => bot.close().await,
+            Source::Script(script) => script.close().await,
         }
     }
 
@@ -599,7 +627,7 @@ impl Chain<'_> {
                     return Ok(Some(row));
                 }
                 at += 1;
-                self.stages[at - 1].take(row, shared, tell)?;
+                self.stages[at - 1].take(row, Answers::default(), shared, tell)?;
                 if self.stages[at - 1].work.is_full() {
                     self.end_before(at);
                 }
@@ -699,7 +727,23 @@ fn convert_all(read: &Read, row: &mut Row, took: &mut Took<'_>) -> Result<bool> 
 }
 
 impl Running<'_> {
-    fn take(&mut self, mut row: Row, shared: &Shared, tell: &mut Tell<'_>) -> Result<()> {
+    fn count(&self) -> StageCount {
+        StageCount {
+            stage: self.stage.common.id.0.clone(),
+            came: Some(self.came),
+            went: self.went,
+            dropped: self.dropped,
+            time: self.time,
+        }
+    }
+
+    fn take(
+        &mut self,
+        mut row: Row,
+        answers: Answers<'_>,
+        shared: &Shared,
+        tell: &mut Tell<'_>,
+    ) -> Result<()> {
         let started = Instant::now();
         let (id, number) = (&self.stage.common.id.0, self.came);
         self.came += 1;
@@ -714,7 +758,7 @@ impl Running<'_> {
             on_error,
         };
         let place = |e: Error| e.at(id, || format!("row {number}"));
-        let taken = self.work.take(row, &shared.values, &mut took);
+        let taken = self.work.take(row, answers, &shared.values, &mut took);
         self.time += started.elapsed();
         taken.map_err(place)?;
         if on_error == OnRowError::Skip && !errors.is_empty() {

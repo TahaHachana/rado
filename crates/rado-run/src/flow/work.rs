@@ -11,6 +11,7 @@ use rado_bot::{Reference, Text};
 use serde_json::{Map, Number, Value};
 
 use super::order::{Rank, compare, key};
+use super::script::Answers;
 use super::way::{Members, Way};
 use crate::clean;
 use crate::condition::equal;
@@ -155,12 +156,18 @@ impl<'f> Work<'f> {
     }
 
     /// Takes a row, and gives those that go on.
-    pub fn take(&mut self, mut row: Row, values: &Values, took: &mut Took<'_>) -> Result<()> {
+    pub fn take(
+        &mut self,
+        mut row: Row,
+        answers: Answers<'_>,
+        values: &Values,
+        took: &mut Took<'_>,
+    ) -> Result<()> {
         match self {
             Self::Set(set) => {
                 let mut found = Vec::with_capacity(set.fields.len());
                 for (name, field) in &set.fields {
-                    let value = work_out(name, &field.0, &row, values);
+                    let value = work_out(name, &field.0, &row, answers, values);
                     let value = value.map_err(|e| e.fact("field", name.as_str()));
                     found.push(match value {
                         Ok(value) => value,
@@ -181,7 +188,7 @@ impl<'f> Work<'f> {
                 took.out.push(row);
             }
             Self::Filter(when) => {
-                let goes_on = match holds(when, &row, values) {
+                let goes_on = match holds(when, &row, answers, values) {
                     Ok(holds) => holds,
                     Err(e) => took.pass(e)?,
                 };
@@ -296,13 +303,20 @@ fn key_of(row: &Row, by: &[String]) -> String {
 }
 
 /// Works out a value that `set` puts in a field.
-fn work_out(name: &str, set: &SetField, row: &Row, values: &Values) -> Result<Value> {
-    let Some(value) = &set.value else {
-        return Err(Error::invalid_value("rado cannot run scripts in flows yet"));
-    };
+fn work_out(
+    name: &str,
+    set: &SetField,
+    row: &Row,
+    answers: Answers<'_>,
+    values: &Values,
+) -> Result<Value> {
     let value_of = |reference: &Reference| values.of(reference, row);
     let text = |text: &Text| fill_text(text, &value_of);
-    let mut value = fill(value, &value_of)?;
+    let mut value = match (&set.value, &set.js) {
+        (Some(value), _) => fill(value, &value_of)?,
+        (None, Some(code)) => answers.of(&code.0)?,
+        (None, None) => Value::Null,
+    };
     if !set.clean.is_empty() {
         let change = |value| clean::apply(value, &set.clean, false, text);
         value = match value {
@@ -319,7 +333,7 @@ fn work_out(name: &str, set: &SetField, row: &Row, values: &Values) -> Result<Va
     }
 }
 
-fn holds(test: &Test, row: &Row, values: &Values) -> Result<bool> {
+fn holds(test: &Test, row: &Row, answers: Answers<'_>, values: &Values) -> Result<bool> {
     let value_of = |reference: &Reference| values.of(reference, row);
     let pair = |a, b| -> Result<_> { Ok((fill(a, &value_of)?, fill(b, &value_of)?)) };
     Ok(match test {
@@ -336,10 +350,10 @@ fn holds(test: &Test, row: &Row, values: &Values) -> Result<bool> {
             compare(&a, &b)?.is_some_and(Ordering::is_ge)
         }
         Test::Matches((text, pattern)) => pattern.0.is_match(&fill_text(text, &value_of)?),
-        Test::Js(_) => return Err(Error::invalid_value("rado cannot run scripts in flows yet")),
+        Test::Js(code) => answers.of(&code.0)? == true,
         Test::All(tests) => {
             for test in tests {
-                if !holds(test, row, values)? {
+                if !holds(test, row, answers, values)? {
                     return Ok(false);
                 }
             }
@@ -347,31 +361,14 @@ fn holds(test: &Test, row: &Row, values: &Values) -> Result<bool> {
         }
         Test::Any(tests) => {
             for test in tests {
-                if holds(test, row, values)? {
+                if holds(test, row, answers, values)? {
                     return Ok(true);
                 }
             }
             false
         }
-        Test::Not(test) => !holds(test, row, values)?,
+        Test::Not(test) => !holds(test, row, answers, values)?,
     })
-}
-
-/// Whether a stage has a script, which needs a browser.
-pub fn has_script(stage: &Defined) -> bool {
-    fn in_test(test: &Test) -> bool {
-        match test {
-            Test::Js(_) => true,
-            Test::All(tests) | Test::Any(tests) => tests.iter().any(in_test),
-            Test::Not(test) => in_test(test),
-            _ => false,
-        }
-    }
-    match stage {
-        Defined::Set(set) => set.fields.values().any(|field| field.0.js.is_some()),
-        Defined::Filter(filter) => in_test(&filter.when),
-        _ => false,
-    }
 }
 
 /// A value of a group, while its rows come.

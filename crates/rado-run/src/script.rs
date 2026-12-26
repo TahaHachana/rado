@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use rado_bot::{Selector, Step};
+use rado_cdp::Frame;
 use serde_json::{Value, json};
 
 use crate::error::{Code, Error};
@@ -10,7 +11,7 @@ use crate::run::{Result, Run};
 use crate::select::Scope;
 
 /// What the code is called in stack traces, to find its lines there.
-const NAME: &str = "rado-step.js";
+pub(crate) const NAME: &str = "rado-step.js";
 
 /// What to do with the result of a script.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,32 +75,38 @@ impl Run<'_> {
         scope.call(&function, &args).await.map_err(with_line)
     }
 
-    /// Whether code is an expression, rather than the body of a function. Finds out without
-    /// running it, since that may change something.
+    /// Whether code is an expression, rather than the body of a function.
     async fn is_expression(&mut self, code: &str, scope: &Scope) -> Result<bool> {
         if let Some(known) = self.scripts.get(code) {
             return Ok(*known);
         }
-        let check = async |inner: String| {
-            let script = format!("({inner})");
-            scope.frame.check_syntax(&script).await
-        };
-        let is_expression = check(expression(code)).await?.is_none();
-        if !is_expression && let Some((message, line)) = check(body(code)).await? {
-            let message = format!("{} (line {line})", first_line(&message));
-            return Err(Error::invalid_value(message).fact("line", line));
-        }
+        let is_expression = is_expression(&scope.frame, code).await?;
         self.scripts.insert(code.to_owned(), is_expression);
         Ok(is_expression)
     }
 }
 
-fn expression(code: &str) -> String {
+/// Whether code is an expression, rather than the body of a function. Finds out without running it,
+/// since that may change something.
+pub(crate) async fn is_expression(frame: &Frame, code: &str) -> Result<bool> {
+    let check = async |inner: String| {
+        let script = format!("({inner})");
+        frame.check_syntax(&script).await
+    };
+    let is_expression = check(expression(code)).await?.is_none();
+    if !is_expression && let Some((message, line)) = check(body(code)).await? {
+        let message = format!("{} (line {line})", first_line(&message));
+        return Err(Error::invalid_value(message).fact("line", line));
+    }
+    Ok(is_expression)
+}
+
+pub(crate) fn expression(code: &str) -> String {
     let code = code.trim_end().trim_end_matches(';');
     format!("async () => (\n{code}\n)")
 }
 
-fn body(code: &str) -> String {
+pub(crate) fn body(code: &str) -> String {
     format!("async () => {{\n{code}\n}}")
 }
 
@@ -108,7 +115,7 @@ fn first_line(message: &str) -> &str {
 }
 
 /// Replaces the stack trace in a script's error by the line in the bot's code.
-fn with_line(error: Error) -> Error {
+pub(crate) fn with_line(error: Error) -> Error {
     if error.code != Code::ScriptError {
         return error;
     }

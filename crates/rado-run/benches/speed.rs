@@ -172,8 +172,8 @@ fn prices() -> String {
     file
 }
 
-async fn flow(file: &std::path::Path) -> Duration {
-    let flow = json!({
+async fn flow(file: &std::path::Path, with_script: bool) -> Duration {
+    let mut flow = json!({
         "rado": 1,
         "name": "speed",
         "inputs": { "prices": { "type": "file" } },
@@ -191,6 +191,15 @@ async fn flow(file: &std::path::Path) -> Duration {
                 "n": "count", "lowest": { "min": "price" } } },
         ],
     });
+    if with_script {
+        flow["stages"] = json!([
+            flow["stages"][0],
+            { "id": "few", "do": "limit", "max": 10_000 },
+            { "id": "script", "do": "set", "fields": {
+                "price": { "js": "Number(row.price.slice(1)) * 2", "type": "number" } } },
+            flow["stages"][4],
+        ]);
+    }
     let load = &mut |_: &str| unreachable!("it has no bots");
     let checked = rado_bot::Flow::parse(&flow.to_string(), load).unwrap();
     let start = Instant::now();
@@ -204,7 +213,14 @@ async fn flow(file: &std::path::Path) -> Duration {
     .unwrap();
     let summary = plan.run(&mut |_| rado_run::Next::Continue(())).await;
     assert!(summary.error.is_none() && summary.rows == 50, "{summary:?}");
-    start.elapsed()
+    let time = start.elapsed();
+    let script = plan
+        .counts()
+        .into_iter()
+        .find(|count| count.stage == "script");
+    plan.close().await;
+    // Of the script, with the start of Chrome.
+    script.map_or(time, |script| script.time)
 }
 
 fn report(name: &str, mut times: Vec<Duration>, target: Option<f64>) -> f64 {
@@ -288,9 +304,16 @@ async fn main() {
     let file = std::env::temp_dir().join(format!("rado-speed-{}.csv", std::process::id()));
     std::fs::write(&file, prices()).unwrap();
     let mut flows = Vec::new();
+    let mut scripts = Vec::new();
     for _ in 0..RUNS {
-        flows.push(flow(&file).await);
+        flows.push(flow(&file, false).await);
+        scripts.push(flow(&file, true).await);
     }
     std::fs::remove_file(&file).unwrap();
     report("PERF-6: 100,000 rows through a flow", flows, Some(2000.0));
+    report(
+        "PERF-6: 10,000 rows through a script",
+        scripts,
+        Some(1000.0),
+    );
 }

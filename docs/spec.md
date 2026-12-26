@@ -795,7 +795,11 @@ same commands. A **stage** takes rows and gives rows, as a step of a bot takes a
   All fields are worked out from the row as it came in. An object can also say the `type` to convert to; a list, an object or null needs it, since what a row has must be known (FLW-3).
 - **FLW-9 (M6)** `when` takes the conditions of STP-5 that need no page: `equals`, `matches`, `js`, `all`, `any` and `not`. Two are for flows: `{ "at_most": [a, b] }` and `{ "at_least": [a, b] }` compare
   numbers, dates or, if neither is one, texts. Both are false for null.
-- **FLW-10 (M6)** `js` sees `row` and `input` as in STP-6. It runs in an empty page of its own, without network, so it reaches no site by itself. Chrome starts for it only if there is such a script.
+- **FLW-10 (M6)** `js` sees `row` and `input` as in STP-6, but for secret inputs, since those only go to bots (SAF-8). It runs in an empty page of its own, without network, so it reaches no site by itself. Chrome starts for it only if there is such a script.
+  - Many rows go to Chrome at once, 100 at most, so a script can run for rows that no later stage takes, and must not count on what one before it left in the page. A test in `all` or `any` that is not reached cannot fail.
+  - A script has 10 seconds for a row. An error names the stage, the row and the line in the code. One in the syntax is an error of the flow, not of a row, so `onError` does not pass over it.
+  - Its requests all fail, those to this computer too, and `RTCPeerConnection`, `WebTransport` and `open` are missing, since they could go around that.
+  - With `--headed` or `--profile`, scripts have a Chrome of their own, without a window or the profile.
 - **FLW-11 (M6)** `sort` takes names, or `{ "price": "desc" }`; rows that are equal keep their order, and null comes last. `group` works out `count`, `sum`, `min`, `max`, `average`, `first`, or a `list` of a field:
   `{ "lowest": { "min": "price" }, "offers": "count" }`. Nulls are not counted, but in `count`. The new rows have these and the fields of `by`, and no others.
   `split` drops its list. An item that is an object adds its fields to the row, unless `to` names a field for all of it; others go in `to`, or in the field that the list had. A list that is empty or null gives no row.

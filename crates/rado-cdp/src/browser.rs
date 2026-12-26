@@ -149,6 +149,7 @@ impl Browser {
             .send(&target::CreateBrowserContextParams {
                 dispose_on_detach: Some(!self.inner.owns_process),
                 proxy_server: options.proxy_server.clone(),
+                proxy_bypass_list: options.proxy_bypass_list.clone(),
                 ..Default::default()
             })
             .await?;

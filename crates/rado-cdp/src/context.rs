@@ -172,6 +172,9 @@ pub struct ContextOptions {
     pub extra_http_headers: HashMap<String, String>,
     /// A proxy for the context's requests, such as `http://proxy:3128`.
     pub proxy_server: Option<String>,
+    /// The hosts that `proxy_server` is not used for, as Chrome's `--proxy-bypass-list` has them.
+    /// This computer is one unless the list has `<-loopback>`.
+    pub proxy_bypass_list: Option<String>,
     /// Default timeout for locator actions.
     pub action_timeout: Duration,
     /// Default timeout for navigations.
@@ -201,6 +204,7 @@ impl Default for ContextOptions {
             base_url: None,
             extra_http_headers: HashMap::new(),
             proxy_server: None,
+            proxy_bypass_list: None,
             action_timeout: Duration::from_secs(30),
             navigation_timeout: Duration::from_secs(30),
             storage_state: None,

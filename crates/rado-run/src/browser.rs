@@ -240,6 +240,13 @@ impl Session {
     }
 }
 
+/// Forbids all that a page can load, besides the proxy.
+const BLANK: &str = "<meta http-equiv=Content-Security-Policy content=\"default-src 'none'; \
+     script-src 'unsafe-inline' 'unsafe-eval'\">";
+/// These would go around a proxy. No window has them, and none can be opened to look there.
+const NO_WAY_OUT: &str = "for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport', 'open']) \
+     Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false });";
+
 /// A browser for several runs, each with cookies and pages of its own. It is started by the first,
 /// and again if it was lost.
 #[derive(Debug)]
@@ -260,21 +267,48 @@ impl SharedBrowser {
     /// Opens a page for a run.
     pub async fn session(&self, plan: &Plan<'_>) -> Result<Session, Error> {
         let opened = async {
-            let browser = self.browser(plan).await?;
+            // Runs without a profile bring their own proxies.
+            let proxy = plan.settings.proxy.as_deref();
+            let proxy = proxy.filter(|_| self.options.profile.is_some());
+            let browser = self.browser(proxy).await?;
             Session::open_in(&browser, plan, &self.options, true).await
         };
         let opened = opened.await.map_err(Error::from);
         opened.map_err(|e| plan.secrets.mask_error(e))
     }
 
-    async fn browser(&self, plan: &Plan<'_>) -> rado_cdp::Result<Browser> {
+    /// Opens an empty page that shares nothing with others and reaches no network (FLW-10).
+    pub(crate) async fn blank(&self) -> Result<(BrowserContext, Page), Error> {
+        let options = ContextOptions {
+            // Nobody answers there, and all addresses go there, those of this computer too.
+            proxy_server: Some("http://127.0.0.1:1".into()),
+            proxy_bypass_list: Some("<-loopback>".into()),
+            ..Default::default()
+        };
+        let context = self.browser(None).await?.new_context(options).await?;
+        let opened = async {
+            context.add_init_script(NO_WAY_OUT).await?;
+            let page = context.new_page().await?;
+            // It is there already, and scripts that come first are for the next ones, as in frames.
+            page.evaluate::<()>(&format!("() => {{ {NO_WAY_OUT} }}"))
+                .await?;
+            page.set_content(BLANK).await?;
+            Ok::<_, rado_cdp::Error>(page)
+        };
+        match opened.await {
+            Ok(page) => Ok((context, page)),
+            Err(e) => {
+                let _ = context.close().await;
+                Err(e.into())
+            }
+        }
+    }
+
+    async fn browser(&self, proxy: Option<&str>) -> rado_cdp::Result<Browser> {
         let mut browser = self.browser.lock().await;
         if let Some(browser) = browser.as_ref().filter(|browser| browser.is_connected()) {
             return Ok(browser.clone());
         }
-        // Runs without a profile bring their own proxies.
-        let proxy = plan.settings.proxy.as_deref();
-        let proxy = proxy.filter(|_| self.options.profile.is_some());
         let new = launch(&self.options, proxy).await?;
         Ok(browser.insert(new).clone())
     }
