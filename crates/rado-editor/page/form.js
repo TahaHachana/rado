@@ -1,5 +1,6 @@
 // Forms, made from the format's description (EDT-3). Each control changes the draft in place.
 
+import { adder, nameOf, pairOf, valueOf, variantsOf } from "./fields.js";
 import { button, make } from "./make.js";
 import { blank, blankVariant, clone, format, isFlow, pathTo, renameKey, stepKeys } from "./model.js";
 
@@ -25,10 +26,13 @@ const opened = new Set();
 /** The form of an object: one field per key. What is neither needed nor set nor usual is folded away (EDT-15). */
 export function object(def, value, at) {
   const keys = def.keys.filter((key) => applies(def, key, value));
-  const isShown = ({ name, required }) => def.name === "Bot" || required || value[name] !== undefined || def.oneOf?.includes(name) || usual[def.name]?.includes(name);
+  // In a flow, a script is for what cannot be chosen (EDT-21).
+  const isScript = ({ name }) => isFlow() && name === "js" && value.js === undefined;
+  const isShown = (key) => !isScript(key) && isUsual(key);
+  const isUsual = ({ name, required }) => def.name === "Bot" || required || value[name] !== undefined || def.oneOf?.includes(name) || usual[def.name]?.includes(name);
   const rest = keys.filter((key) => !isShown(key));
   // One alone takes no more room than what would hide it.
-  if (rest.length < 2) return fields(def, keys, value, at);
+  if (rest.length < 2 && !rest.some(isScript)) return fields(def, keys, value, at);
   const more = make(
     "details",
     { class: "more", open: opened.has(at.within(at.path)) },
@@ -75,7 +79,7 @@ function field(key, value, at) {
   const { shape } = key;
   const help = [key.help, shape.hint ?? shape.of?.hint].filter(Boolean).join(" ");
   const isMissing = value === undefined && !key.required;
-  let body = at.own?.(at.path, value, at.set);
+  let body = at.own?.(at, value);
   if (body) {
     // The page has a control of its own for it.
   } else if (isMissing && composite.has(shape.is) && key.default == null) {
@@ -149,7 +153,12 @@ function choice(at, words, value, act, name) {
 function control(shape, value, at, key) {
   const name = key?.name;
   switch (shape.is) {
-    case "text": return typed(at, value, key, (text) => text, { name });
+    case "text": {
+      const [names, sources] = [at.choices?.names(at.path), at.choices?.sources(at.path)];
+      const typedInput = () => typed(at, value, key, (text) => text, { name });
+      if (names) return nameOf(at, value, names, name);
+      return sources ? valueOf(at, value, sources, { name, typedInput }) : typedInput();
+    }
     case "code": return typed(at, value, key, (text) => text, { name, rows: 4 });
     case "integer": return typed(at, value, key, whole, { name, mode: "numeric" });
     case "boolean": {
@@ -159,6 +168,8 @@ function control(shape, value, at, key) {
       return input;
     }
     case "templated": {
+      const sources = at.choices?.sources(at.path);
+      if (sources) return valueOf(at, value, sources, { name, typedInput: () => control(shape.of, value, at, key) });
       if (shape.of.is !== "boolean") return control(shape.of, value, at, key);
       if (typeof value === "string") return typed(at, value, undefined, (text) => ({ true: true, false: false })[text] ?? text, { name });
       const words = [
@@ -218,7 +229,9 @@ function either({ of: [short, long] }, value, at, key) {
     const [usual, ...others] = long.of.words;
     way ??= usual.name;
     const set = () => at.set(others.some((other) => other.name === way) ? { [name]: way } : name);
-    const input = typed({ ...at, set: (given) => ((name = given), set()) }, name, undefined, (text) => text, { name: key?.name });
+    const here = { ...at, set: (given) => ((name = given), set()) };
+    const names = at.choices?.names(at.path);
+    const input = names ? nameOf(here, name, names, key?.name) : typed(here, name, undefined, (text) => text, { name: key?.name });
     const words = long.of.words.map((word) => ({ ...word, label: word.help.replace(/\.$/, "") }));
     return make("div", { class: "item" }, input, choice({ ...at, path: `${at.path} way` }, words, way, (to) => ((way = to), set()), `Order of ${key?.name}`));
   }
@@ -232,6 +245,20 @@ function pairs(value, at, key) {
     if (!all.length && key?.required === false) at.set(undefined, anew);
     else at.set(all.every(([name, there]) => name === there) ? all.map(([name]) => name) : Object.fromEntries(all), anew);
   };
+  const known = at.choices?.pairs(at.path);
+  if (known) {
+    const items = all.map(([name], i) => {
+      const here = inside(at, Array.isArray(value) ? i : name, undefined);
+      const remove = button("✕", `Remove ${name}`, () => (all.splice(i, 1), set(true)));
+      return make("div", { class: "item", "data-path": here.path }, ...pairOf(here, i, all, known, key, set), remove);
+    });
+    const taken = all.map((pair) => pair[known.here ? 0 : 1]);
+    return make("div", { class: "items" }, ...items, adder(`Add to ${key.name}`, known.here ?? known.there, taken, (name) => {
+      // What has the same name there is likely the same.
+      all.push([name, !known.here || Object.hasOwn(known.there.fields, name) ? name : ""]);
+      set(true);
+    }));
+  }
   const shown = all.map(([name, there], i) => {
     const here = inside(at, Array.isArray(value) ? i : name, (given) => {
       if (all.some(([other], n) => n !== i && other === given)) {
@@ -318,6 +345,11 @@ function list(shape, value, at, key) {
     const what = `${name} ${i + 1}`;
     return make("div", { class: "item", "data-path": here.path }, control(shape.of, item, here, { name: what }), order(what, i, items.length, move, remove));
   });
+  const names = at.choices?.names(at.path);
+  if (names) {
+    const taken = items.map((item) => (typeof item === "string" ? item : Object.keys(item)[0]));
+    return make("div", { class: "items" }, ...shown, adder(`Add to ${name}`, names, taken, (name) => (items.push(name), at.set(items, true))));
+  }
   const text = ofSteps ? (isFlow() ? "Add a source" : "Add an alternative") : `Add to ${name}`;
   const more = button(text, text, () => {
     items.push(blank(shape.of));
@@ -338,7 +370,7 @@ function map(shape, value, at, key) {
       at.set(value, anew);
     });
     const input = make("input", { class: "name", id: `name:${here.path}`, "aria-label": `Name of ${name}`, spellcheck: "false", autocomplete: "off" });
-    input.value = name;
+    input.value = input.applied = name;
     if (others?.length) input.setAttribute("list", `known:${at.path}`);
     input.addEventListener("change", () => {
       const to = input.value.trim();
@@ -374,12 +406,12 @@ function map(shape, value, at, key) {
     at.focus(pathTo(at.path, name), "name:");
   });
   if (!others?.length) return make("div", { class: "items" }, ...shown, more);
-  const options = [make("option", { value: "" }, isFlow() ? "Give an input of the bot" : "Fill one of the output"), ...others.map((name) => make("option", { value: name }, name))];
-  const known = make("select", { class: "known", "aria-label": isFlow() ? "Give an input of the bot" : "Fill a field of the output" }, ...options);
+  const options = [make("option", { value: "" }, at.known.text ?? "Fill one of the output"), ...others.map((name) => make("option", { value: name }, name))];
+  const known = make("select", { class: "known", "aria-label": at.known.text ?? "Fill a field of the output" }, ...options);
   known.addEventListener("change", () => {
     const name = known.value;
     if (!name) return;
-    value[name] = blank(shape.of);
+    value[name] = at.known.value?.(at.path, name) ?? blank(shape.of);
     at.set(value, true);
     at.focus(pathTo(at.path, name));
   });
@@ -388,7 +420,7 @@ function map(shape, value, at, key) {
 }
 
 function tagged(shape, value, at, name) {
-  const { variants } = format.named[shape.name];
+  const variants = isFlow() ? variantsOf(shape.name) : format.named[shape.name].variants;
   const word = typeof value === "string" ? value : Object.keys(value)[0];
   const variant = variants.find((variant) => variant.name === word);
   const select = choice(at, variants, word, (to) => {
@@ -407,6 +439,8 @@ function tagged(shape, value, at, name) {
 
 /** Any JSON. Most of the time it is text, so that needs no quotes. */
 function data(value, at, name) {
+  const sources = at.choices?.sources(at.path);
+  if (sources) return valueOf(at, value, sources, { name, typedInput: () => dataInput(value, at, name) });
   const isText = typeof value === "string";
   const kind = make(
     "select",
@@ -416,18 +450,19 @@ function data(value, at, name) {
   );
   kind.value = isText ? "text" : "json";
   kind.addEventListener("change", () => (kind.value === "text") !== isText && at.set(kind.value === "text" ? JSON.stringify(value) : null, true));
-  const read = (text) => {
+  return make("div", { class: "item" }, dataInput(value, at, name), kind);
+}
+
+export function dataInput(value, at, name) {
+  if (typeof value === "string") return typed(at, value, undefined, (text) => text, { name });
+  return typed(at, JSON.stringify(value), undefined, (text) => {
     try {
       return JSON.parse(text);
     } catch {
       at.complain(`${text} is not valid JSON. It was not applied.`);
       return value;
     }
-  };
-  const input = isText
-    ? typed(at, value, undefined, (text) => text, { name })
-    : typed(at, JSON.stringify(value), undefined, read, { name });
-  return make("div", { class: "item" }, input, kind);
+  }, { name });
 }
 
 /** The form of a step. */

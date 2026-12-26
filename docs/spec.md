@@ -688,10 +688,10 @@ People make flows here, and agents over MCP (AGT-10). Nobody has to write or rea
   - A bot that runs for each row opens with the inputs of a row of the flow's last run, and the person can choose another row. So it is made on a real page. If it did not run then, its inputs are worked out from the rows that came to its stage, or from the last run of the bot before.
   - Opening a bot, and going back, ends the run under way. What is not saved yet, and what can be undone, is there again after it.
 - **EDT-21 (M6b)** Forms know what a row has at each stage (FLW-3), so fields are chosen and not typed.
-  - Wherever a value can come from a field or an input, there is a list of those that fit, with a value from the last run beside each. Text can be mixed with them.
-  - The inputs of a stage's bot are listed with their types. One with the name and type of a field gets it by itself. The two sides of `join` are chosen from the fields of both.
+  - Wherever a value can come from a field or an input, there is a list of those that fit, with a value from the last run beside each. Text can be mixed with them. A field or input that is gone stays chosen and is marked, so that nothing changes by looking at it.
+  - The inputs of a stage's bot are listed with their types. One with the name and type of a field gets it by itself, or else that of an input of the flow. The two sides of `join` are chosen from the fields of both.
   - Conditions, sorting and what `group` works out are put together from choices. A script is there for what is left, behind "More".
-  - The output starts as all fields of the last stage, and follows them until the person changes it.
+  - The output starts as all fields of the last stage, and follows them until the person changes it. It can be set back to them.
 - **EDT-22 (M6b)** The flow runs in the editor. Each stage says how many rows came in, went out and were dropped, and whether it works, waits, is done or failed. They change as it runs (EDT-14), and those of the last run stay.
   - "Try" runs it with the first few rows of each source, 5 unless the person says otherwise. "Run" runs all of it.
   - With a stage `store`, the editor offers a file beside the flow, named after it, and shows which one is used. "Try" compares with it but changes nothing in it, or what was tried would not be new any more. The person can empty it, after a question. A trial needs no such file, and one that another run uses can be compared with too.

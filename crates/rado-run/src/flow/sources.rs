@@ -3,6 +3,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
+use indexmap::IndexMap;
+use rado_bot::Field;
 use rado_bot::stage::{Join, Matched};
 use serde_json::{Map, Value};
 
@@ -17,7 +19,7 @@ use crate::run::Result;
 pub struct MergeSource<'f> {
     pub id: std::sync::Arc<str>,
     /// The fields that any of them gives.
-    fields: &'f [String],
+    fields: &'f IndexMap<String, Field>,
     chains: Vec<Chain<'f>>,
     /// Which one gives rows now.
     at: usize,
@@ -26,7 +28,7 @@ pub struct MergeSource<'f> {
 }
 
 impl<'f> MergeSource<'f> {
-    pub fn new(id: &str, fields: &'f [String], chains: Vec<Chain<'f>>) -> Self {
+    pub fn new(id: &str, fields: &'f IndexMap<String, Field>, chains: Vec<Chain<'f>>) -> Self {
         Self {
             id: id.into(),
             fields,
@@ -73,7 +75,7 @@ impl<'f> MergeSource<'f> {
             self.at += 1;
             return Ok(());
         };
-        for name in self.fields {
+        for name in self.fields.keys() {
             if !row.contains_key(name) {
                 row.insert(name.clone(), Value::Null);
             }
@@ -151,7 +153,7 @@ pub struct Matches<'f> {
 
 impl<'f> Matches<'f> {
     /// `there` are the fields that the other source gives.
-    pub fn new(join: &'f Join, there: &'f [String]) -> Self {
+    pub fn new(join: &'f Join, there: Option<&'f IndexMap<String, Field>>) -> Self {
         let fields = match &join.fields {
             _ if join.only == Some(Matched::Unmatched) => Vec::new(),
             Some(names) => {
@@ -160,7 +162,10 @@ impl<'f> Matches<'f> {
             }
             None => {
                 let is_key = |name: &&String| join.by.0.values().any(|by| by == *name);
-                let others = there.iter().filter(|name| !is_key(name));
+                let others = there
+                    .into_iter()
+                    .flat_map(IndexMap::keys)
+                    .filter(|name| !is_key(name));
                 others.map(|name| (name.as_str(), name.as_str())).collect()
             }
         };

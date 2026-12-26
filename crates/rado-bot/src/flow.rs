@@ -39,11 +39,14 @@ pub struct Checked {
     pub flow: Flow,
     /// Its bots with their sources, by the path that the flow has for them.
     pub bots: IndexMap<String, (Bot, String)>,
-    /// The names of the fields that rows have after each stage, by its id.
-    pub gives: IndexMap<String, Vec<String>>,
+    /// The fields that rows have after each stage, by its id.
+    pub gives: Gives,
     /// What it does for nothing in all likelihood (VAL-4).
     pub warnings: Vec<Problem>,
 }
+
+/// The fields that rows have after each stage of a flow, by its id.
+pub type Gives = IndexMap<String, IndexMap<String, Field>>;
 
 /// What a file can hold.
 #[derive(Debug, Clone, PartialEq)]
@@ -96,12 +99,9 @@ impl Flow {
         }
     }
 
-    /// The names of the fields that rows have after each stage, by its id, as far as that is known
+    /// The fields that rows have after each stage, by its id, as far as that is known
     /// of a flow that may not be valid.
-    pub fn gives(
-        source: &str,
-        load: &mut dyn FnMut(&str) -> Result<String, String>,
-    ) -> IndexMap<String, Vec<String>> {
+    pub fn gives(source: &str, load: &mut dyn FnMut(&str) -> Result<String, String>) -> Gives {
         let Ok((json, mut reader)) = open(source) else {
             return IndexMap::new();
         };
@@ -211,7 +211,7 @@ struct Check<'l> {
     /// The bots read so far, or why one cannot be used.
     bots: IndexMap<String, Result<(Bot, String), String>>,
     /// See [`Checked`].
-    gives: IndexMap<String, Vec<String>>,
+    gives: Gives,
 }
 
 impl Check<'_> {
@@ -256,6 +256,7 @@ impl Check<'_> {
             });
         }
 
+        let id = json.get("id").and_then(Value::as_str).map(str::to_owned);
         // The stages inside have rows of their own, so they are left out here.
         let mut json = json.clone();
         let sources = match (kind, json.get_mut("sources")) {
@@ -296,6 +297,10 @@ impl Check<'_> {
         }
         let Some(stage) = stage else {
             row.more = true;
+            // The stages after it can still use what came to it.
+            if let Some(id) = id {
+                self.gives.insert(id, row.fields.clone());
+            }
             return;
         };
         match &stage.work {
@@ -354,8 +359,8 @@ impl Check<'_> {
             Work::Join(join) => join_row(join, row, &other, reader),
             Work::Store(store) => store_row(store, row, reader),
         }
-        let names = row.fields.keys().cloned().collect();
-        self.gives.insert(stage.common.id.0.clone(), names);
+        self.gives
+            .insert(stage.common.id.0.clone(), row.fields.clone());
     }
 
     /// Checks one `${...}` in a stage.

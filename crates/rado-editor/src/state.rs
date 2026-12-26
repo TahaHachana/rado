@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use indexmap::IndexMap;
-use rado_bot::{Bot, Checked, Document, Flow, Input, Problem};
+use rado_bot::{Bot, Checked, Document, Field, Flow, Format, Gives, Input, Problem};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{broadcast, watch};
@@ -839,7 +839,7 @@ impl Now {
         let bot = self.open.as_ref().map(Open::to_json);
         notification(
             "bot",
-            &json!({ "bot": bot, "version": self.version, "warnings": self.warnings() }),
+            &json!({ "bot": bot, "version": self.version, "warnings": self.warnings(), "gives": self.gives() }),
         )
     }
 }
@@ -858,10 +858,18 @@ impl From<String> for Failure {
     }
 }
 
-fn gives_json<'g>(gives: impl IntoIterator<Item = (&'g String, &'g Vec<String>)>) -> Value {
+/// The fields by stage, each as the output of the flow would declare it.
+fn gives_json(gives: &Gives) -> Value {
+    let field = |(name, field): (&String, &Field)| {
+        let field = Field {
+            required: false,
+            ..field.clone()
+        };
+        (name.clone(), field.write())
+    };
     let gives = gives
         .into_iter()
-        .map(|(id, names)| (id.clone(), json!(names)));
+        .map(|(id, fields)| (id.clone(), fields.iter().map(field).collect::<Value>()));
     gives.collect::<serde_json::Map<_, _>>().into()
 }
 

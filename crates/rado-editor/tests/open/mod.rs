@@ -227,6 +227,17 @@ impl Open {
         self.tab.evaluate::<Value>(&script).await.unwrap();
     }
 
+    /// Chooses an option in a list once it is there. At once, as the form may be shown anew.
+    pub async fn choose(&self, list: &str, option: &str) {
+        let script = "(list, option) => { const e = document.querySelector(list); if (![...(e?.options ?? [])].some(({ value }) => value === option)) return false; e.focus(); e.value = option; e.dispatchEvent(new Event('change', { bubbles: true })); return true; }";
+        let script = format!("({script})({}, {})", Value::from(list), Value::from(option));
+        let start = std::time::Instant::now();
+        while !self.tab.evaluate::<bool>(&script).await.unwrap() {
+            assert!(start.elapsed().as_secs() < 10, "no {option} in {list}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     /// Sets a control as a person does who types and leaves it.
     pub async fn set(&self, id: &str, value: &str) {
         let script = "(id, value) => { const e = document.getElementById(id); if (!e) throw new Error('no ' + id); e.value = value; e.dispatchEvent(new Event('change')); }";
@@ -236,7 +247,13 @@ impl Open {
 
     /// The bot in the file, once all changes are saved.
     pub async fn saved(&self) -> Value {
-        self.has("#saved", "Saved").await;
+        let saved = self.tab.locator("#saved");
+        let is_saved = expect(&saved).with_timeout(Duration::from_secs(20));
+        if let Err(error) = is_saved.to_have_text("Saved").await {
+            let said = "[...document.querySelectorAll('#problems, #form .wrong-here')].map((e) => e.textContent).join('; ')";
+            let said: String = self.tab.evaluate(said).await.unwrap();
+            panic!("{error}: {said}");
+        }
         // What was changed last may still be on its way.
         tokio::time::sleep(Duration::from_millis(150)).await;
         let written = self.tab.locator("#saved:not([aria-busy])");

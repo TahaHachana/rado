@@ -331,3 +331,7 @@ body:not(.flow) [data-act=open] { display: none !important; }
 #from select { max-width: 320px; }
 #new-bot form { display: grid; gap: 12px; }
 #new-bot label { display: grid; gap: 4px; }
+.item > select { max-width: 100%; }
+.item > .source { flex: 0 1 auto; max-width: 280px; }
+.item > input { flex: 1; min-width: 120px; }
+.flow .item > .help { align-self: center; }

@@ -153,13 +153,19 @@ impl FlowHistory {
                 ids.join(", ")
             ));
         }
+        let rows = self.passed()?.into_iter().filter(|(of, _)| of == stage);
+        Ok(rows.map(|(_, row)| row).collect())
+    }
+
+    /// The first rows after each stage with its id, if the run kept them.
+    pub fn passed(&self) -> Result<Vec<(String, Value)>, String> {
         let path = self.folder.join(PASSED);
         if !path.is_file() {
             return Err("this run kept no rows after its stages".into());
         }
         let rows = lines_of(&path)?.into_iter();
-        let rows = rows.filter(|line| line["stage"] == stage);
-        Ok(rows.map(|mut line| line["row"].take()).collect())
+        let rows = rows.map(|mut line| (text(&line, "stage").to_owned(), line["row"].take()));
+        Ok(rows.collect())
     }
 
     /// A stage in one line.

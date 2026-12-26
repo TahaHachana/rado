@@ -1,4 +1,4 @@
-//! Flows in the editor (EDT-19, EDT-22).
+//! Flows in the editor (EDT-19, EDT-21, EDT-22).
 #![cfg(feature = "integration")]
 
 #[path = "../../rado-cdp/tests/common/mod.rs"]
@@ -7,7 +7,7 @@ mod open;
 
 use std::time::{Duration, Instant};
 
-use common::expect;
+use common::{expect, serve};
 use open::Open;
 use rado_bot::stage::{StageCommon, Work};
 use serde_json::{Value, json};
@@ -146,17 +146,7 @@ async fn edt_19_a_flow_is_made_with_the_keyboard() {
     open.write("unique").await;
     open.press(&["Enter"]).await;
     open.has("#saved", "Not saved: 1 problem").await;
-    open.tab
-        .locator("[aria-label='Add to by']")
-        .click()
-        .await
-        .unwrap();
-    open.write("prise").await;
-    open.press(&["Enter"]).await;
-    let problem = open.tab.locator("#form .wrong-here");
-    let said = "no stage before gives the field \"prise\"; did you mean price?";
-    expect(&problem).to_have_text(said).await.unwrap();
-    open.set("in:stages[1].by[0]", "price").await;
+    open.choose("[aria-label='Add to by']", "price").await;
     let saved = open.saved().await;
     let expected = json!([
         { "id": "merge", "do": "merge", "sources": [[source("bot", "a.json")], [source("bot-2", "b.json")]] },
@@ -169,23 +159,15 @@ async fn edt_19_a_flow_is_made_with_the_keyboard() {
     open.tab.locator("#add-stage").click().await.unwrap();
     open.write("another source").await;
     open.press(&["Enter"]).await;
-    open.tab
-        .locator("[aria-label='Add to by']")
-        .click()
-        .await
-        .unwrap();
-    open.write("name").await;
-    open.press(&["Enter"]).await;
     let place = open.tab.locator("#tree > :last-child");
     place.click().await.unwrap();
     open.add("run a bot").await;
     open.set("in:stages[2].stages[0].bot", "b.json").await;
     // The same field has another name there.
     open.select("join").await;
-    let there = open.tab.locator("[aria-label='Name of name there']");
-    there.fill("title").await.unwrap();
-    open.press(&["Tab"]).await;
-    open.set("in:stages[2].by.name", "name").await;
+    open.choose("[aria-label='Add to by']", "name").await;
+    open.choose("[aria-label='Name of name there']", "title")
+        .await;
     open.unfold().await;
     open.set("in:stages[2].into", "offers").await;
     let saved = open.saved().await;
@@ -617,5 +599,293 @@ async fn edt_22_a_failed_stage_says_so() {
         "The rows are empty, since the flow has no fields under Output.",
     )
     .await;
+    open.end().await;
+}
+
+fn example(path: &str) -> String {
+    let examples = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/");
+    std::fs::read_to_string(format!("{examples}{path}")).unwrap()
+}
+
+impl Open {
+    /// Adds a stage after the selected one, with this id.
+    async fn add_as(&self, words: &str, id: &str) {
+        self.focus_list().await;
+        self.add(words).await;
+        let old = self.chosen().await;
+        let input = self.tab.locator("#form .field:first-of-type textarea");
+        input.fill(id).await.unwrap();
+        self.press(&["Enter"]).await;
+        assert_ne!(old, id);
+    }
+
+    async fn focus_list(&self) {
+        let script = "document.querySelector(\"#tree [tabindex='0']\").focus()";
+        self.tab.evaluate::<Value>(script).await.unwrap();
+    }
+
+    /// Sets the field `key` to a field of the row, in small letters and without spaces around it.
+    async fn add_key(&self, from: &str) {
+        self.clicks("[aria-label='Add to fields']").await;
+        self.write_over("key").await;
+        self.choose("[aria-label='Kind of value']", from).await;
+        for (n, word) in ["trim", "lower"].iter().enumerate() {
+            let clean = self.tab.locator("[aria-label='Add clean']");
+            match clean.is_visible().await.unwrap() {
+                true => {
+                    clean.click().await.unwrap();
+                    self.clicks("[aria-label='Add to clean']").await;
+                }
+                false => self.clicks("[aria-label='Add to clean']").await,
+            }
+            let list = format!("[aria-label='clean {}']", n + 1);
+            self.choose(&list, word).await;
+        }
+    }
+
+    async fn write_over(&self, text: &str) {
+        self.press(&["Control+a"]).await;
+        self.write(text).await;
+        self.press(&["Tab"]).await;
+    }
+
+    /// Waits for these options, as what comes to a stage is known once the flow was checked.
+    async fn offers(&self, options: &str, expected: &[&str]) {
+        let start = std::time::Instant::now();
+        let mut offered = self.texts(options).await;
+        while offered != expected && start.elapsed().as_secs() < 10 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            offered = self.texts(options).await;
+        }
+        assert_eq!(offered, expected);
+    }
+
+    async fn texts(&self, options: &str) -> Vec<String> {
+        let script = format!(
+            "[...document.querySelectorAll({})].map((e) => e.textContent)",
+            Value::from(options)
+        );
+        self.tab.evaluate(&script).await.unwrap()
+    }
+}
+
+/// The example is built with nothing typed but new names, addresses and numbers.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_21_the_price_watch_is_made_by_choosing() {
+    let pages = [
+        "products.html",
+        "market.html",
+        "product-1.html",
+        "product-2.html",
+        "product-3.html",
+        "market-1.html",
+        "market-2.html",
+        "market-3.html",
+    ];
+    let pages = pages.map(|page| (format!("/{page}"), example(&format!("pages/{page}"))));
+    let pages: Vec<_> = pages
+        .iter()
+        .map(|(at, page)| (&**at, 200, &**page))
+        .collect();
+    let site = serve(&pages).await;
+    let bots = ["products.json", "product.json", "offers.json", "offer.json"];
+    let bots = bots.map(|bot| {
+        let source = example(&format!("shops/{bot}"));
+        (bot, serde_json::from_str::<Value>(&source).unwrap())
+    });
+    let open = Open::flow("chosen", None, &bots).await;
+    open.clicks("[name=kind][value=flow]").await;
+    let name = open.tab.locator("#create [name=name]");
+    name.fill("price-watch").await.unwrap();
+    open.clicks("#create button").await;
+    open.has("#name", "price-watch").await;
+    open.select("Inputs").await;
+    open.clicks("[aria-label='Add to inputs']").await;
+    open.write_over("site").await;
+    open.clicks("[aria-label='Add default']").await;
+    open.set("in:inputs.site.default", &site).await;
+
+    // What has the same name and type is given by itself.
+    let bot = "#form [aria-label=bot] select, #form select[aria-label=bot]";
+    open.clicks("#add-stage").await;
+    open.write("run a bot").await;
+    open.press(&["Enter"]).await;
+    open.set("in:stages[0].id", "products").await;
+    open.choose(bot, "products.json").await;
+    let given = open.tab.locator("[id='in:stages[0].with.site']");
+    expect(&given).to_have_value("${input.site}").await.unwrap();
+    // The output follows the last stage.
+    let saved = open.saved().await;
+    let fields = json!({ "name": { "type": "string" }, "url": { "type": "url" } });
+    assert_eq!(saved["output"], fields);
+
+    open.add_as("run a bot", "product").await;
+    open.choose(bot, "product.json").await;
+    let given = open.tab.locator("[id='in:stages[1].with.url']");
+    expect(&given).to_have_value("${row.url}").await.unwrap();
+    open.set("in:stages[1].parallel", "3").await;
+    open.saved().await;
+    // Undoing the bot undoes what the output got from it.
+    open.focus_list().await;
+    open.press(&["Control+z", "Control+z"]).await;
+    open.has("#saved", "Not saved: 1 problem").await;
+    open.press(&["Control+Shift+z", "Control+Shift+z"]).await;
+    let saved = open.saved().await;
+    assert_eq!(saved["output"]["price"], json!({ "type": "number" }));
+
+    // After a run, a value of each field is beside it.
+    open.start("").await;
+    open.run_is("Ended (3 rows").await;
+    open.add_as("change fields", "key").await;
+    open.add_key("${row.name}").await;
+    let offered = "[data-path='stages[2].fields.key.value'] .source optgroup[label=Fields] option";
+    let url = format!("url (url): {site}/product-1.html");
+    let expected = ["name (string): Lamp", &*url, "price (number): 49"];
+    open.offers(offered, &expected).await;
+
+    open.add_as("another source", "market").await;
+    let place = open.tab.locator("#tree > :last-child");
+    place.click().await.unwrap();
+    open.add_as("run a bot", "offers").await;
+    open.choose(bot, "offers.json").await;
+    open.add_as("run a bot", "offer").await;
+    open.choose(bot, "offer.json").await;
+    open.set("in:stages[3].stages[1].parallel", "3").await;
+    open.add_as("change fields", "offer-key").await;
+    open.add_key("${row.title}").await;
+    open.select("market").await;
+    open.choose("[aria-label='Add to by']", "key").await;
+    let there = open.tab.locator("[aria-label='Name of key there']");
+    expect(&there).to_have_value("key").await.unwrap();
+    // The price is there twice, so one gets another name.
+    open.choose("[aria-label='Add to fields']", "price").await;
+    open.set("in:stages[3].fields[0]", "marketPrice").await;
+
+    open.add_as("say what is new", "changes").await;
+    open.choose("[aria-label='Add to by']", "key").await;
+    for (n, word) in ["new", "changed"].iter().enumerate() {
+        open.clicks("[aria-label='Add to only']").await;
+        open.choose(&format!("[aria-label='only {}']", n + 1), word)
+            .await;
+    }
+    open.set("in:stages[4].to", "change").await;
+    let saved = open.saved().await;
+    let expected: Value = serde_json::from_str(&example("shops/price-watch.json")).unwrap();
+    assert_eq!(saved["stages"], expected["stages"]);
+    let names = |flow: &Value| {
+        let output = flow["output"].as_object().unwrap();
+        output.keys().cloned().collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(names(&saved), "name url price key marketPrice change");
+
+    // Once a field is taken out, it is the person's.
+    open.select("Output").await;
+    open.clicks("[aria-label='Remove key']").await;
+    open.focus_list().await;
+    open.select("changes").await;
+    open.set("in:stages[4].to", "is").await;
+    open.has("#saved", "Not saved: 1 problem").await;
+    open.set("in:stages[4].to", "change").await;
+    let saved = open.saved().await;
+    assert_eq!(names(&saved), "name url price marketPrice change");
+    open.start("").await;
+    open.run_is("Ended (3 rows").await;
+    open.select("Output").await;
+    open.clicks("#follows button").await;
+    let saved = open.saved().await;
+    assert_eq!(names(&saved), "name url price key marketPrice change");
+    open.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_21_only_fields_that_fit_are_offered() {
+    let bot = json!({
+        "rado": 1, "name": "shop",
+        "output": {
+            "name": { "type": "string" }, "price": { "type": "number" },
+            "tags": { "type": "list", "items": { "type": "string" } },
+        },
+        "steps": [{ "id": "row", "do": "emit" }],
+    });
+    let mut first = flow(&json!([source("a", "a.json")]));
+    first["inputs"] = json!({ "most": { "type": "number", "default": 9 }, "key": { "type": "string", "secret": true } });
+    let open = Open::flow("fitting", Some(first), &[("a.json", bot)]).await;
+
+    // A condition is put together from choices, with a script as the last of them.
+    open.add_as("condition", "cheap").await;
+    let kinds = open.texts("[data-path='stages[1].when'] > .tagged > select option");
+    assert_eq!(kinds.await.last().unwrap(), "A script says so");
+    open.choose("[id='in:stages[1].when']", "at_most").await;
+    open.choose("[aria-label='Kind of at_most 1']", "${row.price}")
+        .await;
+    // One that is secret can only go to a bot.
+    let expected = [
+        "name (string)",
+        "price (number)",
+        "tags (list)",
+        "most (number)",
+        "when it started",
+        "its id",
+    ];
+    open.offers(
+        "[data-path$='at_most[1]'] .source optgroup option",
+        &expected,
+    )
+    .await;
+    open.choose("[aria-label='Kind of at_most 2']", "${input.most}")
+        .await;
+
+    // Its id is only a text.
+    let sources = open.tab.locator("[data-path='stages[1].id'] select");
+    expect(&sources).to_have_count(0).await.unwrap();
+
+    // A field in a text.
+    open.add_as("change fields", "said").await;
+    open.choose("[aria-label='Change a field']", "name").await;
+    let kind = "[id='in:stages[2].fields.name.value']";
+    expect(&open.tab.locator(kind))
+        .to_have_value("${row.name}")
+        .await
+        .unwrap();
+    open.choose(kind, "text").await;
+    open.write("for ").await;
+    open.choose("[aria-label='Put a field into value']", "${row.price}")
+        .await;
+
+    open.add_as("in order", "order").await;
+    let expected = ["Add a field", "name (string)", "price (number)"];
+    open.offers("[aria-label='Add to by'] option", &expected)
+        .await;
+    open.choose("[aria-label='Add to by']", "price").await;
+    open.set("in:stages[3].by[0] way", "desc").await;
+
+    open.add_as("one row of all", "sums").await;
+    open.choose("[aria-label='Add to by']", "name").await;
+    open.clicks("[aria-label='Add to fields']").await;
+    open.write_over("total").await;
+    open.choose("[id='in:stages[4].fields.total']", "sum").await;
+    let sum = "[id='in:stages[4].fields.total.sum']";
+    let expected = ["Choose a field", "price (number)"];
+    open.offers(&format!("{sum} option"), &expected).await;
+    open.choose(sum, "price").await;
+
+    let saved = open.saved().await;
+    let expected = json!([
+        source("a", "a.json"),
+        { "id": "cheap", "do": "filter", "when": { "at_most": ["${row.price}", "${input.most}"] } },
+        { "id": "said", "do": "set", "fields": { "name": "for ${row.price}" } },
+        { "id": "order", "do": "sort", "by": [{ "price": "desc" }] },
+        { "id": "sums", "do": "group", "by": ["name"], "fields": { "total": { "sum": "price" } } },
+    ]);
+    assert_eq!(saved["stages"], expected);
+
+    // The file of a `read` is an input, which is made here.
+    open.add_as("another source", "more").await;
+    let place = open.tab.locator("#tree > :last-child");
+    place.click().await.unwrap();
+    open.add("rows of a file").await;
+    open.clicks("[data-path$='.file'] button").await;
+    let file = open.tab.locator("[id='in:stages[5].stages[0].file']");
+    expect(&file).to_have_value("${input.file}").await.unwrap();
     open.end().await;
 }

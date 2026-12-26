@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::ask::MOST;
+use crate::bots;
 use crate::past::Past;
 use crate::run::Wanted;
 use crate::state::{Failure, State, Tab};
@@ -137,6 +138,7 @@ async fn file(uri: Uri) -> Response {
         "/" => ("text/html", include_str!("../page/index.html")),
         "/editor.js" => ("text/javascript", include_str!("../page/editor.js")),
         "/model.js" => ("text/javascript", include_str!("../page/model.js")),
+        "/fields.js" => ("text/javascript", include_str!("../page/fields.js")),
         "/make.js" => ("text/javascript", include_str!("../page/make.js")),
         "/merge.js" => ("text/javascript", include_str!("../page/merge.js")),
         "/pick.js" => ("text/javascript", include_str!("../page/pick.js")),
@@ -328,7 +330,9 @@ async fn with_page(state: &State, request: &Value) -> Result<Value, Failure> {
 }
 
 fn is_about_runs(request: &Value) -> bool {
-    let methods = ["runs", "steps", "event", "rows", "origin", "did", "saved"];
+    let methods = [
+        "runs", "steps", "event", "rows", "origin", "did", "saved", "samples",
+    ];
     methods.iter().any(|method| request["method"] == *method)
 }
 
@@ -347,6 +351,9 @@ fn look_back(editor: &Editor, request: &Value) -> Result<Value, Failure> {
         return editor.state.saved(&editor.folder, path);
     }
     let file = editor.state.file();
+    if method == "samples" {
+        return Ok(bots::samples(&editor.folder, &file));
+    }
     editor.past.answer(&editor.folder, &file, method, params)
 }
 

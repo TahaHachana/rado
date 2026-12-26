@@ -14,6 +14,8 @@ const FILES: usize = 1000;
 const SIZE: u64 = 1 << 20;
 /// How much of a file is read to see what it is.
 const HEAD: u64 = 1 << 10;
+/// How much of a value is shown beside its field.
+const SAMPLE: usize = 40;
 /// How many rows can be chosen from.
 const ROWS: usize = 100;
 
@@ -32,7 +34,7 @@ pub fn list(folder: &Path) -> Value {
         let bot = Bot::parse(&source).ok()?.to_json();
         Some(json!({
             "bot": path,
-            "fields": bot["output"].as_object().map(|o| o.keys().collect::<Vec<_>>()),
+            "fields": bot["output"],
             "inputs": bot["inputs"],
         }))
     });
@@ -174,6 +176,36 @@ pub fn start(name: &str, url: &str, inputs: &Value) -> Result<Bot, String> {
         let problems: Vec<_> = problems.iter().map(ToString::to_string).collect();
         problems.join("; ")
     })
+}
+
+/// A value of each field after each stage of the flow in `file`, from its last run (EDT-21): the
+/// first that is there, in one line.
+pub fn samples(runs_in: &Path, file: &Path) -> Value {
+    let whole = file.canonicalize().unwrap_or_else(|_| file.to_owned());
+    let mut all = runs(runs_in).into_iter();
+    let last = all.find(|(folder, summary)| {
+        FlowHistory::is_in(folder)
+            && summary["flow"].is_null()
+            && summary["file"] == *whole.to_string_lossy()
+    });
+    let rows = last.and_then(|(folder, _)| FlowHistory::read(folder).ok()?.passed().ok());
+    let mut samples = Map::new();
+    for (stage, row) in rows.unwrap_or_default() {
+        let seen = samples.entry(stage).or_insert_with(|| json!({}));
+        for (name, value) in row.as_object().into_iter().flatten() {
+            if value.is_null() || !seen[name].is_null() {
+                continue;
+            }
+            let text = match value {
+                Value::String(text) => fit(text),
+                // As people write it.
+                Value::Number(number) => number.to_string().trim_end_matches(".0").to_owned(),
+                value => fit(&value.to_string()),
+            };
+            seen[name] = text.chars().take(SAMPLE).collect::<String>().into();
+        }
+    }
+    samples.into()
 }
 
 /// What the bot of a stage got in the last run of the flow, for each row. If it did not run then,

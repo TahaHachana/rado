@@ -1,6 +1,7 @@
 // The editor's page: what is shown, and talking with rado. What comes from bots and sites is only ever set as text
 // (SAF-4).
 
+import { Choices, givenBy, inputsOf, valueOf } from "./fields.js";
 import * as forms from "./form.js";
 import { ListDrag } from "./list-drag.js";
 import { make } from "./make.js";
@@ -38,6 +39,10 @@ let warnings = [];
 /** The fields of rows after each stage of a flow, by its id, and the bots that it can have. */
 let gives = {};
 let bots = [];
+/** Values that the fields had in the last run of the flow, by stage. */
+let samples = {};
+/** The fields of the last stage, as of the last flow that had them. The output follows them if it is the same. */
+let atEnd = {};
 
 /** The file that is open, and what was made of the others that were: a flow, and bots that were opened from it. */
 let shownFile = null;
@@ -114,7 +119,7 @@ const told = {
     $("back").hidden = !back;
     $("back").textContent = `← ${back}`;
     told.from(from);
-    if (model.isFlow()) findBots();
+    if (model.isFlow()) findBots(), findSamples();
     $("file").textContent = file;
     $("create").hidden = bot !== null;
     $("bot").hidden = bot === null;
@@ -142,6 +147,7 @@ const told = {
     if (now.state !== "paused") site.beside.close();
     const isOver = now.state === "ended" && run.now.state !== "ended";
     run.show(now);
+    if (isOver && model.isFlow()) findSamples();
     if (isOver && !document.querySelector("[data-panel=past]").hidden) past.list();
   },
   rows: (rows) => (rows.rows.length ? run.newRows(rows) : run.allRows(rows)),
@@ -160,8 +166,11 @@ const told = {
   complaint: (text) => complain(text),
   breakpoints: (all) => run.setBreakpoints(all),
   values: (values) => run.setValues(values),
-  bot({ bot, version: now, warnings: found }) {
+  bot({ bot, version: now, warnings: found, gives: given }) {
     warnings = found;
+    if (given) gives = given;
+    // With a draft that was left, this is as it was then.
+    if (model.isFlow() && !(draft && same(bot, base))) atEnd = fieldsAtEnd(bot);
     if (!draft) {
       version = now;
       [draft, base, applied] = [bot, model.clone(bot), JSON.stringify(bot)];
@@ -222,10 +231,12 @@ function dress() {
 
 /** Leaves the file that was open for another. What is not saved yet comes back with it. */
 function turnTo(file) {
-  if (draft) left.set(shownFile, { draft, base, applied, done, undone, selected, part });
+  if (draft) left.set(shownFile, { draft, base, applied, done, undone, selected, part, atEnd });
   shownFile = file;
-  const fresh = { draft: null, base: null, applied: "", done: [], undone: [], selected: null, part: "step" };
-  ({ draft, base, applied, done, undone, part, selected } = left.get(file) ?? fresh);
+  const fresh = { draft: null, base: null, applied: "", done: [], undone: [], selected: null, part: "step", atEnd: {} };
+  samples = {};
+  toGive = null;
+  ({ draft, base, applied, done, undone, part, selected, atEnd } = left.get(file) ?? fresh);
   choose(selected);
   [problems, warnings] = [[], []];
   extracts.clear();
@@ -305,6 +316,7 @@ function goBack(from, to, isUndo) {
     return complain(`This cannot be ${isUndo ? "undone" : "redone"}: ${conflicts.map(({ what }) => what).join(", ")} changed since.`);
   }
   to.push(change);
+  toGive = null;
   draft = merged;
   applied = JSON.stringify(draft);
   if (isUndo) {
@@ -334,6 +346,7 @@ async function save(replace = false) {
       const said = await ask("change", { bot: draft, version, replace });
       // It is about a file that is not open any more.
       if (shownFile !== sentFile) continue;
+      const isNew = said.gives && !same(said.gives, gives);
       if (said.gives) ({ gives } = said);
       // Something newer may have come from elsewhere meanwhile, which counts on from this.
       if (version === sentVersion) {
@@ -350,6 +363,8 @@ async function save(replace = false) {
           applied = JSON.stringify(draft);
           showForm();
         }
+        if (giveLate() || follow()) isChanged = true;
+        if (isNew) refreshForm();
         showTree();
         mark();
       }
@@ -364,6 +379,74 @@ async function save(replace = false) {
   isSending = false;
   $("saved").removeAttribute("aria-busy");
   if (isRefused) save();
+}
+
+// The fields of a flow (EDT-21).
+
+const fieldsAtEnd = (flow) => gives[model.stepsOf(flow).at(-1)?.id] ?? {};
+
+/** What was done for the person belongs to the change that it comes from, and is undone with it. */
+function addToLast() {
+  const after = JSON.stringify(draft);
+  if (done.length && done.at(-1).after === applied) done.at(-1).after = after;
+  applied = after;
+}
+
+/** Gives the bot that was just chosen what is only known now. */
+function giveLate() {
+  const row = model.isFlow() && toGive !== null && rows().find((row) => row.key === toGive);
+  toGive = null;
+  if (!row || !giveInputs(row)) return false;
+  addToLast();
+  refreshForm();
+  return true;
+}
+
+/** Lets the output be what the last stage gives, unless the person made something else of it. Returns whether it changed. */
+function follow() {
+  // While something else is wrong, it is not known.
+  if (!model.isFlow() || problems.some(({ path }) => !model.isIn(path, "output"))) return false;
+  const [was, now] = [atEnd, fieldsAtEnd(draft)];
+  atEnd = now;
+  if (same(was, now) || !same(draft.output ?? {}, was)) return false;
+  draft.output = model.clone(now);
+  addToLast();
+  if (part === "/output") refreshForm();
+  return true;
+}
+
+/** Whether the form is older than what is known. */
+let isStale = false;
+/** Whether a button of the mouse is down in it. What is clicked must be there until it is up. */
+let isPressed = false;
+
+/** Shows the form with what is known now, but not under a list that may be open, or while something is typed or clicked. */
+function refreshForm() {
+  const typing = document.activeElement;
+  const isBusy = typing?.tagName === "SELECT" || (typing?.applied !== undefined && typing.value !== typing.applied);
+  isStale = isPressed || (isBusy && $("form").contains(typing));
+  if (draft && !isStale) showForm();
+}
+
+const refreshSoon = () => setTimeout(() => isStale && refreshForm());
+$("form").addEventListener("pointerdown", () => (isPressed = true));
+for (const name of ["pointerup", "pointercancel"]) {
+  addEventListener(name, () => {
+    isPressed = false;
+    refreshSoon();
+  }, true);
+}
+$("form").addEventListener("focusout", ({ target }) => {
+  // A browser tells of no change in a control that was made anew while it was typed in.
+  if (!isShowing && target.isConnected && target.applied !== undefined && target.value !== target.applied) target.dispatchEvent(new Event("change"));
+  refreshSoon();
+});
+
+async function findSamples() {
+  const found = await ask("samples").catch(() => samples);
+  if (!model.isFlow() || same(found, samples)) return;
+  samples = found;
+  refreshForm();
 }
 
 // Picking.
@@ -709,6 +792,7 @@ function showForm() {
   // Steps before it may be new or gone.
   const now = id.replace(`:${shownPath}`, () => `:${row.path}`);
   shownPath = row.path;
+  isStale = false;
   [wasSelected, wasPart] = [selected, part];
   $("json-switch").hidden = !row.step;
   isShowing = true;
@@ -720,7 +804,7 @@ function showForm() {
     again.focus();
     // What was typed and not applied yet stays.
     if (before !== undefined && value !== before) again.value = value;
-    if (again.tagName === "TEXTAREA" && selectionStart !== undefined) again.setSelectionRange(selectionStart, selectionEnd);
+    if (typeof selectionStart === "number" && typeof again.selectionStart === "number") again.setSelectionRange(selectionStart, selectionEnd);
   }
   mark();
 }
@@ -734,14 +818,14 @@ function formOf(row) {
     focus: focusPath,
     renamed,
     // Of what a step fills, and of the output.
-    own: (path, value, set) => (model.isFlow() && row.step?.do === "bot" && path === model.pathTo(row.path, "bot") ? botChooser(row, value, set) : undefined),
-    known: (path) => (model.isFlow() ? inputsFor(row, path) : row.step && path === model.pathTo(row.path, "fields") ? Object.keys(model.fieldsOf(draft, listsAround(row)) ?? {}) : undefined),
+    ...(model.isFlow() ? ofStage(row) : { known: (path) => (row.step && path === model.pathTo(row.path, "fields") ? Object.keys(model.fieldsOf(draft, listsAround(row)) ?? {}) : undefined) }),
     filledBy,
     changed: (anew) => isShowing || changed(row, anew),
   };
   if (row.section) {
     const keys = format().filter((key) => row.keys.includes(key.name));
-    return forms.object({ name: "Bot", keys }, draft, at);
+    const form = forms.object({ name: "Bot", keys }, draft, at);
+    return model.isFlow() && row.key === "/output" ? [followed(), ...form] : form;
   }
   if (!row.step) return [make("h2", {}, model.say("No steps")), make("p", {}, model.isFlow() ? "Say where the rows come from." : "Add the first with the + in the graph, or the + key."), ...(model.isFlow() ? [make("button", { type: "button", onclick: () => pick() }, "Add a stage")] : [])];
   const def = model.definition(row.step);
@@ -751,21 +835,94 @@ function formOf(row) {
   return [title, make("p", { class: "help" }, def.help), ...forms.stepForm(row.step, def, at)];
 }
 
-/** The names of the inputs that the bot of a stage has, for its `with`. */
-function inputsFor({ step, path: at }, path) {
-  if (step?.do !== "bot" || path !== model.pathTo(at, "with")) return undefined;
-  return Object.keys(bots.find(({ bot }) => bot === step.bot)?.inputs ?? {});
+const botOf = (step) => bots.find(({ bot }) => bot === step?.bot);
+
+/** What can be chosen in the form of a stage, or in the output of a flow. */
+function ofStage(row) {
+  if (!row.step) {
+    const known = (path) => (path === "output" ? Object.keys(fieldsAtEnd(draft)) : undefined);
+    return { known: Object.assign(known, { text: "Add a field of the last stage", value: (_, name) => model.clone(fieldsAtEnd(draft)[name]) }) };
+  }
+  const { step, path: at } = row;
+  const before = stageBefore(row);
+  const other = step.do === "join" ? step.stages?.at(-1) : undefined;
+  const bot = step.do === "bot" ? botOf(step) : undefined;
+  const choices = new Choices(step, at, {
+    before: fieldsBefore(row),
+    seen: samples[before?.id],
+    there: other ? gives[other.id] : bot?.fields,
+    seenThere: samples[other?.id],
+    inputs: draft.inputs,
+    wanted: bot?.inputs ?? undefined,
+  });
+  const known = (path) => (step.do === "set" && path === model.pathTo(at, "fields") ? Object.keys(fieldsBefore(row)) : undefined);
+  const own = (here, value) => {
+    if (step.do === "bot" && here.path === model.pathTo(at, "bot")) return botChooser(row, value);
+    if (bot && here.path === model.pathTo(at, "with")) {
+      return inputsOf(value, bot.inputs ?? {}, here, (value, here, name, none) =>
+        valueOf(here, value, choices.sources(here.path), { name, none, typedInput: () => forms.dataInput(value, here, name) }));
+    }
+    if (step.do === "read" && here.path === model.pathTo(at, "file")) return fileChooser(here, value, choices);
+    return undefined;
+  };
+  return { choices, own, known: Object.assign(known, { text: "Change a field", value: (_, name) => `\${row.${name}}` }) };
+}
+
+/** Lets a person choose the input that names a file, or make one. */
+function fileChooser(here, value, choices) {
+  const add = () => {
+    let name = "file";
+    for (let n = 2; draft.inputs?.[name]; n++) name = `file${n}`;
+    (draft.inputs ??= {})[name] = { type: "file" };
+    here.set(`\${input.${name}}`, true);
+  };
+  const button = make("button", { type: "button", onclick: add }, "New input for a file");
+  return make("div", { class: "items" }, valueOf(here, value, choices.sources(here.path), { name: "file" }), button);
+}
+
+/** Says whether the output follows the last stage, and lets it. */
+function followed() {
+  const end = fieldsAtEnd(draft);
+  if (same(draft.output ?? {}, end)) return make("p", { class: "help", id: "follows" }, "These are all fields of the last stage. They follow it until you change them.");
+  const take = () => {
+    draft.output = model.clone(end);
+    changed(undefined, true);
+  };
+  return make("div", { class: "line", id: "follows" }, make("button", { type: "button", onclick: take }, "Take all fields of the last stage"));
+}
+
+/** The stage whose bot was just chosen. What comes to it may be known only once the flow was checked. */
+let toGive = null;
+
+/** Gives the inputs of a stage's bot that have nothing yet what has their name and type. Returns whether there was some. */
+function giveInputs(row) {
+  const { step } = row;
+  const given = Object.entries(givenBy(botOf(step)?.inputs, fieldsBefore(row), draft.inputs)).filter(([name]) => !Object.hasOwn(step.with ?? {}, name));
+  if (given.length) step.with = { ...step.with, ...Object.fromEntries(given) };
+  return given.length > 0;
 }
 
 /** Lets a person choose the bot of a stage, make a new one, or open it (EDT-20). */
-function botChooser(row, value, set) {
+function botChooser(row, value) {
   const about = bots.find(({ bot }) => bot === value);
-  const named = ({ bot, fields }) => `${bot}${fields?.length ? ` (${fields.join(", ")})` : ""}`;
+  const named = ({ bot, fields }) => `${bot}${Object.keys(fields ?? {}).length ? ` (${Object.keys(fields).join(", ")})` : ""}`;
   const options = bots.map((one) => make("option", { value: one.bot }, named(one)));
   if (!about) options.unshift(make("option", { value: value ?? "" }, value ? `${value} (no valid bot)` : "Choose a bot"));
   const select = make("select", { id: `in:${row.path}.bot`, "aria-label": "bot" }, ...options);
   select.value = value ?? "";
-  select.addEventListener("change", () => set(select.value, true));
+  select.addEventListener("change", () => {
+    if (select.value === (value ?? "")) return;
+    const { step } = row;
+    step.bot = select.value;
+    // What the bot before took and gave is not for this one, but for what both have.
+    const wanted = botOf(step)?.inputs ?? {};
+    step.with = Object.fromEntries(Object.entries(step.with ?? {}).filter(([name]) => Object.hasOwn(wanted, name)));
+    if (!Object.keys(step.with).length) delete step.with;
+    delete step.fields;
+    giveInputs(row);
+    toGive = step.id;
+    changed(row, true);
+  });
   const open = make("button", { type: "button", onclick: () => openBot() }, "Open the bot");
   open.disabled = !about;
   return make("div", { class: "items" }, select, make("div", { class: "line" }, open, make("button", { type: "button", onclick: () => askForBot(row) }, "New bot")));
@@ -776,9 +933,7 @@ async function findBots() {
   const found = await ask("bots").catch(() => bots);
   if (same(found, bots) || !model.isFlow()) return;
   bots = found;
-  const typing = document.activeElement;
-  // A list that is open is not taken away.
-  if (draft && shownRow()?.step?.do === "bot" && !(typing?.tagName === "SELECT" && $("form").contains(typing))) showForm();
+  if (draft && shownRow()?.step?.do === "bot") refreshForm();
 }
 
 window.addEventListener("focus", () => model.isFlow() && findBots());
@@ -791,13 +946,15 @@ async function openBot() {
   await ask("openBot", { flow: draft, stage: step.id, bot: step.bot }).then(() => complain(""), (error) => complain(error.message));
 }
 
+const stageBefore = ({ keys, index }) => (index ? model.listAt(draft, keys)[index - 1] : undefined);
+
 /** The fields that rows have before a stage. */
-const fieldsBefore = ({ keys, index }) => (index ? gives[model.listAt(draft, keys)[index - 1].id] ?? [] : []);
+const fieldsBefore = (row) => gives[stageBefore(row)?.id] ?? {};
 
 /** Asks what a new bot is for. The first stage has one address, and later ones often another for each row. */
 function askForBot(row) {
   const { name, url, from } = $("new-bot").querySelector("form").elements;
-  const fields = fieldsBefore(row);
+  const fields = Object.entries(fieldsBefore(row)).filter(([, { type }]) => type === "url" || type === "string").map(([name]) => name);
   from.replaceChildren(make("option", { value: "" }, "Always the same address"), ...fields.map((field) => make("option", { value: field }, `The address in ${field} of each row`)));
   from.value = fields.find((field) => /url|link|href/i.test(field)) ?? "";
   from.parentElement.hidden = !fields.length;
@@ -899,6 +1056,8 @@ function changed(row, anew = false) {
     done.push({ before: applied, after, selected: wasSelected, part: wasPart });
     undone = [];
     applied = after;
+    // The step may have another id now, and the form is not always shown anew.
+    [wasSelected, wasPart] = [selected, part];
   }
   $("name").textContent = draft.name;
   document.title = `${draft.name} - rado`;

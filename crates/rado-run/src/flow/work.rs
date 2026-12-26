@@ -5,12 +5,11 @@ use std::collections::{HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
-use indexmap::IndexMap;
 use rado_bot::stage::{
     Direction, Group, OnRowError, Set, SetField, SortBy, Split, Stage, Summary, Test,
     Work as Defined,
 };
-use rado_bot::{Reference, Text};
+use rado_bot::{Gives, Reference, Text};
 use serde_json::{Map, Number, Value};
 
 use super::order::{Rank, compare, key};
@@ -134,7 +133,7 @@ impl<'f> Work<'f> {
         stage: &'f Stage,
         values: &Values,
         store: Option<&Arc<StoreFile>>,
-        gives: &'f IndexMap<String, Vec<String>>,
+        gives: &'f Gives,
     ) -> Result<Self> {
         Ok(match &stage.work {
             Defined::Set(set) => Self::Set(set),
@@ -162,7 +161,7 @@ impl<'f> Work<'f> {
             Defined::Join(join) => {
                 let last = join.stages.last();
                 let there = last.and_then(|stage| gives.get(&stage.common.id.0));
-                Self::Join(Matches::new(join, there.map_or(&[], Vec::as_slice)))
+                Self::Join(Matches::new(join, there))
             }
             Defined::Store(work) => {
                 Self::Store(Storing::new(&stage.common.id.0, work, store.cloned()))

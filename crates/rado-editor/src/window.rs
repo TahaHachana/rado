@@ -187,6 +187,8 @@ impl Windows<'_> {
                 return None;
             }
         };
+        // For the values beside the fields in forms.
+        plan.tell_all_rows();
         let file = state.file();
         let bots = folder_of(&file);
         let trace = plan.trace(self.folder, &source, Some(&file), bots, Capture::Errors);

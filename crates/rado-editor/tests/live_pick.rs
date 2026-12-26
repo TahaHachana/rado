@@ -396,9 +396,10 @@ async fn edt_20_bots_are_made_and_opened_from_their_flow() {
         "unknown input of the bot \"url\"; expected address",
     )
     .await;
-    let offered = open.tab.locator("[data-path$='.with'] .known option");
-    expect(&offered).to_have_count(2).await.unwrap();
-    open.set("name:stages[1].with.url", "address").await;
+    // The bot has another input now, and what the old one got can go.
+    open.choose("[id='in:stages[1].with.address']", "${row.link}")
+        .await;
+    open.clicks_on("[aria-label='Remove url']").await;
     let saved = open.saved().await;
     assert_eq!(
         saved["stages"][1]["with"],
