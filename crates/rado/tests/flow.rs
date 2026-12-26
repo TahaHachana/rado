@@ -594,3 +594,170 @@ fn flw_18_only_rows_at_the_end_and_errors_are_noted() {
     assert_eq!(events[0]["way"][1], json!({ "stage": "high", "row": 498 }));
     assert_eq!(events[2]["error"]["position"], "row 500");
 }
+
+/// Runs stages with two files of shops: what they sell, and what it costs there.
+fn with_costs(name: &str, stages: Value, output: Value) -> (Folder, Vec<Value>, String) {
+    let folder = Folder::new(name);
+    folder.write("items.csv", "sku,n\na,1\nb,2\n,3\nc,4\na,5\n");
+    folder.write(
+        "costs.csv",
+        "code,cost,shop\na,10,x\nd,1,x\n,7,x\na,8,y\nb,3,y\n",
+    );
+    let flow = json!({
+        "rado": 1, "name": "costs", "output": output, "stages": stages,
+        "inputs": { "items": { "type": "file" }, "costs": { "type": "file" } },
+    });
+    folder.write("flow.json", &flow.to_string());
+    let (code, rows, err) = folder.rado(&[
+        "run",
+        "flow.json",
+        "--json",
+        "--input",
+        "items=items.csv",
+        "--input",
+        "costs=costs.csv",
+    ]);
+    assert_eq!(code, 0, "{err}");
+    let list = |row: Value| row.as_object().unwrap().values().cloned().collect();
+    (folder, rows.into_iter().map(list).collect(), err)
+}
+
+fn items() -> Value {
+    json!({ "id": "items", "do": "read", "file": "${input.items}",
+        "fields": { "sku": string(), "n": { "type": "integer" } } })
+}
+
+fn costs() -> Value {
+    json!({ "id": "costs", "do": "read", "file": "${input.costs}",
+        "fields": { "code": string(), "cost": number(), "shop": string() } })
+}
+
+#[test]
+fn flw_12_join_adds_what_matches() {
+    let join = |name: &str, more: Value, output: Value| {
+        let mut stage =
+            json!({ "id": "join", "do": "join", "by": { "sku": "code" }, "stages": [costs()] });
+        stage
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        with_costs(name, json!([items(), stage]), output)
+    };
+    let integer = json!({ "type": "integer" });
+    let cost = json!({ "n": integer, "cost": number(), "shop": string() });
+    // The first match, or null; an empty cell is null, which matches nothing.
+    let (folder, rows, _) = join("join", json!({}), cost.clone());
+    let expected = json!([
+        [1, 10, "x"],
+        [2, 3, "y"],
+        [3, null, null],
+        [4, null, null],
+        [5, 10, "x"]
+    ]);
+    assert_eq!(json!(rows), expected);
+    let show = |args: &[&str]| {
+        let mut out = Command::new(env!("CARGO_BIN_EXE_rado"));
+        let out = out.arg("trace").args(args).current_dir(&folder.0).output();
+        String::from_utf8(out.unwrap().stdout).unwrap()
+    };
+    let said = show(&["--row", "2"]);
+    for line in [
+        "way: items row 1 > join row 1",
+        "n: 2  from items row 1",
+        "cost: 3  from costs row 4",
+    ] {
+        assert!(said.contains(line), "{said}");
+    }
+    let said = show(&["--row", "4"]);
+    assert!(
+        said.contains("shop: null  from join row 3, which has no match"),
+        "{said}"
+    );
+    let said = show(&[]);
+    let at = |stage: &str| said.find(stage).unwrap_or_else(|| panic!("{said}"));
+    assert!(at("items (read)  -> 5") < at("costs (read)  -> 5"));
+    assert!(at("costs (read)  -> 5") < at("join (join)  5 -> 5"));
+
+    let (_, rows, _) = join(
+        "matched",
+        json!({ "only": "matched", "fields": { "price": "cost" } }),
+        json!({ "n": integer, "price": number() }),
+    );
+    assert_eq!(json!(rows), json!([[1, 10], [2, 3], [5, 10]]));
+    let (_, rows, _) = join(
+        "unmatched",
+        json!({ "only": "unmatched" }),
+        json!({ "sku": string(), "n": integer }),
+    );
+    assert_eq!(json!(rows), json!([[null, 3], ["c", 4]]));
+    let all = json!({ "n": integer, "all": { "type": "list", "items": { "type": "object",
+        "fields": { "cost": number(), "shop": string() } } } });
+    let (_, rows, _) = join("into", json!({ "into": "all" }), all);
+    assert_eq!(
+        rows[0][1],
+        json!([{ "cost": 10, "shop": "x" }, { "cost": 8, "shop": "y" }])
+    );
+    assert_eq!(rows[3][1], json!([]));
+}
+
+#[test]
+fn flw_12_merge_gives_all_rows_of_a_source_and_then_of_the_next() {
+    let sources = json!([
+        [items()],
+        [costs(), { "id": "name", "do": "set", "fields": { "sku": "${row.code}" } },
+         { "id": "dear", "do": "filter", "when": { "at_least": ["${row.cost}", 7] } }],
+    ]);
+    let both = json!({ "id": "both", "do": "merge", "sources": sources });
+    let kind = json!({ "id": "last", "do": "limit", "max": 7 });
+    let output = json!({ "sku": string(), "n": { "type": "integer" }, "cost": number() });
+    let (folder, rows, err) = with_costs("merge", json!([both, kind]), output);
+    let expected = json!([
+        ["a", 1, null],
+        ["b", 2, null],
+        [null, 3, null],
+        ["c", 4, null],
+        ["a", 5, null],
+        ["a", null, 10],
+        [null, null, 7]
+    ]);
+    assert_eq!(json!(rows), expected);
+    let summary: Value = serde_json::from_str(err.lines().last().unwrap()).unwrap();
+    let stages = summary["stages"].as_array().unwrap().iter();
+    let stages: Vec<_> = stages
+        .map(|s| (s["stage"].as_str().unwrap(), s["out"].as_u64().unwrap()))
+        .collect();
+    assert_eq!(stages[0], ("items", 5));
+    assert_eq!(stages[4..], [("both", 7), ("last", 7)]);
+    let out = Command::new(env!("CARGO_BIN_EXE_rado"))
+        .args(["trace", "--row", "6"])
+        .current_dir(&folder.0)
+        .output()
+        .unwrap();
+    let said = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        said.contains("way: costs row 0 > name row 0 > dear row 0 > both row 5 > last row 5"),
+        "{said}"
+    );
+    assert!(
+        said.contains("sku: \"a\"  from name, from costs row 0"),
+        "{said}"
+    );
+}
+
+#[test]
+fn flw_12_a_source_without_its_file_is_known_before_the_start() {
+    let folder = Folder::new("nofile");
+    let flow = json!({ "rado": 1, "name": "x", "inputs": { "items": { "type": "file" }, "costs": { "type": "file" } },
+        "stages": [{ "id": "both", "do": "merge", "sources": [[items()], [costs()]] }] });
+    folder.write("flow.json", &flow.to_string());
+    let (code, _, err) = folder.rado(&["run", "flow.json"]);
+    assert_eq!(code, 2);
+    for name in ["items", "costs"] {
+        assert!(
+            err.contains(&format!(
+                "{name}: it needs a file; give one with --input {name}=FILE"
+            )),
+            "{err}"
+        );
+    }
+}

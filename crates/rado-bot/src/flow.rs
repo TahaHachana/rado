@@ -39,6 +39,8 @@ pub struct Checked {
     pub flow: Flow,
     /// Its bots with their sources, by the path that the flow has for them.
     pub bots: IndexMap<String, (Bot, String)>,
+    /// The names of the fields that rows have after each stage, by its id.
+    pub gives: IndexMap<String, Vec<String>>,
     /// What it does for nothing in all likelihood (VAL-4).
     pub warnings: Vec<Problem>,
 }
@@ -62,6 +64,7 @@ impl Flow {
             inputs: inputs(&json),
             load,
             bots: IndexMap::new(),
+            gives: IndexMap::new(),
         };
         if let Some(stages) = json.get("stages") {
             let row = reader.key("stages", |r| check.stages(stages, r));
@@ -77,6 +80,7 @@ impl Flow {
                     .into_iter()
                     .filter_map(|(path, bot)| Some((path, bot.ok()?)))
                     .collect(),
+                gives: check.gives,
                 warnings,
             }),
             _ => Err(problems),
@@ -176,6 +180,8 @@ struct Check<'l> {
     load: &'l mut dyn FnMut(&str) -> Result<String, String>,
     /// The bots read so far, or why one cannot be used.
     bots: IndexMap<String, Result<(Bot, String), String>>,
+    /// See [`Checked`].
+    gives: IndexMap<String, Vec<String>>,
 }
 
 impl Check<'_> {
@@ -318,6 +324,8 @@ impl Check<'_> {
             Work::Join(join) => join_row(join, row, &other, reader),
             Work::Store(store) => store_row(store, row, reader),
         }
+        let names = row.fields.keys().cloned().collect();
+        self.gives.insert(stage.common.id.0.clone(), names);
     }
 
     /// Checks one `${...}` in a stage.

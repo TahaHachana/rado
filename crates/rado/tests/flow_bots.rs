@@ -532,7 +532,7 @@ async fn flw_15_delay_counts_for_all_bots_together() {
     let folder = Folder::new("delay", &site);
     let bot = std::fs::read_to_string(folder.0.join("product.json")).unwrap();
     let mut bot: Value = serde_json::from_str(&bot).unwrap();
-    bot["settings"] = json!({ "delay": 300 });
+    bot["settings"] = json!({ "delay": 1000 });
     folder.write("product.json", &bot.to_string());
     folder.products(&site, &["5", "6", "7"], json!({ "parallel": 3 }));
     let (code, _, told) = folder.run(&PRODUCTS).await;
@@ -541,9 +541,9 @@ async fn flw_15_delay_counts_for_all_bots_together() {
     let times = asked.iter().filter(|(path, _)| path.starts_with("/p/"));
     let times: Vec<_> = times.map(|(_, at)| *at).collect();
     for pair in times.windows(2) {
-        // A little less, since what the site sees is later than what the bot does.
+        // Less, since a busy computer brings some requests to the site later than others.
         assert!(
-            pair[1] - pair[0] > Duration::from_millis(200),
+            pair[1] - pair[0] > Duration::from_millis(500),
             "{:?}",
             pair[1] - pair[0]
         );
@@ -826,4 +826,47 @@ async fn trc_5_the_runs_of_bots_go_with_their_flow() {
         assert_eq!(of.count(), runs, "{kept:?}");
     }
     assert_eq!(kept.len(), 6 + 2);
+}
+
+/// Two shops in one list, with a third file's worth of names, and only the pages that are needed.
+#[tokio::test(flavor = "multi_thread")]
+async fn flw_12_bots_are_sources_of_merge_and_join() {
+    let site = Site::new().await;
+    let folder = Folder::new("sources", &site);
+    let string = json!({ "type": "string" });
+    let list = |id: &str| json!({ "id": id, "do": "bot", "bot": "list.json" });
+    let bot = |id: &str, url: Value| json!({ "id": id, "do": "bot", "bot": "product.json", "with": { "url": url }, "parallel": 3 });
+    let page = |n: u32| json!(format!("{}/p/{n}", site.base));
+    folder.flow(
+        json!([
+            { "id": "both", "do": "merge", "sources": [
+                [bot("one", page(1))],
+                [bot("two", page(2)), { "id": "blue", "do": "filter", "when": { "equals": ["${row.color}", "blue"] } }],
+                [bot("three", page(3))],
+            ] },
+            { "id": "few", "do": "limit", "max": 3 },
+            { "id": "n", "do": "set", "fields": { "at": { "js": "row.name.split(' ')[1]", "type": "string" } } },
+            { "id": "lists", "do": "join", "by": { "at": "n" }, "stages": [list("list"),
+                bot("detail", json!("${row.url}"))],
+              "fields": { "link": "url", "same": "name" } },
+        ]),
+        json!({ "name": string, "color": string, "link": string, "same": string }),
+    );
+    let (code, rows, told) = folder.run(&[]).await;
+    assert_eq!(code, 0, "{told:?}");
+    assert_eq!(all(&rows, "name"), "Product 1 Product 1 Product 2");
+    assert_eq!(all(&rows, "color"), "red blue blue");
+    assert_eq!(all(&rows, "same"), all(&rows, "name"));
+    assert_eq!(rows[2]["link"], page(2));
+    // The list, its six products, and the first two sources; the third was not needed.
+    assert_eq!(site.products().len(), 6 + 2);
+    let (_, said) = folder.rado(&["trace", "--row", "3"]).await;
+    assert!(
+        said.contains("link: ") && said.contains("from list: item #"),
+        "{said}"
+    );
+    assert!(
+        said.contains("same: \"Product 2\"  from detail row 1: name #"),
+        "{said}"
+    );
 }

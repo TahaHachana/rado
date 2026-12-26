@@ -5,8 +5,8 @@ use std::sync::Arc;
 use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Serialize, Serializer};
 
-/// How many rows of a group are noted.
-const MEMBERS: usize = 20;
+/// How many rows of a group, or that were joined to one, are noted.
+pub const MEMBERS: usize = 20;
 
 /// Where a row came through, up to now. Empty if no trace is kept.
 #[derive(Debug, Clone, Default)]
@@ -30,6 +30,8 @@ pub enum Place {
     /// What a run of a bot gave: the row that it was for, the run, and which of its rows this is, or
     /// none if it has them all or the run failed.
     Run(Option<u64>, Option<Arc<str>>, Option<u64>),
+    /// The number of the row, with the ways of the first that were joined to it.
+    Joined(u64, Vec<Way>),
     /// So many rows, with the ways of the first.
     Group(u64, Vec<Way>),
 }
@@ -52,11 +54,17 @@ impl Way {
 
     /// Says which item of the row in the last stage it is.
     pub fn item(&mut self, number: usize) {
-        if let Some(mark) = &mut self.0 {
-            let mark = Arc::make_mut(mark);
-            if let Place::Row(row) = mark.place {
-                mark.place = Place::Item(row, number as u64);
+        self.change(|place| {
+            if let Place::Row(row) = *place {
+                *place = Place::Item(row, number as u64);
             }
+        });
+    }
+
+    /// Changes what it is in the last stage, if there is a trace.
+    pub fn change(&mut self, change: impl FnOnce(&mut Place)) {
+        if let Some(mark) = &mut self.0 {
+            change(&mut Arc::make_mut(mark).place);
         }
     }
 }
@@ -125,6 +133,10 @@ impl Serialize for Mark {
                 if let Some(out) = out {
                     map.serialize_entry("out", out)?;
                 }
+            }
+            Place::Joined(row, others) => {
+                map.serialize_entry("row", row)?;
+                map.serialize_entry("with", others)?;
             }
             Place::Group(rows, first) => {
                 map.serialize_entry("rows", rows)?;

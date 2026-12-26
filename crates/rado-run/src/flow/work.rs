@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
 
+use indexmap::IndexMap;
 use rado_bot::stage::{
     Direction, Group, OnRowError, Set, SetField, SortBy, Split, Summary, Test, Work as Defined,
 };
@@ -12,6 +13,7 @@ use serde_json::{Map, Number, Value};
 
 use super::order::{Rank, compare, key};
 use super::script::Answers;
+use super::sources::Matches;
 use super::way::{Members, Way};
 use crate::clean;
 use crate::condition::equal;
@@ -116,10 +118,15 @@ pub enum Work<'f> {
     Limit {
         left: u32,
     },
+    Join(Matches<'f>),
 }
 
 impl<'f> Work<'f> {
-    pub fn new(stage: &'f Defined, values: &Values) -> Result<Self> {
+    pub fn new(
+        stage: &'f Defined,
+        values: &Values,
+        gives: &'f IndexMap<String, Vec<String>>,
+    ) -> Result<Self> {
         Ok(match stage {
             Defined::Set(set) => Self::Set(set),
             Defined::Filter(filter) => Self::Filter(&filter.when),
@@ -142,6 +149,11 @@ impl<'f> Work<'f> {
                 Self::Limit {
                     left: max.map_err(Error::invalid_value)?.get(),
                 }
+            }
+            Defined::Join(join) => {
+                let last = join.stages.last();
+                let there = last.and_then(|stage| gives.get(&stage.common.id.0));
+                Self::Join(Matches::new(join, there.map_or(&[], Vec::as_slice)))
             }
             other => {
                 let message = format!("rado cannot run the stage {:?} yet", other.name());
@@ -250,12 +262,20 @@ impl<'f> Work<'f> {
                     sum.add(name.map(|name| field(&row, name)));
                 }
             }
+            Self::Join(matches) => took.out.extend(matches.add_to(row)),
             Self::Limit { left } => {
                 *left -= 1;
                 took.out.push(row);
             }
         }
         Ok(())
+    }
+
+    /// Keeps a row of the other source of `join`.
+    pub fn keep(&mut self, row: Row) {
+        if let Self::Join(matches) = self {
+            matches.keep(row);
+        }
     }
 
     /// Gives what was kept until the last row came.

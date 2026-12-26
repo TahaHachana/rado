@@ -262,6 +262,42 @@ impl FlowHistory {
                         return from;
                     }
                 }
+                "join" => {
+                    let by = stage["by"].as_object();
+                    let list = stage["by"].as_array().into_iter().flatten();
+                    let mut keys = by.into_iter().flat_map(|by| by.values()).chain(list);
+                    let (name, number) = match (stage["into"].as_str(), item) {
+                        (Some(into), _) if into != name => continue,
+                        (Some(_), Some(Item { number, field })) => match field {
+                            Some(field) => (field, number),
+                            None => return Some(vec![format!("a match of {place}")]),
+                        },
+                        (Some(_), None) => return Some(vec![format!("the matches of {place}")]),
+                        (None, _) => (name, 0),
+                    };
+                    let theirs = match stage["fields"].as_object() {
+                        Some(fields) => match fields.get(name).and_then(Value::as_str) {
+                            Some(theirs) => theirs,
+                            None => continue,
+                        },
+                        None => {
+                            let fields = stage["fields"].as_array();
+                            let is_listed =
+                                fields.is_none_or(|list| list.iter().any(|f| f == name));
+                            if !is_listed || fields.is_none() && keys.any(|key| key == name) {
+                                continue;
+                            }
+                            name
+                        }
+                    };
+                    let Some(way) = mark["with"][number].as_array() else {
+                        unsure = unsure.or(Some(vec![format!("{place}, which has no match")]));
+                        continue;
+                    };
+                    if let Some(from) = self.origin(theirs, way, None, commands) {
+                        return Some(from);
+                    }
+                }
                 "group" => {
                     let members = mark["from"].as_array().map(Vec::as_slice);
                     let members = members.unwrap_or_default().iter();
@@ -301,6 +337,13 @@ impl FlowHistory {
                         (Some(_), None) => (None, None),
                         (None, _) => (Some(name), mark["out"].as_u64()),
                     };
+                    // A list has the names as they are there.
+                    let listed = stage["fields"].as_array();
+                    if let (Some(list), Some(name)) = (listed, name)
+                        && !list.iter().any(|field| field == name)
+                    {
+                        continue;
+                    }
                     let theirs = match (stage["fields"].as_object(), name) {
                         (Some(fields), Some(name)) => match fields.get(name) {
                             Some(theirs) => theirs.as_str(),

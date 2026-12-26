@@ -7,6 +7,7 @@ mod history;
 mod order;
 mod rows;
 mod script;
+mod sources;
 mod way;
 mod work;
 
@@ -25,6 +26,7 @@ use self::bots::{BotSource, shares};
 pub use self::history::FlowHistory;
 use self::rows::{FileRows, Given};
 use self::script::{Answers, ScriptSource, scripts_of};
+use self::sources::{JoinSource, MergeSource};
 use self::way::Place;
 pub use self::way::Way;
 use self::work::{Row, Took, Values, Work};
@@ -422,6 +424,10 @@ enum Source<'f> {
     Bot(BotSource<'f>),
     /// A stage with scripts, with the chain before it for the same reason.
     Script(ScriptSource<'f>),
+    /// Several chains, one after the other.
+    Merge(MergeSource<'f>),
+    /// The chain before it, and that of the other source.
+    Join(JoinSource<'f>),
 }
 
 /// The stage `read`.
@@ -472,7 +478,10 @@ impl<'f> Building<'f, '_> {
         for (i, stage) in stages.iter().enumerate() {
             match self.add(stage, chain.take(), i == 0) {
                 Ok(longer) => chain = longer,
-                Err(e) => errors.push(e.at(&stage.common.id.0, String::new)),
+                Err(found) => {
+                    let id = &stage.common.id.0;
+                    errors.extend(found.into_iter().map(|e| e.at(id, String::new)));
+                }
             }
         }
         match chain {
@@ -487,8 +496,8 @@ impl<'f> Building<'f, '_> {
         stage: &'f Stage,
         chain: Option<Chain<'f>>,
         is_first: bool,
-    ) -> Result<Option<Chain<'f>>> {
-        let invalid = |message: String| Error::new(Code::InvalidArguments, message);
+    ) -> std::result::Result<Option<Chain<'f>>, Vec<Error>> {
+        let invalid = |message: String| vec![Error::new(Code::InvalidArguments, message)];
         let source = match &stage.work {
             Defined::Read(read) => {
                 let name = &read.file.0;
@@ -518,8 +527,27 @@ impl<'f> Building<'f, '_> {
                 let share = self.shares[&*stage.common.id.0];
                 Source::Bot(BotSource::new(stage, run, bot, source, chain, share))
             }
+            Defined::Merge(merge) => {
+                let (mut chains, mut errors) = (Vec::new(), Vec::new());
+                for stages in &merge.sources {
+                    match self.chain(stages) {
+                        Ok(chain) => chains.push(chain),
+                        Err(found) => errors.extend(found),
+                    }
+                }
+                if !errors.is_empty() {
+                    return Err(errors);
+                }
+                let id = &stage.common.id.0;
+                Source::Merge(MergeSource::new(id, &self.checked.gives[id], chains))
+            }
             other => {
-                let work = Work::new(other, self.values)?;
+                let work = Work::new(other, self.values, &self.checked.gives);
+                let work = work.map_err(|e| vec![e])?;
+                let joined = match other {
+                    Defined::Join(join) => Some(self.chain(&join.stages)?),
+                    _ => None,
+                };
                 return Ok(chain.map(|mut chain| {
                     let running = Running {
                         stage,
@@ -532,6 +560,12 @@ impl<'f> Building<'f, '_> {
                         ready: VecDeque::new(),
                         is_over: false,
                     };
+                    if let Some(other) = joined {
+                        return Chain {
+                            source: Source::Join(JoinSource::new(running, chain, other)),
+                            stages: Vec::new(),
+                        };
+                    }
                     if !scripts_of(&stage.work).is_empty() {
                         return Chain {
                             source: Source::Script(ScriptSource::new(running, stage, chain)),
@@ -556,6 +590,11 @@ impl Source<'_> {
             Self::File(file) => (&mut file.ready, file.rows.is_none()),
             Self::Bot(bot) => (&mut bot.ready, bot.is_over),
             Self::Script(script) => (&mut script.running.ready, script.running.is_over),
+            Self::Merge(merge) => {
+                let is_over = merge.is_over();
+                (&mut merge.ready, is_over)
+            }
+            Self::Join(join) => (&mut join.running.ready, join.running.is_over),
         }
     }
 
@@ -564,6 +603,8 @@ impl Source<'_> {
             Self::File(file) => file.pull(shared, tell).await,
             Self::Bot(bot) => bot.pull(shared, tell).await,
             Self::Script(script) => script.pull(shared, tell).await,
+            Self::Merge(merge) => merge.pull(shared, tell).await,
+            Self::Join(join) => join.pull(shared, tell).await,
         }
     }
 
@@ -575,6 +616,8 @@ impl Source<'_> {
             }
             Self::Bot(bot) => bot.end(),
             Self::Script(script) => script.end(),
+            Self::Merge(merge) => merge.end(),
+            Self::Join(join) => join.end(),
         }
     }
 }
@@ -592,6 +635,8 @@ impl Chain<'_> {
             }),
             Source::Bot(bot) => bot.counts(counts),
             Source::Script(script) => script.counts(counts),
+            Source::Merge(merge) => merge.counts(counts),
+            Source::Join(join) => join.counts(counts),
         }
         counts.extend(self.stages.iter().map(Running::count));
     }
@@ -607,6 +652,8 @@ impl Chain<'_> {
             Source::File(_) => {}
             Source::Bot(bot) => bot.close().await,
             Source::Script(script) => script.close().await,
+            Source::Merge(merge) => merge.close().await,
+            Source::Join(join) => join.close().await,
         }
     }
 
