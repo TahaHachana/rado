@@ -674,6 +674,33 @@ Editor 2, from what the first person who used the editor said:
   - While there is a run, the ways to start another are in a menu. The bar does not flicker while a person steps.
   - The look is that of the computer until the person chooses one, which is kept for next time.
 
+### Flows in the editor
+
+People make flows here, and agents over MCP (AGT-10). Nobody has to write or read the JSON of either, name a file that rado could offer, or know an option of the command line.
+
+- **EDT-19 (M6b)** `rado edit flow.json` opens a flow in the same editor. For a file that does not exist, the editor asks which it is to be: a bot, for one site, or a flow, which connects bots.
+  - The stages take the place of the steps, with the same list, menu, keys, undo, dragging, copying, and JSON for one stage (EDT-3, EDT-17). What EDT-2, EDT-10, EDT-15 and EDT-16 say holds here too: each valid change is saved at once, and one made elsewhere shows within a second, also one in a bot of the flow.
+  - The stages show as a list or as a graph (EDT-13), made from the order of the file, which holds no positions. In the graph the sources of `merge` and the other source of `join` are lines of their own that come together there.
+  - A stage is added from a list that says what each does in plain words, "Put the rows of several bots together" and not `merge`. At the start of a line only those are offered that make rows.
+- **EDT-20 (M6b)** The bots of a flow are made and opened from it, in the same window.
+  - A stage `bot` offers the bots in the flow's folder, with their fields, and "New bot": that asks for a name and a first address, writes the file beside the flow, and opens it.
+  - Opening a bot shows it as `rado edit` does, with its site, picking and runs. A way back to the flow is always there. The stage then has the bot's fields and inputs as they are now, and what no longer fits is marked.
+  - A bot that runs for each row opens with the inputs of a row of the flow's last run, and the person can choose another row. So it is made on a real page.
+- **EDT-21 (M6b)** Forms know what a row has at each stage (FLW-3), so fields are chosen and not typed.
+  - Wherever a value can come from a field or an input, there is a list of those that fit, with a value from the last run beside each. Text can be mixed with them.
+  - The inputs of a stage's bot are listed with their types. One with the name and type of a field gets it by itself. The two sides of `join` are chosen from the fields of both.
+  - Conditions, sorting and what `group` works out are put together from choices. A script is there for what is left, behind "More".
+  - The output starts as all fields of the last stage, and follows them until the person changes it.
+- **EDT-22 (M6b)** The flow runs in the editor. Each stage says how many rows came in, went out and were dropped, and whether it works, waits, is done or failed. They change as it runs (EDT-14), and those of the last run stay.
+  - "Try" runs it with the first few rows of each source, 5 unless the person says otherwise. "Run" runs all of it.
+  - With a stage `store`, the editor offers a file beside the flow, named after it, and shows which one is used. "Try" compares with it but changes nothing in it, or what was tried would not be new any more. The person can empty it, after a question.
+  - A file for an input is chosen from those in the flow's folder, or named by its path.
+  - A flow is not paused. What a debugger is for is done in its bots.
+- **EDT-23 (M6b)** The rows after any stage show as a table: select the stage, or its line in the graph. They are the first 1,000 (AGT-10), and can be compared with those that came in: which were dropped, and what was changed or added.
+  - Selecting a value shows where it came from, back through the stages to the step and selector in a bot, and opens that (FLW-18).
+  - A change to a stage that needs no site shows on the rows of the last run at once, without opening a page. The same holds for the stages after it, up to the next bot. It says so when these rows are of an older version of what comes before.
+- **EDT-24 (M6b)** An error shows at its stage, with its row. "Open the bot there" opens the bot with the inputs of that run, and runs it to where it failed, so that it can be mended and the flow run again.
+
 ## 9. Safety
 
 - **SAF-1 (M1)** `secret` inputs can come from environment variables or a file. They are masked in output and errors, and
@@ -725,7 +752,7 @@ Editor 2, from what the first person who used the editor said:
 | **M4c Documentation** | Section 13 | A person who has not used rado installs it and gets rows from a site they choose, with the documentation alone |
 | **M5 Breadth** | Remaining steps, files, logins, parallel runs, `robots.txt` | Every "M5" row in appendix A works, and a bot saves a file from each detail page of a list, signed in, for a list of inputs in parallel |
 | **M6 Flows** | Section 11, but for the editor | A flow gets the products of two shops, opens the page of each in parallel, joins them, and gives only what changed since the last run; and a failure in it is explained from the trace alone |
-| **M6b Flows in the editor** | Making and running flows in the editor | To be specified |
+| **M6b Flows in the editor** | Making and running flows in the editor (EDT-19 to EDT-24), and the guide to them | A person makes a flow over two sites they choose, with a bot for each, and gets only what changed in a second run, in one window, without JSON, help or the guide |
 
 `rado check bot.json` validates without running **(BOT-4)**.
 
@@ -836,8 +863,6 @@ same commands. A **stage** takes rows and gives rows, as a step of a bot takes a
 
 ### Later
 
-- The editor for flows is M6b. It shows the stages as a list or as a graph, as the person chooses, like the steps of a bot (EDT-13), with forms from their definitions. Both are made from the order of the file, which holds no
-  positions or connections. In the graph the sources of `merge` and `join` come together, and each connection says how many rows went through it in the last run. The rows after each stage can be looked at.
 - HTTP requests, databases and spreadsheets as sources and targets: a bot can open an address with JSON, and `--out` writes CSV. Other programs can read rows from standard output.
 - Going on with a flow that broke off, without running again what is done.
 
@@ -864,6 +889,7 @@ Open:
 | Q11 | Where are rows kept between runs? | In a file of JSON lines that the person names (FLW-13), not in a database, so that `cargo install rado` stays all there is |
 | Q12 | Where do scripts in flows run? | In Chrome (FLW-10), so rado needs no second JavaScript engine that behaves differently |
 | Q13 | Can a stage give its rows to several places? | Not in M6: a flow has one output. If it is needed, a stage that holds a branch of its own can be added without changing other flows |
+| Q14 | Who writes the JSON of bots and flows? | Agents and the editor, not people. The format stays readable, for looking at changes and for agents, but no guide or feature relies on somebody writing it |
 | Q5 | Import dexi robots? | Not planned. A one-way converter is possible, since the steps map closely |
 
 ## 13. Documentation
@@ -883,7 +909,8 @@ This specification is for building rado. The documentation is for people who use
 - **DOC-5 (M4c)** The pictures of the editor are taken by a command, `cargo xtask pictures`, from the example pages, in both looks. So they are renewed when the editor changes, and show nothing private. Each has a text for people who cannot see it. The site shows the one that fits the reader's look.
 - **DOC-6 (M4c)** The readme stays short: what rado is ("A web scraping tool for humans and AI agents", which the site, crates.io, GitHub and `rado --help` say too), one picture, how to install it, and where the documentation is.
 - **DOC-7 (M5)** Two more guides: saving files, and running a bot for many inputs and pages at once. "Common problems" tells how to keep a login with `session`, and what a warning about `robots.txt` means. The two come after writing by hand (DOC-2). Tests follow them, and get the rows and files that they show.
-- **DOC-8 (M6)** A guide to flows, after the one to many inputs, builds the flow of milestone 6 stage by stage. Each stage has a reference page with an example, as steps have (DOC-3).
+- **DOC-8 (M6b)** A guide to flows, after the one to many inputs, builds the flow of milestone 6 in the editor, stage by stage. Each stage has a reference page with an example, as steps have (DOC-3).
+- **DOC-9 (M6b)** The guides are for people who use the editor or an agent. What a bot looks like as a file is for those who are curious or write programs: "Writing a bot by hand" moves from the guides to the reference, and no guide needs it.
 
 ## Appendix A. dexi steps in rado
 
