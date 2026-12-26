@@ -36,6 +36,8 @@ export const kinds = {
   repeat: { title: "Repeat", types: {
     each: "M3 7.500V6a2 2 0 0 1 2-2h7.500M10.5 2l2 2-2 2M13 8.500V10a2 2 0 0 1-2 2H3.500M5.5 10l-2 2 2 2",
     paginate: "M3 5h7v8.500H3zM6 5V2.500h7V11h-3",
+    while: "M13 8a5 5 0 1 1-1.500-3.600M13.300 2v3.200h-3.200M6 8l1.500 1.500L10.300 6.500",
+    each_option: "M2.500 2.500h11v4h-11zM9.500 4l1 1 1-1M4 9h8M4 11.300h8M4 13.500h8",
     load_more: "M8 3v10M3 8h10",
     scroll: "M8 2.500v11M5 10.500l3 3 3-3M5 5.500l3-3 3 3",
   } },

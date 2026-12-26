@@ -446,7 +446,10 @@ fn skipped(left_out: &mut usize, indent: &str, out: &mut String) {
 }
 
 fn is_loop(step: &Step) -> bool {
-    matches!(text(&step.event, "do"), "each" | "paginate")
+    matches!(
+        text(&step.event, "do"),
+        "each" | "paginate" | "while" | "each_option"
+    )
 }
 
 /// A step in one line.

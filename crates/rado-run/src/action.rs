@@ -13,15 +13,24 @@ use tokio::time::Instant;
 use url::Url;
 
 use crate::error::{Code, Error};
+use crate::repeat::Choice;
 use crate::run::{Result, Run, Wait, check_status, written};
 use crate::upload::put;
 
 /// Something to do to an element.
 #[derive(Debug)]
 pub enum OnElement {
-    Click { button: Button, js: bool },
+    Click {
+        button: Button,
+        js: bool,
+    },
     Fill(String),
-    Select { option: String, closest: bool },
+    Select {
+        option: String,
+        closest: bool,
+    },
+    /// One of the options that `each_option` found, by its place, text and value.
+    Choose(Choice),
     Check(bool),
     Press(String),
     Scroll,
@@ -228,6 +237,10 @@ impl OnElement {
                 }
                 let message = format!("{} has no option {option:?}", locator.selector());
                 return Err(Error::new(Code::NotFound, message).fact("options", options));
+            }
+            Self::Choose(choice) => {
+                let element = locator.wait_enabled().await?;
+                choice.choose(&element).await?;
             }
             Self::Check(checked) => {
                 locator.set_checked(*checked).await.map_err(|e| {

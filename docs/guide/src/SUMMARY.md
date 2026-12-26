@@ -39,6 +39,8 @@
   - [emit](steps/emit.md)
   - [each](steps/each.md)
   - [paginate](steps/paginate.md)
+  - [while](steps/while.md)
+  - [each_option](steps/each_option.md)
   - [load_more](steps/load_more.md)
   - [scroll](steps/scroll.md)
   - [within](steps/within.md)

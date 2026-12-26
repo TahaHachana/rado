@@ -334,7 +334,10 @@ impl State {
         self.loops.clear();
         for step in all_steps(bot) {
             let id = &step.common.id.0;
-            if matches!(step.action, Action::Each(_) | Action::Paginate(_)) {
+            if matches!(
+                step.action,
+                Action::Each(_) | Action::Paginate(_) | Action::While(_) | Action::EachOption(_)
+            ) {
                 self.loops.insert(id.clone());
             }
             self.steps.insert(id.clone());

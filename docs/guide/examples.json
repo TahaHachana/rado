@@ -95,6 +95,22 @@
         ] }
       ] }
     ]],
+    "while": ["Open the next chapter until there is no link to one.", [
+      { "id": "chapters", "do": "while", "when": { "exists": "a.next" }, "first": true, "steps": [
+        { "id": "read", "do": "extract", "fields": { "title": { "at": "h1" } } },
+        { "id": "save", "do": "emit" },
+        { "id": "more", "do": "if", "when": { "exists": "a.next" }, "steps": [
+          { "id": "next", "do": "click", "at": "a.next" }
+        ] }
+      ] }
+    ]],
+    "each_option": ["Read the price of each size.", [
+      { "id": "sizes", "do": "each_option", "at": "select.size", "steps": [
+        { "id": "size", "do": "set", "fields": { "title": "${loop.option}" } },
+        { "id": "price", "do": "extract", "fields": { "price": { "at": ".price", "clean": [{ "number": "." }] } } },
+        { "id": "save", "do": "emit" }
+      ] }
+    ]],
     "load_more": ["Click “Show more” until it is gone.", [{ "id": "more", "do": "load_more", "at": "button.show-more" }]],
     "scroll": ["Scroll down until nothing new loads.", [{ "id": "all", "do": "scroll", "until": "end" }]],
     "within": ["Read from one part of the page only.", [

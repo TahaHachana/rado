@@ -50,14 +50,14 @@ pub enum Event<'e> {
     Absorbed(&'e Error),
     /// Something that people should know, and that does not stop the run.
     Warning(&'e str),
-    /// A `paginate`, `load_more` or `scroll` step came to its end.
+    /// A `paginate`, `load_more`, `scroll` or `while` step came to its end.
     LoopEnded {
         /// The step's id.
         step: &'e str,
         /// Where the loops around it are.
         position: &'e str,
         reason: LoopEnd,
-        /// How many pages, clicks or scrolls it took.
+        /// How many pages, clicks, scrolls or times it took.
         times: usize,
     },
     /// A debugger paused the run.

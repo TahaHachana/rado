@@ -108,6 +108,9 @@ async fn trc_2_every_step_type_has_an_event() {
         { "id": "pages", "do": "paginate", "next": "#no", "steps": [
             { "id": "items", "do": "each", "at": "li", "into": "list", "steps": [
                 { "id": "name", "do": "extract", "fields": { "name": { "at": "a" } } }] }] },
+        { "id": "twice", "do": "while", "when": { "exists": "h1" }, "max": 2, "steps": [] },
+        { "id": "colors", "do": "each_option", "at": "select", "max": 1, "steps": [
+            { "id": "shade", "do": "set", "fields": { "a": "${loop.option}" } }] },
         { "id": "if", "do": "if", "when": { "exists": "h6" }, "steps": [
             { "id": "never", "do": "wait", "ms": 1 }] },
         { "id": "look", "do": "visit", "at": "#go", "steps": [{ "id": "save", "do": "emit" }] },
@@ -160,6 +163,11 @@ async fn trc_2_every_step_type_has_an_event() {
             "name",
             json!({ "fields": { "name": { "selector": "a", "matched": 1, "value": "One" } } }),
         ),
+        ("twice", json!({ "end": "max", "times": 2 })),
+        (
+            "colors",
+            json!({ "selector": "select", "matched": 1, "times": 1 }),
+        ),
         ("if", json!({ "holds": false })),
         (
             "look",
@@ -189,7 +197,10 @@ async fn trc_2_every_step_type_has_an_event() {
     // Those that hold others have a start too.
     let starts = events.iter().filter(|e| e["event"] == "start");
     let starts: Vec<_> = starts.map(|e| e["step"].as_str().unwrap()).collect();
-    assert_eq!(starts, ["h", "or", "pages", "items", "if", "look"]);
+    assert_eq!(
+        starts,
+        ["h", "or", "pages", "items", "twice", "colors", "if", "look"]
+    );
 }
 
 #[tokio::test]

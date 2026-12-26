@@ -31,6 +31,7 @@ use crate::extract::Ahead;
 use crate::files::Files;
 use crate::manners::Manners;
 use crate::place::{List, Place, Trail};
+use crate::repeat::Choice;
 use crate::robots::Sites;
 use crate::secret::Secrets;
 use crate::select::{self, Element, Found, Scope};
@@ -207,7 +208,11 @@ impl<'b> Plan<'b> {
             Reference::Input(name) => self.inputs.get(name).cloned(),
             Reference::RunId => Some(self.id.as_str().into()),
             Reference::RunTime => Some(self.time.as_str().into()),
-            Reference::Row(_) | Reference::Var(_) | Reference::LoopIndex => None,
+            Reference::Row(_)
+            | Reference::Var(_)
+            | Reference::LoopIndex
+            | Reference::LoopOption
+            | Reference::LoopValue => None,
         }
     }
 
@@ -259,6 +264,27 @@ pub(crate) enum Flow {
 /// How many elements are read in one call.
 const AHEAD: usize = 100;
 
+/// Where a loop is.
+#[derive(Debug, Clone)]
+pub(crate) struct Turn<'r> {
+    /// The id of its step.
+    pub id: &'r str,
+    /// How many times came before.
+    pub index: usize,
+    /// What `each_option` chose.
+    pub choice: Option<Choice>,
+}
+
+impl<'r> Turn<'r> {
+    pub fn new(step: &'r Step, index: usize) -> Self {
+        Self {
+            id: &step.common.id.0,
+            index,
+            choice: None,
+        }
+    }
+}
+
 /// What an `each` step does.
 pub(crate) struct Loop<'r> {
     pub(crate) list: List,
@@ -290,8 +316,8 @@ pub(crate) struct Run<'r> {
     pub(crate) vars: Map<String, Value>,
     /// What sites ask of bots.
     pub(crate) sites: Sites,
-    /// The loops around the current step, outermost first: their ids and positions.
-    pub(crate) loops: Vec<(&'r str, usize)>,
+    /// The loops around the current step, outermost first.
+    pub(crate) loops: Vec<Turn<'r>>,
     /// The lists of steps around the current step, outermost first.
     pub(crate) around: Vec<Around<'r>>,
     /// The list fields that the loops around the current step fill.
@@ -541,7 +567,7 @@ impl<'r> Run<'r> {
     }
 
     /// The declared fields of the row that the current step works on.
-    fn fields_here(&self) -> &'r IndexMap<String, Field> {
+    pub(crate) fn fields_here(&self) -> &'r IndexMap<String, Field> {
         let mut fields = &self.bot().output;
         for list in &self.lists {
             let items = fields.get(*list).and_then(|field| field.items.as_ref());
@@ -574,6 +600,8 @@ impl<'r> Run<'r> {
             | Action::Visit(_)
             | Action::Within(_)
             | Action::Paginate(_)
+            | Action::While(_)
+            | Action::EachOption(_)
             | Action::If(_)
             | Action::Try(_) => (self.on_event)(Event::Started(&start)),
             _ => (self.on_event)(Event::Reached(&start)),
@@ -725,6 +753,8 @@ impl<'r> Run<'r> {
             | Action::Visit(_)
             | Action::Within(_)
             | Action::Paginate(_)
+            | Action::While(_)
+            | Action::EachOption(_)
             | Action::If(_)
             | Action::Try(_) => Box::pin(self.act_around(step)),
             _ => Box::pin(self.act_alone(step)),
@@ -790,6 +820,16 @@ impl<'r> Run<'r> {
             Action::Paginate(bot::Paginate { next, max, .. }) => {
                 let max = self.max(max)?;
                 return Box::pin(self.paginate(step, next, max)).await;
+            }
+            Action::While(repeat) => {
+                let max = repeat.max.as_ref().map(|n| self.setting(n)).transpose()?;
+                let max = max.map(|n| n.get() as usize);
+                return Box::pin(self.repeat(step, repeat, max)).await;
+            }
+            Action::EachOption(each) => {
+                let skip = self.setting(&each.skip)? as usize;
+                let max = self.max(&each.max)?;
+                return Box::pin(self.each_option(step, each, skip, max)).await;
             }
             Action::If(bot::If { when, .. }) => {
                 let holds = self.holds(when).await?;
@@ -954,6 +994,8 @@ impl<'r> Run<'r> {
             | Action::Visit(_)
             | Action::Within(_)
             | Action::Paginate(_)
+            | Action::While(_)
+            | Action::EachOption(_)
             | Action::If(_)
             | Action::Try(_) => {}
         }
@@ -1021,12 +1063,7 @@ impl<'r> Run<'r> {
         let Loop { list, into, .. } = &each;
         let mut start = self.start(&elements, each.back).await?;
         let mut here = self.here();
-        let outer_row = std::mem::take(&mut self.row);
-        if let Some(list) = into {
-            self.lists.push(list);
-            self.fields = self.fields_here();
-        }
-        let mut items = Vec::new();
+        let mut rows = self.begin_rows(*into);
         let mut result = Ok(Flow::Next);
         let mut plan = match elements.first() {
             Some(element) if !self.options.one_by_one && self.options.debugger.is_none() => self
@@ -1043,8 +1080,8 @@ impl<'r> Run<'r> {
         let most = most.filter(|_| self.options.debugger.is_none());
         let picked = match most {
             Some(most) => {
-                self.row = outer_row.clone();
-                let all = self.side_by_side(&each, &elements, &here, most, &mut items);
+                self.row = rows.outer.clone();
+                let all = self.side_by_side(&each, &elements, &here, most, &mut rows.items);
                 result = Box::pin(all).await;
                 if each.back && matches!(result, Ok(Flow::Next)) {
                     let back =
@@ -1083,23 +1120,16 @@ impl<'r> Run<'r> {
                 list: list.clone(),
                 index,
             });
-            self.row = match into {
-                Some(_) => Row::default(),
-                None => outer_row.clone(),
-            };
-            self.loops.push((&each.step.common.id.0, n));
-            self.note("times", n + 1);
-            result = self.inside(each.step, 0).await;
-            self.loops.pop();
+            result = self
+                .turn(each.step, Turn::new(each.step, n), &mut rows)
+                .await;
             self.ahead = None;
             if std::mem::take(&mut self.missed) {
                 // It may have waited, and the page changed meanwhile.
                 read.clear();
             }
-            match result {
-                Ok(Flow::Next) => items.push(std::mem::take(&mut self.row).into_value()),
-                Ok(Flow::Skip) => result = Ok(Flow::Next),
-                _ => break,
+            if !matches!(result, Ok(Flow::Next)) {
+                break;
             }
             let last = n + 1 == each.picked.len();
             if last && !each.back {
@@ -1114,20 +1144,10 @@ impl<'r> Run<'r> {
             }
         }
         self.put_back(&here);
-        self.row = outer_row;
         if let Some(vars) = vars {
             self.vars = vars;
         }
-        if into.is_some() {
-            self.lists.pop();
-            self.fields = self.fields_here();
-        }
-        if let Some(list) = *into
-            && result.is_ok()
-        {
-            // A second loop into the same field adds to it.
-            self.row.add(list, items, self.current);
-        }
+        self.end_rows(rows, result.is_ok());
         result
     }
 
@@ -1309,7 +1329,7 @@ impl<'r> Run<'r> {
         let loops: Vec<_> = self
             .loops
             .iter()
-            .map(|(id, i)| format!("{id}[{i}]"))
+            .map(|turn| format!("{}[{}]", turn.id, turn.index))
             .collect();
         loops.join(".")
     }
@@ -1320,10 +1340,20 @@ impl<'r> Run<'r> {
         match reference {
             Reference::Row(name) => named(&self.row, name),
             Reference::Var(name) => named(&self.vars, name),
-            Reference::LoopIndex => self.loops.last().map(|(_, index)| (*index).into()),
+            Reference::LoopIndex => self.loops.last().map(|turn| turn.index.into()),
+            Reference::LoopOption => self.choice().map(|choice| choice.text.as_str().into()),
+            Reference::LoopValue => self.choice().map(|choice| choice.value.as_str().into()),
             other => self.plan.value(other),
         }
         .unwrap_or_default()
+    }
+
+    /// The option that the nearest `each_option` around chose.
+    fn choice(&self) -> Option<&Choice> {
+        self.loops
+            .iter()
+            .rev()
+            .find_map(|turn| turn.choice.as_ref())
     }
 
     /// The value of a reference, inside a text.

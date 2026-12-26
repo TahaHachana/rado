@@ -39,6 +39,8 @@ codes! {
     InvalidValue = "invalid_value",
     /// The elements of a loop changed while it ran.
     LoopChanged = "loop_changed",
+    /// A loop without a `max` did not end.
+    LoopLimit = "loop_limit",
     /// Every alternative of a `try` failed.
     AllFailed = "all_failed",
     /// JavaScript failed.

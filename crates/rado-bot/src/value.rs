@@ -22,6 +22,10 @@ pub enum Reference {
     Var(String),
     /// `loop.index`: the innermost loop's position, from 0.
     LoopIndex,
+    /// `loop.option`: the text of the option that the innermost `each_option` chose.
+    LoopOption,
+    /// `loop.value`: the value of that option.
+    LoopValue,
     /// `run.id`: the run's id.
     RunId,
     /// `run.time`: when the run started.
@@ -32,6 +36,8 @@ impl Reference {
     fn parse(text: &str) -> Result<Self, String> {
         match text {
             "loop.index" => return Ok(Self::LoopIndex),
+            "loop.option" => return Ok(Self::LoopOption),
+            "loop.value" => return Ok(Self::LoopValue),
             "run.id" => return Ok(Self::RunId),
             "run.time" => return Ok(Self::RunTime),
             _ => {}
@@ -46,7 +52,7 @@ impl Reference {
             (Some(kind), Some((_, name))) if is_name(name) => Ok(kind(name.to_owned())),
             _ => Err(format!(
                 "unknown reference ${{{text}}}; expected input.NAME, row.NAME, var.NAME, \
-                 loop.index, run.id or run.time"
+                 loop.index, loop.option, loop.value, run.id or run.time"
             )),
         }
     }
@@ -59,6 +65,8 @@ impl fmt::Display for Reference {
             Self::Row(name) => write!(f, "row.{name}"),
             Self::Var(name) => write!(f, "var.{name}"),
             Self::LoopIndex => f.write_str("loop.index"),
+            Self::LoopOption => f.write_str("loop.option"),
+            Self::LoopValue => f.write_str("loop.value"),
             Self::RunId => f.write_str("run.id"),
             Self::RunTime => f.write_str("run.time"),
         }

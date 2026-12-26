@@ -20,7 +20,7 @@ use crate::files::Files;
 use crate::pages::LoopEnd;
 use crate::place::{Here, Place};
 use crate::robots::Sites;
-use crate::run::{Flow, Loop, Next, Result, Run};
+use crate::run::{Flow, Loop, Next, Result, Run, Turn};
 use crate::select::Element;
 
 /// An iteration that ended.
@@ -281,7 +281,7 @@ impl<'r> Run<'r> {
         };
         let (fields, vars) = (self.fields, self.vars.clone());
         let mut loops = self.loops.clone();
-        loops.push((&step.common.id.0, n));
+        loops.push(Turn::new(step, n));
         let (around, lists) = (self.around.clone(), self.lists.clone());
         let scope = elements[index].scope();
         let mut trail = here.trail.clone();

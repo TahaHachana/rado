@@ -133,13 +133,13 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
 
 ### Values
 
-- **VAL-1 (M1)** Strings may contain `${...}`: `input.x`, `row.x`, `var.x`, `loop.index` (from 0), `run.id`, `run.time`.
+- **VAL-1 (M1)** Strings may contain `${...}`: `input.x`, `row.x`, `var.x`, `loop.index` (from 0), `run.id`, `run.time`, and in `each_option` `loop.option` and `loop.value` (STP-18).
   `$${` is a literal `${`. A string that is only one reference keeps the value's type, so numbers and true/false can also
   be given as one reference: `"max": "${input.maxPages}"`. JavaScript, regular expressions, date formats and `note` are
   taken as written, since `${` has its own meaning there: scripts read `input`, `row` and `vars` instead. Lists and objects become JSON inside text. A value that is missing or
   null is an error there, `invalid_value`, instead of an empty text. In a selector, a value inside quotes is always taken as text.
 - **VAL-2 (M1)** References to undeclared inputs or fields are validation errors, not run-time surprises. So is filling a field
-  that `output` does not declare, reading a variable that no step sets, `loop.index` outside a loop, and anything but
+  that `output` does not declare, reading a variable that no step sets, `loop.index` outside a loop, `loop.option` and `loop.value` outside `each_option`, and anything but
   `input` and `run` in `settings`. Values a bot needs but does not output go in variables.
 - **VAL-3 (M1)** There is no expression language. Anything beyond substitution uses a `js` step.
 - **VAL-4 (M4)** A valid bot can still do something for nothing: put a value in the row when no `emit` outputs the row after that, and nothing reads
@@ -152,7 +152,7 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
 - **ROW-2 (M1)** Each loop iteration starts with a copy of the row as it was before the loop, and its changes are
   dropped when it ends. Fields set before a loop therefore appear in every row; nothing leaks between items.
 - **ROW-3 (M1)** Only loops do this. `visit`, `within`, `if` and `try` write to the surrounding row.
-- **ROW-4 (M1)** `each` with `"into": "variants"` adds one object per iteration to that list field instead. In such a loop
+- **ROW-4 (M1)** `each`, `while` and `each_option` with `"into": "variants"` add one object per iteration to that list field instead. In such a loop
   the row is that new object: it starts empty, and its fields are those declared for the list's items.
 - **ROW-5 (M1)** `emit` converts values to their declared types. A missing required field or a failed conversion is an
   error on the `emit` step that names the field and value. A row has every declared field, in the declared order, with null
@@ -329,9 +329,15 @@ while it still loads, as when a login is asked for, is followed to the page that
 - **STP-17 (M5)** `while` looks at `when` (STP-5) before each time, or with `"first": true` runs once before it looks. With `max`, it ends there like the other
   loops. Without, it fails with `loop_limit` after 1,000 times, since a loop that long is more likely a mistake, and ending quietly would hide
   that rows are missing.
+  - `when` belongs to the steps around the loop: it sees variables that the steps set, but not what they put in the row, since that is dropped (ROW-2).
+  - It goes on in the page that the steps leave it in, as there is no list to return to. The trace records why it ended: `condition` or `max`.
 - **STP-18 (M5)** `each_option` chooses each option in turn and runs its steps. `${loop.option}` is the text of the option, and `${loop.value}` its value. Options that are
   disabled or have an empty value, such as "Please choose", are left out. After choosing, it waits as `paginate` does after its click (STP-7), whether the page
   opens another or changes in place. If the page was left, NAV-2 applies. The options are those at the start; one that is gone is `loop_changed`.
+  - It waits for a first option, as `each` does for an element, and is `not_found` without one. `skip` and `max` count only those not left out.
+  - Loops in it, and their steps, can use `${loop.option}` and `${loop.value}` too: they are of the nearest `each_option` around.
+  - An option may change nothing, such as one that was chosen already. Its steps run all the same, after the second that STP-7 gives such a page.
+  - A choice that changes the page in place has not left it, even if the URL is another. The next one is made there.
 - **STP-19 (M5)** `get` has two more ways to read. `text_nodes` gives a list of the texts that stand directly in the element, not those in elements inside it, for pages such as
   `<b>Size</b> 40 <b>Colour</b> red`; empty ones are left out. `range` gives the text from the element `at` up to the one that the key `until` names, for pages in which a section has no
   element of its own. The first is included and the last is not. Without a match for `until` after it, it is an error, or null if the field is `optional`.

@@ -257,3 +257,141 @@ async fn row_3_within_writes_to_the_row_around_it() {
     assert_eq!(column(&rows, "a"), ["in", "top", "one"]);
     assert_eq!(column(&rows, "b"), ["deep", "top", "top"]);
 }
+
+/// A row for each option, with its text and what `at` shows.
+fn sizes(at: &str) -> Value {
+    json!({ "id": "sizes", "do": "each_option", "at": "select", "steps": [
+        { "id": "size", "do": "set", "fields": { "a": "${loop.index} ${loop.option} ${loop.value}" } },
+        read("price", "b", at),
+        emit("save"),
+    ] })
+}
+
+const SIZES: &str = "<option value=''>Choose<option value=s>Small
+    <option value=m disabled>Medium<optgroup disabled label=x><option value=x>Old</optgroup>
+    <option value=l>  Large
+      (new) </option></select>";
+
+#[tokio::test]
+async fn stp_18_options_that_change_the_page_in_place() {
+    // The price comes from a slow server, and the URL changes with it.
+    let page = format!(
+        "<ul><li><b id=price>none</b><select onchange='pick(this.value)'>{SIZES}</ul><h1>shop</h1><a href=/one>1</a><script>
+        const pick = async (size) => {{ price.textContent = 'loading'; await fetch('/slow');
+            history.pushState(0, '', '?size=' + size); price.textContent = 'price ' + size }}</script>"
+    );
+    let routes = [("/", 200, page.as_str()), ("/slow", 200, "x")];
+    let expected = [json!("price s"), json!("price l")];
+    let names = [json!("0 Small s"), json!("1 Large (new) l")];
+    let mut limited = sizes("b");
+    limited["skip"] = 1.into();
+    limited["max"] = 1.into();
+    // In the element of another loop, which is there for the next option too.
+    let nested = json!({ "id": "in", "do": "each", "at": "li", "steps": [sizes("b")] });
+    let into = json!([
+        { "id": "sizes", "do": "each_option", "at": "select", "into": "items", "steps": [
+            { "id": "t", "do": "set", "fields": { "t": "${loop.value}" } }] },
+        emit("save"),
+    ]);
+    let (all, limited, nested, into) = tokio::join!(
+        run(
+            &routes,
+            json!([sizes("b"), read("after", "a", "h1"), emit("last")])
+        ),
+        run(&routes, json!([limited])),
+        run(&routes, json!([nested])),
+        run(&routes, into),
+    );
+    let all = all.unwrap();
+    assert_eq!(column(&all[..2], "b"), expected);
+    assert_eq!(column(&all[..2], "a"), names);
+    // ROW-2: nothing of the loop is left.
+    assert_eq!((&all[2]["a"], &all[2]["b"]), (&json!("shop"), &Value::Null));
+    let limited = limited.unwrap();
+    assert_eq!(column(&limited, "a"), ["0 Large (new) l"]);
+    assert_eq!(column(&nested.unwrap(), "b"), expected);
+    assert_eq!(
+        into.unwrap()[0]["items"],
+        json!([{ "t": "s" }, { "t": "l" }])
+    );
+}
+
+#[tokio::test]
+async fn stp_18_options_that_open_a_page() {
+    // One of the pages has no `<select>`, and the other has another.
+    let page =
+        format!("<h1>shop</h1><select onchange='location = `/size-${{this.value}}`'>{SIZES}");
+    let routes = [
+        ("/", 200, page.as_str()),
+        ("/size-s", 200, "<h1>price s</h1><a href=/one>1</a>"),
+        (
+            "/size-l",
+            200,
+            "<h1>price l</h1><select><option>other</select>",
+        ),
+        ("/frame", 200, "<iframe src=/></iframe>"),
+    ];
+    let mut leaves = sizes("h1");
+    let steps = leaves["steps"].as_array_mut().unwrap();
+    steps.push(json!({ "id": "leave", "do": "goto", "url": "/one" }));
+    let mut framed = sizes("iframe >> h1");
+    framed["at"] = "iframe >> select".into();
+    let after = || read("after", "a", "h1");
+    let (all, left, framed) = tokio::join!(
+        run(&routes, json!([sizes("h1"), after(), emit("last")])),
+        run(&routes, json!([leaves, after(), emit("last")])),
+        run(
+            &routes,
+            json!([{ "id": "go", "do": "goto", "url": "/frame" }, framed])
+        ),
+    );
+    for rows in [all.unwrap(), left.unwrap()] {
+        assert_eq!(column(&rows[..2], "b"), ["price s", "price l"]);
+        // The steps after the loop are on its page.
+        assert_eq!(rows[2]["a"], "shop");
+    }
+    assert_eq!(column(&framed.unwrap(), "b"), ["price s", "price l"]);
+}
+
+#[tokio::test]
+async fn stp_18_steps_that_leave_a_page_changed_in_place() {
+    let page = format!(
+        "<h1>none</h1><select onchange='show(this.value)'>{SIZES}<script>
+        const show = (size) => document.querySelector('h1').textContent = 'price ' + size</script>"
+    );
+    let mut leaves = sizes("h1");
+    let steps = leaves["steps"].as_array_mut().unwrap();
+    steps.push(json!({ "id": "leave", "do": "goto", "url": "/one" }));
+    let rows = run(&[("/", 200, &page)], json!([leaves])).await.unwrap();
+    assert_eq!(column(&rows, "b"), ["price s", "price l"]);
+}
+
+#[tokio::test]
+async fn stp_18_options_that_are_missing() {
+    let gone = "<b>x</b><select onchange='this.options[2].remove(); b.textContent = this.value'>
+        <option value=''>Choose<option>one<option>two</select><p id=b></p>";
+    let late = "<b>x</b><select></select><script>setTimeout(() =>
+        document.querySelector('select').innerHTML = '<option>late', 300)</script>";
+    let (gone, late) = ([("/", 200, gone)], [("/", 200, late)]);
+    let (gone, late, none, other) = tokio::join!(
+        run(&gone, json!([sizes("b")])),
+        run(&late, json!([sizes("b")])),
+        run(
+            &[("/", 200, "<select><option value=''>Choose</select>")],
+            json!([sizes("b")])
+        ),
+        run(
+            &[("/", 200, "<div><p>x</div>")],
+            json!([
+            { "id": "sizes", "do": "each_option", "at": "div", "steps": [] }])
+        ),
+    );
+    let gone = gone.unwrap_err();
+    assert_eq!(gone.code, Code::LoopChanged, "{gone:?}");
+    assert!(gone.message.contains("\"two\""), "{gone:?}");
+    assert_eq!(column(&late.unwrap(), "a"), ["0 late late"]);
+    let none = none.unwrap_err();
+    assert_eq!(none.code, Code::NotFound, "{none:?}");
+    let other = other.unwrap_err();
+    assert_eq!(other.code, Code::InvalidValue, "{other:?}");
+}

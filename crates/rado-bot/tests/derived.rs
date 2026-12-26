@@ -64,6 +64,9 @@ fn everything() -> Value {
             { "id": "s32", "do": "forward" },
             { "id": "s33", "do": "remove", "at": "a", "optional": true },
             { "id": "s34", "do": "style", "at": "a", "set": { "color": "${input.q}" } },
+            { "id": "s35", "do": "while", "when": { "exists": "a" }, "first": true, "max": 2, "into": "l", "steps": [] },
+            { "id": "s36", "do": "each_option", "at": "select", "skip": 1, "steps": [
+                { "id": "s37", "do": "set", "fields": { "t": "${loop.option} ${loop.value}" } }] },
             { "id": "s28", "do": "session", "action": "load" },
             { "id": "s25", "do": "download", "at": "img", "name": "${row.t}", "max": 5, "to": "var.v" },
         ],

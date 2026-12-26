@@ -11,7 +11,7 @@ use tokio::time::Instant;
 use crate::action::OnElement;
 use crate::error::Error;
 use crate::event::Event;
-use crate::run::{Flow, Next, Result, Run};
+use crate::run::{Flow, Next, Result, Run, Turn};
 use crate::select::{self, Scope};
 
 /// How often a page is looked at.
@@ -29,7 +29,7 @@ const DRAWN: &str = "(most) => new Promise((done) => {
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)));
 })";
 
-/// Why a `paginate`, `load_more` or `scroll` step ended.
+/// Why a `paginate`, `load_more`, `scroll` or `while` step ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum LoopEnd {
@@ -41,6 +41,8 @@ pub enum LoopEnd {
     Max,
     /// Nothing new appeared.
     Unchanged,
+    /// The condition of `while` does not hold.
+    Condition,
 }
 
 impl LoopEnd {
@@ -52,6 +54,7 @@ impl LoopEnd {
             Self::Disabled => "disabled",
             Self::Max => "max",
             Self::Unchanged => "unchanged",
+            Self::Condition => "condition",
         }
     }
 }
@@ -138,7 +141,7 @@ impl<'r> Run<'r> {
     async fn one_page(&mut self, step: &'r Step, page: usize) -> Result<Flow> {
         let mut start = self.start(&[], true).await?;
         let mut here = self.here();
-        self.loops.push((&step.common.id.0, page));
+        self.loops.push(Turn::new(step, page));
         let result = self.inside(step, 0).await;
         self.loops.pop();
         if let Flow::Stop = result? {
@@ -232,7 +235,7 @@ impl<'r> Run<'r> {
         Ok(height.as_f64().unwrap_or_default())
     }
 
-    fn ended(&mut self, step: &Step, reason: LoopEnd, times: usize) -> Flow {
+    pub(crate) fn ended(&mut self, step: &Step, reason: LoopEnd, times: usize) -> Flow {
         self.note("end", reason.name());
         self.note("times", times);
         let event = Event::LoopEnded {
@@ -247,7 +250,7 @@ impl<'r> Run<'r> {
         }
     }
 
-    fn timeout(&self, step: &Step) -> Duration {
+    pub(crate) fn timeout(&self, step: &Step) -> Duration {
         let timeout = step
             .common
             .timeout
@@ -275,28 +278,41 @@ impl<'r> Run<'r> {
             }
             tokio::time::sleep(POLL).await;
         };
-
-        let documents = self.documents(&frame);
-        let main = self.page.main_frame();
-        let ids = (main.document_id(), frame.document_id());
-        let url = self.page.url();
-        let before = look(&frame).await?;
-        let ignored = self.page.loading();
         let click = OnElement::Click {
             button: Button::Left,
             js: false,
         };
-        self.on_element(at, click, step).await?;
+        let changed = self.change(at, click, &frame, step, pause).await?;
+        Ok((!changed).then_some(LoopEnd::Unchanged))
+    }
+
+    /// Does something to an element in `frame` that brings other content, and waits for that. Says
+    /// whether it came.
+    pub(crate) async fn change(
+        &mut self,
+        at: &Selector,
+        act: OnElement,
+        frame: &Frame,
+        step: &Step,
+        pause: Duration,
+    ) -> Result<bool> {
+        let documents = self.documents(frame);
+        let main = self.page.main_frame();
+        let ids = (main.document_id(), frame.document_id());
+        let url = self.page.url();
+        let before = look(frame).await?;
+        let ignored = self.page.loading();
+        self.on_element(at, act, step).await?;
         tokio::time::sleep(pause).await;
 
-        let mut quiet = Quiet::new(timeout, ignored);
+        let mut quiet = Quiet::new(self.timeout(step), ignored);
         let mut last = before.clone();
         loop {
             if (main.document_id(), frame.document_id()) != ids {
                 self.follow(documents, step).await?;
-                return Ok(None);
+                return Ok(true);
             }
-            let now = match look(&frame).await {
+            let now = match look(frame).await {
                 Ok(now) => now,
                 // Its document may be going away.
                 Err(e) if e.is_final() || quiet.is_over(&self.page) => return Err(e),
@@ -306,10 +322,10 @@ impl<'r> Run<'r> {
             if now != before {
                 if late || (now == last && !quiet.loading(&self.page)) {
                     self.drawn = true;
-                    return Ok(None);
+                    return Ok(true);
                 }
             } else if quiet.is_over(&self.page) {
-                return Ok((self.page.url() == url).then_some(LoopEnd::Unchanged));
+                return Ok(self.page.url() != url);
             }
             last = now;
             tokio::time::sleep(POLL).await;

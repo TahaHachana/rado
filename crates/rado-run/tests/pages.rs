@@ -324,3 +324,84 @@ async fn stp_7_a_page_that_misses_its_end_is_told_again() {
     assert!(ran.error.is_none(), "{:?}", ran.error);
     assert_eq!(ran.rows, ["1", "2", "3"]);
 }
+
+/// A `while` that goes on until the variable `n` is "aaa", and adds an "a" each time.
+fn count(more: Value) -> Value {
+    let mut step = json!({ "id": "count", "do": "while", "when": { "not": { "equals": ["${var.n}", "aaa"] } }, "steps": [
+        { "id": "more", "do": "set", "fields": { "a": "${loop.index}" }, "vars": { "n": "${var.n}a" } },
+        { "id": "save", "do": "emit" },
+    ] });
+    let more = more.as_object().unwrap().clone();
+    step.as_object_mut().unwrap().extend(more);
+    step
+}
+
+#[tokio::test]
+async fn stp_17_while_ends_in_each_way() {
+    let set = |n: &str| json!({ "id": "n", "do": "set", "vars": { "n": n } });
+    let ran = |n: &str, more: Value| {
+        let steps = json!([set(n), count(more)]);
+        async move { run(&[("/", 200, "x")], steps).await }
+    };
+    let always = json!({ "equals": [1, 1] });
+    let skips = json!({ "steps": [
+        { "id": "more", "do": "set", "vars": { "n": "${var.n}a" } },
+        { "id": "no", "do": "click", "at": "#no", "timeout": 50, "onError": "skip" },
+        { "id": "save", "do": "emit" },
+    ] });
+    let (three, none, once, max, exact, long, endless, skipped) = tokio::join!(
+        ran("", json!({})),
+        ran("aaa", json!({})),
+        // It runs before it looks.
+        ran("aa", json!({ "first": true })),
+        ran("", json!({ "max": 2 })),
+        ran("", json!({ "max": 3 })),
+        ran("", json!({ "when": always, "max": 1200, "steps": [] })),
+        ran(
+            "",
+            json!({ "when": always, "steps": [{ "id": "more", "do": "set", "vars": { "n": "" } }] })
+        ),
+        ran("", skips),
+    );
+    for (ran, rows, end) in [
+        (three, 3, (LoopEnd::Condition, 3)),
+        (none, 0, (LoopEnd::Condition, 0)),
+        (once, 1, (LoopEnd::Condition, 1)),
+        (max, 2, (LoopEnd::Max, 2)),
+        (exact, 3, (LoopEnd::Max, 3)),
+        (long, 0, (LoopEnd::Max, 1200)),
+        (skipped, 0, (LoopEnd::Condition, 3)),
+    ] {
+        assert!(ran.error.is_none(), "{:?}", ran.error);
+        let expected: Vec<_> = (0..rows).map(|i| json!(i.to_string())).collect();
+        assert_eq!((ran.rows, ran.ends), (expected, vec![end]));
+    }
+    let error = endless.error.unwrap();
+    assert_eq!(error.code, Code::LoopLimit, "{error:?}");
+    assert!(error.message.contains("1000 times"), "{error:?}");
+    assert_eq!(error.step.as_deref(), Some("count"));
+}
+
+#[tokio::test]
+async fn stp_17_while_goes_from_page_to_page() {
+    let routes = [
+        ("/", 200, "<h1>1</h1><a href=/two>next</a>"),
+        ("/two", 200, "<h1>2</h1><a href=/three>next</a>"),
+        ("/three", 200, "<h1>3</h1>"),
+    ];
+    let steps = json!([
+        { "id": "pages", "do": "while", "when": { "exists": "a" }, "steps": [
+            { "id": "read", "do": "extract", "fields": { "a": { "at": "h1" } } },
+            { "id": "save", "do": "emit" },
+            { "id": "next", "do": "click", "at": "a" },
+        ] },
+        // It is where the loop left it, with the row from before.
+        { "id": "last", "do": "extract", "fields": { "b": { "at": "h1" } } },
+        { "id": "end", "do": "set", "fields": { "a": "${row.b}" } },
+        { "id": "save-last", "do": "emit" },
+    ]);
+    let ran = run(&routes, steps).await;
+    assert!(ran.error.is_none(), "{:?}", ran.error);
+    assert_eq!(ran.rows, ["1", "2", "3"]);
+    assert_eq!(ran.ends, [(LoopEnd::Condition, 2)]);
+}

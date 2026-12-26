@@ -246,6 +246,8 @@ fn stp_1_skip_is_only_for_loops() {
             { "id": "c", "do": "if", "when": { "exists": "a" }, "steps": [skip("d")] },
         ] },
         { "id": "e", "do": "paginate", "next": "a", "steps": [skip("f")] },
+        { "id": "g", "do": "while", "when": { "exists": "a" }, "steps": [skip("h")] },
+        { "id": "i", "do": "each_option", "at": "select", "steps": [skip("j")] },
     ]);
     assert!(parse(&bot(nested)).is_ok());
     // A loop is not in itself.
@@ -258,6 +260,28 @@ fn stp_1_skip_is_only_for_loops() {
             "steps[0].onError: \"skip\" is only for steps in a loop",
             "steps[1].steps[0].onError: \"skip\" is only for steps in a loop",
         ]
+    );
+}
+
+#[test]
+fn stp_18_options_have_a_text_and_a_value() {
+    let goto = |id: &str| json!({ "id": id, "do": "goto", "url": "${loop.option}/${loop.value}" });
+    let options =
+        |steps: Value| json!({ "id": "o", "do": "each_option", "at": "select", "steps": steps });
+    let each = |steps: Value| json!({ "id": "e", "do": "each", "at": "li", "steps": steps });
+    assert!(parse(&bot(json!([options(json!([each(json!([goto("a")]))]))]))).is_ok());
+    assert_eq!(
+        problems(json!([each(json!([goto("a")]))])),
+        [
+            "steps[0].steps[0].url: ${loop.option} is only for steps in an \"each_option\"",
+            "steps[0].steps[0].url: ${loop.value} is only for steps in an \"each_option\"",
+        ]
+    );
+    // The condition is not in the loop.
+    let when = json!({ "equals": ["${loop.index}", 1] });
+    assert_eq!(
+        problems(json!([{ "id": "w", "do": "while", "when": when, "steps": [] }])).len(),
+        1
     );
 }
 

@@ -31,6 +31,8 @@ A bot is a list of steps, and `do` says of which type each one is. `rado steps` 
 | [`emit`](steps/emit.md) | Output the row. |
 | [`each`](steps/each.md) | Run steps for each matching element. Selectors in them are relative to the element. |
 | [`paginate`](steps/paginate.md) | Run steps on each page of results: run them, click next, repeat until there is no next. |
+| [`while`](steps/while.md) | Repeat steps while a condition holds. |
+| [`each_option`](steps/each_option.md) | Choose each option of a `<select>` in turn, and run steps for it. `${loop.option}` is its text and `${loop.value}` its value. |
 | [`load_more`](steps/load_more.md) | Click a button that loads more until it is gone. |
 | [`scroll`](steps/scroll.md) | Scroll to an element, or down until nothing new loads. |
 | [`within`](steps/within.md) | Make selectors in steps relative to an element. |

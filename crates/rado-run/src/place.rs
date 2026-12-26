@@ -105,6 +105,20 @@ impl Run<'_> {
         Ok(Start { entry, look, seen })
     }
 
+    /// Whether the documents of the loop are still those of `start`.
+    pub(crate) fn is_open(&self, start: &Start) -> bool {
+        let mut documents = start.seen.documents.iter();
+        documents.all(|(frame, document)| frame.document_id() == *document)
+    }
+
+    /// Makes the page as it is now the one to go back to. It is the same but for what was changed
+    /// in place.
+    pub(crate) async fn stay(&mut self, start: &mut Start, elements: &[Element]) -> Result<()> {
+        start.entry = Some(self.page.history_entry().await?);
+        start.seen = self.seen(elements);
+        Ok(())
+    }
+
     fn seen(&self, elements: &[Element]) -> Seen {
         let mut frames = vec![self.page.main_frame()];
         for element in elements {

@@ -214,6 +214,8 @@ shop.json:12:42: steps[1].steps[0].feilds: unknown key "feilds"; did you mean "f
 |---|---|
 | go from page to page | [`paginate`](steps/paginate.md) |
 | get all of a list that grows | [`load_more`](steps/load_more.md), [`scroll`](steps/scroll.md) |
+| read each choice of a menu, such as sizes | [`each_option`](steps/each_option.md) |
+| repeat until something changes | [`while`](steps/while.md) |
 | search, or fill in a form | [`fill`](steps/fill.md), [`select`](steps/select.md), [`check`](steps/check.md), [`click`](steps/click.md) |
 | do something only sometimes | [`if`](steps/if.md), [`try`](steps/try.md) |
 | work something out | [`js`](steps/js.md) |

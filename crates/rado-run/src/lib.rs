@@ -28,6 +28,7 @@ mod pages;
 mod pick;
 mod picture;
 mod place;
+mod repeat;
 mod replace;
 mod robots;
 mod run;

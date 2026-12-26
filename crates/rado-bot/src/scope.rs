@@ -12,6 +12,8 @@ pub struct Scope {
     in_steps: bool,
     /// Whether it is in a loop.
     in_loop: bool,
+    /// Whether it is in an `each_option`.
+    in_options: bool,
     /// The list fields that the surrounding loops with `into` add to, outermost first.
     into: Vec<String>,
     /// Whether a loop runs it for several elements at the same time, in one page.
@@ -24,6 +26,7 @@ impl Scope {
         Self {
             in_steps: false,
             in_loop: false,
+            in_options: false,
             into: Vec::new(),
             is_parallel: false,
         }
@@ -41,14 +44,17 @@ impl Scope {
     pub fn inside(&self, step: &Map<String, Value>) -> Self {
         let mut scope = self.clone();
         let kind = step.get("do").and_then(Value::as_str);
-        scope.in_loop |= matches!(kind, Some("each" | "paginate"));
+        scope.in_loop |= matches!(kind, Some("each" | "paginate" | "while" | "each_option"));
+        scope.in_options |= kind == Some("each_option");
         match kind {
             Some("each") => scope.is_parallel |= step.contains_key("parallel"),
             // It has a tab of its own.
             Some("visit") => scope.is_parallel = false,
             _ => {}
         }
-        if let (Some("each"), Some(Value::String(into))) = (kind, step.get("into")) {
+        if let (Some("each" | "while" | "each_option"), Some(Value::String(into))) =
+            (kind, step.get("into"))
+        {
             scope.into.push(into.clone());
         }
         scope
@@ -101,7 +107,12 @@ impl UseIn {
                 Reference::LoopIndex if !scope.in_loop => {
                     reader.problem("${loop.index} is only for steps in a loop");
                 }
-                Reference::LoopIndex => {}
+                Reference::LoopOption | Reference::LoopValue if !scope.in_options => {
+                    reader.problem(format!(
+                        "${{{reference}}} is only for steps in an \"each_option\""
+                    ));
+                }
+                Reference::LoopIndex | Reference::LoopOption | Reference::LoopValue => {}
                 Reference::Row(name) => self.field(name, bot, reader),
                 Reference::Var(name) => {
                     let mut set: Vec<_> = uses

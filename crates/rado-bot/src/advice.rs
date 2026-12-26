@@ -50,7 +50,7 @@ impl Advice {
             // An iteration has a row of its own, which ends with it. The items of `into` are
             // kept without being output.
             let inner = match step["do"].as_str() {
-                Some("each") => step.contains_key("into"),
+                Some("each" | "while" | "each_option") => step.contains_key("into"),
                 Some("paginate") => false,
                 _ => is_output,
             };

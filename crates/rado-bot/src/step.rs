@@ -417,6 +417,34 @@ steps! {
         steps: Vec<Step>,
     },
 
+    /// Repeat steps while a condition holds.
+    While = "while" {
+        /// The condition, looked at before each time. It can use variables that the steps set, but not the row, which each time starts as it was.
+        when: Condition,
+        /// Run the steps once before looking at the condition.
+        first: bool = false,
+        /// The most times. Without it, more than 1,000 are an error.
+        max: Option<Templated<NonZeroU32>> = None,
+        /// Add an object per time to this list field, instead of changing the row.
+        into: Option<String> = None,
+        /// What to repeat.
+        steps: Vec<Step>,
+    },
+
+    /// Choose each option of a `<select>` in turn, and run steps for it. `${loop.option}` is its text and `${loop.value}` its value.
+    EachOption = "each_option" {
+        /// The `<select>`. Options that are disabled or have an empty value are left out.
+        at: Selector,
+        /// How many options to leave out at the start.
+        skip: Templated<u32> = Templated::Is(0),
+        /// The most options to take.
+        max: Option<Templated<NonZeroU32>> = None,
+        /// Add an object per option to this list field, instead of changing the row.
+        into: Option<String> = None,
+        /// What to do for each option.
+        steps: Vec<Step>,
+    },
+
     /// Click a button that loads more until it is gone.
     LoadMore = "load_more" {
         /// The button.
@@ -634,6 +662,8 @@ impl Action {
             Self::Visit(visit) => vec![&visit.steps],
             Self::Within(within) => vec![&within.steps],
             Self::Paginate(paginate) => vec![&paginate.steps],
+            Self::While(repeat) => vec![&repeat.steps],
+            Self::EachOption(each) => vec![&each.steps],
             Self::If(either) => vec![&either.steps, &either.r#else],
             Self::Try(first) => first.any.iter().map(Vec::as_slice).collect(),
             _ => Vec::new(),

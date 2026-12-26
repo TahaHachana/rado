@@ -13,7 +13,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Keys that need not be given, but that people often want. */
 const usual = {
-  click: [], download: ["at", "url", "name", "to"], screenshot: ["at", "full", "name", "to"], pdf: ["name", "to"], cookies: ["url", "to"], remove: ["optional"], style: ["optional"], press: ["at"], set: ["fields", "vars"], js: ["at", "to"], each: ["max", "into"], paginate: ["max"], load_more: ["max"],
+  click: [], download: ["at", "url", "name", "to"], screenshot: ["at", "full", "name", "to"], pdf: ["name", "to"], cookies: ["url", "to"], remove: ["optional"], style: ["optional"], press: ["at"], set: ["fields", "vars"], js: ["at", "to"], each: ["max", "into"], paginate: ["max"], while: ["max"], each_option: ["max", "into"], load_more: ["max"],
   scroll: ["at", "until"], wait: ["for", "ms"], fail: ["message"], stop: ["message"],
   Read: ["at", "get", "optional"], Settings: ["timeout", "navigationTimeout", "delay"], Field: ["items", "fields"], Input: ["items", "fields", "default"],
 };

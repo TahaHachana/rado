@@ -78,6 +78,12 @@ impl Session {
             ("/more", 200, "<h1>More</h1>"),
             ("/long", 200, &LONG),
             (
+                "/sizes",
+                200,
+                "<h1>Sizes</h1><ul><li>x</ul><p id=p></p><select onchange='p.textContent = this.value'>
+                <option value=''>Choose<option value=s>Small<option value=l>Large</select>",
+            ),
+            (
                 "/frame",
                 200,
                 "<iframe id=in src=/shop></iframe><div id=host></div>",
@@ -691,6 +697,10 @@ async fn dbg_8_new_steps_in_every_kind_of_step() {
         "within" => json!({ "do": "within", "at": "ul", "steps": steps }),
         "visit" => json!({ "do": "visit", "url": "BASE/more", "steps": steps }),
         "paginate" => json!({ "do": "paginate", "next": "#no", "max": 1, "steps": steps }),
+        "while" => {
+            json!({ "do": "while", "when": { "exists": "h1" }, "max": 1, "steps": steps })
+        }
+        "each_option" => json!({ "do": "each_option", "at": "select", "max": 1, "steps": steps }),
         "if" => json!({ "do": "if", "when": { "exists": "h1" }, "steps": steps }),
         "else" => {
             json!({ "do": "if", "when": { "exists": "h6" }, "steps": [], "else": steps })
@@ -699,13 +709,22 @@ async fn dbg_8_new_steps_in_every_kind_of_step() {
             json!({ "do": "try", "any": [[{ "id": "no", "do": "click", "at": "#no", "timeout": 50 }], steps] })
         }
     };
-    let kinds = ["within", "visit", "paginate", "if", "else", "try"];
+    let kinds = [
+        "within",
+        "visit",
+        "paginate",
+        "while",
+        "each_option",
+        "if",
+        "else",
+        "try",
+    ];
     let runs = kinds.map(|kind| {
         tokio::spawn(async move {
             let bot = |steps: Value, last: Value| {
                 let mut holder = run_in(kind, steps);
                 holder["id"] = "in".into();
-                let open = json!({ "id": "open", "do": "goto", "url": "BASE/shop" });
+                let open = json!({ "id": "open", "do": "goto", "url": "BASE/sizes" });
                 json!([open, holder, last])
             };
             let last = json!({ "id": "last", "do": "emit" });
@@ -732,6 +751,43 @@ async fn dbg_8_new_steps_in_every_kind_of_step() {
     for run in runs {
         run.await.unwrap();
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dbg_2_breakpoints_in_while_and_each_option() {
+    use Reason::{Start, Step};
+
+    let steps = |more: Value| {
+        json!([
+            { "id": "open", "do": "goto", "url": "BASE/sizes" },
+            { "id": "again", "do": "while", "when": { "exists": "h1" }, "max": 3, "steps": [set("n", "${loop.index}")] },
+            { "id": "sizes", "do": "each_option", "at": "select", "steps": more },
+        ])
+    };
+    let size = set("size", "${loop.option}");
+    let mut run = Session::start(steps(json!([size]))).await;
+    run.paused(Start, "open").await;
+    run.break_at("n", Some("again[2]")).unwrap();
+    run.break_at("size", Some("sizes[1]")).unwrap();
+    run.go(Resume::Continue);
+    run.paused(Reason::Breakpoint, "n again[2]").await;
+    run.go(Resume::Out);
+    run.paused(Step, "sizes").await;
+    run.go(Resume::Step);
+    run.paused(Step, "size sizes[0]").await;
+    // The new step runs for this option and the next.
+    let save = json!({ "id": "save", "do": "emit" });
+    assert_eq!(run.replace(steps(json!([size, save]))), Replaced::GoesOn);
+    run.go(Resume::Over);
+    run.paused(Step, "save sizes[0]").await;
+    assert_eq!(run.control.row().await.unwrap()["title"], "Small");
+    run.go(Resume::Continue);
+    run.paused(Reason::Breakpoint, "size sizes[1]").await;
+    run.go(Resume::Over);
+    run.paused(Step, "save sizes[1]").await;
+    assert_eq!(run.control.row().await.unwrap()["title"], "Large");
+    run.go(Resume::Continue);
+    run.ended(2, None).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
