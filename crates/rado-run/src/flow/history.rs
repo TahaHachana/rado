@@ -6,12 +6,12 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::history::{
     FAILED, Filter, History, clean, cut, fit, head, lines_of, rows_of, summary, text, time,
 };
-use crate::trace::PASSED;
+use crate::trace::{PASSED, PASSED_ROWS};
 
 /// How many rows of a group are followed back.
 const MEMBERS: usize = 3;
@@ -23,8 +23,42 @@ pub struct FlowHistory {
     events: Vec<Value>,
     /// All stages as the flow has them, those in other stages too.
     stages: Vec<Value>,
+    /// The stage whose rows come to a stage, by its id. A first one has none.
+    before: HashMap<String, String>,
     /// The runs of bots that were read so far; `None` for those that are not kept.
     runs: RefCell<HashMap<String, Option<Rc<History>>>>,
+}
+
+/// Where a value came from.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Origin {
+    /// For people, with the stages on the way.
+    pub text: String,
+    /// The rows of bots that had it.
+    pub reads: Vec<ReadBy>,
+}
+
+/// A field in a row that a bot gave.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReadBy {
+    /// The stage that ran the bot, and the row that it was for, from 0. The first stage has none.
+    pub stage: String,
+    pub row: Option<u64>,
+    /// The bot's file, as the flow names it.
+    pub bot: String,
+    /// The run of the bot, and the number of the row in it, from 1.
+    pub run: String,
+    pub out: u64,
+    pub field: String,
+}
+
+impl From<String> for Origin {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            reads: Vec::new(),
+        }
+    }
 }
 
 /// Which item of a list to follow back, and which field in it.
@@ -42,17 +76,28 @@ impl FlowHistory {
 
     /// Reads the trace in the folder of a run. One that did not end can be read too.
     pub fn read(folder: PathBuf) -> Result<Self, String> {
+        let events = lines_of(&folder.join("events.jsonl"))?;
+        Ok(Self {
+            events,
+            ..Self::read_stages(folder)?
+        })
+    }
+
+    /// The same without its events, which can be many. It knows the rows after the stages, but not
+    /// what became of those at the end.
+    pub fn read_stages(folder: PathBuf) -> Result<Self, String> {
         let flow = folder.join("flow.json");
         let failed = |e: &dyn std::fmt::Display| format!("cannot read {}: {e}", flow.display());
         let flow = std::fs::read_to_string(&flow).map_err(|e| failed(&e))?;
         let flow: Value = serde_json::from_str(&flow).map_err(|e| failed(&e))?;
-        let mut stages = Vec::new();
-        flatten(&flow["stages"], &mut stages);
+        let (mut stages, mut before) = (Vec::new(), HashMap::new());
+        flatten(&flow["stages"], &mut stages, &mut before);
         Ok(Self {
             summary: summary(&folder).unwrap_or_default(),
-            events: lines_of(&folder.join("events.jsonl"))?,
+            events: Vec::new(),
             folder,
             stages,
+            before,
             runs: RefCell::default(),
         })
     }
@@ -146,6 +191,12 @@ impl FlowHistory {
 
     /// The first rows after a stage, if the run kept them.
     pub fn rows_after(&self, stage: &str) -> Result<Vec<Value>, String> {
+        let rows = self.lines_after(stage)?.into_iter();
+        Ok(rows.map(|mut line| line["row"].take()).collect())
+    }
+
+    /// The first rows after a stage with their ways.
+    fn lines_after(&self, stage: &str) -> Result<Vec<Value>, String> {
         if self.stage(stage).is_none() {
             let ids: Vec<_> = self.stages.iter().map(|stage| text(stage, "id")).collect();
             return Err(format!(
@@ -153,19 +204,122 @@ impl FlowHistory {
                 ids.join(", ")
             ));
         }
-        let rows = self.passed()?.into_iter().filter(|(of, _)| of == stage);
-        Ok(rows.map(|(_, row)| row).collect())
+        let mut lines = self.lines()?;
+        lines.retain(|line| line["stage"] == stage);
+        Ok(lines)
     }
 
     /// The first rows after each stage with its id, if the run kept them.
     pub fn passed(&self) -> Result<Vec<(String, Value)>, String> {
+        let rows = self.lines()?.into_iter();
+        let rows = rows.map(|mut line| (text(&line, "stage").to_owned(), line["row"].take()));
+        Ok(rows.collect())
+    }
+
+    fn lines(&self) -> Result<Vec<Value>, String> {
         let path = self.folder.join(PASSED);
         if !path.is_file() {
             return Err("this run kept no rows after its stages".into());
         }
-        let rows = lines_of(&path)?.into_iter();
-        let rows = rows.map(|mut line| (text(&line, "stage").to_owned(), line["row"].take()));
-        Ok(rows.collect())
+        lines_of(&path)
+    }
+
+    /// The first rows after a stage, compared with those that came to it (EDT-23): `rows`, each
+    /// with the row it is `from`, the fields that are `new` and what others `was`; and those that
+    /// were `dropped`. All numbers are from 0. `came` is the stage before, if there is one, and
+    /// `in` and `out` are how many rows there were in all.
+    pub fn compared(&self, stage: &str) -> Result<Value, String> {
+        let after = self.lines_after(stage)?;
+        let kind = self.stage(stage).map_or("", |stage| text(stage, "do"));
+        let before = self.before.get(stage);
+        let came = match before {
+            Some(before) => self.lines_after(before)?,
+            None => Vec::new(),
+        };
+        let mut goes_on = vec![false; came.len()];
+        let mut last = 0;
+        let rows: Vec<_> = after
+            .iter()
+            .map(|line| {
+                let row = &line["row"];
+                let mut json = json!({ "row": row });
+                let mark = line["way"].as_array().and_then(|way| way.last());
+                // A group is compared with its first row.
+                let mark = mark.and_then(|mark| match mark["from"][0].as_array() {
+                    Some(first) => first.last(),
+                    None => Some(mark),
+                });
+                let from = mark.and_then(|mark| mark["row"].as_u64());
+                let Some(from) = from.filter(|_| before.is_some()) else {
+                    return json;
+                };
+                json["from"] = from.into();
+                last = last.max(from as usize);
+                let Some(came) = came.get(from as usize) else {
+                    return json;
+                };
+                goes_on[from as usize] = true;
+                let (mut new, mut was) = (Vec::new(), Map::new());
+                for (name, value) in row.as_object().into_iter().flatten() {
+                    match came["row"].get(name) {
+                        None => new.push(name.as_str()),
+                        Some(old) if old != value => {
+                            was.insert(name.clone(), old.clone());
+                        }
+                        Some(_) => {}
+                    }
+                }
+                json["new"] = new.into();
+                json["was"] = was.into();
+                json
+            })
+            .collect();
+
+        // What came later may still be on its way, or was not needed any more.
+        let is_over = self.summary["ok"] == true && self.summary["interrupted"] != true;
+        let is_limited = kind == "bot" && self.stages.iter().any(|stage| stage["do"] == "limit");
+        let is_known =
+            |number: usize| (is_over && !is_limited && after.len() < PASSED_ROWS) || number < last;
+        let dropped = came.iter().enumerate().filter(|(number, _)| {
+            // These keep all of them.
+            !matches!(kind, "sort" | "group") && !goes_on[*number] && is_known(*number)
+        });
+        let dropped = dropped.map(|(number, line)| json!({ "number": number, "row": line["row"] }));
+        let dropped: Vec<_> = dropped.collect();
+        let counts = self.summary["stages"].as_array().into_iter().flatten();
+        let count = counts.into_iter().find(|count| count["stage"] == stage);
+        let count = |name: &str, kept: usize| match count.and_then(|count| count[name].as_u64()) {
+            Some(count) => count,
+            None => kept as u64,
+        };
+        Ok(json!({
+            "in": count("in", came.len()),
+            "out": count("out", after.len()),
+            "came": before,
+            "do": kind,
+            "rows": rows,
+            "dropped": dropped,
+        }))
+    }
+
+    /// Where a field came from, in a row that came to the end, counting from 1. With a stage, in
+    /// one of the first after that, counting from 0.
+    pub fn origins(
+        &self,
+        stage: Option<&str>,
+        row: u64,
+        name: &str,
+    ) -> Result<Vec<Origin>, String> {
+        let line = match stage {
+            None => self.row_event(row)?.clone(),
+            Some(stage) => {
+                let line = self.lines_after(stage)?.into_iter().nth(row as usize);
+                line.ok_or("this run did not keep that row")?
+            }
+        };
+        let way = line["way"].as_array().map(Vec::as_slice);
+        let origins = self.origin(name, way.unwrap_or_default(), None, &mut Vec::new());
+        Ok(origins.unwrap_or_default())
     }
 
     /// A stage in one line.
@@ -227,7 +381,7 @@ impl FlowHistory {
         for (name, value) in values.unwrap_or_default().as_object().into_iter().flatten() {
             let from = self.origin(name, way, None, &mut commands);
             let from = match from {
-                Some(from) if !from.is_empty() => format!("from {}", from.join(" and ")),
+                Some(from) if !from.is_empty() => format!("from {}", texts(&from)),
                 _ => "not set".to_owned(),
             };
             let value = cut(&value.to_string(), 80);
@@ -249,7 +403,7 @@ impl FlowHistory {
         way: &[Value],
         item: Option<Item<'_>>,
         commands: &mut Vec<String>,
-    ) -> Option<Vec<String>> {
+    ) -> Option<Vec<Origin>> {
         // What is known of a bot whose run is not kept, unless another stage has the field.
         let mut unsure = None;
         for (i, mark) in way.iter().enumerate().rev() {
@@ -259,7 +413,7 @@ impl FlowHistory {
             };
             let place = mark_text(mark);
             match text(stage, "do") {
-                "read" if !stage["fields"][name].is_null() => return Some(vec![place]),
+                "read" if !stage["fields"][name].is_null() => return Some(vec![place.into()]),
                 "set" => {
                     let value = &stage["fields"][name];
                     if value.is_null() {
@@ -274,11 +428,14 @@ impl FlowHistory {
                             .into_iter()
                             .flatten()
                         {
-                            from.push(format!("{id}, from {origin}"));
+                            from.push(Origin {
+                                text: format!("{id}, from {}", origin.text),
+                                ..origin
+                            });
                         }
                     }
                     if from.is_empty() {
-                        from.push(place);
+                        from.push(place.into());
                     }
                     return Some(from);
                 }
@@ -305,9 +462,11 @@ impl FlowHistory {
                         (Some(into), _) if into != name => continue,
                         (Some(_), Some(Item { number, field })) => match field {
                             Some(field) => (field, number),
-                            None => return Some(vec![format!("a match of {place}")]),
+                            None => return Some(vec![format!("a match of {place}").into()]),
                         },
-                        (Some(_), None) => return Some(vec![format!("the matches of {place}")]),
+                        (Some(_), None) => {
+                            return Some(vec![format!("the matches of {place}").into()]);
+                        }
                         (None, _) => (name, 0),
                     };
                     let theirs = match stage["fields"].as_object() {
@@ -326,14 +485,15 @@ impl FlowHistory {
                         }
                     };
                     let Some(way) = mark["with"][number].as_array() else {
-                        unsure = unsure.or(Some(vec![format!("{place}, which has no match")]));
+                        unsure =
+                            unsure.or(Some(vec![format!("{place}, which has no match").into()]));
                         continue;
                     };
                     if let Some(from) = self.origin(theirs, way, None, commands) {
                         return Some(from);
                     }
                 }
-                "store" if stage["to"] == name => return Some(vec![place]),
+                "store" if stage["to"] == name => return Some(vec![place.into()]),
                 "group" => {
                     let members = mark["from"].as_array().map(Vec::as_slice);
                     let members = members.unwrap_or_default().iter();
@@ -346,12 +506,12 @@ impl FlowHistory {
                     }
                     let summary = &stage["fields"][name];
                     let of = summary.as_object().and_then(|of| of.values().next());
-                    let mut from = Vec::new();
+                    let mut from: Vec<Origin> = Vec::new();
                     if let Some(of) = of.and_then(Value::as_str) {
                         for way in members.take(MEMBERS) {
                             let origins = self.origin(of, way, None, commands);
                             for origin in origins.into_iter().flatten() {
-                                if !from.contains(&origin) {
+                                if !from.iter().any(|known| known.text == origin.text) {
                                     from.push(origin);
                                 }
                             }
@@ -359,11 +519,14 @@ impl FlowHistory {
                     }
                     let more = mark["rows"].as_u64() > Some(MEMBERS as u64) && !from.is_empty();
                     if more {
-                        from.push("more".to_owned());
+                        from.push("more".to_owned().into());
                     }
                     return (!summary.is_null()).then(|| match from.is_empty() {
-                        true => vec![place],
-                        false => vec![format!("{place}: {}", from.join(" and "))],
+                        true => vec![place.into()],
+                        false => vec![Origin {
+                            text: format!("{place}: {}", texts(&from)),
+                            reads: from.into_iter().flat_map(|from| from.reads).collect(),
+                        }],
                     });
                 }
                 "bot" => {
@@ -396,13 +559,14 @@ impl FlowHistory {
                             run => format!("{place}, whose run {run} is not kept"),
                         };
                         if is_all {
-                            unsure = unsure.or(Some(vec![how]));
+                            unsure = unsure.or(Some(vec![how.into()]));
                             continue;
                         }
-                        return Some(vec![how]);
+                        return Some(vec![how.into()]);
                     };
                     let mut command = format!("rado trace {run}");
                     let mut from = place;
+                    let mut reads = Vec::new();
                     if let Some(out) = out {
                         let row = out + 1;
                         let _ = write!(command, " --row {row}");
@@ -411,6 +575,14 @@ impl FlowHistory {
                                 continue;
                             }
                             let _ = write!(from, ": {}", kept.source(row, theirs));
+                            reads.push(ReadBy {
+                                stage: id.to_owned(),
+                                row: mark["row"].as_u64(),
+                                bot: text(stage, "bot").to_owned(),
+                                run: run.to_owned(),
+                                out: row,
+                                field: theirs.to_owned(),
+                            });
                         }
                     } else if kept.summary()["ok"] != true {
                         if is_all && !kept.declares(name.unwrap_or_default()) {
@@ -421,7 +593,7 @@ impl FlowHistory {
                     if !commands.contains(&command) {
                         commands.push(command);
                     }
-                    return Some(vec![from]);
+                    return Some(vec![Origin { text: from, reads }]);
                 }
                 _ => {}
             }
@@ -443,13 +615,23 @@ impl FlowHistory {
     }
 }
 
-/// Collects stages, with those that are in others.
-fn flatten(stages: &Value, all: &mut Vec<Value>) {
+fn texts(origins: &[Origin]) -> String {
+    let texts: Vec<_> = origins.iter().map(|origin| &*origin.text).collect();
+    texts.join(" and ")
+}
+
+/// Collects stages, with those that are in others, and the one before each.
+fn flatten(stages: &Value, all: &mut Vec<Value>, before: &mut HashMap<String, String>) {
+    let mut last = None;
     for stage in stages.as_array().into_iter().flatten() {
         for source in stage["sources"].as_array().into_iter().flatten() {
-            flatten(source, all);
+            flatten(source, all, before);
         }
-        flatten(&stage["stages"], all);
+        flatten(&stage["stages"], all, before);
+        let id = text(stage, "id").to_owned();
+        if let Some(last) = last.replace(id.clone()) {
+            before.insert(id, last);
+        }
         all.push(stage.clone());
     }
 }

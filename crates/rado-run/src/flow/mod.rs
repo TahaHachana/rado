@@ -25,7 +25,7 @@ use rado_bot::{Checked, Field, Flow, Type};
 use serde_json::{Map, Value, json};
 
 use self::bots::{BotSource, shares};
-pub use self::history::FlowHistory;
+pub use self::history::{FlowHistory, Origin, ReadBy};
 use self::rows::{FileRows, Given};
 use self::script::{Answers, ScriptSource, scripts_of};
 use self::sources::{JoinSource, MergeSource};
@@ -89,6 +89,8 @@ pub enum FlowEvent<'e> {
         /// The stage's id.
         stage: &'e str,
         row: &'e Map<String, Value>,
+        /// The stages that it came through, this one last.
+        way: &'e Way,
     },
     /// How far it is. It comes now and then.
     Progress(&'e [StageCount]),
@@ -1012,9 +1014,13 @@ impl Running<'_> {
 
 impl Tell<'_> {
     fn passed(&mut self, stage: &str, row: &Row) {
-        let mut row = row.fields.clone();
-        self.secrets.mask_all(&mut row);
-        let _ = (self.on_event)(FlowEvent::Passed { stage, row: &row });
+        let mut fields = row.fields.clone();
+        self.secrets.mask_all(&mut fields);
+        let _ = (self.on_event)(FlowEvent::Passed {
+            stage,
+            row: &fields,
+            way: &row.way,
+        });
     }
 
     fn warn(&mut self, message: &str) {

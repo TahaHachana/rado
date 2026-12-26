@@ -1,6 +1,8 @@
 // Running and debugging (EDT-7 to EDT-9). The run itself is in rado; this shows it and passes on what the person asks
 // for.
 
+import { After, originOf } from "./after.js";
+import { shorten, walkCells, written } from "./cells.js";
 import { button, make } from "./make.js";
 import { isFlow, say } from "./model.js";
 import { chooseTab, walkTabs } from "./tabs.js";
@@ -10,12 +12,7 @@ const $ = (id) => document.getElementById(id);
 /** How many rows are shown, as in rado. */
 const ROWS = 1000;
 const LINES = 300;
-/** How much of a value a cell shows. */
-const TEXT = 200;
-
-const shorten = (text) => (text.length > TEXT ? `${text.slice(0, TEXT)}...` : text);
 const sizeOf = (bytes) => (bytes < 1000 ? `${bytes} bytes` : bytes < 1e6 ? `${(bytes / 1000).toFixed(1)} kB` : `${(bytes / 1e6).toFixed(1)} MB`);
-const written = (value) => (typeof value === "string" ? value : JSON.stringify(value));
 
 /** The keys of a failed or absorbed step's error that say most. */
 const about = (error) => [error.step && `${error.step}${error.position ? ` in ${error.position}` : ""}`, error.message].filter(Boolean).join(": ");
@@ -23,10 +20,11 @@ const about = (error) => [error.step && `${error.step}${error.position ? ` in ${
 export class Run {
   /**
    * `ask` asks rado; `ready` is awaited before it is asked to run anything, so that it has the latest bot; `selected`
-   * is the selected step, if one is; `wrong` says why a flow cannot run, if so; `select` selects one by its id; `past` shows runs that are over.
+   * is the selected step, if one is; `wrong` says why a flow cannot run, if so; `select` selects one by its id; `past` shows runs that are over; `openStep` opens the bot of a stage at a step.
    */
-  constructor({ ask, complain, ready, wrong, selected, select, tree, past }) {
-    Object.assign(this, { ask, complain, ready, wrong, selected, select, tree, past });
+  constructor({ ask, complain, ready, wrong, selected, select, tree, past, openStep }) {
+    Object.assign(this, { ask, complain, ready, wrong, selected, select, tree, past, openStep });
+    this.after = new After({ ask, openStep });
     this.now = { state: "none" };
     this.breakpoints = [];
     this.last = { steps: {} };
@@ -120,28 +118,22 @@ export class Run {
       this.command("break", at ? { id, at } : { id });
     });
 
-    $("rows").addEventListener("click", ({ target }) => this.choose(target.closest("td")));
-    $("rows").addEventListener("keydown", (event) => {
-      const cell = event.target.closest("td");
-      const line = cell?.parentElement;
-      const to = {
-        ArrowRight: () => cell.nextElementSibling,
-        ArrowLeft: () => cell.previousElementSibling,
-        ArrowDown: () => line.nextElementSibling?.children[cell.cellIndex],
-        ArrowUp: () => line.previousElementSibling?.children[cell.cellIndex],
-      }[event.key];
-      if (!cell || !to) return;
-      event.preventDefault();
-      const next = to();
-      if (next?.tagName === "TD") this.choose(next);
-    });
+    walkCells($("rows"), (cell) => this.choose(cell));
   }
 
   view(name) {
     chooseTab($("views"), (tab) => tab.dataset.view === name);
     for (const panel of document.querySelectorAll("[data-panel]")) panel.hidden = panel.dataset.panel !== name;
     if (name === "values") this.findFiles();
+    if (name === "after") this.after.show(this.selected()?.id);
     if (name === "past" && this.past) this.past.list();
+  }
+
+  /** Another stage of a flow is selected. Its rows show, unless the person looks at something else. */
+  follows(id, hasRun) {
+    $("views").querySelector("[data-view=after]").textContent = id ? `After ${id}` : "After the stage";
+    if (!$("after-panel").hidden) this.after.show(id);
+    else if (id && hasRun && !document.querySelector("[data-panel=rows]").hidden) this.view("after");
   }
 
   /** Offers the files that are there now for inputs. */
@@ -338,6 +330,7 @@ export class Run {
   setDid(did) {
     this.last = did;
     this.follow();
+    if (isFlow()) this.after.soon();
   }
 
   /** Shows on the steps what they did in a run that is over, unless one is under way. */
@@ -472,18 +465,14 @@ export class Run {
 
   /** Shows where a value came from. */
   async choose(cell) {
-    if (!cell) return;
-    for (const old of $("rows").querySelectorAll("td[tabindex='0'], td[aria-selected]")) {
-      old.tabIndex = -1;
-      old.removeAttribute("aria-selected");
-    }
-    cell.tabIndex = 0;
-    cell.setAttribute("aria-selected", true);
-    cell.focus();
-    if (isFlow()) return;
     const row = Number(cell.parentElement.dataset.row);
     const field = this.columns[cell.cellIndex - 1];
     const chosen = (this.chosen = {});
+    if (isFlow()) {
+      const said = await originOf(this.ask, { run: this.now.id, row, field }, this.openStep);
+      if (this.chosen === chosen) $("origin").replaceChildren(`${field} of row ${row}: `, ...said);
+      return;
+    }
     let shown;
     try {
       const origins = await this.ask("origin", { run: this.rowsOf ?? this.now.id, row, field });

@@ -8,6 +8,8 @@ use rado_run::FlowHistory;
 use rado_run::history::{History, fit, runs};
 use serde_json::{Map, Value, json};
 
+use crate::state::Failure;
+
 /// How many files are looked at. A flow can be in a folder that is full of other things.
 const FILES: usize = 1000;
 /// How large the file of a bot may be to be offered.
@@ -24,6 +26,8 @@ const ROWS: usize = 100;
 pub struct Given {
     /// What people know it by.
     pub text: String,
+    /// The number of the row, from 0. A first stage has none.
+    pub row: Option<u64>,
     pub inputs: Map<String, Value>,
 }
 
@@ -178,9 +182,8 @@ pub fn start(name: &str, url: &str, inputs: &Value) -> Result<Bot, String> {
     })
 }
 
-/// A value of each field after each stage of the flow in `file`, from its last run (EDT-21): the
-/// first that is there, in one line.
-pub fn samples(runs_in: &Path, file: &Path) -> Value {
+/// The last run of the flow in `file`, if it is kept.
+fn last_run(runs_in: &Path, file: &Path) -> Option<PathBuf> {
     let whole = file.canonicalize().unwrap_or_else(|_| file.to_owned());
     let mut all = runs(runs_in).into_iter();
     let last = all.find(|(folder, summary)| {
@@ -188,7 +191,65 @@ pub fn samples(runs_in: &Path, file: &Path) -> Value {
             && summary["flow"].is_null()
             && summary["file"] == *whole.to_string_lossy()
     });
-    let rows = last.and_then(|(folder, _)| FlowHistory::read(folder).ok()?.passed().ok());
+    last.map(|(folder, _)| folder)
+}
+
+/// The rows after a stage in the last run of the flow in `file`, with what the stage did to them
+/// (EDT-23), or why there are none.
+pub fn after(runs_in: &Path, file: &Path, stage: &str) -> Value {
+    let Some(folder) = last_run(runs_in, file) else {
+        return json!({ "message": "The flow has not run yet." });
+    };
+    let run = folder.file_name().unwrap_or_default().to_string_lossy();
+    let compared = FlowHistory::read_stages(folder.clone()).and_then(|run| run.compared(stage));
+    match compared {
+        Ok(mut found) => {
+            found["run"] = run.into();
+            found
+        }
+        Err(message) => {
+            json!({ "message": format!("The last run of the flow has nothing here: {message}.") })
+        }
+    }
+}
+
+/// Where a value in the run of a flow came from: in a row after `stage`, or without one, in a row
+/// that came to the end. `open` opens the run of a bot.
+pub fn origins(
+    run: &Path,
+    stage: Option<&str>,
+    row: u64,
+    field: &str,
+    open: impl Fn(&str, u64, &str) -> Result<Value, Failure>,
+) -> Result<Value, Failure> {
+    let run = match stage {
+        Some(_) => FlowHistory::read_stages(run.to_owned())?,
+        None => FlowHistory::read(run.to_owned())?,
+    };
+    let origins = run.origins(stage, row, field)?;
+    let origins = origins.into_iter().map(|origin| {
+        let mut steps = Vec::new();
+        for read in &origin.reads {
+            let found = open(&read.run, read.out, &read.field)?;
+            for step in found.as_array().into_iter().flatten() {
+                steps.push(json!({
+                    "stage": read.stage,
+                    "row": read.row,
+                    "bot": read.bot,
+                    "step": step["step"],
+                }));
+            }
+        }
+        Ok(json!({ "text": fit(&origin.text), "steps": steps }))
+    });
+    origins.collect()
+}
+
+/// A value of each field after each stage of the flow in `file`, from its last run (EDT-21): the
+/// first that is there, in one line.
+pub fn samples(runs_in: &Path, file: &Path) -> Value {
+    let last = last_run(runs_in, file);
+    let rows = last.and_then(|folder| FlowHistory::read_stages(folder).ok()?.passed().ok());
     let mut samples = Map::new();
     for (stage, row) in rows.unwrap_or_default() {
         let seen = samples.entry(stage).or_insert_with(|| json!({}));
@@ -241,7 +302,7 @@ pub fn given(runs_in: &Path, file: &Path, flow: &Value, id: &str) -> Vec<Given> 
         let given = here.into_iter().take(ROWS).filter_map(|run| {
             let mut inputs = run["inputs"].as_object()?.clone();
             inputs.retain(|_, value| !value.is_null());
-            Some(Given::new(inputs))
+            Some(Given::new(run["row"].as_u64(), inputs))
         });
         let given: Vec<_> = given.collect();
         if !given.is_empty() {
@@ -264,30 +325,32 @@ pub fn given(runs_in: &Path, file: &Path, flow: &Value, id: &str) -> Vec<Given> 
         Some(rows.iter().map(|row| renamed(row, before)).collect())
     });
     let with = stage["with"].as_object().cloned().unwrap_or_default();
-    let resolve = |row: &Value| {
+    let resolve = |number: Option<u64>, row: &Value| {
         let values = with.iter().filter_map(|(name, value)| {
             Some((
                 name.clone(),
                 resolved(value, row, flow).filter(|v| !v.is_null())?,
             ))
         });
-        Given::new(values.collect())
+        Given::new(number, values.collect())
     };
     let rows = rows.unwrap_or_default();
     if rows.is_empty() {
-        return vec![resolve(&Value::Null)];
+        return vec![resolve(None, &Value::Null)];
     }
-    rows.iter().take(ROWS).map(resolve).collect()
+    let rows = (0..).zip(rows.iter().take(ROWS));
+    rows.map(|(number, row)| resolve(Some(number), row))
+        .collect()
 }
 
 impl Given {
-    fn new(inputs: Map<String, Value>) -> Self {
+    fn new(row: Option<u64>, inputs: Map<String, Value>) -> Self {
         let text = inputs.values().map(|value| match value {
             Value::String(text) => text.clone(),
             value => value.to_string(),
         });
         let text = fit(&text.collect::<Vec<_>>().join(", "));
-        Self { text, inputs }
+        Self { text, row, inputs }
     }
 }
 

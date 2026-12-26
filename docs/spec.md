@@ -579,7 +579,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   `run` ends the run.
 - **AGT-10 (M6)** `steps`, `check`, `run` and `results` take flows as they take bots. `results` can give the rows after any stage. A store is named with `store_file`, only in the server's folder.
   - `steps` with `flow` documents flows, since some stages have the names of steps. `check` of a flow without a file looks for its bots in the server's folder.
-  - The rows after a stage are named with `stage`. They are kept for the runs of `run` only, the first 1,000 after each stage, in `stages.jsonl` of the run. In the trace, `step` names a stage.
+  - The rows after a stage are named with `stage`. They are kept only for the runs of `run` and of the editor: the first 1,000 after each stage with their ways, in `stages.jsonl` of the run. In the trace, `step` names a stage.
   - A session takes no flow, but a bot of one, with the inputs that its run had. A file with logins is no input, since a flow would show what it reads.
 - **AGT-9 (M3)** At most 4 bots run or are debugged at a time. A session that is paused and not used for 10 minutes (`--idle`) is closed, and all are when the client goes away. Edits that
   were not saved are given in the answer to `close`, and `debug` with `save` can still write them.
@@ -698,8 +698,8 @@ People make flows here, and agents over MCP (AGT-10). Nobody has to write or rea
   - A file for an input is chosen from those in the flow's folder, or named by its path. Bots, flows, stores and logins are not offered.
   - The run is ended by the person, by starting another, or by opening a bot. After going back from a bot, the counts and rows are there again.
   - A flow is not paused. What a debugger is for is done in its bots.
-- **EDT-23 (M6b)** The rows after any stage show as a table: select the stage, or its line in the graph. They are the first 1,000 (AGT-10), and can be compared with those that came in: which were dropped, and what was changed or added.
-  - Selecting a value shows where it came from, back through the stages to the step and selector in a bot, and opens that (FLW-18).
+- **EDT-23 (M6b)** The rows after any stage show as a table: select the stage, or its line in the graph. They are the first 1,000 (AGT-10), and can be compared with those that came in: which were dropped, and what was changed or added. Those that were dropped are shown where they would have been, and what was changed has the old value beside it. A row of a group is compared with the first row of the group. While the flow runs, or if it ended early, only what is sure counts as dropped.
+  - Selecting a value shows where it came from, back through the stages to the step and selector in a bot, and opens that (FLW-18). The bot is then tried with the row that the value is of. This holds for the rows that came to the end too.
   - A change to a stage that needs no site shows on the rows of the last run at once, without opening a page. The same holds for the stages after it, up to the next bot. It says so when these rows are of an older version of what comes before.
 - **EDT-24 (M6b)** An error shows at its stage, with its row. "Open the bot there" opens the bot with the inputs of that run, and runs it to where it failed, so that it can be mended and the flow run again.
 

@@ -1,4 +1,4 @@
-//! Flows in the editor (EDT-19, EDT-21, EDT-22).
+//! Flows in the editor (EDT-19, EDT-21 to EDT-23).
 #![cfg(feature = "integration")]
 
 #[path = "../../rado-cdp/tests/common/mod.rs"]
@@ -669,9 +669,8 @@ impl Open {
     }
 }
 
-/// The example is built with nothing typed but new names, addresses and numbers.
-#[tokio::test(flavor = "multi_thread")]
-async fn edt_21_the_price_watch_is_made_by_choosing() {
+/// The shops of the example, with its bots.
+async fn price_watch() -> (String, [(&'static str, Value); 4]) {
     let pages = [
         "products.html",
         "market.html",
@@ -693,6 +692,13 @@ async fn edt_21_the_price_watch_is_made_by_choosing() {
         let source = example(&format!("shops/{bot}"));
         (bot, serde_json::from_str::<Value>(&source).unwrap())
     });
+    (site, bots)
+}
+
+/// The example is built with nothing typed but new names, addresses and numbers.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_21_the_price_watch_is_made_by_choosing() {
+    let (site, bots) = price_watch().await;
     let open = Open::flow("chosen", None, &bots).await;
     open.clicks("[name=kind][value=flow]").await;
     let name = open.tab.locator("#create [name=name]");
@@ -887,5 +893,130 @@ async fn edt_21_only_fields_that_fit_are_offered() {
     open.clicks("[data-path$='.file'] button").await;
     let file = open.tab.locator("[id='in:stages[5].stages[0].file']");
     expect(&file).to_have_value("${input.file}").await.unwrap();
+    open.end().await;
+}
+
+/// The rows after the selected stage, as the table shows them.
+const AFTER: &str = "[...document.querySelectorAll('#after tr')].filter((line) => line.checkVisibility()).map((line) => [...line.children].map((cell) => cell.textContent).join('|'))";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_23_rows_after_a_stage_lead_back_to_the_bots() {
+    let (site, bots) = price_watch().await;
+    let mut watch: Value = serde_json::from_str(&example("shops/price-watch.json")).unwrap();
+    watch["inputs"]["site"]["default"] = site.as_str().into();
+    let stages = watch["stages"].as_array_mut().unwrap();
+    // Both shops in one list, with those of the first that the second has too left out.
+    let both = json!({ "id": "both", "do": "merge", "sources": [
+        [{ "id": "again", "do": "bot", "bot": "products.json", "with": { "site": "${input.site}" } }],
+        [{ "id": "others", "do": "bot", "bot": "offers.json", "with": { "site": "${input.site}" }, "fields": { "name": "title", "url": "url" } }],
+    ] });
+    let by_key = stages[2].clone();
+    let mut listed = watch.clone();
+    listed["name"] = "listed".into();
+    let once = json!({ "id": "once", "do": "unique", "by": ["key"] });
+    listed["stages"] = json!([both, by_key, once]);
+    listed["output"] = json!({ "name": { "type": "string" }, "key": { "type": "string" } });
+
+    let open = Open::flow("after", Some(watch), &bots).await;
+    let table = async |expected: &[String]| {
+        let start = std::time::Instant::now();
+        let mut shown: Vec<String> = open.tab.evaluate(AFTER).await.unwrap();
+        while shown != expected && start.elapsed().as_secs() < 10 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            shown = open.tab.evaluate(AFTER).await.unwrap();
+        }
+        assert_eq!(shown, expected);
+    };
+    let words = |lines: &[&str]| -> Vec<String> {
+        let lines = lines.iter().map(|line| line.replace("SITE", &site));
+        lines.collect()
+    };
+    // Without a run, there is nothing to show.
+    open.select("product").await;
+    let panel = open.tab.locator("#after-panel");
+    expect(&panel).to_be_hidden().await.unwrap();
+    open.clicks("[data-view=after]").await;
+    open.has("#after-said", "The flow has not run yet.").await;
+    open.start("").await;
+    open.run_is("Ended (3 rows").await;
+    // What is shown is that of the new run.
+    open.has("#after-said", "3 rows came in, 3 went on. Added: price.")
+        .await;
+    table(&words(&[
+        "#|name|url|price new",
+        "1|Lamp|SITE/product-1.html|49",
+        "2|Chair|SITE/product-2.html|120.5",
+        "3|Clock|SITE/product-3.html|18",
+    ]))
+    .await;
+
+    // Through the join, to the bot in it, which opens at the step with its row.
+    open.select("market").await;
+    open.has("[data-view=after]", "After market").await;
+    let value = "#after tbody tr:nth-child(2) td:last-child";
+    open.has(value, "112").await;
+    open.clicks(value).await;
+    let origin = open.tab.locator("#after-origin");
+    let read = "marketPrice: from offer row ";
+    expect(&origin).to_contain_text(read).await.unwrap();
+    expect(&origin)
+        .to_contain_text("td:text_is('Preis'):next")
+        .await
+        .unwrap();
+    open.has("#after-origin button", "Open facts in offer.json")
+        .await;
+    open.clicks("#after-origin button").await;
+    open.has("#name", "offer").await;
+    open.has("#tree [aria-selected=true] .id", "facts").await;
+    let row = "document.querySelector('#from select').selectedOptions[0].textContent";
+    let row: String = open.tab.evaluate(row).await.unwrap();
+    assert!(row.contains("/market-"), "{row}");
+    open.clicks("#back").await;
+    open.has("#name", "price-watch").await;
+
+    // Nothing is new the second time, so all are dropped.
+    open.start("").await;
+    open.run_is("Ended (0 rows").await;
+    open.select("changes").await;
+    open.has("#after-said", "3 rows came in, 3 were dropped, 0 went on.")
+        .await;
+    let dropped = open.tab.locator("#after .dropped");
+    expect(&dropped).to_have_count(3).await.unwrap();
+    // One of them leads back too, and the keyboard goes from one to the next.
+    open.clicks("#after .dropped td").await;
+    open.press(&["ArrowDown", "ArrowRight"]).await;
+    let origin = open.tab.locator("#after-origin");
+    expect(&origin)
+        .to_contain_text("url: from products: card")
+        .await
+        .unwrap();
+    open.has("#after-origin button", "Open card in products.json")
+        .await;
+
+    // Through a merge. What was changed has the old value beside it.
+    std::fs::write(&open.file, listed.to_string()).unwrap();
+    open.has("#name", "listed").await;
+    open.start("").await;
+    open.run_is("Ended (").await;
+    open.select("once").await;
+    let all = open.tab.locator("#after tbody tr");
+    expect(&all).to_have_count(6).await.unwrap();
+    open.clicks("#after tbody tr:last-child td").await;
+    let origin = open.tab.locator("#after-origin");
+    expect(&origin)
+        .to_contain_text("name: from others: line")
+        .await
+        .unwrap();
+    open.has("#after-origin button", "Open line in offers.json")
+        .await;
+    open.clicks("#after-compare").await;
+    let left: Vec<String> = open.tab.evaluate(AFTER).await.unwrap();
+    assert!(left.len() == 5 && !left.iter().any(|line| line.starts_with("dropped")));
+
+    // The rows that came to the end lead back as well.
+    open.clicks("[data-view=rows]").await;
+    open.clicks("#rows tbody td").await;
+    open.has("#origin button", "Open card in products.json")
+        .await;
     open.end().await;
 }

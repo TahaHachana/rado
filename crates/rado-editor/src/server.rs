@@ -138,6 +138,8 @@ async fn file(uri: Uri) -> Response {
         "/" => ("text/html", include_str!("../page/index.html")),
         "/editor.js" => ("text/javascript", include_str!("../page/editor.js")),
         "/model.js" => ("text/javascript", include_str!("../page/model.js")),
+        "/after.js" => ("text/javascript", include_str!("../page/after.js")),
+        "/cells.js" => ("text/javascript", include_str!("../page/cells.js")),
         "/fields.js" => ("text/javascript", include_str!("../page/fields.js")),
         "/make.js" => ("text/javascript", include_str!("../page/make.js")),
         "/merge.js" => ("text/javascript", include_str!("../page/merge.js")),
@@ -331,7 +333,16 @@ async fn with_page(state: &State, request: &Value) -> Result<Value, Failure> {
 
 fn is_about_runs(request: &Value) -> bool {
     let methods = [
-        "runs", "steps", "event", "rows", "origin", "did", "saved", "samples",
+        "runs",
+        "steps",
+        "event",
+        "rows",
+        "origin",
+        "did",
+        "saved",
+        "samples",
+        "after",
+        "flowOrigin",
     ];
     methods.iter().any(|method| request["method"] == *method)
 }
@@ -353,6 +364,20 @@ fn look_back(editor: &Editor, request: &Value) -> Result<Value, Failure> {
     let file = editor.state.file();
     if method == "samples" {
         return Ok(bots::samples(&editor.folder, &file));
+    }
+    if method == "after" {
+        let stage = params["stage"].as_str().unwrap_or_default();
+        return Ok(bots::after(&editor.folder, &file, stage));
+    }
+    if method == "flowOrigin" {
+        let run = Past::folder_of(&editor.folder, params["run"].as_str().unwrap_or_default())?;
+        let row = params["row"].as_u64().unwrap_or_default();
+        let field = params["field"].as_str().unwrap_or_default();
+        let open = |run: &str, row: u64, field: &str| {
+            let history = editor.past.open(&editor.folder, run)?;
+            editor.state.origin(&history, row, field)
+        };
+        return bots::origins(&run, params["stage"].as_str(), row, field, open);
     }
     editor.past.answer(&editor.folder, &file, method, params)
 }
@@ -408,6 +433,7 @@ fn act(editor: &Editor, tab: &Tab<'_>, request: &Value) -> Result<Value, Failure
                 &params["flow"],
                 given("stage"),
                 given("bot"),
+                params["row"].as_u64(),
             )?;
             Ok(json!({}))
         }

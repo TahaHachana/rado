@@ -244,14 +244,17 @@ impl Trace {
                     &json!({ "event": "error", "error": error.to_json() }),
                 );
             }
-            FlowEvent::Passed { stage, row } => {
+            FlowEvent::Passed { stage, row, way } => {
                 if !passed.contains_key(*stage) {
                     passed.insert((*stage).to_owned(), 0);
                 }
                 let count = passed.get_mut(*stage).expect("it was just put there");
                 if *count < PASSED_ROWS {
                     *count += 1;
-                    write_json(&mut pending.passed, &json!({ "stage": stage, "row": row }));
+                    write_json(
+                        &mut pending.passed,
+                        &json!({ "stage": stage, "row": row, "way": way }),
+                    );
                     pending.passed.push(b'\n');
                 }
                 return;

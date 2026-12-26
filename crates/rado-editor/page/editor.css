@@ -217,17 +217,17 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 [role=tab].wrong { color: var(--bad); }
 #forms { padding: 4px 16px 0; }
 [data-panel] { flex: 1; min-height: 0; overflow: auto; padding: 8px 0; }
-[data-panel=rows] { display: flex; flex-direction: column; overflow: hidden; }
+[data-panel=rows], [data-panel=after] { display: flex; flex-direction: column; overflow: hidden; }
 [data-panel=here] { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 16px; }
 [data-panel=here] section { min-width: 0; }
 [data-panel=here] h3 { margin: 0 0 4px; padding: 0; border: 0; }
 [data-panel] pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
-#rows-box { flex: 1; min-height: 0; overflow: auto; }
-#rows { border-collapse: collapse; }
-#rows :is(td, th) { padding: 2px 8px; border: 1px solid var(--line); text-align: left; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: normal; }
-#rows thead th { position: sticky; top: 0; background: var(--back); font-weight: 600; }
-#rows td[aria-selected=true] { background: var(--chosen); }
-#origin { margin: 0; overflow-wrap: anywhere; }
+:is(#rows-box, #after-box) { flex: 1; min-height: 0; overflow: auto; }
+:is(#rows, #after) { border-collapse: collapse; }
+:is(#rows, #after) :is(td, th) { padding: 2px 8px; border: 1px solid var(--line); text-align: left; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: normal; }
+:is(#rows, #after) thead th { position: sticky; top: 0; background: var(--back); font-weight: 600; }
+:is(#rows, #after) td[aria-selected=true] { background: var(--chosen); }
+:is(#origin, #after-origin) { margin: 0; overflow-wrap: anywhere; }
 #log { margin: 0; padding-left: 40px; }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0; }
 .line > .code { flex: 1; min-width: 160px; }
@@ -316,6 +316,17 @@ header { background: var(--ground); }
 
 /* A flow has no site and no run that is paused. */
 .flow :is(#site, #zoom, #as-graph, .break, #pick, #again, #saved-files, [data-act=here], [data-act=break], [data-start=to], [data-start=paused]) { display: none !important; }
+body:not(.flow) [data-view=after] { display: none; }
+#after :is(.new, .changed) { background: color-mix(in srgb, var(--good) 14%, var(--back)); }
+#after del { color: var(--quiet); }
+#after ins { text-decoration: none; font-weight: 600; }
+#after small { color: var(--quiet); font-weight: normal; }
+#after .dropped { color: var(--quiet); }
+#after .dropped td { text-decoration: line-through; }
+#after.plain :is(.dropped, del, small) { display: none; }
+#after.plain :is(.new, .changed) { background: none; }
+#after.plain ins { font-weight: normal; }
+#after.plain thead .new { background: var(--back); }
 .flow :is([data-view=files], [data-view=here], [data-view=picked], [data-view=try], [data-view=breaks], [data-view=past]) { display: none; }
 body:not(.flow) #try-flow { display: none; }
 #try-flow { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; }

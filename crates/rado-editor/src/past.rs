@@ -1,6 +1,6 @@
 //! The runs of the bot that are over, step by step (EDT-7).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
@@ -68,13 +68,19 @@ impl Past {
         }
     }
 
-    pub fn open(&self, folder: &Path, id: &str) -> Result<Arc<History>, Failure> {
+    /// The folder of a run.
+    pub fn folder_of(folder: &Path, id: &str) -> Result<PathBuf, Failure> {
         // Only what is a run there, whatever the id looks like.
         let is_name = !id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
         let folder = folder.join(rado_run::RUNS).join(id);
         if !is_name || !folder.is_dir() {
             return Err(Failure::Other("that run is not kept any more".into()));
         }
+        Ok(folder)
+    }
+
+    pub fn open(&self, folder: &Path, id: &str) -> Result<Arc<History>, Failure> {
+        let folder = Self::folder_of(folder, id)?;
         let length = std::fs::metadata(folder.join("events.jsonl")).map_or(0, |file| file.len());
         let mut opened = self.0.lock().unwrap();
         if let Some(opened) = &*opened

@@ -120,6 +120,7 @@
     <p id="run-state" role="status"></p>
     <div id="views" role="tablist" aria-label="About the run">
       <button type="button" role="tab" data-view="rows">Rows</button>
+      <button type="button" role="tab" data-view="after">After the stage</button>
       <button type="button" role="tab" data-view="files">Files</button>
       <button type="button" role="tab" data-view="here">Here</button>
       <button type="button" role="tab" data-view="picked">Picked</button>
@@ -132,6 +133,14 @@
     <div data-panel="rows" role="tabpanel" aria-label="Rows">
       <p id="origin" role="status"></p>
       <div id="rows-box"><table id="rows" aria-label="Rows"><thead></thead><tbody></tbody></table></div>
+    </div>
+    <div data-panel="after" id="after-panel" role="tabpanel" aria-label="Rows after the stage">
+      <div class="line">
+        <span id="after-said" role="status"></span>
+        <label hidden><input type="checkbox" id="after-compare" checked> Compare with the rows that came in</label>
+      </div>
+      <p id="after-origin" role="status"></p>
+      <div id="after-box"><table id="after" aria-label="Rows after the stage"><thead></thead><tbody></tbody></table></div>
     </div>
     <div data-panel="files" role="tabpanel" aria-label="Files">
       <p id="files-none">The run saved no files.</p>

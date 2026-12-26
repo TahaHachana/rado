@@ -48,8 +48,8 @@ pub use error::{Code, Error};
 pub use event::{Event, Outcome, StepEnd, StepStart, is_at};
 pub use files::FILES;
 pub use flow::{
-    BotRun, FlowEvent, FlowHistory, FlowPlan, StageCount, StageState, Way, bots_in, empty_store,
-    needs_store, store_rows,
+    BotRun, FlowEvent, FlowHistory, FlowPlan, Origin, ReadBy, StageCount, StageState, Way, bots_in,
+    empty_store, needs_store, store_rows,
 };
 pub use login::{is_session, needs_session, read_session};
 pub use manners::Manners;

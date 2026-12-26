@@ -128,6 +128,7 @@ const told = {
     else if (draft) save();
     // Its bots may have changed since it was read, and a new one has no stage yet.
     if (model.isFlow() && draft) save();
+    if (draft) goToStep();
     told.window(window);
     // A flow has none of its own.
     site.show(model.isFlow() ? null : pages);
@@ -147,7 +148,7 @@ const told = {
     if (now.state !== "paused") site.beside.close();
     const isOver = now.state === "ended" && run.now.state !== "ended";
     run.show(now);
-    if (isOver && model.isFlow()) findSamples();
+    if (isOver && model.isFlow()) findSamples(), run.after.soon();
     if (isOver && !document.querySelector("[data-panel=past]").hidden) past.list();
   },
   rows: (rows) => (rows.rows.length ? run.newRows(rows) : run.allRows(rows)),
@@ -712,6 +713,7 @@ const run = new Run({
   complain,
   ready,
   tree,
+  openStep,
   selected: () => selectedRow()?.step,
   wrong: () => problems.length && "Something is wrong with the flow, so it cannot run yet. See the problems of its stages.",
   select: (id) => rows().some((row) => row.key === id) && select(id),
@@ -728,8 +730,14 @@ function show() {
 }
 
 function select(key) {
-  if (key === selected && part === "step" && !others.size) return;
+  if (key === selected && part === "step" && !others.size) return followStage();
   selectMore(() => choose(key));
+  followStage();
+}
+
+/** Shows the rows after the selected stage, if the flow ran (EDT-23). */
+function followStage() {
+  if (model.isFlow()) run.follows(selectedRow()?.step?.id, run.now.state !== "none" || Object.keys(samples).length > 0);
 }
 
 /** Shows what `change` selects. */
@@ -938,12 +946,37 @@ async function findBots() {
 
 window.addEventListener("focus", () => model.isFlow() && findBots());
 
-/** Opens the bot of the selected stage here, instead of the flow. */
-async function openBot() {
+/** The step to select in the bot that opens next. */
+let toStep = null;
+
+/** Opens the bot of a stage here, instead of the flow: at a step and with a row, if there are any. */
+async function openBot(stage = selectedRow()?.step, to = null, row = undefined) {
   await ready();
-  const step = selectedRow()?.step;
-  if (!model.isFlow() || step?.do !== "bot" || !step.bot) return;
-  await ask("openBot", { flow: draft, stage: step.id, bot: step.bot }).then(() => complain(""), (error) => complain(error.message));
+  if (!model.isFlow() || stage?.do !== "bot" || !stage.bot) return;
+  toStep = to;
+  try {
+    await ask("openBot", { flow: draft, stage: stage.id, bot: stage.bot, row });
+    complain("");
+  } catch (error) {
+    toStep = null;
+    complain(error.message);
+  }
+}
+
+/** Selects the step that the bot was opened for. */
+function goToStep() {
+  if (toStep === null || model.isFlow()) return;
+  const id = toStep;
+  toStep = null;
+  if (rows().some(({ key }) => key === id)) select(id);
+  else complain(`The bot has no step ${id} any more`);
+}
+
+/** Opens the bot of a stage where it read a value. */
+function openStep(id, step, row) {
+  const stage = rows().find(({ key }) => key === id)?.step;
+  if (stage?.do !== "bot") return complain(`The flow has no bot at ${id} any more`);
+  return openBot(stage, step, row ?? undefined);
 }
 
 const stageBefore = ({ keys, index }) => (index ? model.listAt(draft, keys)[index - 1] : undefined);

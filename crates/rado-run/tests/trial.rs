@@ -1,10 +1,12 @@
-//! Trials of flows, for the editor (EDT-22). Nothing here needs a browser.
+//! What the editor needs of flows: trials (EDT-22), and what a stage did to its rows (EDT-23). Nothing here needs a browser.
 
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use rado_bot::{Checked, Flow};
-use rado_run::{FlowEvent, FlowPlan, Next, StageState, empty_store, store_rows};
+use rado_run::{
+    Capture, FlowEvent, FlowHistory, FlowPlan, Next, StageState, empty_store, store_rows,
+};
 use serde_json::{Map, Value, json};
 
 struct Folder(PathBuf);
@@ -113,4 +115,94 @@ fn edt_22_only_a_store_is_emptied() {
     assert!(store_rows(&other).is_err());
     assert_eq!(std::fs::read_to_string(&other).unwrap(), "mine");
     assert_eq!(empty_store(&folder.0.join("none")), Ok(()));
+}
+
+/// Runs stages over a file with the fields `n` and `of`, and reads what is kept of it.
+async fn kept(folder: &Path, rows: &str, stages: &[Value]) -> FlowHistory {
+    std::fs::write(folder.join("rows.csv"), format!("n,of\n{rows}")).unwrap();
+    let fields = json!({ "n": { "type": "integer" }, "of": { "type": "string" } });
+    let mut all =
+        vec![json!({ "id": "rows", "do": "read", "file": "${input.file}", "fields": fields })];
+    all.extend_from_slice(stages);
+    let source = json!({
+        "rado": 1, "name": "x", "inputs": { "file": { "type": "file" } }, "stages": all,
+    });
+    let source = source.to_string();
+    let flow = Flow::parse(&source, &mut |_| Err("none".into())).unwrap();
+    let file = Value::from(folder.join("rows.csv").to_string_lossy());
+    let inputs = Map::from_iter([("file".to_owned(), file)]);
+    let (session, options) = Default::default();
+    let mut plan = FlowPlan::new(&flow, &inputs, session, options, None).unwrap();
+    plan.tell_all_rows();
+    let trace = plan.trace(folder, &source, None, folder, Capture::Errors);
+    let trace = trace.unwrap();
+    let mut on_event = |event: FlowEvent<'_>| {
+        trace.flow_event(&event);
+        Next::Continue(())
+    };
+    let summary = plan.run(&mut on_event).await;
+    assert!(summary.error.is_none(), "{:?}", summary.error);
+    let stages: Vec<_> = plan
+        .counts()
+        .iter()
+        .map(|count| json!({ "stage": count.stage, "in": count.came, "out": count.went }))
+        .collect();
+    let end = json!({ "ok": true, "stages": stages });
+    trace.end(end.as_object().unwrap(), 0).unwrap();
+    let run = std::fs::read_dir(folder.join(".rado/runs")).unwrap();
+    FlowHistory::read_stages(run.last().unwrap().unwrap().path()).unwrap()
+}
+
+#[tokio::test]
+async fn edt_23_rows_are_compared_with_those_that_came_in() {
+    let folder = Folder::new("compared");
+    let stages = [
+        json!({ "id": "once", "do": "unique", "by": ["n"] }),
+        json!({ "id": "change", "do": "set", "fields": { "of": "${row.of}!", "more": "${row.n}" } }),
+        json!({ "id": "order", "do": "sort", "by": [{ "n": "desc" }] }),
+        json!({ "id": "all", "do": "group", "by": ["of"], "fields": { "n": { "sum": "n" } } }),
+        json!({ "id": "few", "do": "limit", "max": 1 }),
+    ];
+    let run = kept(&folder.0, "1,a\n1,b\n2,a\n2,c\n", &stages).await;
+    let compared = |stage: &str| run.compared(stage).unwrap();
+
+    let first = compared("rows");
+    assert_eq!((&first["came"], &first["out"]), (&Value::Null, &json!(4)));
+    assert_eq!(first["rows"][0], json!({ "row": { "n": 1, "of": "a" } }));
+    let once = compared("once");
+    assert_eq!(
+        once["dropped"],
+        json!([
+            { "number": 1, "row": { "n": 1, "of": "b" } },
+            { "number": 3, "row": { "n": 2, "of": "c" } },
+        ])
+    );
+    let same = json!({ "row": { "n": 2, "of": "a" }, "from": 2, "new": [], "was": {} });
+    assert_eq!(once["rows"][1], same);
+    let change = &compared("change")["rows"][0];
+    assert_eq!(
+        (&change["new"], &change["was"]),
+        (&json!(["more"]), &json!({ "of": "a" }))
+    );
+    let order = compared("order");
+    assert_eq!(
+        (&order["rows"][0]["from"], &order["dropped"]),
+        (&json!(1), &json!([]))
+    );
+    // Of a group, the first row counts. None is dropped.
+    let all = compared("all");
+    assert_eq!(all["rows"][0]["was"], json!({ "n": 2 }));
+    assert_eq!((&all["in"], &all["out"]), (&json!(2), &json!(1)));
+    assert_eq!(all["dropped"], json!([]));
+    assert!(run.compared("none").unwrap_err().contains("no stage"));
+
+    let from = |stage: &str, field: &str| {
+        let origins = run.origins(Some(stage), 0, field).unwrap();
+        origins
+            .into_iter()
+            .map(|from| from.text)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(from("change", "of"), ["change, from rows row 0"]);
+    assert_eq!(from("order", "n"), ["rows row 2"]);
 }

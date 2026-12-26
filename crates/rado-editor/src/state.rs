@@ -87,6 +87,8 @@ pub struct Target {
     file: PathBuf,
     stage: String,
     given: Vec<Given>,
+    /// The row to try it with, if not the one that was chosen last.
+    row: Option<usize>,
 }
 
 /// What is edited.
@@ -522,7 +524,14 @@ impl State {
 
     /// Asks for the bot of a stage to be opened instead of the flow, once a run is over. `flow` is
     /// what the person has of it, and `runs` the folder with runs.
-    pub fn open_bot(&self, runs: &Path, flow: &Value, id: &str, bot: &str) -> Result<(), String> {
+    pub fn open_bot(
+        &self,
+        runs: &Path,
+        flow: &Value,
+        id: &str,
+        bot: &str,
+        row: Option<u64>,
+    ) -> Result<(), String> {
         if !matches!(self.now().open, Some(Open::Flow(_))) {
             return Err("there is no flow whose bot could be opened".into());
         }
@@ -535,8 +544,11 @@ impl State {
             let first = problems.first().map(ToString::to_string);
             return Err(cannot(first.unwrap_or_default()));
         }
+        let given = bots::given(runs, &file, flow, id);
+        let is_it = |given: &Given| row.is_some() && given.row == row;
         self.want(Wanted::Open(Target {
-            given: bots::given(runs, &file, flow, id),
+            row: given.iter().position(is_it),
+            given,
             file: folder.join(bot),
             stage: id.to_owned(),
         }));
@@ -578,7 +590,8 @@ impl State {
             file: file.clone(),
             run: std::mem::take(&mut now.run),
         };
-        let row = now.chosen.get(&back.stage).copied().unwrap_or_default();
+        let row = target.row.or_else(|| now.chosen.get(&back.stage).copied());
+        let row = row.unwrap_or_default();
         now.back = Some(back);
         now.turn_from(file);
         now.take_row(row);
