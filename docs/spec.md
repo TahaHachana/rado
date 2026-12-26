@@ -435,6 +435,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 - **PERF-3 (M1)** From command to first navigation takes under 1 second.
 - **PERF-4 (M2)** The default trace adds under 10% to run time, measured with the 1,000 rows of PERF-1.
 - **PERF-5 (M5)** With detail pages that answer after 200 ms, a list of 40 with `"parallel": 8` (RUN-7) takes at most a quarter of the time that it takes one by one.
+- **PERF-6 (M6)** 100,000 rows from a file go through `set`, `filter`, `unique` and `group` without a script in at most 2 s, and a stage with `js` handles 10,000 rows a second.
 
 ## 6. Debugging
 
@@ -576,6 +577,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   opened. Secret inputs come from the environment only (SAF-1): a tool that is given one refuses, and names the variable.
 - **AGT-8 (M3)** A tool answers within 30 seconds. If a bot still runs then, the answer says so, and `results` with `wait`, or `debug` without a command, goes on waiting. `--wait` sets another time than 25 seconds. Cancelling a call to
   `run` ends the run.
+- **AGT-10 (M6)** `steps`, `check`, `run` and `results` take flows as they take bots. `results` can give the rows after any stage. A store is named with `store_file`, only in the server's folder.
 - **AGT-9 (M3)** At most 4 bots run or are debugged at a time. A session that is paused and not used for 10 minutes (`--idle`) is closed, and all are when the client goes away. Edits that
   were not saved are given in the answer to `close`, and `debug` with `save` can still write them.
 
@@ -698,6 +700,7 @@ Editor 2, from what the first person who used the editor said:
 - **SAF-5 (M1)** Each run uses a fresh, temporary browser profile unless `--profile` or `--connect` is given.
 - **SAF-6 (M1)** Chrome runs with its sandbox on, since bots open arbitrary websites. `RADO_CHROMIUM_SANDBOX=0` turns it
   off for machines that cannot start it, such as some containers and CI. (agito has it off by default.)
+- **SAF-8 (M6)** SAF-1 to SAF-7 hold for flows. A flow reads only its own bots (FLW-4), files that the person names, and the file of `--store`, which it replaces only if that is one that `store` wrote.
 - **SAF-7 (M5)** A bot from a stranger can be run without reading it first for what it does to the computer. In full:
   - It writes only new files, in the files folder (RUN-8), and never opens or runs them.
   - It reads only files that the person gives as inputs of the type `file`. Such an input cannot have a `default` if `upload` uses it, since the bot would then choose the file.
@@ -717,17 +720,108 @@ Editor 2, from what the first person who used the editor said:
 | **M4b Editor 2** | The site in the editor, steps as a graph, a new look | A person builds a list/detail bot for a site they choose in one window, without help or the guide |
 | **M4c Documentation** | Section 13 | A person who has not used rado installs it and gets rows from a site they choose, with the documentation alone |
 | **M5 Breadth** | Remaining steps, files, logins, parallel runs, `robots.txt` | Every "M5" row in appendix A works, and a bot saves a file from each detail page of a list, signed in, for a list of inputs in parallel |
-| **M6 Flows** | Section 11 | To be specified |
+| **M6 Flows** | Section 11, but for the editor | A flow gets the products of two shops, opens the page of each in parallel, joins them, and gives only what changed since the last run; and a failure in it is explained from the trace alone |
+| **M6b Flows in the editor** | Making and running flows in the editor | To be specified |
 
 `rado check bot.json` validates without running **(BOT-4)**.
 
-## 11. Flows (outline)
+## 11. Flows
 
-A flow connects bots and data operations: run a bot, feed its rows to another, transform, filter, store. dexi has 50 core
-actions, in what it calls pipes. Flows will be a separate file type run by the same command, and get their own spec section before work starts.
+A **flow** connects bots and works on their rows: run a bot, feed its rows to another, change, filter, combine and keep them. It is a file of its own, run by the
+same commands. A **stage** takes rows and gives rows, as a step of a bot takes a page. dexi calls this a pipe, and draws it as a graph of nodes; appendix B maps its actions.
 
-Two choices now keep this open: bots have typed inputs and outputs (BOT-7), and rows stream (RUN-3).
-Until then, `rado run` output can be piped to other tools.
+```json
+{
+  "rado": 1,
+  "name": "price-watch",
+  "inputs": { "maxPrice": { "type": "number", "default": 100 } },
+  "output": {
+    "name": { "type": "string", "required": true },
+    "price": { "type": "number" },
+    "url": { "type": "url" },
+    "change": { "type": "string" }
+  },
+  "stages": [
+    { "id": "list", "do": "bot", "bot": "product-list.json" },
+    { "id": "once", "do": "unique", "by": ["url"] },
+    { "id": "detail", "do": "bot", "bot": "product.json", "with": { "url": "${row.url}" }, "parallel": 4, "onError": "skip" },
+    { "id": "cheap", "do": "filter", "when": { "at_most": ["${row.price}", "${input.maxPrice}"] } },
+    { "id": "changes", "do": "store", "by": ["url"], "only": ["new", "changed"], "to": "change" }
+  ]
+}
+```
+
+### Format
+
+- **FLW-1 (M6)** A flow is one JSON file, with `stages` where a bot has `steps`. BOT-1, BOT-3 to BOT-7 and BOT-9 hold for it too, and so do VAL-1 to VAL-3, with `input`, `row` and `run`. `rado check`,
+  `fmt`, `schema` and `run` take either file, and `rado steps` lists the stages after the steps. Stages are defined once, in `rado-bot`, as steps are (ARC-1, ARC-2).
+- **FLW-2 (M6)** Rows go through the stages in the order written. There are no pointers and no variables; `merge` and `join` hold the stages of their other sources, as loops hold steps.
+  The first stage of each list makes rows: `bot`, `read` or `merge`.
+- **FLW-3 (M6)** What a row has is known before the run, since bots declare their output and stages say what they add. These are therefore validation errors, in the flow's file:
+  - a reference to a field that no stage before gives
+  - a bot that is missing or not valid, an input that it does not have, or a required one without a value
+  - two stages that give the same field, unless the second is `set`, which is there to change it
+  - a `secret` input put in anything but a secret input of a bot
+- **FLW-4 (M6)** A flow names a bot by its path from the flow's own file, with `/`. It cannot leave that folder, so a flow and its bots move together, and one from a stranger reaches no other file.
+- **FLW-5 (M6)** At the end each row is converted to the flow's `output` as by `emit` (ROW-5). Fields that `output` does not declare are left out, so there is no stage for that.
+
+### Stages
+
+| Stage | Does | Keys |
+|---|---|---|
+| `bot` | Run a bot for each row, or once if it is first | `bot`, `with`, `fields`, `into`, `parallel` |
+| `read` | Give the rows of a file | `file`, `fields` |
+| `set` | Set or change fields | `fields` |
+| `filter` | Let only some rows through | `when` |
+| `unique` | Let only the first of equal rows through | `by` |
+| `split` | Make a row for each item of a list | `field`, `to` |
+| `sort` | Put rows in order | `by` |
+| `group` | Make one row of all that have the same values | `by`, `fields` |
+| `limit` | Let the first rows through, and end what comes before | `max` |
+| `merge` | Give the rows of several sources, one after the other | `sources` |
+| `join` | Add the fields of matching rows of another source | `stages`, `by`, `fields`, `into`, `only` |
+| `store` | Keep rows from one run to the next, and say what is new | `by`, `only`, `to`, `ignore` |
+
+- **FLW-6 (M6)** `bot` gives, for each row that comes in, one row for each that the bot outputs: the row that came in, with the bot's fields added.
+  - `with` gives the bot's inputs. They convert as inputs do (ROW-5).
+  - `fields` names those of the bot's fields to take, by default all; `{ "detailUrl": "url" }` takes one under another name.
+  - `into` puts the bot's rows into one list field instead, so there is one row for each that came in. Without `into`, a row for which the bot outputs nothing ends there.
+- **FLW-7 (M6)** `read` gives the rows of a `.csv`, `.json` or `.jsonl` file. `file` is an input of the type `file`, so the person names it (SAF-7), and `fields` declares what is in it, by type. A column that is
+  missing is an error before the flow starts; one that is not declared is ignored.
+- **FLW-8 (M6)** A field of `set` is a value, `"${row.name} (${row.size})"`, or an object: `{ "value": ..., "clean": [...] }` with `clean` as in STP-4 and STP-10, or `{ "js": code, "type": type }`.
+  All fields are worked out from the row as it came in.
+- **FLW-9 (M6)** `when` takes the conditions of STP-5 that need no page: `equals`, `matches`, `js`, `all`, `any` and `not`. Two are for flows: `{ "at_most": [a, b] }` and `{ "at_least": [a, b] }` compare
+  numbers, dates or, if neither is one, texts. Both are false for null.
+- **FLW-10 (M6)** `js` sees `row` and `input` as in STP-6. It runs in an empty page of its own, without network, so it reaches no site by itself. Chrome starts for it only if there is such a script.
+- **FLW-11 (M6)** `sort` takes names, or `{ "price": "desc" }`; rows that are equal keep their order, and null comes last. `group` works out `count`, `sum`, `min`, `max`, `average`, `first`, or a `list` of a field:
+  `{ "lowest": { "min": "price" }, "offers": "count" }`. Nulls are not counted, but in `count`.
+- **FLW-12 (M6)** `merge` gives the rows of its `sources`, each a list of stages, in the order written. A field that only some of them give is null in the rows of the others, with a warning from `rado check` (VAL-4); one that has different types in them is an error.
+  `join` keeps every row that came in, and adds the fields of the first match in its own `stages`, or null. `by` names the fields that must be equal, `{ "sku": "code" }` if they have different names. With `into`
+  all matches go in one list field; with `"only": "matched"` or `"only": "unmatched"` just those rows go on. Texts are compared exactly: put a `set` with `clean` before it.
+- **FLW-13 (M6)** `store` compares each row with the last one that has the same `by`, from this run or one before, and keeps it. `to` gets `new`, `changed` or `same`, and with `only` just those go on. A row is `changed` if any field that it has is
+  another, but for those named in `ignore`.
+  - The file is named by the person, with `--store file`, as for logins (STP-14). It has JSON lines, readable without rado. Without `--store`, all rows are `new`, and the run says so.
+  - It is replaced at once when the flow ends, also after a failure or Ctrl-C, with the rows that went through until then. Two runs with one file at the same time are an error for the second.
+  - Rows that did not come this time stay in it. A flow that failed half-way must not make the other half look gone.
+
+### Running a flow
+
+- **FLW-14 (M6)** Rows stream: a row goes on as soon as it is there, so the first result does not wait for the last page. Only `sort`, `group` and the other source of `join` wait for all rows. Rows keep their order, also with `parallel`.
+  A stage that is slow holds up those before it: no more than 100 rows wait before a stage.
+- **FLW-15 (M6)** `parallel` is how many runs of a bot go at a time, 16 at most, and 16 in the whole flow. All share one Chrome, with isolated contexts, and `delay` and `robots` count for all together (RUN-9, RUN-10).
+  A bot that a flow runs has the options of the command: `--session`, `--files`, `--headed`, `--allow-file`. With `--profile` or `--connect`, `parallel` counts as 1, and the run says so.
+- **FLW-16 (M6)** `retry` and `onError` work as for steps (STP-1). `fail`, the default, ends the flow; `skip` drops the row; `continue` lets it go on with null in the stage's fields. The run says how many rows were dropped by which stage.
+- **FLW-17 (M6)** `rado run flow.json` has the options, output and exit codes of RUN-1 to RUN-5. `--max-rows` counts the flow's rows. A list of `--inputs` is an error that points to `read`, which does the same inside the flow.
+  While it runs, and in the summary, each stage has how many rows went in and out.
+- **FLW-18 (M6)** A flow's run is in `.rado/runs` like a bot's, with `flow.json` in place of `bot.json`, and an event for each row that a stage took. The runs of its bots are there too, with the `flow` and `stage` that they belong to, and count as one with it (TRC-5).
+  - `rado trace` shows the stages, with rows in, out and dropped, time, and the first errors. `--row n` follows a row back through the stages to the steps of the bots that filled it.
+  - An error in a bot names the stage, the row and the bot's run, and the command that debugs that bot with the same inputs. So a bot is mended on its own, with the tools that there are.
+
+### Later
+
+- The editor for flows is M6b. It shows stages as steps are shown, with forms from their definitions, and rows after each stage of the last run.
+- HTTP requests, databases and spreadsheets as sources and targets: a bot can open an address with JSON, and `--out` writes CSV. Other programs can read rows from standard output.
+- Going on with a flow that broke off, without running again what is done.
 
 ## 12. Decisions and open questions
 
@@ -748,6 +842,9 @@ Open:
 
 | | Question | Proposed answer |
 |---|---|---|
+| Q10 | Are flows a list or a graph? | A list of stages in reading order, as Q1 decided for bots. `merge` and `join` hold their other sources |
+| Q11 | Where are rows kept between runs? | In a file of JSON lines that the person names (FLW-13), not in a database, so that `cargo install rado` stays all there is |
+| Q12 | Where do scripts in flows run? | In Chrome (FLW-10), so rado needs no second JavaScript engine that behaves differently |
 | Q5 | Import dexi robots? | Not planned. A one-way converter is possible, since the steps map closely |
 
 ## 13. Documentation
@@ -767,6 +864,7 @@ This specification is for building rado. The documentation is for people who use
 - **DOC-5 (M4c)** The pictures of the editor are taken by a command, `cargo xtask pictures`, from the example pages, in both looks. So they are renewed when the editor changes, and show nothing private. Each has a text for people who cannot see it. The site shows the one that fits the reader's look.
 - **DOC-6 (M4c)** The readme stays short: what rado is ("A web scraping tool for humans and AI agents", which the site, crates.io, GitHub and `rado --help` say too), one picture, how to install it, and where the documentation is.
 - **DOC-7 (M5)** Two more guides: saving files, and running a bot for many inputs and pages at once. "Common problems" tells how to keep a login with `session`, and what a warning about `robots.txt` means. The two come after writing by hand (DOC-2). Tests follow them, and get the rows and files that they show.
+- **DOC-8 (M6)** A guide to flows, after the one to many inputs, builds the flow of milestone 6 stage by stage. Each stage has a reference page with an example, as steps have (DOC-3).
 
 ## Appendix A. dexi steps in rado
 
@@ -810,3 +908,23 @@ This specification is for building rado. The documentation is for people who use
 | `SESSION_SAVE` `SESSION_LOAD` | `session` | M5 |
 | `EXTRACT_OCR` `EXTRACT_WARC` `EXTRACT_ADDRESS` `CAPTCHA_RESOLVE` | Undecided | |
 | `ANGULAR_EXTRACT_NGMODEL` `ANGULAR_EXTRACT_SCOPE_PROPERTY` `ANGULAR_INPUT_NGMODEL` `ANGULAR_INPUT_SCOPE_PROPERTY` | No: `js` can do it | |
+
+## Appendix B. dexi pipe actions in rado
+
+| dexi | rado |
+|---|---|
+| `robot_execute` | `bot` |
+| `dataset_read` | `read` |
+| `dataset_write` `dataset_lookup` | `store`; `join` with `read` to look something up |
+| `text_format` `math_round` `static_value` `timestamp_value` `text_merge` | `set` with `clean` and `${...}` |
+| `math_calculate` `transform_custom` `parse_json` | `set` with `js` |
+| `text_split` `each_row` | `split`, after a `set` with `js` for a text |
+| `math_avg` `math_min` `math_max` `count_rows` `collect` `group_by_query` | `group` |
+| `filter_by_query` `transform_conditions` | `filter` |
+| `deduplicate_rows` `sort_rows` | `unique`, `sort` |
+| `join_list` | `set` with `js` |
+| `transform_explode` `transform_to_type` `transform_from_type` `datatype` | Not needed: fields have names and types |
+| `collect_bulk` `pivot` `reverse_pivot` `dataset_read_and_pop` | No: `group`, `split` and `js` do most of it |
+| `http_request` `parse_xml` `parse_feed` `jdbc_write` | Later (section 11) |
+| `dictionary_*` `transformer_process` `task_add` `products_*` `automatic_extract` | No: they belong to dexi's service |
+| `image_*` `address_lookup` `latlng_lookup` | Undecided |

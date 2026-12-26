@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "421f5339-bd24-420f-81bd-4686d3c96c9e",
-    "saved_at": "2026-12-26T07:58:31.880192890Z",
+    "saved_at": "2026-12-26T12:31:11.793402499Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -101,6 +101,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 75,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-26T12:31:11.724134814Z",
+        "description": "Spec: FLW-1, FLW-2, FLW-3, FLW-4, SAF-8\n\nThe stages are defined once in `rado-bot`, with help. `check`, `fmt`, `schema` and `steps` take flows. The fields of a row are followed from stage to stage, with the outputs of the bots.\n\nDone when: the flow in the spec is valid and formatted; every mistake that FLW-3 names is reported at its place, all at once; and a path that leaves the flow's folder is refused.",
+        "due_date": null,
+        "id": "b9a5a7f7-23f4-448d-969a-9ec47109aa6c",
+        "labels": [
+          "M6",
+          "format"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Define and check flow files",
+        "updated_at": "2026-12-26T12:31:11.724134814Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 3,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T13:55:26.464560785Z",
@@ -121,6 +144,29 @@
         "status": "Done",
         "title": "Copy and trim the browser driver from agito",
         "updated_at": "2026-12-24T13:55:26.464560672Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 76,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-26T12:31:11.735135521Z",
+        "description": "Spec: FLW-5, FLW-7, FLW-8, FLW-9, FLW-11, FLW-14, FLW-17, PERF-6\nAfter: Define and check flow files\n\n`read`, `set`, `filter`, `unique`, `split`, `sort`, `group` and `limit`, without scripts. Rows stream, and stages hold up those before them.\n\nDone when: tests give each stage rows and compare what comes out, with nulls, equal rows and mixed types; the first row comes out before the last is read; `limit` ends what comes before; and the benchmark meets PERF-6.",
+        "due_date": null,
+        "id": "f8bdb9d8-88ae-4d3c-839d-aa2379e864c9",
+        "labels": [
+          "M6",
+          "runner"
+        ],
+        "points": null,
+        "position": 2,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Run flows over the rows of a file",
+        "updated_at": "2026-12-26T12:31:11.735135521Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -147,6 +193,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 77,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-26T12:31:11.743081943Z",
+        "description": "Spec: FLW-6, FLW-15, FLW-16, SAF-8\nAfter: Run flows over the rows of a file\n\nThe `bot` stage, with `with`, `fields`, `into` and `parallel`, `retry` and `onError`. All bots share one Chrome, and `delay` and `robots` count for all.\n\nDone when: a flow lists products and opens each in parallel, with rows in order; a bot that fails ends the flow, drops the row or leaves nulls, as `onError` says; files and logins work as in `rado run`; and Ctrl-C ends all and keeps the rows.",
+        "due_date": null,
+        "id": "33d064a4-7462-4a3c-9683-ab7dfbcdec3b",
+        "labels": [
+          "M6",
+          "runner"
+        ],
+        "points": null,
+        "position": 3,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Run bots in a flow",
+        "updated_at": "2026-12-26T12:31:11.743081943Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 5,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:04:27.190069958Z",
@@ -168,6 +237,29 @@
         "status": "Done",
         "title": "Validate bots: rado check",
         "updated_at": "2026-12-24T14:04:27.190069912Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 78,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-26T12:31:11.750543334Z",
+        "description": "Spec: FLW-18, TRC-5\nAfter: Run bots in a flow\n\nDone when: `rado trace` shows each stage with its rows, time and first errors; `--row n` leads from a row of the flow to the step and selector in the bot that filled each field; the command that an error names debugs the bot with the same inputs; and old runs of a flow are deleted together with those of its bots.",
+        "due_date": null,
+        "id": "97a6879b-c2a3-4697-90fb-dcbe06eb1eed",
+        "labels": [
+          "M6",
+          "debugging"
+        ],
+        "points": null,
+        "position": 4,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Trace flows",
+        "updated_at": "2026-12-26T12:31:11.750543334Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -218,6 +310,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 79,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-26T12:31:11.757926805Z",
+        "description": "Spec: FLW-8, FLW-9, FLW-10, PERF-6\nAfter: Run flows over the rows of a file\n\n`js` in `set` and `filter`, in an empty page without network.\n\nDone when: scripts compute fields and conditions, and their errors name the stage, the row and the line; a script that asks for an address reaches a test server never; a flow without scripts and bots starts no Chrome; and 10,000 rows take at most a second.",
+        "due_date": null,
+        "id": "3aa6c3cf-011d-4eaa-9c08-709624335513",
+        "labels": [
+          "M6",
+          "runner"
+        ],
+        "points": null,
+        "position": 5,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Run scripts in flows",
+        "updated_at": "2026-12-26T12:31:11.757926805Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 7,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:16:48.770438480Z",
@@ -241,6 +356,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 80,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-26T12:31:11.764758578Z",
+        "description": "Spec: FLW-2, FLW-12, FLW-14\nAfter: Run bots in a flow\n\nDone when: `merge` gives the rows of two bots in order; `join` adds the first match, all matches with `into`, or only matched or unmatched rows; and fields that the sources do not share are reported by `rado check`.",
+        "due_date": null,
+        "id": "82e8a34d-fd2d-4d71-801e-3e1dd8a2714e",
+        "labels": [
+          "M6",
+          "runner"
+        ],
+        "points": null,
+        "position": 6,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Combine sources with merge and join",
+        "updated_at": "2026-12-26T12:31:11.764758578Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 8,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:27:14.794650739Z",
@@ -261,6 +399,29 @@
         "status": "Done",
         "title": "Build the runner core",
         "updated_at": "2026-12-24T14:27:14.794650632Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 81,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-26T12:31:11.772062924Z",
+        "description": "Spec: FLW-13, SAF-8\nAfter: Run flows over the rows of a file\n\nThe `store` stage and `--store`.\n\nDone when: a second run gives only new and changed rows; a run that fails or is interrupted keeps what went through and loses nothing that was there; a file that `store` did not write is refused and left as it is; and two runs at the same time cannot spoil the file.",
+        "due_date": null,
+        "id": "9101a07c-cf6c-4097-9a93-d91350756aaf",
+        "labels": [
+          "M6",
+          "runner"
+        ],
+        "points": null,
+        "position": 7,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Keep rows between runs with store",
+        "updated_at": "2026-12-26T12:31:11.772062924Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -288,6 +449,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 82,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-26T12:31:11.778949944Z",
+        "description": "Spec: AGT-10, SAF-8\nAfter: Trace flows; Combine sources with merge and join; Keep rows between runs with store\n\nDone when: over MCP a test reads about the stages, writes a flow with two bots, has its mistakes explained, runs it, and pages through the rows after a stage in the middle; and a store outside the server's folder is refused.",
+        "due_date": null,
+        "id": "dbd979f0-cac9-4616-b13d-985e3694fec0",
+        "labels": [
+          "M6",
+          "agents"
+        ],
+        "points": null,
+        "position": 8,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Give agents flows",
+        "updated_at": "2026-12-26T12:31:11.778949944Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 10,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:37:41.316015019Z",
@@ -311,6 +495,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 83,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-26T12:31:11.786124306Z",
+        "description": "Spec: DOC-8, DOC-3, DOC-4\nAfter: Run scripts in flows; Combine sources with merge and join; Keep rows between runs with store\n\nDone when: tests follow the guide stage by stage and get the rows that it shows, and each stage has a reference page with an example.",
+        "due_date": null,
+        "id": "86d8b4b2-bfed-495c-809d-405b5beefa6e",
+        "labels": [
+          "M6",
+          "docs"
+        ],
+        "points": null,
+        "position": 9,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Write the guide to flows",
+        "updated_at": "2026-12-26T12:31:11.786124306Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 11,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:59:05.135535157Z",
@@ -331,6 +538,29 @@
         "status": "Done",
         "title": "Add page action steps and wait",
         "updated_at": "2026-12-24T14:59:05.135535014Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 84,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-26T12:31:11.793243265Z",
+        "description": "Spec: section 10, M6 \"Done when\"\nAfter: all other M6 cards\n\nA flow gets the products of two shops, opens the page of each in parallel, joins them, and gives only what changed since the last run. It becomes one of the examples. Extend the test that every requirement is named by a test to M6.\n\nDone when: its rows are right in a first run and in a second one after a price changed; and a broken selector in one of its bots is found from the trace alone.",
+        "due_date": null,
+        "id": "c036182f-305c-415b-92dd-9769569f9637",
+        "labels": [
+          "M6",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 10,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Accept milestone 6 with a flow over two shops",
+        "updated_at": "2026-12-26T12:31:11.793243265Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1792,7 +2022,7 @@
     "labels": [],
     "prefixes": [
       {
-        "card_counter": 74,
+        "card_counter": 84,
         "name": "task",
         "sprint_counter": 0
       }
