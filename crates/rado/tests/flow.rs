@@ -826,7 +826,10 @@ fn flw_13_a_second_run_says_what_is_new() {
     let stages = json!([{ "id": "keep", "do": "store", "by": ["name"], "to": "is" }]);
     let (code, rows, err) = folder.flow(stages, json!({ "is": string() }), &[]);
     assert_eq!((code, rows), (0, vec![json!({ "is": "new" })]));
-    assert!(err.contains("without --store"), "{err}");
+    assert!(
+        err.contains("no file is named for the stage `store`"),
+        "{err}"
+    );
 }
 
 #[test]

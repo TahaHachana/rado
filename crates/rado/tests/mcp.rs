@@ -251,6 +251,186 @@ fn agt_7_bots_stay_in_one_folder() {
     assert!(!outside.exists());
 }
 
+/// A bot that gives the products of a shop, or reads the page of one.
+fn product_bot(name: &str, url: &str, fields: Value, output: Value) -> Value {
+    let inputs = match url.starts_with('$') {
+        true => json!({ "url": { "type": "url", "required": true } }),
+        false => json!({}),
+    };
+    json!({ "rado": 1, "name": name, "inputs": inputs, "output": output, "steps": [
+        { "id": "open", "do": "goto", "url": url },
+        { "id": "items", "do": "each", "at": "li", "steps": [
+            { "id": "item", "do": "extract", "fields": fields },
+            { "id": "save", "do": "emit" }] },
+    ] })
+}
+
+/// AGT-10, without a run.
+#[test]
+fn agt_10_agents_learn_and_check_flows() {
+    let mut client = Client::new("flows");
+    let format = client.call("steps", json!({ "flow": true })).unwrap();
+    let types = format.split("Stage types:\n").nth(1).unwrap();
+    for line in types.lines() {
+        let name = line.split(':').next().unwrap();
+        let docs = client.call("steps", json!({ "name": name, "flow": true }));
+        assert!(json_of(&docs.unwrap())["keys"].is_array(), "{name}");
+    }
+    // `set` is a step too, and another one.
+    let set = |client: &mut Client, flow: bool| {
+        client.call("steps", json!({ "name": "set", "flow": flow }))
+    };
+    assert_ne!(set(&mut client, true), set(&mut client, false));
+
+    // The flow that the format is shown with is valid once its bots are there.
+    let flow = format
+        .lines()
+        .next()
+        .unwrap()
+        .strip_prefix("A flow: ")
+        .unwrap();
+    let flow = json_of(flow);
+    std::fs::create_dir(client.folder.join("shops")).unwrap();
+    let write = json!({ "bot": flow, "file": "shops/flow.json" });
+    let error = client.call("check", write.clone()).unwrap_err();
+    assert!(
+        error.contains("one.json") && error.contains("product.json"),
+        "{error}"
+    );
+    assert!(!client.folder.join("shops/flow.json").exists());
+    let (string, number) = (json!({ "type": "string" }), json!({ "type": "number" }));
+    let list = json!({ "title": string, "url": { "type": "url" } });
+    let fields = json!({ "title": { "at": "a" }, "url": { "at": "a", "get": "attr:href" } });
+    for name in ["one", "two"] {
+        let mut bot = product_bot(name, "https://a.example", fields.clone(), list.clone());
+        bot["inputs"]["pages"] = json!({ "type": "integer", "default": 1 });
+        let file = format!("shops/{name}.json");
+        client
+            .call("check", json!({ "bot": bot, "file": file }))
+            .unwrap();
+    }
+    let price = json!({ "price": { "at": "b" } });
+    let bot = product_bot("product", "${input.url}", price, json!({ "price": number }));
+    client
+        .call("check", json!({ "bot": bot, "file": "shops/product.json" }))
+        .unwrap();
+    let checked = json_of(&client.call("check", write).unwrap());
+    assert_eq!(checked, json!({ "ok": true, "written": "shops/flow.json" }));
+    assert!(
+        client
+            .call("check", json!({ "file": "shops/flow.json" }))
+            .is_ok()
+    );
+
+    // Its mistakes are explained, without lines that the agent did not see.
+    let mut wrong = flow;
+    wrong["stages"][1]["with"] = json!({ "url": "${row.ulr}" });
+    wrong["stages"][3]["do"] = "filtr".into();
+    let wrong = json!({ "bot": wrong, "file": "shops/flow.json", "replace": true });
+    let errors = json_of(&client.call("check", wrong).unwrap_err());
+    let errors = errors["errors"].as_array().unwrap();
+    let suggestions: Vec<_> = errors.iter().map(|e| &e["suggestion"]).collect();
+    assert!(suggestions.contains(&&json!("filter")), "{errors:?}");
+    assert!(
+        errors
+            .iter()
+            .any(|e| e["message"].as_str().unwrap().contains("\"ulr\"")),
+        "{errors:?}"
+    );
+    assert!(errors.iter().all(|e| e.get("line").is_none()));
+}
+
+/// SAF-8 and AGT-7: what a flow reads and writes is in the server's folder, and holds no logins.
+#[test]
+fn agt_10_flows_stay_in_one_folder() {
+    let mut client = Client::new("flow-folder");
+    let folder = client.folder.clone();
+    let outside = folder.with_extension("jsonl");
+    let flow = json!({ "rado": 1, "name": "x", "inputs": { "f": { "type": "file" } },
+        "output": { "a": { "type": "string" }, "is": { "type": "string" } }, "stages": [
+            { "id": "rows", "do": "read", "file": "${input.f}", "fields": { "a": { "type": "string" } } },
+            { "id": "keep", "do": "store", "by": ["a"], "to": "is" }] });
+    client
+        .call("check", json!({ "bot": flow, "file": "flow.json" }))
+        .unwrap();
+    std::fs::write(folder.join("rows.jsonl"), "{\"a\":\"1\"}\n{\"a\":\"2\"}\n").unwrap();
+    let mut run = |file: &str, more: Value| {
+        let mut given = json!({ "file": file, "inputs": { "f": "rows.jsonl" } });
+        merge(&mut given, more);
+        client.call("run", given)
+    };
+    let up = format!("../{}", outside.file_name().unwrap().to_str().unwrap());
+    for store in [outside.to_str().unwrap(), &up] {
+        let error = run("flow.json", json!({ "store_file": store })).unwrap_err();
+        assert!(error.contains("the only folder"), "{error}");
+    }
+    assert!(!outside.exists());
+    // Neither a file of another kind, nor one that `store` did not write.
+    let error = run("flow.json", json!({ "store_file": "flow.json" })).unwrap_err();
+    assert!(error.contains("not a .jsonl file"), "{error}");
+    let error = run("flow.json", json!({ "store_file": "rows.jsonl" })).unwrap_err();
+    assert!(error.contains("no store of rado"), "{error}");
+    std::fs::write(
+        folder.join("login.json"),
+        r#"{ "cookies": [], "origins": [] }"#,
+    )
+    .unwrap();
+    let error = run("flow.json", json!({ "inputs": { "f": "login.json" } })).unwrap_err();
+    assert!(error.contains("has logins"), "{error}");
+
+    // No Chrome is needed for these.
+    for is in ["new", "same"] {
+        let said = json_of(&run("flow.json", json!({ "store_file": "seen.jsonl" })).unwrap());
+        assert_eq!(
+            (&said["ok"], &said["rows"]),
+            (&json!(true), &json!(2)),
+            "{said}"
+        );
+        assert_eq!(said["first"][0], json!({ "a": "1", "is": is }));
+        assert_eq!(said["stages"][1]["out"], 2);
+    }
+    let said = json_of(&run("flow.json", json!({})).unwrap());
+    assert!(
+        said["warnings"][0]
+            .as_str()
+            .unwrap()
+            .contains("`store_file`"),
+        "{said}"
+    );
+    let bot = json!({ "rado": 1, "name": "x", "steps": [] });
+    client
+        .call("check", json!({ "bot": bot, "file": "bot.json" }))
+        .unwrap();
+    let store = json!({ "file": "bot.json", "store_file": "seen.jsonl" });
+    assert!(
+        client
+            .call("run", store)
+            .unwrap_err()
+            .contains("is for a flow")
+    );
+    let error = client
+        .call("open", json!({ "file": "flow.json" }))
+        .unwrap_err();
+    assert!(error.contains("open one of its bots"), "{error}");
+
+    // A run keeps only the first rows after a stage.
+    let rows: String = (0..1500).map(|i| format!("{{\"a\":\"{i}\"}}\n")).collect();
+    std::fs::write(folder.join("rows.jsonl"), rows).unwrap();
+    client
+        .call(
+            "run",
+            json!({ "file": "flow.json", "inputs": { "f": "rows.jsonl" } }),
+        )
+        .unwrap();
+    let last = json!({ "stage": "rows", "from": 1000 });
+    let said = json_of(&client.call("results", last).unwrap());
+    assert_eq!(
+        (&said["page"], &said["rows"]),
+        (&json!([{ "a": "999" }]), &json!(1500))
+    );
+    assert!(said["note"].is_string());
+}
+
 /// The guide for people who connect an agent.
 #[test]
 fn agt_3_the_guide_names_all_tools() {
@@ -1048,5 +1228,159 @@ mod with_chrome {
             assert_eq!(ended["ended"], true, "{ended}");
             assert!(marked >= 16, "{marked}");
         });
+    }
+
+    /// AGT-10: two shops, the page of each product, and a look at the rows in the middle.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn agt_10_an_agent_runs_a_flow_and_reads_its_stages() {
+        const EACH: usize = 60;
+        let shop = |shop: &str| -> String {
+            let item = |i| format!("<li><a href=/p>{shop} product {i} {}</a>", "x".repeat(80));
+            (0..EACH).map(item).collect()
+        };
+        let (one, two) = (shop("one"), shop("two"));
+        let pages = [
+            ("/one", 200, &*one),
+            ("/two", 200, &*two),
+            ("/p", 200, "<li><b>5</b>"),
+        ];
+        let base = common::serve(&pages).await;
+        let mut client = Client::new("run-flow");
+        let string = json!({ "type": "string" });
+        let list = json!({ "title": string, "url": { "type": "url" } });
+        let fields = json!({ "title": { "at": "a" }, "url": { "at": "a", "get": "attr:href" } });
+        for name in ["one", "two"] {
+            let bot = product_bot(
+                name,
+                &format!("{base}/{name}"),
+                fields.clone(),
+                list.clone(),
+            );
+            client
+                .call(
+                    "check",
+                    json!({ "bot": bot, "file": format!("{name}.json") }),
+                )
+                .unwrap();
+        }
+        let price = json!({ "price": { "at": "b" } });
+        let bot = product_bot("product", "${input.url}", price, json!({ "price": string }));
+        client
+            .call("check", json!({ "bot": bot, "file": "product.json" }))
+            .unwrap();
+        let shop = |name: &str| json!([{ "id": name, "do": "bot", "bot": format!("{name}.json") }]);
+        let flow = json!({ "rado": 1, "name": "shops", "output": { "title": string, "price": string }, "stages": [
+            { "id": "both", "do": "merge", "sources": [shop("one"), shop("two")] },
+            { "id": "some", "do": "filter", "when": { "matches": ["${row.title}", "product [12] "] } },
+            { "id": "detail", "do": "bot", "bot": "product.json", "with": { "url": "${row.url}" }, "parallel": 2 },
+        ] });
+        client
+            .call("check", json!({ "bot": flow, "file": "flow.json" }))
+            .unwrap();
+        let (ok, own, page) = client.call_apart("run", json!({ "file": "flow.json" }));
+        assert!(ok, "{own}");
+        let own = json_of(&own);
+        assert_eq!(
+            (&own["ok"], &own["rows"]),
+            (&json!(true), &json!(4)),
+            "{own}"
+        );
+        let outs: Vec<_> = own["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|stage| {
+                (
+                    stage["stage"].as_str().unwrap(),
+                    stage["out"].as_u64().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            outs,
+            [
+                ("one", 60),
+                ("two", 60),
+                ("both", 120),
+                ("some", 4),
+                ("detail", 4)
+            ]
+        );
+        assert_eq!(json_of(&page.unwrap())["first"][0]["price"], "5");
+
+        // Page by page through the rows after a stage in the middle.
+        let (mut from, mut rows, mut pages) = (1, Vec::new(), 0);
+        loop {
+            let (ok, own, page) =
+                client.call_apart("results", json!({ "stage": "both", "from": from }));
+            assert!(ok, "{own}");
+            // They are from pages, and marked as such.
+            assert!(!own.contains("product"), "{own}");
+            rows.extend(json_of(&page.unwrap())["page"].as_array().unwrap().clone());
+            pages += 1;
+            let own = json_of(&own);
+            assert_eq!(own["stage"], "both");
+            match own["next"].as_str() {
+                Some(next) => from = next.strip_prefix("\"from\": ").unwrap().parse().unwrap(),
+                None => break,
+            }
+        }
+        assert!(pages > 1);
+        assert_eq!(rows.len(), 2 * EACH);
+        assert!(
+            rows[EACH]["title"]
+                .as_str()
+                .unwrap()
+                .starts_with("two product 0")
+        );
+
+        // The trace leads to the run of a bot.
+        let said = json_of(&client.call("results", json!({ "row": 3 })).unwrap());
+        let text = said["text"].as_str().unwrap();
+        assert!(
+            text.contains("title: ") && text.contains("from two: item #"),
+            "{text}"
+        );
+        let run = text
+            .split("rado trace ")
+            .nth(1)
+            .unwrap()
+            .split(' ')
+            .next()
+            .unwrap();
+        let said = json_of(
+            &client
+                .call("results", json!({ "run": run, "trace": true }))
+                .unwrap(),
+        );
+        assert!(said["text"].as_str().unwrap().contains("open"), "{said}");
+        let error = client
+            .call("results", json!({ "stage": "bth" }))
+            .unwrap_err();
+        assert!(error.contains("there are one, two, both"), "{error}");
+
+        // A bot that fails names the stage, and `failed` shows it.
+        let mut flow = flow;
+        flow["stages"][2]["with"]["url"] = json!(format!("{base}/none"));
+        client
+            .call(
+                "check",
+                json!({ "bot": flow, "file": "flow.json", "replace": true }),
+            )
+            .unwrap();
+        let said = json_of(&client.call("run", json!({ "file": "flow.json" })).unwrap());
+        assert_eq!(
+            (&said["ok"], &said["error"]["step"]),
+            (&json!(false), &json!("detail")),
+            "{said}"
+        );
+        let said = json_of(&client.call("results", json!({ "failed": true })).unwrap());
+        assert!(
+            said["text"]
+                .as_str()
+                .unwrap()
+                .contains("detail (bot product.json)"),
+            "{said}"
+        );
     }
 }

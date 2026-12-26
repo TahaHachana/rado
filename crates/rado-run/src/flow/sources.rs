@@ -15,7 +15,7 @@ use crate::run::Result;
 /// The stage `merge`: its sources, one after the other. A later one starts once those before it
 /// have no more rows, so nothing runs that nobody needs.
 pub struct MergeSource<'f> {
-    id: std::sync::Arc<str>,
+    pub id: std::sync::Arc<str>,
     /// The fields that any of them gives.
     fields: &'f [String],
     chains: Vec<Chain<'f>>,

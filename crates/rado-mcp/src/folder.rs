@@ -70,6 +70,28 @@ impl Folder {
         }
     }
 
+    /// Where the rows of the stages `store` are, or will be.
+    pub fn store(&self, file: &str) -> Result<PathBuf, String> {
+        let path = Path::new(file);
+        if path.extension() != Some(OsStr::new("jsonl")) {
+            return Err(format!("{file} is not a .jsonl file"));
+        }
+        if path.components().any(|part| part == Component::ParentDir) {
+            return Err(self.outside(file));
+        }
+        let path = self.root.join(path);
+        match path.symlink_metadata() {
+            Ok(_) => self.given(file),
+            Err(_) => self.new_file(&path, file),
+        }
+    }
+
+    /// The folder that a file is in, or will be.
+    pub fn of(&self, file: &str) -> Result<PathBuf, String> {
+        let path = self.new_file(&self.path(file)?, file)?;
+        Ok(path.parent().unwrap_or(&self.root).to_owned())
+    }
+
     /// Where a file of any kind really is, for a bot to upload.
     pub fn given(&self, file: &str) -> Result<PathBuf, String> {
         let path = Path::new(file);
@@ -170,6 +192,26 @@ mod tests {
         assert_eq!(folder.read("sub/a.json").unwrap(), "2");
 
         let login = r#"{ "cookies": [], "origins": [] }"#;
+        let store = folder.root().join("sub/seen.jsonl");
+        assert_eq!(folder.store("sub/seen.jsonl").unwrap(), store);
+        std::fs::write(&store, "").unwrap();
+        assert_eq!(folder.store("sub/seen.jsonl").unwrap(), store);
+        let sibling = base.join("in2.jsonl");
+        for file in [
+            "../seen.jsonl",
+            sibling.to_str().unwrap(),
+            "none/seen.jsonl",
+            "sub/a.json",
+        ] {
+            assert!(folder.store(file).is_err(), "{file}");
+        }
+        assert_eq!(
+            folder.of("sub/new.json").unwrap(),
+            folder.root().join("sub")
+        );
+        assert_eq!(folder.of("new.json").unwrap(), folder.root());
+        assert!(folder.of("../new.json").is_err());
+
         let session = folder.session("sub/login.json").unwrap();
         assert_eq!(session, folder.root().join("sub/login.json"));
         std::fs::write(&session, login).unwrap();
@@ -239,6 +281,10 @@ mod tests {
                 assert!(folder.given(file).is_err(), "{file}");
             }
             assert!(folder.write("up/new.json", "x", true).is_err());
+            assert!(folder.of("up/new.json").is_err());
+            symlink(base.join("out.jsonl"), inside.join("link.jsonl")).unwrap();
+            assert!(folder.store("link.jsonl").is_err());
+            assert!(folder.store("up/new.jsonl").is_err());
             assert!(!new.exists());
         }
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "secret");

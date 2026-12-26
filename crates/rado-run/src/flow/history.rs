@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::history::{
     FAILED, Filter, History, clean, cut, fit, head, lines_of, rows_of, summary, text, time,
 };
+use crate::trace::PASSED;
 
 /// How many rows of a group are followed back.
 const MEMBERS: usize = 3;
@@ -131,6 +132,34 @@ impl FlowHistory {
             out.push_str("no stage is like that\n");
         }
         Ok(out)
+    }
+
+    /// How the run went. Without `ok` if it did not end.
+    pub fn summary(&self) -> &Value {
+        &self.summary
+    }
+
+    /// The rows from number `from`, counting from 1.
+    pub fn rows(&self, from: usize) -> Vec<Value> {
+        rows_of(&self.folder, from)
+    }
+
+    /// The first rows after a stage, if the run kept them.
+    pub fn rows_after(&self, stage: &str) -> Result<Vec<Value>, String> {
+        if self.stage(stage).is_none() {
+            let ids: Vec<_> = self.stages.iter().map(|stage| text(stage, "id")).collect();
+            return Err(format!(
+                "there is no stage {stage:?}; there are {}",
+                ids.join(", ")
+            ));
+        }
+        let path = self.folder.join(PASSED);
+        if !path.is_file() {
+            return Err("this run kept no rows after its stages".into());
+        }
+        let rows = lines_of(&path)?.into_iter();
+        let rows = rows.filter(|line| line["stage"] == stage);
+        Ok(rows.map(|mut line| line["row"].take()).collect())
     }
 
     /// A stage in one line.

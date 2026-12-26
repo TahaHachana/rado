@@ -578,6 +578,9 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 - **AGT-8 (M3)** A tool answers within 30 seconds. If a bot still runs then, the answer says so, and `results` with `wait`, or `debug` without a command, goes on waiting. `--wait` sets another time than 25 seconds. Cancelling a call to
   `run` ends the run.
 - **AGT-10 (M6)** `steps`, `check`, `run` and `results` take flows as they take bots. `results` can give the rows after any stage. A store is named with `store_file`, only in the server's folder.
+  - `steps` with `flow` documents flows, since some stages have the names of steps. `check` of a flow without a file looks for its bots in the server's folder.
+  - The rows after a stage are named with `stage`. They are kept for the runs of `run` only, the first 1,000 after each stage, in `stages.jsonl` of the run. In the trace, `step` names a stage.
+  - A session takes no flow, but a bot of one, with the inputs that its run had. A file with logins is no input, since a flow would show what it reads.
 - **AGT-9 (M3)** At most 4 bots run or are debugged at a time. A session that is paused and not used for 10 minutes (`--idle`) is closed, and all are when the client goes away. Edits that
   were not saved are given in the answer to `close`, and `debug` with `save` can still write them.
 

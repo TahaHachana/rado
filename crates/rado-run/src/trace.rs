@@ -20,6 +20,10 @@ use crate::run::Plan;
 pub const RUNS: &str = ".rado/runs";
 /// The file with the inputs of a run, for `--inputs`.
 pub(crate) const INPUTS: &str = "inputs.json";
+/// The file with rows after each stage of a flow.
+pub(crate) const PASSED: &str = "stages.jsonl";
+/// How many rows are kept after each stage, so that the trace of a large file stays small.
+pub const PASSED_ROWS: usize = 1000;
 /// How long events may wait to be written.
 const PAUSE: Duration = Duration::from_millis(100);
 /// How long a run that did not end is left alone, since it may still be going.
@@ -39,6 +43,8 @@ pub struct Trace {
 #[derive(Debug, Default)]
 struct Shared {
     pending: Pending,
+    /// How many rows were kept after each stage.
+    passed: BTreeMap<String, usize>,
     /// Whether nothing more will come.
     is_over: bool,
 }
@@ -49,6 +55,7 @@ struct Pending {
     /// Lines of the files.
     events: Vec<u8>,
     rows: Vec<u8>,
+    passed: Vec<u8>,
     /// Pages after steps, with the numbers of those.
     pages: Vec<(usize, Arc<PageFiles>)>,
 }
@@ -148,10 +155,10 @@ impl Trace {
         let writer = std::thread::Builder::new()
             .name("rado-trace".into())
             .spawn({
-                let files = folder.join("files");
+                let folder = folder.clone();
                 // The writer ends when the trace is gone, even if nobody ended it.
                 let shared = Arc::downgrade(&shared);
-                move || write(&shared, events, rows, &files)
+                move || write(&shared, events, rows, &folder)
             })?;
         Ok(Self {
             folder,
@@ -177,6 +184,7 @@ impl Trace {
             events,
             rows,
             pages,
+            ..
         } = &mut shared.pending;
         match event {
             Event::Started(start) => start.write(events),
@@ -216,7 +224,10 @@ impl Trace {
             return;
         }
         let mut shared = self.shared.lock().unwrap();
-        let Pending { events, rows, .. } = &mut shared.pending;
+        let Shared {
+            pending, passed, ..
+        } = &mut *shared;
+        let Pending { events, rows, .. } = pending;
         match event {
             FlowEvent::Row { row, number, way } => {
                 write_json(rows, row);
@@ -232,6 +243,18 @@ impl Trace {
                     events,
                     &json!({ "event": "error", "error": error.to_json() }),
                 );
+            }
+            FlowEvent::Passed { stage, row } => {
+                if !passed.contains_key(*stage) {
+                    passed.insert((*stage).to_owned(), 0);
+                }
+                let count = passed.get_mut(*stage).expect("it was just put there");
+                if *count < PASSED_ROWS {
+                    *count += 1;
+                    write_json(&mut pending.passed, &json!({ "stage": stage, "row": row }));
+                    pending.passed.push(b'\n');
+                }
+                return;
             }
             FlowEvent::Warning(_) | FlowEvent::Saved | FlowEvent::Progress(_) => return,
         }
@@ -292,9 +315,14 @@ fn write(
         drop(shared);
         // An event comes last, so that what it tells of is there.
         for (n, page) in pending.pages {
-            write_files(folder, n, &page)?;
+            write_files(&folder.join("files"), n, &page)?;
         }
         rows.write_all(&pending.rows)?;
+        if !pending.passed.is_empty() {
+            let mut file = File::options();
+            let mut file = file.append(true).create(true).open(folder.join(PASSED))?;
+            file.write_all(&pending.passed)?;
+        }
         events.write_all(&pending.events)?;
         if is_over {
             return Ok(());

@@ -4,7 +4,7 @@ use std::fmt::Write;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
-use rado_bot::{Bot, Problem, step_docs, step_list};
+use rado_bot::{Bot, Flow, Problem, stage_docs, stage_list, step_docs, step_list};
 use rado_run::history::Filter;
 use rado_run::{COMMANDS, Error};
 use rmcp::ErrorData;
@@ -26,6 +26,13 @@ const FORMAT: &str = r#"A bot: { "rado": 1, "name": "books", "inputs": { "pages"
 Every step has an `id` of its own and its type in `do`. Rows are only output by `emit`. Fields must be declared in `output`; types are string, integer, number, boolean, date, datetime, url, file, list and object.
 Selectors are CSS, relative to the current element of `each`, `within` or `visit`. A list of selectors means the first that matches. Also: `:page h1` starts from the whole page, `li:text('new')` contains a text, `td:text_is('Price')` is that text, and `td:text_is('Price'):next` the element after it; `:prev`, `:self`, `:closest(div)`, `:visible`, `:first`, `:last`, `:parent`, `iframe >> a` goes into a frame or shadow root, `xpath=//a`.
 Texts can have ${input.name}, ${row.field}, ${var.name} and ${loop.index} in them, and in `each_option` ${loop.option} and ${loop.value}."#;
+
+/// The same for the stages of flows.
+const FLOW_FORMAT: &str = r#"A flow: { "rado": 1, "name": "cheap", "inputs": { "costs": { "type": "file", "required": true } }, "output": { "title": { "type": "string" }, "price": { "type": "number" }, "cost": { "type": "number" }, "is": { "type": "string" } }, "stages": [ { "id": "shops", "do": "merge", "sources": [ [ { "id": "one", "do": "bot", "bot": "one.json" } ], [ { "id": "two", "do": "bot", "bot": "two.json", "with": { "pages": 3 } } ] ] }, { "id": "detail", "do": "bot", "bot": "product.json", "with": { "url": "${row.url}" }, "parallel": 4, "onError": "skip" }, { "id": "cost", "do": "join", "by": { "title": "name" }, "fields": [ "cost" ], "stages": [ { "id": "costs", "do": "read", "file": "${input.costs}", "fields": { "name": { "type": "string" }, "cost": { "type": "number" } } } ] }, { "id": "cheap", "do": "filter", "when": { "at_most": [ "${row.price}", 20 ] } }, { "id": "new", "do": "store", "by": [ "title" ], "only": [ "new", "changed" ], "to": "is" } ] }
+Rows go through the stages in order. The first stage, and the first of each list in `merge` and `join`, makes rows: `bot`, `read` or `merge`. Every stage has an `id` of its own and its type in `do`.
+A bot in the first place runs once; anywhere else it runs for each row, and its rows get the fields of that row too. Write the bots first, each to a file in the flow's folder or below, and try each with `run`. Then `check` the flow, which checks how all of them fit together.
+All fields that a row has at the end go to `output` if that declares them. Texts can have ${input.name}, ${row.field}, ${run.id} and ${run.time} in them. A `js` value sees `row` and `input`.
+`run` takes a `store_file` for `store`. After it, `results` with `stage` shows the rows that went on after that stage, and with `step` the errors and the bots' runs of a stage; `results` with the id of such a run shows what that bot did."#;
 
 /// What agents are told of `debug`.
 static DEBUG: LazyLock<String> = LazyLock::new(|| {
@@ -54,17 +61,19 @@ pub fn list() -> Vec<Tool> {
     vec![
         tool(
             "steps",
-            "Documents the bot format. Without `name`: the format in short and all step types. With it: one step type in full.",
-            json!({ "name": { "type": "string", "description": "A step type, such as `each`" } }),
+            "Documents the bot format, or with `flow` that of flows. Without `name`: the format in short and all types of steps or stages. With it: one type in full.",
+            json!({ "name": { "type": "string", "description": "A step type, such as `each`; with `flow` a stage type, such as `join`" },
+                "flow": { "type": "boolean", "description": "Whether to document flows and their stages" },
+            }),
             &[],
         )
         .with_annotations(ToolAnnotations::new().read_only(true).open_world(false)),
         tool(
             "check",
-            "Reports everything wrong with a bot, without running it. Give a `file`, or the bot itself as `bot`. With both, a valid bot is written to the file.",
+            "Reports everything wrong with a bot or flow, without running it. Give a `file`, or the bot or flow itself as `bot`. With both, a valid one is written to the file. The bots of a flow are looked for beside its file.",
             json!({
                 "file": { "type": "string", "description": "A .json file, relative to the server's folder" },
-                "bot": { "type": "object", "description": "The bot" },
+                "bot": { "type": "object", "description": "The bot, or the flow" },
                 "replace": { "type": "boolean", "description": "Whether `bot` may replace a file that exists" },
             }),
             &[],
@@ -78,11 +87,12 @@ pub fn list() -> Vec<Tool> {
         ),
         tool(
             "run",
-            "Runs a bot in Chrome, and returns how it went, its first rows, and the id of the run. If it takes long, the answer comes before the end, and says so.",
+            "Runs a bot or flow in Chrome, and returns how it went, its first rows, and the id of the run. If it takes long, the answer comes before the end, and says so.",
             json!({
-                "file": { "type": "string", "description": "The bot's .json file" },
-                "inputs": { "type": "object", "description": "Values for the bot's inputs. Secrets are not taken. Files are paths in the server's folder" },
+                "file": { "type": "string", "description": "The .json file of the bot or flow" },
+                "inputs": { "type": "object", "description": "Values for its inputs. Secrets are not taken. Files are paths in the server's folder" },
                 "session_file": { "type": "string", "description": "A .json file for the bot's `session` steps, which keep a login for later runs. What is in it is not shown" },
+                "store_file": { "type": "string", "description": "A .jsonl file for the stage `store` of a flow, which keeps rows there to say in later runs what is new. The first run makes it" },
                 "max_rows": { "type": "integer", "minimum": 1, "description": "End after this many rows, such as 5 to try a bot" },
             }),
             &["file"],
@@ -90,10 +100,11 @@ pub fn list() -> Vec<Tool> {
         .with_annotations(ToolAnnotations::new().read_only(false).open_world(true)),
         tool(
             "results",
-            "Shows the rows of a run, or its trace: what each step did, how long it took, and why it failed. `step`, `at`, `failed`, `row` and `event` mean the trace.",
+            "Shows the rows of a run, or its trace: what each step did, how long it took, and why it failed. `step`, `at`, `failed`, `row` and `event` mean the trace. Of a flow, steps are stages, and the trace names the runs of its bots, whose ids this takes too.",
             json!({
                 "run": { "type": "string", "description": "The run's id or the start of it; the latest when left out" },
                 "from": { "type": "integer", "minimum": 1, "description": "The first row, or line of the trace, to show" },
+                "stage": { "type": "string", "description": "Of a flow: show the rows as they went on after the stage with this id" },
                 "wait": { "type": "boolean", "description": "Whether to wait for a bot that still runs" },
                 "trace": { "type": "boolean", "description": "Show the trace as a tree. Long loops are shortened" },
                 "step": { "type": "string", "description": "Show the steps with this id" },
@@ -157,6 +168,8 @@ pub fn list() -> Vec<Tool> {
 #[serde(deny_unknown_fields)]
 struct Steps {
     name: Option<String>,
+    #[serde(default)]
+    flow: bool,
 }
 
 #[derive(Deserialize)]
@@ -175,6 +188,7 @@ struct Run {
     #[serde(default)]
     inputs: Map<String, Value>,
     session_file: Option<String>,
+    store_file: Option<String>,
     max_rows: Option<usize>,
 }
 
@@ -184,6 +198,7 @@ struct Results {
     run: Option<String>,
     #[serde(default)]
     from: usize,
+    stage: Option<String>,
     #[serde(default)]
     wait: bool,
     #[serde(default)]
@@ -319,8 +334,17 @@ impl Server {
     }
 
     async fn run(&self, run: Run, cancelled: &CancellationToken) -> Result<Value, Failure> {
+        let source = self.folder.read(&run.file)?;
+        let store = run.store_file.as_deref();
+        if store.is_some() && !Flow::is_in(&source) {
+            return Err("`store_file` is for a flow, and this is a bot"
+                .to_owned()
+                .into());
+        }
         let id = self.runs.start(Job {
-            source: self.folder.read(&run.file)?,
+            source,
+            folder: self.folder.of(&run.file)?,
+            store: store.map(|file| self.folder.store(file)).transpose()?,
             file: Some(self.folder.existing(&run.file)?),
             inputs: run.inputs,
             session: self.session_file(run.session_file.as_deref())?,
@@ -357,10 +381,16 @@ impl Server {
         };
         let has_filter =
             filter.step.is_some() || filter.at.is_some() || filter.failed || filter.row.is_some();
+        if results.stage.is_some() && (results.trace || has_filter || results.event.is_some()) {
+            let message = "`stage` shows rows, and goes with none of what means the trace; there, \
+                           `step` names a stage";
+            return Err(message.to_owned().into());
+        }
         let part = Part {
             trace: results.trace || has_filter,
             filter,
             event: results.event,
+            stage: results.stage,
             from: results.from,
         };
         self.runs.results(&id, &part)
@@ -384,12 +414,19 @@ impl Server {
             }
             _ => return Err("give a `file` or a `url`".to_owned().into()),
         };
+        if Flow::is_in(&source) {
+            let message = "this is a flow, and a session takes a bot: open one of its bots, with \
+                           the inputs that the stage gave it";
+            return Err(message.to_owned().into());
+        }
         let explores = file.is_none();
         let id = self.runs.start(Job {
             source,
             file,
             inputs: open.inputs,
             session: self.session_file(open.session_file.as_deref())?,
+            folder: self.folder.root().to_owned(),
+            store: None,
             max_rows: None,
             debug: true,
         });
@@ -456,10 +493,20 @@ impl Server {
             (None, Some(file)) => self.folder.read(file)?,
             (None, None) => return Err("give a `file` or a `bot`".to_owned().into()),
         };
-        let mut problems = match Bot::parse(&source) {
-            Ok(checked) => {
+        let checked = if Flow::is_in(&source) {
+            let folder = match &file {
+                Some(file) => self.folder.of(file)?,
+                None => self.folder.root().to_owned(),
+            };
+            let flow = crate::flows::parse(&source, &folder);
+            flow.map(|checked| (checked.flow.to_text(), checked.warnings))
+        } else {
+            let bot = Bot::parse(&source);
+            bot.map(|bot| (bot.to_text(), bot.warnings(&source)))
+        };
+        let mut problems = match checked {
+            Ok((text, mut warnings)) => {
                 let mut said = json!({ "ok": true });
-                let mut warnings = checked.warnings(&source);
                 if bot.is_some() {
                     warnings.iter_mut().for_each(|w| w.position = None);
                 }
@@ -467,7 +514,7 @@ impl Server {
                     said["warnings"] = warnings.iter().map(Problem::to_warning).collect();
                 }
                 if let (Some(_), Some(file)) = (bot, file) {
-                    self.folder.write(&file, &checked.to_text(), replace)?;
+                    self.folder.write(&file, &text, replace)?;
                     said["written"] = file.into();
                 }
                 return Ok(said);
@@ -482,18 +529,33 @@ impl Server {
     }
 }
 
-fn steps(Steps { name }: Steps) -> Result<String, Failure> {
+fn steps(Steps { name, flow }: Steps) -> Result<String, Failure> {
+    let (format, what, types, docs) = match flow {
+        true => (
+            FLOW_FORMAT,
+            "Stage",
+            stage_list(),
+            stage_docs as fn(&str) -> Option<Value>,
+        ),
+        false => (
+            FORMAT,
+            "Step",
+            step_list(),
+            step_docs as fn(&str) -> Option<Value>,
+        ),
+    };
     let Some(name) = name else {
-        let mut out = format!("{FORMAT}\n\nStep types:\n");
-        for step in step_list().as_array().into_iter().flatten() {
+        let mut out = format!("{format}\n\n{what} types:\n");
+        for step in types.as_array().into_iter().flatten() {
             let text = |key: &str| step[key].as_str().unwrap_or_default();
             out.push_str(&format!("{}: {}\n", text("name"), text("help")));
         }
         return Ok(out);
     };
-    let docs = step_docs(&name);
-    let docs =
-        docs.ok_or_else(|| format!("no step type {name:?}; `steps` without a name lists them"))?;
+    let docs = docs(&name).ok_or_else(|| {
+        let what = what.to_lowercase();
+        format!("no {what} type {name:?}; `steps` without a name lists them")
+    })?;
     Ok(docs.to_string())
 }
 

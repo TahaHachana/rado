@@ -82,6 +82,12 @@ pub enum FlowEvent<'e> {
     Warning(&'e str),
     /// A bot saved a file.
     Saved,
+    /// A row went on after a stage. Only told if [`FlowPlan::tell_all_rows`] asked for it.
+    Passed {
+        /// The stage's id.
+        stage: &'e str,
+        row: &'e Map<String, Value>,
+    },
     /// How far it is. It comes now and then.
     Progress(&'e [StageCount]),
 }
@@ -172,6 +178,7 @@ struct Shared {
     /// The inputs that scripts see: all but secrets.
     open_inputs: Map<String, Value>,
     options: Options,
+    tells_all_rows: bool,
     /// `None` if no trace is kept.
     tracing: Option<Arc<Tracing>>,
 }
@@ -222,8 +229,8 @@ impl<'f> FlowPlan<'f> {
                 return Err(invalid(message.to_owned()));
             }
             (None, true) => {
-                let message = "without --store, which names the file for the rows, the stage \
-                               `store` keeps none, and all rows are new";
+                let message = "no file is named for the stage `store` (with --store, or \
+                               `store_file` for agents), so it keeps no rows, and all are new";
                 warnings.push(message.to_owned());
                 None
             }
@@ -257,6 +264,7 @@ impl<'f> FlowPlan<'f> {
                 scripts,
                 open_inputs,
                 options,
+                tells_all_rows: false,
                 tracing: None,
             },
             secrets,
@@ -264,6 +272,11 @@ impl<'f> FlowPlan<'f> {
             store,
             warnings,
         })
+    }
+
+    /// Tells of rows after each stage too, not only of those that come to the end.
+    pub fn tell_all_rows(&mut self) {
+        self.shared.tells_all_rows = true;
     }
 
     /// The run's id.
@@ -636,6 +649,16 @@ impl<'f> Building<'f, '_> {
 }
 
 impl Source<'_> {
+    fn id(&self) -> &str {
+        match self {
+            Self::File(file) => &file.id,
+            Self::Bot(bot) => &bot.stage.common.id.0,
+            Self::Script(script) => &script.running.id,
+            Self::Merge(merge) => &merge.id,
+            Self::Join(join) => &join.running.id,
+        }
+    }
+
     fn state(&mut self) -> (&mut VecDeque<Row>, bool) {
         match self {
             Self::File(file) => (&mut file.ready, file.rows.is_none()),
@@ -721,6 +744,13 @@ impl Chain<'_> {
                 }
             };
             if let Some(row) = ready.pop_front() {
+                if shared.tells_all_rows {
+                    let stage = match at {
+                        0 => self.source.id(),
+                        _ => &self.stages[at - 1].id,
+                    };
+                    tell.passed(stage, &row);
+                }
                 if at == self.stages.len() {
                     return Ok(Some(row));
                 }
@@ -886,6 +916,12 @@ impl Running<'_> {
 }
 
 impl Tell<'_> {
+    fn passed(&mut self, stage: &str, row: &Row) {
+        let mut row = row.fields.clone();
+        self.secrets.mask_all(&mut row);
+        let _ = (self.on_event)(FlowEvent::Passed { stage, row: &row });
+    }
+
     fn warn(&mut self, message: &str) {
         let message = self.secrets.mask(message);
         if self.warned.insert(message.clone()) {

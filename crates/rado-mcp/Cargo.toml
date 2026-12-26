@@ -15,6 +15,7 @@ exclude = ["/tests"]
 workspace = true
 
 [dependencies]
+indexmap = { workspace = true }
 rado-bot = { workspace = true }
 rado-run = { workspace = true }
 rmcp = { workspace = true }

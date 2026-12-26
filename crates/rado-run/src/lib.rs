@@ -55,4 +55,4 @@ pub use replace::{replace_file, replace_same};
 pub use run::{Next, Options, Plan, Summary, new_id};
 pub use secret::{Secrets, read_secrets, variable as secret_variable};
 pub use table::Table;
-pub use trace::{RUNS, Trace, delete_old_runs};
+pub use trace::{PASSED_ROWS, RUNS, Trace, delete_old_runs};

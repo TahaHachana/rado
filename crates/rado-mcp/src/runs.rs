@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use rado_bot::{Bot, Type};
+use indexmap::IndexMap;
+use rado_bot::{Bot, Flow, Input, Type};
 use rado_run::history::{self, Filter, History};
 use rado_run::{
-    Capture, Debugger, Error, Event, FILES, Next, Options, Plan, SessionOptions, Summary, Trace,
-    read_secrets, secret_variable,
+    Capture, Debugger, Error, Event, FILES, FlowHistory, Next, Options, PASSED_ROWS, Plan,
+    SessionOptions, Summary, Trace, read_secrets, secret_variable,
 };
 use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
@@ -22,7 +23,7 @@ use crate::tools::Failure;
 /// How many bots can run at a time.
 const AT_ONCE: usize = 4;
 /// How many runs of a bot are kept.
-const KEEP: usize = 20;
+pub const KEEP: usize = 20;
 /// How much of a result is for rows, of the 8,000 characters that there are at most (AGT-5).
 pub const ROWS: usize = 6000;
 /// How much of one that tells of several things is for each of them.
@@ -45,18 +46,18 @@ pub struct Runs {
 }
 
 #[derive(Clone)]
-struct Active {
+pub struct Active {
     /// Ends the run.
-    stop: CancellationToken,
+    pub stop: CancellationToken,
     /// Tells that it has ended.
-    done: CancellationToken,
+    pub done: CancellationToken,
     session: Option<Arc<Session>>,
 }
 
 /// The id of a run, and its session if it is one; or why it did not start.
-type Started = Result<(String, Option<Arc<Session>>), Failure>;
+pub type Started = Result<(String, Option<Arc<Session>>), Failure>;
 
-/// A bot to run.
+/// A bot or flow to run.
 pub struct Job {
     pub source: String,
     /// Where it came from, if that is a file.
@@ -64,6 +65,10 @@ pub struct Job {
     pub inputs: Map<String, Value>,
     /// The file for its logins.
     pub session: Option<PathBuf>,
+    /// The folder that a flow has its bots in.
+    pub folder: PathBuf,
+    /// The file for the rows that a flow keeps.
+    pub store: Option<PathBuf>,
     pub max_rows: Option<usize>,
     /// Whether to pause it, as a session.
     pub debug: bool,
@@ -75,8 +80,56 @@ pub struct Part {
     pub trace: bool,
     pub filter: Filter,
     pub event: Option<u64>,
+    /// Show the rows after this stage of a flow.
+    pub stage: Option<String>,
     /// The first row or line, from 1.
     pub from: usize,
+}
+
+/// What is kept of a run.
+enum Kept {
+    Bot(History),
+    Flow(FlowHistory),
+}
+
+impl Kept {
+    fn read(folder: PathBuf) -> Result<Self, String> {
+        match FlowHistory::is_in(&folder) {
+            true => FlowHistory::read(folder).map(Self::Flow),
+            false => History::read(folder).map(Self::Bot),
+        }
+    }
+
+    fn summary(&self) -> &Value {
+        match self {
+            Self::Bot(run) => run.summary(),
+            Self::Flow(run) => run.summary(),
+        }
+    }
+
+    fn rows(&self, from: usize) -> Vec<Value> {
+        match self {
+            Self::Bot(run) => run.rows(from),
+            Self::Flow(run) => run.rows(from),
+        }
+    }
+
+    /// The part of the trace that is asked for, or `None` if that is rows.
+    fn text(&self, part: &Part) -> Result<Option<String>, String> {
+        Ok(match (self, part.event) {
+            (Self::Bot(run), Some(n)) => Some(run.event_text(n)?),
+            (Self::Flow(_), Some(_)) => {
+                return Err(
+                    "this is the run of a flow, whose events have no numbers; its bots \
+                            have runs of their own"
+                        .into(),
+                );
+            }
+            (_, None) if !part.trace => None,
+            (Self::Bot(run), None) => Some(run.tree(&part.filter)?),
+            (Self::Flow(run), None) => Some(run.text(&part.filter)?),
+        })
+    }
 }
 
 impl Runs {
@@ -110,13 +163,11 @@ impl Runs {
             all.insert(place.clone(), active.clone());
         }
         let (sender, started) = oneshot::channel();
-        tokio::spawn(execute(
-            job,
-            self.folder.clone(),
-            self.idle,
-            active.clone(),
-            sender,
-        ));
+        let folder = self.folder.clone();
+        match Flow::is_in(&job.source) {
+            true => tokio::spawn(crate::flows::execute(job, folder, active.clone(), sender)),
+            false => tokio::spawn(execute(job, folder, self.idle, active.clone(), sender)),
+        };
         let started = started.await;
         let mut all = self.active.lock().unwrap();
         all.remove(&place);
@@ -269,7 +320,7 @@ impl Runs {
 
     /// How a run went, or goes, with its first rows.
     pub fn summary(&self, id: &str) -> Result<Value, Failure> {
-        let run = History::read(self.folder.join(rado_run::RUNS).join(id))?;
+        let run = Kept::read(self.folder.join(rado_run::RUNS).join(id))?;
         let mut said = self.about(id, &run);
         let rows = run.rows(1);
         let (shown, _) = page(&rows[..rows.len().min(FIRST)], FEW);
@@ -278,19 +329,25 @@ impl Runs {
         }
         said["first"] = shown.into();
         if said["ok"] == false && said["interrupted"] != true {
-            said["trace"] = "`results` with \"failed\": true shows the steps that failed".into();
+            let what = match run {
+                Kept::Bot(_) => "steps",
+                Kept::Flow(_) => "stages",
+            };
+            let how = format!("`results` with \"failed\": true shows the {what} that failed");
+            said["trace"] = how.into();
         }
         Ok(said)
     }
 
     /// What is known of a run besides its rows.
-    fn about(&self, id: &str, run: &History) -> Value {
+    fn about(&self, id: &str, run: &Kept) -> Value {
         let mut said = json!({ "run": id });
         let summary = run.summary();
         for key in [
             "ok",
             "rows",
             "absorbed",
+            "stages",
             "seconds",
             "interrupted",
             "closed",
@@ -320,14 +377,30 @@ impl Runs {
 
     /// A part of the rows or the trace of a run.
     pub fn results(&self, id: &str, part: &Part) -> Result<Value, Failure> {
-        let run = History::read(self.folder.join(rado_run::RUNS).join(id))?;
+        let run = Kept::read(self.folder.join(rado_run::RUNS).join(id))?;
         let mut said = self.about(id, &run);
         let from = part.from.max(1);
-        let text = match part.event {
-            Some(n) => run.event_text(n)?,
-            None if part.trace => run.tree(&part.filter)?,
+        let text = match run.text(part)? {
+            Some(text) => text,
             None => {
-                let rows = run.rows(from);
+                let rows = match (&part.stage, &run) {
+                    (None, _) => run.rows(from),
+                    (Some(_), Kept::Bot(_)) => {
+                        return Err("this is the run of a bot, which has no stages"
+                            .to_owned()
+                            .into());
+                    }
+                    (Some(stage), Kept::Flow(run)) => {
+                        said["stage"] = stage.as_str().into();
+                        let mut rows = run.rows_after(stage)?;
+                        if rows.len() == PASSED_ROWS {
+                            let note = "only the first 1,000 rows after a stage are kept";
+                            said["note"] = note.into();
+                        }
+                        rows.drain(..rows.len().min(from - 1));
+                        rows
+                    }
+                };
                 let (shown, shortened) = page(&rows, ROWS);
                 if shown.len() < rows.len() {
                     said["next"] = format!("\"from\": {}", from + shown.len()).into();
@@ -413,12 +486,12 @@ fn cut(text: &str, length: usize) -> String {
 
 /// The inputs of a run: those an agent gave, with files from `folder` only, and secrets from the
 /// environment.
-fn inputs(
-    bot: &Bot,
+pub fn inputs(
+    declared: &IndexMap<String, Input>,
     given: &Map<String, Value>,
     folder: &Path,
 ) -> Result<Map<String, Value>, Failure> {
-    let is_secret = |name: &&String| bot.inputs.get(*name).is_some_and(|input| input.secret);
+    let is_secret = |name: &&String| declared.get(*name).is_some_and(|input| input.secret);
     if let Some(name) = given.keys().find(is_secret) {
         let variable = secret_variable(name);
         let message = format!(
@@ -428,8 +501,7 @@ fn inputs(
     }
     let mut inputs = given.clone();
     for (name, value) in &mut inputs {
-        let is_file = bot
-            .inputs
+        let is_file = declared
             .get(name)
             .is_some_and(|input| input.r#type == Type::File);
         if let (true, Value::String(file)) = (is_file, &mut *value) {
@@ -439,7 +511,7 @@ fn inputs(
         }
     }
     inputs.extend(read_secrets(
-        &bot.inputs,
+        declared,
         |_| false,
         |name| std::env::var(name).ok(),
     )?);
@@ -459,7 +531,8 @@ async fn execute(
         Ok(bot) => bot,
         Err(problems) => return drop(started.send(Err(problems.into()))),
     };
-    let plan = inputs(&bot, &job.inputs, &folder).and_then(|inputs| Ok(Plan::new(&bot, &inputs)?));
+    let plan =
+        inputs(&bot.inputs, &job.inputs, &folder).and_then(|inputs| Ok(Plan::new(&bot, &inputs)?));
     let plan = match plan {
         Ok(plan) => plan,
         Err(failure) => return drop(started.send(Err(failure))),

@@ -82,7 +82,7 @@ async fn execute(
             FlowEvent::Row { row, .. } => return report.write(row, &mut rows),
             FlowEvent::Absorbed(error) => report.absorbed(error),
             FlowEvent::Warning(message) => report.warning(message),
-            FlowEvent::Ran(_) => {}
+            FlowEvent::Ran(_) | FlowEvent::Passed { .. } => {}
             FlowEvent::Saved => report.saved += 1,
             FlowEvent::Progress(stages) => counter.show(&progress(stages)),
         }

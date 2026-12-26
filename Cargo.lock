@@ -1320,6 +1320,7 @@ dependencies = [
 name = "rado-mcp"
 version = "0.5.1"
 dependencies = [
+ "indexmap",
  "rado-bot",
  "rado-run",
  "rmcp",
