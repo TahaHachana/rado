@@ -20,7 +20,7 @@ rado debug books.json
 
 | Argument | What it means |
 |---|---|
-| `<FILE>` | The bot's file, or `-` for standard input. |
+| `<FILE>` | The bot's or flow's file, or `-` for standard input. |
 
 ## Options
 

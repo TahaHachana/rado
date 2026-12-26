@@ -68,6 +68,8 @@ pub struct Reader {
     path: String,
     positions: Positions,
     problems: Vec<Problem>,
+    /// What is wrong in all likelihood, though valid.
+    warnings: Vec<Problem>,
     /// Where each step id was first used.
     ids: HashMap<String, String>,
     /// What the part being read can refer to.
@@ -85,6 +87,7 @@ impl Reader {
             path: String::new(),
             positions,
             problems: Vec::new(),
+            warnings: Vec::new(),
             ids: HashMap::new(),
             scope: Scope::settings(),
             nested: Scope::steps(),
@@ -106,13 +109,24 @@ impl Reader {
         self.report(message.into(), None);
     }
 
-    fn report(&mut self, message: String, suggestion: Option<String>) {
-        self.problems.push(Problem {
+    pub(crate) fn report(&mut self, message: String, suggestion: Option<String>) {
+        let problem = self.here(message, suggestion);
+        self.problems.push(problem);
+    }
+
+    /// Warns of something where reading has got to.
+    pub(crate) fn warn(&mut self, message: String) {
+        let warning = self.here(message, None);
+        self.warnings.push(warning);
+    }
+
+    fn here(&self, message: String, suggestion: Option<String>) -> Problem {
+        Problem {
             path: self.path.clone(),
             message,
             suggestion,
             position: self.positions.get(&self.path).copied(),
-        });
+        }
     }
 
     /// Reports that `json` is not `expected`.
@@ -148,6 +162,17 @@ impl Reader {
     /// Runs `read` with reading moved to an item of the current list.
     pub fn item<T>(&mut self, index: usize, read: impl FnOnce(&mut Self) -> T) -> T {
         self.at(|path| position::push_index(path, index), read)
+    }
+
+    /// Runs `read` with reading moved to `path`, which starts from where it has got to.
+    pub(crate) fn inside<T>(&mut self, path: &str, read: impl FnOnce(&mut Self) -> T) -> T {
+        let go = |to: &mut String| {
+            if !(to.is_empty() || path.is_empty() || path.starts_with('[')) {
+                to.push('.');
+            }
+            to.push_str(path);
+        };
+        self.at(go, read)
     }
 
     fn at<T>(&mut self, go: impl FnOnce(&mut String), read: impl FnOnce(&mut Self) -> T) -> T {
@@ -204,6 +229,13 @@ impl Reader {
                 self.ids.insert(id.to_owned(), self.path.clone());
             }
         }
+    }
+
+    /// The warnings, in the order of the file.
+    pub(crate) fn take_warnings(&mut self) -> Vec<Problem> {
+        let mut warnings = std::mem::take(&mut self.warnings);
+        warnings.sort_by_key(|p| p.position);
+        warnings
     }
 
     /// The problems found, in the order of the file.

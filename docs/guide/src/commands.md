@@ -11,10 +11,10 @@
 | [`rado edit`](commands/edit.md) | Build and debug a bot in an editor, beside the site in Chrome. |
 | [`rado trace`](commands/trace.md) | Show what happened in a run. |
 | [`rado mcp`](commands/mcp.md) | Let AI agents build, run and debug bots: an MCP server on standard input and output. |
-| [`rado check`](commands/check.md) | Report everything wrong with a bot, without running it. |
-| [`rado fmt`](commands/fmt.md) | Write a bot in canonical form. |
-| [`rado schema`](commands/schema.md) | Print the JSON Schema of the bot format. |
-| [`rado steps`](commands/steps.md) | Describe the step types. |
+| [`rado check`](commands/check.md) | Report everything wrong with a bot or flow, without running it. |
+| [`rado fmt`](commands/fmt.md) | Write a bot or flow in canonical form. |
+| [`rado schema`](commands/schema.md) | Print the JSON Schema of bots and flows. |
+| [`rado steps`](commands/steps.md) | Describe the types of steps, or of the stages of flows. |
 
 ## Exit codes
 

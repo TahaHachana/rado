@@ -701,6 +701,7 @@ Editor 2, from what the first person who used the editor said:
 - **SAF-6 (M1)** Chrome runs with its sandbox on, since bots open arbitrary websites. `RADO_CHROMIUM_SANDBOX=0` turns it
   off for machines that cannot start it, such as some containers and CI. (agito has it off by default.)
 - **SAF-8 (M6)** SAF-1 to SAF-7 hold for flows. A flow reads only its own bots (FLW-4), files that the person names, and the file of `--store`, which it replaces only if that is one that `store` wrote.
+  An input of a bot with the type `file` gets a file only from an input of the flow, or from a bot that saved it: `read` and `set` cannot give the type `file`, and a path that a bot found in a page is refused.
 - **SAF-7 (M5)** A bot from a stranger can be run without reading it first for what it does to the computer. In full:
   - It writes only new files, in the files folder (RUN-8), and never opens or runs them.
   - It reads only files that the person gives as inputs of the type `file`. Such an input cannot have a `default` if `upload` uses it, since the bot would then choose the file.
@@ -754,7 +755,7 @@ same commands. A **stage** takes rows and gives rows, as a step of a bot takes a
 ### Format
 
 - **FLW-1 (M6)** A flow is one JSON file, with `stages` where a bot has `steps`. BOT-1, BOT-3 to BOT-7 and BOT-9 hold for it too, and so do VAL-1 to VAL-3, with `input`, `row` and `run`. `rado check`,
-  `fmt`, `schema` and `run` take either file, and `rado steps` lists the stages after the steps. Stages are defined once, in `rado-bot`, as steps are (ARC-1, ARC-2).
+  `fmt`, `schema` and `run` take either file, and `rado steps --flow` describes the stages. Errors in a flow have the code `invalid_bot` too. Stages are defined once, in `rado-bot`, as steps are (ARC-1, ARC-2).
 - **FLW-2 (M6)** Rows go through the stages in the order written. There are no pointers and no variables; `merge` and `join` hold the stages of their other sources, as loops hold steps.
   The first stage of each list makes rows: `bot`, `read` or `merge`.
 - **FLW-3 (M6)** What a row has is known before the run, since bots declare their output and stages say what they add. These are therefore validation errors, in the flow's file:
@@ -762,7 +763,8 @@ same commands. A **stage** takes rows and gives rows, as a step of a bot takes a
   - a bot that is missing or not valid, an input that it does not have, or a required one without a value
   - two stages that give the same field, unless the second is `set`, which is there to change it
   - a `secret` input put in anything but a secret input of a bot
-- **FLW-4 (M6)** A flow names a bot by its path from the flow's own file, with `/`. It cannot leave that folder, so a flow and its bots move together, and one from a stranger reaches no other file.
+  - a field of `output` that no stage gives
+- **FLW-4 (M6)** A flow names a bot by its path from the flow's own file, with `/`. It cannot leave that folder, so a flow and its bots move together, and one from a stranger reaches no other file. A link out of it is refused too.
 - **FLW-5 (M6)** At the end each row is converted to the flow's `output` as by `emit` (ROW-5). Fields that `output` does not declare are left out, so there is no stage for that.
 
 ### Stages
@@ -789,19 +791,21 @@ same commands. A **stage** takes rows and gives rows, as a step of a bot takes a
 - **FLW-7 (M6)** `read` gives the rows of a `.csv`, `.json` or `.jsonl` file. `file` is an input of the type `file`, so the person names it (SAF-7), and `fields` declares what is in it, by type. A column that is
   missing is an error before the flow starts; one that is not declared is ignored.
 - **FLW-8 (M6)** A field of `set` is a value, `"${row.name} (${row.size})"`, or an object: `{ "value": ..., "clean": [...] }` with `clean` as in STP-4 and STP-10, or `{ "js": code, "type": type }`.
-  All fields are worked out from the row as it came in.
+  All fields are worked out from the row as it came in. An object can also say the `type` to convert to; a list, an object or null needs it, since what a row has must be known (FLW-3).
 - **FLW-9 (M6)** `when` takes the conditions of STP-5 that need no page: `equals`, `matches`, `js`, `all`, `any` and `not`. Two are for flows: `{ "at_most": [a, b] }` and `{ "at_least": [a, b] }` compare
   numbers, dates or, if neither is one, texts. Both are false for null.
 - **FLW-10 (M6)** `js` sees `row` and `input` as in STP-6. It runs in an empty page of its own, without network, so it reaches no site by itself. Chrome starts for it only if there is such a script.
 - **FLW-11 (M6)** `sort` takes names, or `{ "price": "desc" }`; rows that are equal keep their order, and null comes last. `group` works out `count`, `sum`, `min`, `max`, `average`, `first`, or a `list` of a field:
-  `{ "lowest": { "min": "price" }, "offers": "count" }`. Nulls are not counted, but in `count`.
+  `{ "lowest": { "min": "price" }, "offers": "count" }`. Nulls are not counted, but in `count`. The new rows have these and the fields of `by`, and no others.
+  `split` drops its list. An item that is an object adds its fields to the row, unless `to` names a field for all of it; others go in `to`, or in the field that the list had. A list that is empty or null gives no row.
 - **FLW-12 (M6)** `merge` gives the rows of its `sources`, each a list of stages, in the order written. A field that only some of them give is null in the rows of the others, with a warning from `rado check` (VAL-4); one that has different types in them is an error.
   `join` keeps every row that came in, and adds the fields of the first match in its own `stages`, or null. `by` names the fields that must be equal, `{ "sku": "code" }` if they have different names. With `into`
-  all matches go in one list field; with `"only": "matched"` or `"only": "unmatched"` just those rows go on. Texts are compared exactly: put a `set` with `clean` before it.
+  all matches go in one list field. Without `fields`, all of the other source are taken but those of `by`. With `"only": "matched"` or `"only": "unmatched"` just those rows go on. Texts are compared exactly: put a `set` with `clean` before it.
 - **FLW-13 (M6)** `store` compares each row with the last one that has the same `by`, from this run or one before, and keeps it. `to` gets `new`, `changed` or `same`, and with `only` just those go on. A row is `changed` if any field that it has is
   another, but for those named in `ignore`.
   - The file is named by the person, with `--store file`, as for logins (STP-14). It has JSON lines, readable without rado. Without `--store`, all rows are `new`, and the run says so.
   - It is replaced at once when the flow ends, also after a failure or Ctrl-C, with the rows that went through until then. Two runs with one file at the same time are an error for the second.
+  - Several `store` stages share the file, each with rows of its own, by its `id`.
   - Rows that did not come this time stay in it. A flow that failed half-way must not make the other half look gone.
 
 ### Running a flow
@@ -819,7 +823,8 @@ same commands. A **stage** takes rows and gives rows, as a step of a bot takes a
 
 ### Later
 
-- The editor for flows is M6b. It shows stages as steps are shown, with forms from their definitions, and rows after each stage of the last run.
+- The editor for flows is M6b. It shows the stages as a list or as a graph, as the person chooses, like the steps of a bot (EDT-13), with forms from their definitions. Both are made from the order of the file, which holds no
+  positions or connections. In the graph the sources of `merge` and `join` come together, and each connection says how many rows went through it in the last run. The rows after each stage can be looked at.
 - HTTP requests, databases and spreadsheets as sources and targets: a bot can open an address with JSON, and `--out` writes CSV. Other programs can read rows from standard output.
 - Going on with a flow that broke off, without running again what is done.
 
@@ -842,9 +847,10 @@ Open:
 
 | | Question | Proposed answer |
 |---|---|---|
-| Q10 | Are flows a list or a graph? | A list of stages in reading order, as Q1 decided for bots. `merge` and `join` hold their other sources |
+| Q10 | Is the file of a flow a list or a graph? | A list of stages in reading order, as Q1 decided for bots; the editor draws a graph from it too. `merge` and `join` hold their other sources |
 | Q11 | Where are rows kept between runs? | In a file of JSON lines that the person names (FLW-13), not in a database, so that `cargo install rado` stays all there is |
 | Q12 | Where do scripts in flows run? | In Chrome (FLW-10), so rado needs no second JavaScript engine that behaves differently |
+| Q13 | Can a stage give its rows to several places? | Not in M6: a flow has one output. If it is needed, a stage that holds a branch of its own can be added without changing other flows |
 | Q5 | Import dexi robots? | Not planned. A one-way converter is possible, since the steps map closely |
 
 ## 13. Documentation

@@ -2,20 +2,38 @@
 
 use serde_json::{Value, json};
 
-use crate::format::{KeyDef, Shape, StringKind};
+use crate::format::{KeyDef, ObjectDef, Shape, StringKind};
+use crate::stage::{StageCommon, Work};
 use crate::step::{Action, StepCommon};
 
 /// Every step type's name and what it does.
 pub fn step_list() -> Value {
-    let step = |def: crate::ObjectDef| json!({ "name": def.name, "help": def.help });
-    Action::defs().into_iter().map(step).collect()
+    list(Action::defs())
+}
+
+/// The same for the stages of flows.
+pub fn stage_list() -> Value {
+    list(Work::defs())
+}
+
+fn list(defs: Vec<ObjectDef>) -> Value {
+    let named = |def: ObjectDef| json!({ "name": def.name, "help": def.help });
+    defs.into_iter().map(named).collect()
 }
 
 /// Everything about one step type: its keys, those every step has, and the `types` that these
 /// mention, each with its own keys or forms. `None` when there is no such step type.
 pub fn step_docs(name: &str) -> Option<Value> {
-    let def = Action::defs().into_iter().find(|def| def.name == name)?;
-    let common = StepCommon::def().keys;
+    docs(name, Action::defs(), StepCommon::def().keys)
+}
+
+/// The same for a stage of a flow.
+pub fn stage_docs(name: &str) -> Option<Value> {
+    docs(name, Work::defs(), StageCommon::def().keys)
+}
+
+fn docs(name: &str, defs: Vec<ObjectDef>, common: Vec<KeyDef>) -> Option<Value> {
+    let def = defs.into_iter().find(|def| def.name == name)?;
     let mut types = Vec::new();
     for key in def.keys.iter().chain(&common) {
         add_types(&key.shape, &mut types);
@@ -83,6 +101,8 @@ fn type_name(shape: &Shape) -> String {
         Shape::Object(def) => def().name.into(),
         Shape::Tagged(name, _) => (*name).into(),
         Shape::Step => "step".into(),
+        Shape::Stage => "stage".into(),
+        Shape::Either(a, b) => format!("{}; or {}", type_name(a), type_name(b)),
     }
 }
 
@@ -93,7 +113,7 @@ fn add_types(shape: &Shape, types: &mut Vec<Value>) {
         Shape::List(inner) | Shape::Map(inner) | Shape::Templated(inner) => {
             add_types(inner, types);
         }
-        Shape::Pair(a, b) => {
+        Shape::Pair(a, b) | Shape::Either(a, b) => {
             add_types(a, types);
             add_types(b, types);
         }

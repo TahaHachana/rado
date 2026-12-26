@@ -34,27 +34,7 @@ object! {
 impl Bot {
     /// Reads a bot, or reports everything wrong with it, in the order of the file.
     pub fn parse(source: &str) -> Result<Self, Vec<Problem>> {
-        let json: Value = serde_json::from_str(source).map_err(|e| {
-            vec![Problem {
-                path: String::new(),
-                message: format!("not valid JSON: {e}"),
-                suggestion: None,
-                position: Some((e.line(), e.column())),
-            }]
-        })?;
-        let mut reader = Reader::new(source);
-        // Another version may differ in any way, so nothing else in the file is judged by the
-        // rules of this one.
-        if let Some(version) = json.get("rado")
-            && version.as_u64() != Some(FORMAT_VERSION.into())
-        {
-            reader.key("rado", |r| {
-                r.problem(format!(
-                    "format version {version} is not supported; expected {FORMAT_VERSION}"
-                ))
-            });
-            return Err(reader.finish());
-        }
+        let (json, mut reader) = open(source)?;
         let bot = Self::read(&json, &mut reader);
         reader.check_uses(&json);
         let problems = reader.finish();
@@ -79,6 +59,32 @@ impl Bot {
     pub fn to_json(&self) -> Value {
         self.write()
     }
+}
+
+/// Reads the JSON of a bot or flow, and looks at the version of the format.
+pub(crate) fn open(source: &str) -> Result<(Value, Reader), Vec<Problem>> {
+    let json: Value = serde_json::from_str(source).map_err(|e| {
+        vec![Problem {
+            path: String::new(),
+            message: format!("not valid JSON: {e}"),
+            suggestion: None,
+            position: Some((e.line(), e.column())),
+        }]
+    })?;
+    let mut reader = Reader::new(source);
+    // Another version may differ in any way, so nothing else in the file is judged by the
+    // rules of this one.
+    if let Some(version) = json.get("rado")
+        && version.as_u64() != Some(FORMAT_VERSION.into())
+    {
+        reader.key("rado", |r| {
+            r.problem(format!(
+                "format version {version} is not supported; expected {FORMAT_VERSION}"
+            ))
+        });
+        return Err(reader.finish());
+    }
+    Ok((json, reader))
 }
 
 words! {
@@ -159,6 +165,16 @@ object! {
 }
 
 impl Field {
+    /// A field of a type that needs nothing more.
+    pub(crate) fn of(r#type: Type) -> Self {
+        Self {
+            r#type,
+            items: None,
+            fields: IndexMap::new(),
+            required: false,
+        }
+    }
+
     fn check(&self, reader: &mut Reader) {
         check_type(self.r#type, self.items.as_deref(), &self.fields, reader);
     }
@@ -197,7 +213,7 @@ impl Field {
 }
 
 /// Reports a list without `items`, an object without `fields`, and either on another type.
-fn check_type(
+pub(crate) fn check_type(
     r#type: Type,
     items: Option<&Field>,
     fields: &IndexMap<String, Field>,

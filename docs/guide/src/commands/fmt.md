@@ -2,7 +2,7 @@
 
 <!-- Made by `cargo xtask docs`. Changes here are lost. -->
 
-Write a bot in canonical form.
+Write a bot or flow in canonical form.
 
 ```sh
 rado fmt [OPTIONS] <FILE>
@@ -20,11 +20,11 @@ rado fmt books.json
 
 | Argument | What it means |
 |---|---|
-| `<FILE>` | The bot's file, or `-` for standard input. |
+| `<FILE>` | The bot's or flow's file, or `-` for standard input. |
 
 ## Options
 
 | Option | What it means |
 |---|---|
 | `--json` | Print the result as JSON. |
-| `--check` | Change nothing; exit with 1 if the bot is not in canonical form. |
+| `--check` | Change nothing; exit with 1 if the file is not in canonical form. |

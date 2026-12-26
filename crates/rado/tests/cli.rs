@@ -139,7 +139,9 @@ fn bot_6_schema_prints_json() {
     let (code, out) = rado(&["schema"], "");
     assert_eq!(code, Some(0));
     let schema: serde_json::Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(schema["properties"]["rado"]["const"], 1);
+    for name in ["Bot", "Flow"] {
+        assert_eq!(schema["$defs"][name]["properties"]["rado"]["const"], 1);
+    }
 }
 
 #[test]
@@ -163,6 +165,86 @@ fn agt_2_steps_lists_and_describes() {
     assert_eq!(json["keys"][0]["name"], "for");
 
     assert_eq!(rado(&["steps", "nothing"], "").0, Some(2));
+}
+
+#[test]
+fn flw_1_steps_describes_stages_too() {
+    let (code, out) = rado(&["steps", "--flow"], "");
+    assert_eq!(code, Some(0));
+    assert!(out.contains("\nunique     Let only the first"), "{out}");
+    assert!(out.contains("`rado steps --flow NAME` describes one."));
+
+    // A name that both have means the one that was asked for.
+    let (_, step) = rado(&["steps", "set"], "");
+    let (_, stage) = rado(&["steps", "--flow", "set"], "");
+    assert!(step.contains("Every step also has"), "{step}");
+    assert!(stage.contains("Every stage also has"), "{stage}");
+    let part = "fields: object with, by name, SetField; or any JSON value";
+    assert!(stage.contains(part), "{stage}");
+
+    let (code, out) = rado(&["steps", "join", "--json"], "");
+    assert_eq!(code, Some(2));
+    assert!(
+        out.contains("there is a stage; `rado steps --flow`"),
+        "{out}"
+    );
+}
+
+const LIST: &str =
+    r#"{ "rado": 1, "name": "list", "output": { "url": { "type": "url" } }, "steps": [] }"#;
+
+#[test]
+fn flw_1_the_commands_take_flows() {
+    let folder = std::env::temp_dir().join(format!("rado-cli-flow-{}", std::process::id()));
+    std::fs::create_dir_all(folder.join("bots")).unwrap();
+    std::fs::write(folder.join("bots/list.json"), LIST).unwrap();
+    let flow = r#"{ "rado": 1, "name": "f", "stages": [
+        { "do": "bot", "retry": 0, "id": "a", "bot": "bots/list.json" } ] }"#;
+    let file = folder.join("flow.json");
+    std::fs::write(&file, flow).unwrap();
+    let path = file.to_str().unwrap();
+
+    let (code, out) = rado(&["check", path], "");
+    assert_eq!(
+        (code, out.ends_with("flow.json: ok\n")),
+        (Some(0), true),
+        "{out}"
+    );
+    assert_eq!(rado(&["fmt", path, "--check"], "").0, Some(1));
+    assert_eq!(rado(&["fmt", path], "").0, Some(0));
+    assert_eq!(rado(&["fmt", path, "--check"], "").0, Some(0));
+    let line = "    { \"id\": \"a\", \"do\": \"bot\", \"bot\": \"bots/list.json\" }\n";
+    assert!(std::fs::read_to_string(&file).unwrap().contains(line));
+
+    // What needs a bot says so.
+    let (code, out) = rado(&["debug", path, "--json"], "");
+    assert_eq!(code, Some(2), "{out}");
+
+    std::fs::write(folder.join("bots/list.json"), "{}").unwrap();
+    let (code, out) = rado(&["check", path, "--json"], "");
+    let checked: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(code, Some(2));
+    assert_eq!(checked["errors"][0]["path"], "stages[0].bot");
+    assert_eq!(checked["errors"][0]["line"], 5);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// A link would lead out of the folder, though its path does not.
+#[cfg(unix)]
+#[test]
+fn flw_4_a_link_out_of_the_folder_is_refused() {
+    let folder = std::env::temp_dir().join(format!("rado-cli-link-{}", std::process::id()));
+    std::fs::create_dir_all(folder.join("flow")).unwrap();
+    std::fs::write(folder.join("list.json"), LIST).unwrap();
+    std::os::unix::fs::symlink(folder.join("list.json"), folder.join("flow/list.json")).unwrap();
+    let flow =
+        r#"{ "rado": 1, "name": "f", "stages": [{ "id": "a", "do": "bot", "bot": "list.json" }] }"#;
+    let file = folder.join("flow/flow.json");
+    std::fs::write(&file, flow).unwrap();
+    let (code, out) = rado(&["check", file.to_str().unwrap(), "--json"], "");
+    assert_eq!(code, Some(2));
+    assert!(out.contains("outside the flow's folder"), "{out}");
+    std::fs::remove_dir_all(&folder).unwrap();
 }
 
 /// As in `rado schema | head`. The exit code still tells the result.

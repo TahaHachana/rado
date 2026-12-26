@@ -520,7 +520,7 @@ fn arc_2_everything_defined_has_help() {
     fn check(shape: &Shape, seen: &mut Vec<String>) {
         match shape {
             Shape::List(item) | Shape::Map(item) | Shape::Templated(item) => check(item, seen),
-            Shape::Pair(a, b) => {
+            Shape::Pair(a, b) | Shape::Either(a, b) => {
                 check(a, seen);
                 check(b, seen);
             }

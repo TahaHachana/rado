@@ -15,6 +15,8 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use serde_json::json;
 
+use crate::file::Document;
+
 /// A web scraping tool for humans and AI agents.
 #[derive(Parser)]
 #[command(name = "rado", version, arg_required_else_help = true)]
@@ -45,19 +47,19 @@ enum Command {
         #[arg(long, value_name = "SECONDS", default_value_t = 600, value_parser = clap::value_parser!(u64).range(1..))]
         idle: u64,
     },
-    /// Report everything wrong with a bot, without running it.
+    /// Report everything wrong with a bot or flow, without running it.
     Check(file::Args),
-    /// Write a bot in canonical form.
+    /// Write a bot or flow in canonical form.
     Fmt {
         #[command(flatten)]
         bot: file::Args,
-        /// Change nothing; exit with 1 if the bot is not in canonical form.
+        /// Change nothing; exit with 1 if the file is not in canonical form.
         #[arg(long)]
         check: bool,
     },
-    /// Print the JSON Schema of the bot format.
+    /// Print the JSON Schema of bots and flows.
     Schema,
-    /// Describe the step types.
+    /// Describe the types of steps, or of the stages of flows.
     Steps(steps::Args),
 }
 
@@ -102,8 +104,10 @@ fn mcp(folder: &std::path::Path, wait: u64, idle: u64) -> ExitCode {
 }
 
 fn check(bot: &file::Args) -> Result<ExitCode, ExitCode> {
-    let (checked, source) = bot.read()?;
-    let warnings = checked.warnings(&source);
+    let warnings = match bot.read_any()? {
+        (Document::Bot(bot), source) => bot.warnings(&source),
+        (Document::Flow(flow), _) => flow.warnings,
+    };
     if bot.json {
         let warnings: Vec<_> = warnings.iter().map(rado_bot::Problem::to_warning).collect();
         let checked = json!({ "ok": true, "errors": [], "warnings": warnings });
@@ -119,8 +123,11 @@ fn check(bot: &file::Args) -> Result<ExitCode, ExitCode> {
 }
 
 fn fmt(args: &file::Args, check: bool) -> Result<ExitCode, ExitCode> {
-    let (bot, source) = args.read()?;
-    let formatted = bot.to_text();
+    let (document, source) = args.read_any()?;
+    let formatted = match document {
+        Document::Bot(bot) => bot.to_text(),
+        Document::Flow(checked) => checked.flow.to_text(),
+    };
     let changed = formatted != source;
     if check {
         if args.json {
@@ -134,7 +141,7 @@ fn fmt(args: &file::Args, check: bool) -> Result<ExitCode, ExitCode> {
         return Ok(ExitCode::from(u8::from(changed)));
     }
     if args.file == "-" {
-        // The bot is JSON already, with or without --json.
+        // It is JSON already, with or without --json.
         crate::output::print(format_args!("{formatted}"));
         return Ok(ExitCode::SUCCESS);
     }

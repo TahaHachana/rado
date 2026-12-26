@@ -3,28 +3,34 @@
 use serde_json::{Map, Value, json};
 
 use crate::bot::{Bot, FORMAT_VERSION};
+use crate::flow::Flow;
 use crate::format::{KeyDef, ObjectDef, Shape, StringKind};
+use crate::stage::{StageCommon, Work};
 use crate::step::{Action, StepCommon};
 
 /// A string that is one `${...}` reference.
 const REFERENCE: &str = r"^\$\{[^{}]+\}$";
 
-/// The JSON Schema (draft 2020-12) of a bot. It cannot say everything
+/// The JSON Schema (draft 2020-12) of a bot or flow. It cannot say everything
 /// [`Bot::parse`](crate::Bot::parse) checks, such as that ids are unique.
 pub fn schema() -> Value {
     let mut defs = Map::new();
-    let mut schema = json!({
+    for def in [Bot::def(), Flow::def()] {
+        let name = def.name;
+        let mut schema = Value::Object(object(def, &mut defs));
+        let version = &mut schema["properties"]["rado"];
+        *version = json!({ "description": version["description"], "const": FORMAT_VERSION });
+        defs.insert(name.to_owned(), schema);
+    }
+    // Not `oneOf`, so that what is wrong is said of the one that it is.
+    json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "rado bot",
-    });
-    let bot = object(Bot::def(), &mut defs);
-    schema.as_object_mut().unwrap().extend(bot);
-    schema["properties"]["rado"] = json!({
-        "description": schema["properties"]["rado"]["description"],
-        "const": FORMAT_VERSION,
-    });
-    schema["$defs"] = Value::Object(defs);
-    schema
+        "title": "rado bot or flow",
+        "if": { "type": "object", "required": ["stages"] },
+        "then": { "$ref": "#/$defs/Flow" },
+        "else": { "$ref": "#/$defs/Bot" },
+        "$defs": defs,
+    })
 }
 
 fn object(def: ObjectDef, defs: &mut Map<String, Value>) -> Map<String, Value> {
@@ -122,29 +128,51 @@ fn shape(shape_of: &Shape, defs: &mut Map<String, Value>) -> Value {
                 .collect();
             json!({ "oneOf": forms })
         }),
+        Shape::Either(a, b) => json!({ "anyOf": [shape(a, defs), shape(b, defs)] }),
         Shape::Step => define("Step", defs, |defs| {
-            let steps: Vec<_> = Action::defs().into_iter().map(|d| step(d, defs)).collect();
-            json!({
-                "type": "object",
-                "required": ["id", "do"],
-                "properties": { "do": { "enum": Action::defs().iter().map(|d| d.name).collect::<Vec<_>>() } },
-                "oneOf": steps,
-            })
+            steps("step", Action::defs(), &StepCommon::def().keys, defs)
+        }),
+        Shape::Stage => define("Stage", defs, |defs| {
+            steps("stage", Work::defs(), &StageCommon::def().keys, defs)
         }),
     }
 }
 
+/// The schema of a step or stage, `what`, of any type.
+fn steps(
+    what: &str,
+    types: Vec<ObjectDef>,
+    common: &[KeyDef],
+    defs: &mut Map<String, Value>,
+) -> Value {
+    let names: Vec<_> = types.iter().map(|d| d.name).collect();
+    let types = types
+        .into_iter()
+        .map(|d| step(what, d, common.to_vec(), defs));
+    let types: Vec<_> = types.collect();
+    json!({
+        "type": "object",
+        "required": ["id", "do"],
+        "properties": { "do": { "enum": names } },
+        "oneOf": types,
+    })
+}
+
 /// The schema of one step type, with the keys every step has.
-fn step(def: ObjectDef, defs: &mut Map<String, Value>) -> Value {
+fn step(
+    what: &str,
+    def: ObjectDef,
+    mut common: Vec<KeyDef>,
+    defs: &mut Map<String, Value>,
+) -> Value {
     let name = def.name;
-    let mut common = StepCommon::def().keys;
     let mut keys = vec![common.remove(0)];
     keys.extend(def.keys);
     keys.extend(common);
     let mut schema = object(ObjectDef { keys, ..def }, defs);
     schema["properties"]["do"] = json!({ "const": name });
     schema["required"].as_array_mut().unwrap().push("do".into());
-    define(&format!("step.{name}"), defs, |_| schema.into())
+    define(&format!("{what}.{name}"), defs, |_| schema.into())
 }
 
 /// Puts a schema in `$defs`, once, and returns a reference to it.

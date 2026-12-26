@@ -82,6 +82,11 @@ fn shape(of: &Shape, named: &mut Map<String, Value>) -> Value {
             json!({ "is": "tagged", "name": name })
         }
         Shape::Step => json!({ "is": "step" }),
+        // Only flows have these, which the editor does not open yet.
+        Shape::Stage => json!({ "is": "stage" }),
+        Shape::Either(a, b) => {
+            json!({ "is": "either", "of": [shape(a, named), shape(b, named)] })
+        }
     }
 }
 

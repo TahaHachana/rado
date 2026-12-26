@@ -2,7 +2,7 @@
 
 <!-- Made by `cargo xtask docs`. Changes here are lost. -->
 
-Report everything wrong with a bot, without running it.
+Report everything wrong with a bot or flow, without running it.
 
 ```sh
 rado check [OPTIONS] <FILE>
@@ -20,7 +20,7 @@ rado check books.json
 
 | Argument | What it means |
 |---|---|
-| `<FILE>` | The bot's file, or `-` for standard input. |
+| `<FILE>` | The bot's or flow's file, or `-` for standard input. |
 
 ## Options
 

@@ -2,7 +2,7 @@
 
 <!-- Made by `cargo xtask docs`. Changes here are lost. -->
 
-Print the JSON Schema of the bot format.
+Print the JSON Schema of bots and flows.
 
 ```sh
 rado schema

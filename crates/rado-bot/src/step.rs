@@ -5,7 +5,7 @@ use std::num::NonZeroU32;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
-use crate::format::{Format, Shape};
+use crate::format::{Format, ObjectDef, Shape};
 use crate::reader::Reader;
 use crate::scope::Use;
 use crate::value::{
@@ -65,28 +65,28 @@ impl Format for Step {
         reader.step(step, |reader| Self::read_in_scope(step, reader))
     }
 
-    /// `id` and `do` come first and nested steps last, so the outline of a bot stays readable.
     fn write(&self) -> Value {
-        let mut step = Map::new();
-        let mut common = object_of(self.common.write());
-        step.extend(common.remove_entry("id"));
-        step.insert("do".into(), self.action.name().into());
-        let nested: Vec<_> = self
-            .action
-            .def()
-            .keys
-            .into_iter()
-            .filter(|key| holds_steps(&key.shape))
-            .map(|key| key.name)
-            .collect();
-        let (last, first): (Vec<_>, Vec<_>) = object_of(self.action.write_keys())
-            .into_iter()
-            .partition(|(key, _)| nested.contains(key));
-        step.extend(first);
-        step.extend(common);
-        step.extend(last);
-        Value::Object(step)
+        let (action, common) = (&self.action, self.common.write());
+        write_step(common, action.def(), action.write_keys())
     }
+}
+
+/// Writes a step or stage. `id` and `do` come first and nested steps last, so the outline of the
+/// file stays readable.
+pub(crate) fn write_step(common: Value, def: ObjectDef, keys: Value) -> Value {
+    let mut step = Map::new();
+    let mut common = object_of(common);
+    step.extend(common.remove_entry("id"));
+    step.insert("do".into(), def.name.into());
+    let nested = def.keys.into_iter().filter(|key| holds_steps(&key.shape));
+    let nested: Vec<_> = nested.map(|key| key.name).collect();
+    let (last, first): (Vec<_>, Vec<_>) = object_of(keys)
+        .into_iter()
+        .partition(|(key, _)| nested.contains(key));
+    step.extend(first);
+    step.extend(common);
+    step.extend(last);
+    Value::Object(step)
 }
 
 impl Step {
@@ -202,13 +202,16 @@ fn object_of(json: Value) -> Map<String, Value> {
 /// Whether a key holds steps, directly or in lists.
 fn holds_steps(shape: &Shape) -> bool {
     match shape {
-        Shape::Step => true,
+        Shape::Step | Shape::Stage => true,
         Shape::List(item) => holds_steps(item),
         _ => false,
     }
 }
 
 steps! {
+    /// What a step does: the step type that `do` names, with its keys.
+    pub enum Action;
+
     /// Open a URL in this page.
     Goto = "goto" {
         /// The URL.

@@ -252,9 +252,12 @@ macro_rules! tagged {
     };
 }
 
-/// Defines the step types: an object for each, and [`Action`](crate::Action) to choose one.
+/// Defines the types of a step or stage: an object for each, and the enum to choose one.
 macro_rules! steps {
-    ($(
+    (
+        $(#[doc = $enum_help:literal])*
+        pub enum $Enum:ident;
+        $(
         $(#[doc = $help:literal])*
         $Name:ident = $name:literal { $($keys:tt)* } $(one_of [$($one_of:ident),*])? ,
     )*) => {
@@ -264,13 +267,13 @@ macro_rules! steps {
             $(one_of [$($one_of),*])?
         } )*
 
-        /// What a step does: the step type that `do` names, with its keys.
+        $(#[doc = $enum_help])*
         #[derive(Debug, Clone, PartialEq)]
-        pub enum Action {
+        pub enum $Enum {
             $( $(#[doc = $help])* $Name($Name), )*
         }
 
-        impl Action {
+        impl $Enum {
             /// Every step type's definition.
             pub fn defs() -> Vec<$crate::format::ObjectDef> {
                 vec![$( $Name::def() ),*]

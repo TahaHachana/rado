@@ -55,6 +55,11 @@ pub enum Shape {
     /// A step: an object with the keys of [`StepCommon`](crate::StepCommon) and those of the
     /// step type that `do` names, as listed by [`Action::defs`](crate::Action::defs).
     Step,
+    /// A stage of a flow: the same with [`StageCommon`](crate::stage::StageCommon) and
+    /// [`Work::defs`](crate::stage::Work::defs).
+    Stage,
+    /// One of two shapes that look different.
+    Either(Box<Shape>, Box<Shape>),
 }
 
 /// What a [`Shape::String`] holds.
