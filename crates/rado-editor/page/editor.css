@@ -202,6 +202,10 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 #starts:not([popover]) { display: contents; }
 #starts[popover]:popover-open { display: grid; gap: 4px; margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; color: inherit; background: var(--back); box-shadow: 0 4px 16px rgb(0 0 0 / 25%); }
 #starts[popover] button { text-align: left; }
+#session:popover-open { display: grid; gap: 4px; width: 24rem; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; color: inherit; background: var(--back); box-shadow: 0 4px 16px rgb(0 0 0 / 25%); }
+#session p { margin: 0; }
+#file-shown img { display: block; max-width: 100%; max-height: 24rem; }
+#file-shown code { overflow-wrap: anywhere; }
 #pick { margin-left: 8px; }
 #run-state { margin: 0; padding: 8px 0 4px; overflow-wrap: anywhere; }
 [role=tablist] { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }

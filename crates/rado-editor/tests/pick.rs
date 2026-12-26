@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use common::{expect, serve};
 use open::Open;
+use rado_bot::Bot;
 use rado_cdp::{Browser, BrowserContext, Page};
 use rado_run::SessionOptions;
 use serde_json::{Value, json};
@@ -614,4 +615,187 @@ async fn edt_3_the_list_detail_bot_is_made_without_json() {
         ])
     );
     site.end().await;
+}
+
+const PRODUCTS: &str = "<!doctype html><title>Products</title>
+<ul><li class=product><h2>Lamp</h2><img src=/lamp.svg width=80 height=40></li>
+<li class=product><h2>Chair</h2><img src=/chair.svg width=80 height=40></li>
+<li class=product><h2>Clock</h2><img src=/clock.svg width=80 height=40></li></ul>";
+
+const PICTURE: &str = "<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20'><rect width='30' height='20'/></svg>";
+
+/// The names of the files of the last run, in their order.
+async fn files(open: &Open) -> Vec<String> {
+    let names = "[...document.querySelectorAll('#files button')].map((b) => b.textContent)";
+    open.tab.evaluate(names).await.unwrap()
+}
+
+/// Card 71's aim: a bot that saves the picture of each product, by buttons alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_18_the_picture_of_each_product_is_saved() {
+    let pages = [
+        ("/", 200, PRODUCTS),
+        ("/lamp.svg", 200, PICTURE),
+        ("/chair.svg", 200, PICTURE),
+        ("/clock.svg", 200, PICTURE),
+    ];
+    let site = Site::at("pick-pictures", &pages, "", json!([])).await;
+    let open = &site.open;
+    expect(&open.tab.locator("#saved-files"))
+        .to_be_hidden()
+        .await
+        .unwrap();
+    site.pick("img", "ul > li:nth-of-type(1) > img").await;
+    let titles = "[...document.querySelectorAll('[data-panel=picked] [data-step]')].map((b) => b.textContent)";
+    let titles: Vec<String> = open.tab.evaluate(titles).await.unwrap();
+    assert_eq!(titles[0], "Save the picture");
+    assert_eq!(titles.last().unwrap(), "Remove it from the page");
+    assert!(
+        titles.contains(&"Save the picture of each of the 3 li".to_owned()),
+        "{titles:?}"
+    );
+
+    // With the name beside it: the picture is a file rather than an address.
+    site.click("[data-list]").await;
+    let choose = "(() => { const s = [...document.querySelectorAll('#pick-fields select')].find((s) => [...s.options].some((o) => o.value === 'file')); s.value = 'file'; })()";
+    open.tab.evaluate::<Value>(choose).await.unwrap();
+    site.click("#pick-build").await;
+    open.has("#pick-said", "Added each, and it worked").await;
+    let bot = open.saved().await;
+    assert_eq!(
+        bot["steps"][1],
+        json!({ "id": "each", "do": "each", "at": "li.product", "steps": [
+            { "id": "extract", "do": "extract", "fields": { "title": { "at": "h2" } } },
+            { "id": "download", "do": "download", "at": "img", "to": "row.image" },
+            { "id": "emit", "do": "emit" },
+        ] })
+    );
+    assert_eq!(
+        bot["output"],
+        json!({ "title": { "type": "string" }, "image": { "type": "file" } })
+    );
+
+    open.start("").await;
+    open.is("At the end").await;
+    open.has("[data-view=rows]", "Rows (3)").await;
+    open.has("#saved-files", "3 files").await;
+    site.click("#saved-files").await;
+    open.has("[data-view=files]", "Files (3)").await;
+    assert_eq!(files(open).await, ["lamp.svg", "chair.svg", "clock.svg"]);
+    site.click("#files button").await;
+    let is_drawn = "(async () => { for (let i = 0; i < 100; i++) { const [image] = document.querySelectorAll('#file-shown img'); if (image?.naturalWidth) return image.naturalWidth; await new Promise((go) => setTimeout(go, 50)); } })()";
+    assert_eq!(open.tab.evaluate::<Value>(is_drawn).await.unwrap(), 30);
+    // It is where the page says.
+    let at = "document.querySelector('#file-shown code').textContent";
+    let at: String = open.tab.evaluate(at).await.unwrap();
+    assert_eq!(std::fs::read_to_string(at).unwrap(), PICTURE);
+    site.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_18_more_steps_fit_what_is_picked() {
+    let page = "<!doctype html><div id=banner>Buy now</div><a href=/list.csv>Prices</a>
+        <a href=/other>Other</a><p><input type=file name=photo></p><p id=size>none</p>
+        <select onchange='size.textContent = this.value'><option value=''>Choose<option>Small<option>Big</select>";
+    let pages = [("/", 200, page), ("/list.csv", 200, "a,b")];
+    let mut site = Site::at("pick-more", &pages, "", json!([])).await;
+    let offers = async |site: &Site, step: &str, count: usize| {
+        let selector = format!("[data-panel=picked] [data-step={step}]");
+        let offered = site.open.tab.locator(&selector);
+        expect(&offered).to_have_count(count).await.unwrap();
+    };
+    site.pick("a[href='/other']", "a:text_is('Other')").await;
+    offers(&site, "download", 0).await;
+    site.pick("a", "a:text_is('Prices')").await;
+    site.act("download", "download").await;
+    site.open.has("#saved-files", "1 file").await;
+    site.pick("#banner", "#banner").await;
+    site.act("remove", "remove").await;
+    expect(&site.page.locator("#banner"))
+        .to_have_count(0)
+        .await
+        .unwrap();
+
+    // A text file is not shown, but where it is.
+    site.click("#saved-files").await;
+    site.click("#files button").await;
+    let shown = site.open.tab.locator("#file-shown");
+    expect(&shown).to_contain_text("list.csv").await.unwrap();
+    offers(&site, "upload", 0).await;
+
+    // The options are gone through in the page, so that what each shows can be picked.
+    site.pick("select", "select").await;
+    offers(&site, "each_option", 1).await;
+    site.click("[data-panel=picked] [data-step=each_option]")
+        .await;
+    site.open
+        .is("Paused inside each_option in each_option[0]")
+        .await;
+    site.again().await;
+    site.start().await;
+    site.pick("#size", "#size").await;
+    site.click("[data-panel=picked] [data-step=extract]").await;
+    site.open
+        .has("#pick-said", "Added extract, and it worked")
+        .await;
+
+    // The person names the file, and not the bot.
+    site.pick("[type=file]", "input[name='photo']").await;
+    site.click("[data-panel=picked] [data-step=upload]").await;
+    let said = "Added upload. Give the path of photo under Values, and run the bot again";
+    site.open.has("#pick-said", said).await;
+    let bot = site.open.saved().await;
+    assert_eq!(bot["inputs"], json!({ "photo": { "type": "file" } }));
+    let steps = &bot["steps"];
+    assert_eq!(steps[1]["to"], "row.prices");
+    assert_eq!(bot["output"]["prices"], json!({ "type": "file" }));
+    assert_eq!(steps[3]["do"], "each_option");
+    assert_eq!(steps[3]["steps"][1]["files"], "${input.photo}");
+    let photo = site.open.file.with_extension("photo.txt");
+    std::fs::write(&photo, "x").unwrap();
+    site.open.set("value:photo", photo.to_str().unwrap()).await;
+    site.open.start("").await;
+    site.open.is("At the end").await;
+    let _ = std::fs::remove_file(photo);
+    site.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_18_a_session_file_is_chosen_for_the_run() {
+    let page = "<script>document.cookie = 'who=ada; max-age=999'</script>";
+    let url = serve(&[("/", 200, page)]).await;
+    let steps = json!([{ "id": "open", "do": "goto", "url": url }]);
+    let bot = json!({ "rado": 1, "name": "login", "steps": steps });
+    let open = Open::new("session", Some(bot), IDLE).await;
+    let button = open.tab.locator("#session-file");
+    expect(&button).to_be_hidden().await.unwrap();
+    let mut bot = open.saved().await;
+    let save = json!({ "id": "keep", "do": "session", "action": "save" });
+    bot["steps"].as_array_mut().unwrap().push(save);
+    std::fs::write(&open.file, Bot::parse(&bot.to_string()).unwrap().to_text()).unwrap();
+    open.has("#session-file", "Session file ▾").await;
+
+    // Another file is not written over.
+    let choose = async |path: &std::path::Path| {
+        button.click().await.unwrap();
+        let field = open.tab.locator("#session-path");
+        field.fill(path.to_str().unwrap()).await.unwrap();
+        open.press(&["Enter"]).await;
+    };
+    choose(&open.file).await;
+    let said = open.tab.locator("#session-said");
+    expect(&said)
+        .to_contain_text("is not a file that")
+        .await
+        .unwrap();
+    open.press(&["Escape"]).await;
+    let file = open.folder.join("shop.session");
+    choose(&file).await;
+    open.has("#session-file", "Session: shop.session ▾").await;
+    open.start("").await;
+    open.is("At the end").await;
+    let kept = std::fs::read_to_string(&file).unwrap();
+    assert!(kept.contains("ada"), "{kept}");
+    open.stop.notify_one();
+    open.ended().await;
 }

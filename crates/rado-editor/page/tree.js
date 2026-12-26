@@ -27,7 +27,7 @@ export function said(condition) {
 
 /** What a step does, in a few words. */
 function summary(step) {
-  const { at, url, next, when, message, key, fields, vars, ms } = step;
+  const { at, url, next, when, message, key, fields, vars, ms, action, full, read, set, remove, clear } = step;
   const where = at ?? next;
   if (url !== undefined) return plain(url);
   if (where !== undefined) return selector(where);
@@ -35,6 +35,14 @@ function summary(step) {
   if (of !== undefined) return plain(of);
   if ((when ?? step.for) !== undefined) return said(when ?? step.for);
   if (ms !== undefined) return `${ms} ms`;
+  if (action !== undefined) return plain(action);
+  if (full) return "the whole page";
+  if (step.do === "cookies") {
+    if (clear) return "clear all";
+    if (read !== undefined) return `read ${plain(read)}`;
+    if (remove !== undefined) return `remove ${plain(remove)}`;
+    return `set ${Object.keys(set ?? {}).join(", ")}`;
+  }
   return Object.keys({ ...fields, ...vars }).join(", ");
 }
 

@@ -301,7 +301,7 @@ export function renameField(bot, lists, from, to) {
 
 // Fields that steps fill, and those of the output.
 
-/** What fills fields of the row: `{ lists, name, id, def, isInto }`, where `lists` is as for `renameField`. */
+/** What fills fields of the row: `{ lists, name, id, def, isInto, isFile }`, where `lists` is as for `renameField`. */
 export function fills(bot) {
   const found = [];
   const visit = (steps, lists) => {
@@ -310,7 +310,7 @@ export function fills(bot) {
       if (step.do === "extract" || step.do === "set") {
         for (const [name, def] of Object.entries(step.fields ?? {})) found.push({ lists, name, id, def, isSet: step.do === "set" });
       }
-      if (step.to?.startsWith?.("row.")) found.push({ lists, name: step.to.slice(4), id });
+      if (step.to?.startsWith?.("row.")) found.push({ lists, name: step.to.slice(4), id, isFile: /^(download|screenshot|pdf)$/.test(step.do) });
       if (step.into) found.push({ lists, name: step.into, id, isInto: true });
       const inner = step.into ? [...lists, step.into] : lists;
       for (const list of listsOf(step)) visit(listAt(step, list.keys), inner);
@@ -325,7 +325,8 @@ export const fieldsOf = (bot, lists) =>
   lists.reduce((fields, list) => fields?.[list]?.items?.fields, bot.output);
 
 /** The type that fits how a field is filled. */
-function typeFor({ def, isSet, isInto }) {
+function typeFor({ def, isSet, isInto, isFile }) {
+  if (isFile) return { type: "file" };
   if (isInto) return { type: "list", items: { type: "object", fields: {} } };
   if (isSet) {
     const type = { boolean: "boolean", number: Number.isInteger(def) ? "integer" : "number" }[typeof def];

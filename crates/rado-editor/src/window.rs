@@ -267,6 +267,7 @@ impl Windows<'_> {
         let options = Options {
             capture,
             files: Some(self.folder.join(FILES)),
+            session: state.now().kept.session.clone(),
             debugger: Some(debugger),
             ..Default::default()
         };

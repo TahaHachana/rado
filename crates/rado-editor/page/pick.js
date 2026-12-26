@@ -26,9 +26,10 @@ function readings({ tag, kind, options, number }) {
 
 /**
  * The steps that fit what was picked: `{ title, step, output, trial, isEntered }`. `trial` is what is run at once, if that is
- * another step; `isEntered` says to go into it instead. `value` is what the person typed for a field.
+ * another step; `isEntered` says to go into it instead. `input` is a file that it needs from the person. `value` is what
+ * the person typed for a field, and `inputs` are the names of inputs that there are.
  */
-export function stepsFor(about, at, value, taken) {
+export function stepsFor(about, at, value, taken, inputs) {
   const { tag, kind, options, checked, lists } = about;
   const name = nameOf(about, taken);
   const read = (from, { get, clean }) => ({ ...(from !== ":self" && { at: from }), ...(get && { get }), ...(clean && { clean }) });
@@ -37,14 +38,30 @@ export function stepsFor(about, at, value, taken) {
     step: { do: "extract", fields: { [name]: read(at, reading) } },
     output: { [name]: { type: reading.type } },
   }));
-  if (options) steps.unshift({ title: "Choose", step: { do: "select", at, option: value } });
-  else if (checked !== undefined) steps.unshift({ title: checked ? "Untick" : "Tick", step: { do: "check", at, ...(checked && { checked: false }) } });
+  const save = (at) => ({ do: "download", at, to: `row.${name}` });
+  const file = { [name]: { type: "file" } };
+  if (tag === "img") steps.unshift({ title: "Save the picture", step: save(at), output: file });
+  if (about.isFile) steps.unshift({ title: "Save the file", step: save(at), output: file });
+  if (tag === "input" && kind === "file") {
+    const input = nameOf(about, inputs);
+    steps.unshift({ title: "Upload a file", step: { do: "upload", at, files: `\${input.${input}}` }, input });
+  }
+  if (options) {
+    steps.unshift(
+      { title: "Choose", step: { do: "select", at, option: value } },
+      { title: "Go through its options", step: { do: "each_option", at, steps: [] }, isEntered: true },
+    );
+  } else if (checked !== undefined) steps.unshift({ title: checked ? "Untick" : "Tick", step: { do: "check", at, ...(checked && { checked: false }) } });
   else if (tag === "textarea" || (tag === "input" && !isButton.test(kind))) steps.unshift({ title: "Fill", step: { do: "fill", at, value } });
   steps.push({ title: "Click", step: { do: "click", at } });
   for (const list of lists) {
     const [reading] = readings(about);
     const step = { do: "each", at: list.selector, steps: [{ do: "extract", fields: { [name]: read(list.inner, reading) } }] };
     steps.push({ title: `Loop over the ${list.count} like its ${list.tag}`, step, output: { [name]: { type: reading.type } }, trial: { ...step, max: 3 } });
+    if (tag === "img" || about.isFile) {
+      const step = { do: "each", at: list.selector, steps: [save(list.inner), { do: "emit" }] };
+      steps.push({ title: `Save the ${tag === "img" ? "picture" : "file"} of each of the ${list.count} ${list.tag}`, step, output: file, trial: { ...step, max: 3 } });
+    }
   }
   if (kind === "link") steps.unshift({ title: "Go to its page", step: { do: "visit", at, steps: [] }, isEntered: true });
   if (kind === "link" || kind === "button") {
@@ -53,6 +70,7 @@ export function stepsFor(about, at, value, taken) {
     if (about.isNext) steps.unshift(paginate);
     else steps.push(paginate);
   }
+  steps.push({ title: "Remove it from the page", step: { do: "remove", at } });
   return steps;
 }
 
@@ -60,7 +78,7 @@ export function stepsFor(about, at, value, taken) {
  * Shows what was picked in `panel`. `add` adds a step, and runs it if its second argument says so; `use` puts a selector in the
  * selected step; `isInLoop` says whether a new step would be in one; `outline` shows a selector in the page and says what it matches.
  */
-export function showPicked(panel, about, { taken, add, use, isInLoop, outline }) {
+export function showPicked(panel, about, { taken, inputs, add, use, isInLoop, outline }) {
   const said = make("p", { role: "status", id: "pick-said" });
   let [selector] = about.selectors;
   const offered = about.selectors.map((one, i) => {
@@ -87,7 +105,7 @@ export function showPicked(panel, about, { taken, add, use, isInLoop, outline })
       const kept = make("input", { type: "checkbox", "aria-label": `Keep ${name}` });
       kept.checked = field.keep;
       const input = make("input", { value: name, class: "field-name", "aria-label": "Name", autocomplete: "off", spellcheck: "false" });
-      const types = make("select", { "aria-label": `Type of ${name}` }, ...[...new Set([field.type, ...(field.type === "list" ? [] : ["string", "number", "integer", "url"])])].map((type) => make("option", {}, type)));
+      const types = make("select", { "aria-label": `Type of ${name}` }, ...[...new Set([field.type, ...(field.type === "list" ? [] : ["string", "number", "integer", "url"]), ...(/^attr:(src|href)$/.test(field.get) ? ["file"] : [])])].map((type) => make("option", {}, type)));
       const values = make("ul", {}, ...field.values.map((value) => make("li", { title: value || undefined }, value === null ? "nothing" : value || "no text")));
       const row = make("tr", {}, make("td", {}, kept), make("td", {}, input), make("td", {}, types), make("td", {}, values), make("td", {}, make("code", {}, `${field.at}${field.get ? ` ${field.get}` : ""}`)));
       return { field, kept, input, types, row };
@@ -100,9 +118,16 @@ export function showPicked(panel, about, { taken, add, use, isInLoop, outline })
       if (twice !== undefined) return (said.textContent = twice ? `There is a field ${twice} already` : "Each field needs a name");
       const fields = {};
       const output = {};
+      const saved = [];
       for (const { field, input, types } of chosen) {
         const { at, get, all, clean, optional } = field;
         const type = types.value;
+        if (type === "file") {
+          const to = input.value.trim();
+          saved.push({ do: "download", at, to: `row.${to}`, ...(optional && { onError: "continue" }) });
+          output[to] = { type };
+          continue;
+        }
         // Without its number, a text must not be read as one.
         const cleaned = clean && (type === "number" || type === "integer") ? { clean } : {};
         fields[input.value.trim()] = { ...(at !== ":self" && { at }), ...(get && { get }), ...(all && { all }), ...cleaned, ...(optional && { optional }) };
@@ -110,11 +135,12 @@ export function showPicked(panel, about, { taken, add, use, isInLoop, outline })
       }
       const name = into.value.trim();
       if (isInto && (!name || taken().has(name))) return (said.textContent = name ? `There is a field ${name} already` : "The list needs a name");
-      const step = isInto
-        ? { do: "each", at: list.selector, into: name, steps: [{ do: "extract", fields }] }
-        : { do: "each", at: list.selector, steps: [{ do: "extract", fields }, { do: "emit" }] };
+      const steps = [...(Object.keys(fields).length ? [{ do: "extract", fields }] : []), ...saved];
+      const step = isInto ? { do: "each", at: list.selector, into: name, steps } : { do: "each", at: list.selector, steps: [...steps, { do: "emit" }] };
+      // Files take their time.
+      const trial = saved.length ? { ...step, max: 3 } : step;
       said.textContent = now.checked ? "Running it" : "";
-      said.textContent = await add({ step, output: isInto ? { [name]: { type: "list", items: { type: "object", fields: output } } } : output }, now.checked);
+      said.textContent = await add({ step, trial, output: isInto ? { [name]: { type: "list", items: { type: "object", fields: output } } } : output }, now.checked);
     };
     const head = ["Keep", "Name", "Type", "First values", "From"].map((text) => make("th", { scope: "col" }, text));
     table.replaceChildren(
@@ -128,7 +154,7 @@ export function showPicked(panel, about, { taken, add, use, isInLoop, outline })
   const lists = about.lists.filter((list) => list.fields.length).map((list) =>
     make("button", { type: "button", "data-list": list.selector, onclick: () => propose(list) }, `Extract the list of ${list.count} ${list.tag}`));
 
-  const isField = stepsFor(about, selector, "", taken()).some(({ step }) => step.do === "fill" || step.do === "select");
+  const isField = stepsFor(about, selector, "", taken(), inputs()).some(({ step }) => step.do === "fill" || step.do === "select");
   let value;
   if (about.options) value = make("select", { id: "pick-value" }, ...about.options.map((option) => make("option", {}, option)));
   else if (isField) value = make("input", { id: "pick-value", autocomplete: "off", spellcheck: "false", placeholder: "${input.name} for a value of the run" });
@@ -136,11 +162,11 @@ export function showPicked(panel, about, { taken, add, use, isInLoop, outline })
   now.checked = isRunNow;
   now.addEventListener("change", () => (isRunNow = now.checked));
   const act = async (i) => {
-    const chosen = stepsFor(about, selector, value?.value ?? "", taken())[i];
+    const chosen = stepsFor(about, selector, value?.value ?? "", taken(), inputs())[i];
     said.textContent = now.checked ? "Running it" : "";
     said.textContent = await add(chosen, now.checked);
   };
-  const buttons = stepsFor(about, selector, "", taken()).map(({ title, step }, i) =>
+  const buttons = stepsFor(about, selector, "", taken(), inputs()).map(({ title, step }, i) =>
     make("button", { type: "button", "data-step": step.do, onclick: () => act(i) }, title));
   const name = about.text || about.shown || about.names[0] || "";
   panel.replaceChildren(

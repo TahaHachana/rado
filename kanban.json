@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "421f5339-bd24-420f-81bd-4686d3c96c9e",
-    "saved_at": "2026-12-26T07:19:01.596243216Z",
+    "saved_at": "2026-12-26T07:32:14.558663748Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -377,29 +377,6 @@
         "status": "Done",
         "title": "Add the visit step",
         "updated_at": "2026-12-24T15:05:53.638251469Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 71,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-25T17:07:11.215449734Z",
-        "description": "Spec: EDT-18, EDT-15\nAfter: all cards that add M5 steps\n\nPicking offers saving, options, uploading and removing where they fit. Saved files and the session file in the run bar. Icons and help for the new steps.\n\nDone when: a test builds, by buttons alone, a bot that saves the picture of each product, and runs it; and every new step has a form, an icon and a place in the graph.",
-        "due_date": null,
-        "id": "b7c28c42-ba46-4de4-93dd-4612a4b045cc",
-        "labels": [
-          "M5",
-          "editor"
-        ],
-        "points": null,
-        "position": 12,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Offer the new steps in the editor",
-        "updated_at": "2026-12-25T17:07:11.215449734Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1744,6 +1721,29 @@
         "status": "Done",
         "title": "Read text nodes and ranges",
         "updated_at": "2026-12-26T07:19:01.596116765Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 71,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-26T07:32:14.558375735Z",
+        "created_at": "2026-12-25T17:07:11.215449734Z",
+        "description": "Spec: EDT-18, EDT-15\nAfter: all cards that add M5 steps\n\nPicking offers saving, options, uploading and removing where they fit. Saved files and the session file in the run bar. Icons and help for the new steps.\n\nDone when: a test builds, by buttons alone, a bot that saves the picture of each product, and runs it; and every new step has a form, an icon and a place in the graph.",
+        "due_date": null,
+        "id": "b7c28c42-ba46-4de4-93dd-4612a4b045cc",
+        "labels": [
+          "M5",
+          "editor"
+        ],
+        "points": null,
+        "position": 69,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Offer the new steps in the editor",
+        "updated_at": "2026-12-26T07:32:14.558375634Z"
       }
     ],
     "columns": [

@@ -67,6 +67,8 @@ impl Editor {
         // Another window is there already if the browser has one.
         let has_window = browser.headed || browser.connect.is_some();
         self.state.site.set_live(!has_window);
+        let has_logins = browser.connect.is_some() || browser.profile.is_some();
+        self.state.now().kept.has_logins = has_logins;
         let served = async {
             let router = server::router(self.access, self.state.clone(), folder);
             let served = axum::serve(self.listener, router).await;

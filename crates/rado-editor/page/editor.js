@@ -81,7 +81,7 @@ function send(bytes) {
 }
 
 const told = {
-  state({ file, bot, warnings, version: now, outside, format, window, site: pages, run: now_, rows, did, breakpoints, values }) {
+  state({ file, bot, warnings, version: now, outside, format, window, site: pages, run: now_, rows, files, session, did, breakpoints, values }) {
     complain("");
     model.setFormat(format);
     $("file").textContent = file;
@@ -96,6 +96,8 @@ const told = {
     run.setBreakpoints(breakpoints);
     run.setValues(values);
     run.allRows(rows);
+    run.setFiles(files);
+    run.setSession(session);
     run.setDid(did);
     run.show(now_);
   },
@@ -108,6 +110,8 @@ const told = {
     if (isOver && !document.querySelector("[data-panel=past]").hidden) past.list();
   },
   rows: (rows) => (rows.rows.length ? run.newRows(rows) : run.allRows(rows)),
+  files: (files) => (files.files.length ? run.moreFiles(files) : run.setFiles(files)),
+  session: (session) => run.setSession(session),
   did: (did) => run.setDid(did),
   log: (line) => run.log(line),
   picked: (about) => showPick(about),
@@ -290,6 +294,7 @@ function showPick(about) {
   const panel = site.about ? site.beside.open(about.box) : $("pick-panel");
   showPicked(panel, about, {
     taken: () => new Set(Object.keys(draft.output ?? {})),
+    inputs: () => new Set(Object.keys(draft.inputs ?? {})),
     outline: (selector) => run.matches(selector),
     async add(...added) {
       const { said, isDone } = await addPicked(...added);
@@ -318,7 +323,7 @@ function placeOf() {
   const { place } = run.now;
   const all = model.rows(draft);
   const at = place && place.reason !== "end" && all.find((row) => row.step?.id === place.step);
-  const isIn = (row) => Boolean(row) && (row.step?.do === "each" || isIn(row.holder));
+  const isIn = (row) => Boolean(row) && (["each", "each_option"].includes(row.step?.do) || isIn(row.holder));
   if (at && place.reason === "inside") {
     // After those that were added there before.
     const list = model.listsOf(at.step)[place.list];
@@ -331,12 +336,13 @@ function placeOf() {
 }
 
 /** Adds a step where the run is, and runs it if `isRun`. Says how that went, and whether it is done. */
-async function addPicked({ step, output, trial = step, isEntered }, isRun) {
+async function addPicked({ step, output, trial = step, isEntered, input }, isRun) {
   const { place } = run.now;
   const { row, isAfter } = placeOf();
   part = "step";
   const before = row.step && model.stepBefore(draft, row, isAfter);
   if (output) Object.assign((draft.output ??= {}), output);
+  if (input) (draft.inputs ??= {})[input] = { type: "file" };
   if (step.do === "extract" && before && extracts.has(before.id) && before.do === "extract") {
     Object.assign(before.fields, step.fields);
     choose(before.id);
@@ -346,6 +352,8 @@ async function addPicked({ step, output, trial = step, isEntered }, isRun) {
   }
   const { id } = selectedRow().step;
   changed(undefined, true);
+  // A run under way has no value for it.
+  if (input) return { said: `Added ${id}. Give the path of ${input} under Values, and run the bot again` };
   if (!isRun) return { said: `Added ${id}${isAfter ? "" : ". This run goes on after it"}`, isDone: true };
   if (!place) return { said: `Added ${id}. It was not run, since the run is not paused` };
   await ready();

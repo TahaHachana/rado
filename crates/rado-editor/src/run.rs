@@ -1,9 +1,12 @@
 //! Running the bot from the editor (EDT-7 to EDT-9): what tabs show of it, and what they ask for.
 
 use std::collections::{BTreeSet, VecDeque};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use rado_bot::{Bot, Type};
 use rado_run::history::{Filter, History, describe, fit};
 use rado_run::{
@@ -16,6 +19,8 @@ use crate::state::{Failure, Now, State, notification};
 
 /// How many rows are shown (EDT-9).
 pub const ROWS: usize = 1000;
+/// How large a picture may be to be shown.
+const PICTURE: u64 = 20 << 20;
 /// How often new rows, and what steps did, are shown. Fast bots output thousands in a second.
 const OFTEN: Duration = Duration::from_millis(100);
 
@@ -58,6 +63,10 @@ pub struct Run {
     total: usize,
     /// How many of them tabs know of.
     shown: usize,
+    /// The last files that it saved, how many there are, and how many of them tabs know of.
+    files: VecDeque<Value>,
+    saved: usize,
+    files_shown: usize,
     control: Option<Control>,
     /// Whether a person chooses elements in the page.
     picking: bool,
@@ -90,6 +99,10 @@ pub struct Kept {
     at_errors: bool,
     /// The inputs that were typed. Secrets among them are never told to anyone (EDT-8).
     values: Map<String, Value>,
+    /// The file that keeps the bot's logins (STP-14).
+    pub session: Option<PathBuf>,
+    /// Whether the browser keeps logins of its own.
+    pub has_logins: bool,
 }
 
 impl Run {
@@ -123,6 +136,16 @@ impl Run {
         json!({ "total": self.total, "rows": self.rows })
     }
 
+    /// All files that are kept in mind.
+    pub fn all_files(&self) -> Value {
+        json!({ "total": self.saved, "files": self.files })
+    }
+
+    /// Whether this is the path of a file that it saved.
+    pub fn has_saved(&self, path: &str) -> bool {
+        self.files.iter().any(|file| file["path"] == path)
+    }
+
     /// Gives the run the latest bot, if it is paused.
     fn renew(&mut self, bot: &Arc<Bot>) {
         let Some(control) = &self.control else { return };
@@ -147,6 +170,16 @@ impl Kept {
         let list = self.breakpoints.iter();
         let list = list.map(|b| json!({ "id": b.step, "at": b.at }));
         json!({ "breakpoints": list.collect::<Vec<_>>(), "errors": self.at_errors })
+    }
+
+    /// The file for logins, and whether the bot needs one (EDT-18).
+    pub fn session(&self, bot: &Bot) -> Value {
+        let why = "The browser that was joined, or its profile, keeps the logins.";
+        json!({
+            "isNeeded": rado_run::needs_session(bot),
+            "file": self.session.as_ref().map(|file| file.to_string_lossy()),
+            "why": self.has_logins.then_some(why),
+        })
     }
 
     /// The inputs that have a value for the next run. A secret one is not shown.
@@ -181,6 +214,7 @@ impl State {
             self.tell(None, notification("breakpoints", &now.kept.breakpoints()));
         }
         self.tell(None, notification("values", &now.kept.values(&bot)));
+        self.tell(None, notification("session", &now.kept.session(&bot)));
     }
 
     fn tell_run(&self, now: &Now) {
@@ -204,6 +238,15 @@ impl State {
             self.tell(None, notification("rows", &rows));
         }
         run.shown = run.total;
+        let new = run.saved.saturating_sub(run.files_shown);
+        if new > 0 {
+            let files: Vec<_> = (run.files.iter())
+                .skip(run.files.len().saturating_sub(new))
+                .collect();
+            let files = json!({ "total": run.saved, "files": files });
+            self.tell(None, notification("files", &files));
+        }
+        run.files_shown = run.saved;
         if std::mem::take(&mut run.did.is_new) {
             self.tell(None, notification("did", &run.did.to_json()));
         }
@@ -230,6 +273,7 @@ impl State {
         };
         self.tell_run(&now);
         self.tell(None, notification("rows", &now.run.all_rows()));
+        self.tell(None, notification("files", &now.run.all_files()));
         self.tell(None, notification("did", &now.run.did.to_json()));
     }
 
@@ -334,6 +378,14 @@ impl State {
                 }
                 run.rows.push_back(json!({ "number": number, "row": row }));
             }
+            Event::Saved { path, bytes } => {
+                let run = &mut now.run;
+                run.saved += 1;
+                if run.files.len() == ROWS {
+                    run.files.pop_front();
+                }
+                run.files.push_back(json!({ "path": path, "bytes": bytes }));
+            }
             Event::Warning(message) => {
                 let message = fit(&format!("Warning: {message}"));
                 self.tell(
@@ -405,6 +457,57 @@ impl State {
         }
         self.tell(None, notification("values", &now.kept.values(&bot)));
         Ok(json!({}))
+    }
+
+    /// Keeps logins in this file from the next run on, or in none (EDT-18).
+    pub fn set_session(&self, file: &str) -> Result<Value, Failure> {
+        let file = (!file.is_empty()).then(|| PathBuf::from(file));
+        if let Some(file) = &file {
+            // It must not be written over if it is something else.
+            rado_run::read_session(file).map_err(Failure::Other)?;
+        }
+        let mut now = self.now();
+        let Some(bot) = now.bot.clone() else {
+            return Err(Failure::Other("there is no bot yet".into()));
+        };
+        if now.kept.has_logins {
+            let message = "a joined browser, or a profile, keeps the logins itself";
+            return Err(Failure::Other(message.into()));
+        }
+        now.kept.session = file;
+        self.tell(None, notification("session", &now.kept.session(&bot)));
+        Ok(json!({}))
+    }
+
+    /// A picture that the run saved, or only where another file is (EDT-18).
+    pub fn saved(&self, folder: &Path, path: &str) -> Result<Value, Failure> {
+        if !self.now().run.has_saved(path) {
+            return Err(Failure::Other("the last run saved no such file".into()));
+        }
+        let file = folder.join(rado_run::FILES).join(path);
+        let length = std::fs::metadata(&file)
+            .map_err(|_| Failure::Other(format!("{} is gone", file.display())))?
+            .len();
+        let kind = file.extension().and_then(|end| end.to_str());
+        let kind = match kind.unwrap_or_default().to_lowercase().as_str() {
+            "png" => Some("image/png"),
+            "jpg" | "jpeg" => Some("image/jpeg"),
+            "gif" => Some("image/gif"),
+            "webp" => Some("image/webp"),
+            "avif" => Some("image/avif"),
+            "bmp" => Some("image/bmp"),
+            // As a picture, it runs no scripts.
+            "svg" => Some("image/svg+xml"),
+            _ => None,
+        };
+        let bytes = kind.filter(|_| length <= PICTURE);
+        let bytes = bytes.and_then(|_| std::fs::read(&file).ok());
+        let at = std::path::absolute(&file).unwrap_or(file);
+        Ok(json!({
+            "at": at.to_string_lossy(),
+            "type": kind,
+            "data": bytes.map(|bytes| BASE64_STANDARD.encode(bytes)),
+        }))
     }
 
     /// Does a command of the debugger (DBG-6). Breakpoints can be set without a run too.

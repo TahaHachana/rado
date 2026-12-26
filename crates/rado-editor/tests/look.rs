@@ -119,7 +119,7 @@ async fn edt_15_both_looks_have_enough_contrast() {
     open.start("").await;
     open.runs_until("Failed at read").await;
     open.stands_out("a failed step in the graph").await;
-    for view in ["here", "try", "breaks", "values", "log", "past"] {
+    for view in ["files", "here", "try", "breaks", "values", "log", "past"] {
         open.click(&format!("[data-view={view}]")).await;
         open.stands_out(view).await;
     }

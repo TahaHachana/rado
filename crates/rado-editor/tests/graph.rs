@@ -76,8 +76,10 @@ fn holders() -> Value {
             { "id": id("visit"), "do": "visit", "at": "a", "steps": [inside("v1")] },
             { "id": id("within"), "do": "within", "at": "div", "steps": [] },
             { "id": id("pages"), "do": "paginate", "next": "a", "steps": [inside("p1")] },
+            { "id": id("while"), "do": "while", "when": { "exists": "p" }, "steps": [inside("w1")] },
+            { "id": id("options"), "do": "each_option", "at": "select", "steps": [inside("o1"), leaf(&id("o2"))] },
             { "id": id("if"), "do": "if", "when": { "exists": "p" }, "steps": [inside("t1"), leaf(&id("t2"))], "else": [inside("f1")] },
-            { "id": id("only"), "do": "if", "when": { "exists": "p" }, "steps": [leaf(&id("o1"))] },
+            { "id": id("only"), "do": "if", "when": { "exists": "p" }, "steps": [leaf(&id("y1"))] },
             { "id": id("try"), "do": "try", "any": [[inside("a1")], [inside("b1"), leaf(&id("b2"))], [leaf(&id("c1"))]] },
         ])
     };
@@ -204,7 +206,9 @@ async fn edt_13_the_graph_is_moved_and_zoomed() {
     while state().await[2] < 0.9 {
         zoom("1.25").await;
     }
-    for id in ["each", "visit", "pages", "if", "only", "try"] {
+    for id in [
+        "each", "visit", "pages", "while", "options", "if", "only", "try",
+    ] {
         open.select(id).await;
         open.press(&["ArrowUp"]).await;
     }

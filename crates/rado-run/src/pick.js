@@ -70,6 +70,9 @@ function(root) {
     number: numberIn(readText(this)),
     isInside,
     isNext: isNext(this),
+    // Whether it is a link to something to save, rather than to a page.
+    isFile: this.localName === 'a' && this.hasAttribute('href') && (this.hasAttribute('download')
+      || /\.(pdf|zip|gz|tgz|7z|rar|csv|tsv|xlsx?|docx?|pptx?|od[pst]|rtf|txt|json|xml|epub|jpe?g|png|gif|webp|svg|avif|mp3|wav|ogg|mp4|webm|mov|apk|exe|dmg|iso)$/i.test(this.pathname)),
     // What it may be called, best first.
     names: [get('itemprop'), get('name'), label, get('aria-label'), get('placeholder'), ...classes(this).filter(isLasting), get('id')].filter(Boolean),
   };

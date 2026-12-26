@@ -328,7 +328,7 @@ async fn with_page(state: &State, request: &Value) -> Result<Value, Failure> {
 }
 
 fn is_about_runs(request: &Value) -> bool {
-    let methods = ["runs", "steps", "event", "rows", "origin", "did"];
+    let methods = ["runs", "steps", "event", "rows", "origin", "did", "saved"];
     methods.iter().any(|method| request["method"] == *method)
 }
 
@@ -341,6 +341,10 @@ fn look_back(editor: &Editor, request: &Value) -> Result<Value, Failure> {
         let row = params["row"].as_u64().unwrap_or_default();
         let field = params["field"].as_str().unwrap_or_default();
         return editor.state.origin(&history, row, field);
+    }
+    if method == "saved" {
+        let path = params["path"].as_str().unwrap_or_default();
+        return editor.state.saved(&editor.folder, path);
     }
     let file = editor.state.file();
     editor.past.answer(&editor.folder, file, method, params)
@@ -394,6 +398,7 @@ fn act(editor: &Editor, tab: &Tab<'_>, request: &Value) -> Result<Value, Failure
         }
         "run" => state.start(params),
         "value" => state.set_value(given("name"), &params["value"]),
+        "session" => state.set_session(given("file")),
         other => Err(Failure::Other(format!("there is no method {other:?}"))),
     }
 }

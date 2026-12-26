@@ -65,6 +65,8 @@
         <button type="button" class="tool" data-command="stop" title="Stop: end the run" aria-label="Stop"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4h8v8H4z"/></svg></button>
         <button type="button" id="pick" aria-pressed="false" title="Choose an element of the site (F9)">Pick</button>
         <button type="button" id="again" popovertarget="starts" title="End this run, and start another">Run again ▾</button>
+        <button type="button" id="saved-files" title="Show the files that the run saved" hidden></button>
+        <button type="button" id="session-file" popovertarget="session" title="The file that keeps the bot's logins from one run to the next" hidden></button>
       </div>
       <div id="toolbar" role="toolbar" aria-label="The steps">
         <button type="button" class="tool" data-act="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3 3 6l3 3M3 6h6.500a3.500 3.500 0 0 1 0 7H6"/></svg></button>
@@ -105,6 +107,7 @@
     <p id="run-state" role="status"></p>
     <div id="views" role="tablist" aria-label="About the run">
       <button type="button" role="tab" data-view="rows">Rows</button>
+      <button type="button" role="tab" data-view="files">Files</button>
       <button type="button" role="tab" data-view="here">Here</button>
       <button type="button" role="tab" data-view="picked">Picked</button>
       <button type="button" role="tab" data-view="try">Try</button>
@@ -116,6 +119,11 @@
     <div data-panel="rows" role="tabpanel" aria-label="Rows">
       <p id="origin" role="status"></p>
       <div id="rows-box"><table id="rows" aria-label="Rows"><thead></thead><tbody></tbody></table></div>
+    </div>
+    <div data-panel="files" role="tabpanel" aria-label="Files">
+      <p id="files-none">The run saved no files.</p>
+      <ol id="files"></ol>
+      <div id="file-shown" role="status"></div>
     </div>
     <div data-panel="here" role="tabpanel" aria-label="Here">
       <section data-command="where"><h3>Step and page</h3><pre></pre></section>
@@ -167,6 +175,12 @@
   <div id="split-down" role="separator" aria-orientation="horizontal" aria-label="Height of the steps" tabindex="0" title="Drag it to give the steps more or less room. A double click puts it back."></div>
   <div id="split-across" role="separator" aria-orientation="vertical" aria-label="Width of the left side" tabindex="0" title="Drag it to give the left side more or less room. A double click puts it back."></div>
 </main>
+<form id="session" popover aria-label="Session file">
+  <label for="session-path">The file for the bot's logins</label>
+  <div class="line"><input id="session-path" class="code" autocomplete="off" spellcheck="false" placeholder="shop.session"> <button type="submit">Use it</button></div>
+  <p class="help">The steps <code>session</code> of the next runs load it and save to it. If there is none yet, it is made. Whoever has the file is signed in too.</p>
+  <p id="session-said" role="status"></p>
+</form>
 <div id="step-menu" popover="manual" role="menu" aria-label="The step">
   <button type="button" role="menuitem" data-act="add"><span>Add a step after it</span><kbd>+</kbd></button>
   <button type="button" role="menuitem" data-act="here"><span>Run to here</span><kbd></kbd></button>

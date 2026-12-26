@@ -659,6 +659,10 @@ Editor 2, from what the first person who used the editor said:
   - Inputs, output and settings are tabs beside the form of the step (EDT-8), and no steps. The step stays selected meanwhile.
 - **EDT-18 (M5)** Picking also offers the steps of M5 where they fit: a picture or a link to a file offers to save it, a `<select>` to go through its options, a file field to upload, and anything to be
   removed. The run bar says how many files were saved and shows them, and a session file can be chosen for the run.
+  - A picture in a list can be saved from each item, with a row for each. In what is proposed for a list (EDT-5), the type `file` saves the picture or what a link leads to.
+  - A step that uploads gets an input for the file, so that the person names it and not the bot (SAF-7). It works from the next run on, for which the file is given under "Values".
+  - Of the files, the last 1,000 of the run are listed. Pictures are shown, and of others only where they are.
+  - The session file is asked for only if the bot has a `session` step, is kept until the editor ends, and is not for a joined browser or one with a profile.
 - **EDT-15 (M4b)** A form shows first what the step needs and what is set, and the rest folded away under "More". The run bar shows only what can be done now. Step types have icons and
   colours, which are never the only sign of something. There is a light and a dark look, and both have enough contrast (WCAG AA).
   - A few keys that people often want show too, though they are not set. "More" names what is in it, and opens by itself for a problem or for what is being typed.
@@ -698,7 +702,7 @@ Editor 2, from what the first person who used the editor said:
   - It writes only new files, in the files folder (RUN-8), and never opens or runs them.
   - It reads only files that the person gives as inputs of the type `file`. Such an input cannot have a `default` if `upload` uses it, since the bot would then choose the file.
     A file with logins that `session` saved is never uploaded.
-  - The session file (STP-14) is named only on the command line. It holds logins, so only its owner can read it, and it is never in a trace. `--session` together with `--connect` is an error,
+  - The session file (STP-14) is named only by the person: on the command line or in the editor. It holds logins, so only its owner can read it, and it is never in a trace. `--session` together with `--connect` is an error,
     since it would copy the logins of the person's own browser; with `--profile` too, which keeps them already.
   - An agent (AGT-7) can give files and a session (`session_file` of `run` and `open`) only from the server's folder, and the server never shows what is in a session.
 

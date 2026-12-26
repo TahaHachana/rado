@@ -13,6 +13,7 @@ const LINES = 300;
 const TEXT = 200;
 
 const shorten = (text) => (text.length > TEXT ? `${text.slice(0, TEXT)}...` : text);
+const sizeOf = (bytes) => (bytes < 1000 ? `${bytes} bytes` : bytes < 1e6 ? `${(bytes / 1000).toFixed(1)} kB` : `${(bytes / 1e6).toFixed(1)} MB`);
 const written = (value) => (typeof value === "string" ? value : JSON.stringify(value));
 
 /** The keys of a failed or absorbed step's error that say most. */
@@ -56,10 +57,26 @@ export class Run {
       keys[name]();
     });
 
-    $("starts").addEventListener("toggle", ({ newState }) => {
-      if (newState !== "open") return;
-      const [box, { width }] = [$("again").getBoundingClientRect(), $("starts").getBoundingClientRect()];
-      Object.assign($("starts").style, { top: `${box.bottom + 4}px`, left: `${Math.max(8, Math.min(box.left, innerWidth - width - 8))}px` });
+    for (const [opened, by] of [["starts", "again"], ["session", "session-file"]]) {
+      $(opened).addEventListener("toggle", ({ newState }) => {
+        if (newState !== "open") return;
+        const [box, { width }] = [$(by).getBoundingClientRect(), $(opened).getBoundingClientRect()];
+        Object.assign($(opened).style, { top: `${box.bottom + 4}px`, left: `${Math.max(8, Math.min(box.left, innerWidth - width - 8))}px` });
+      });
+    }
+    $("saved-files").addEventListener("click", () => this.view("files"));
+    $("files").addEventListener("click", ({ target }) => {
+      const path = target.closest("button")?.dataset.path;
+      if (path) this.showFile(path);
+    });
+    $("session").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        await this.ask("session", { file: $("session-path").value.trim() });
+        $("session").hidePopover();
+      } catch (error) {
+        $("session-said").textContent = error.message;
+      }
     });
     $("past-did").querySelector("button").addEventListener("click", () => {
       this.older = undefined;
@@ -449,6 +466,59 @@ export class Run {
     if (this.chosen === chosen) $("origin").replaceChildren(`${field} of row ${row}: `, ...shown);
   }
 
+  // Files.
+
+  /** Shows the files of another run. */
+  setFiles(files) {
+    $("files").replaceChildren();
+    $("file-shown").replaceChildren();
+    this.moreFiles(files);
+  }
+
+  moreFiles({ total, files }) {
+    const list = $("files");
+    list.append(...files.map(({ path, bytes }) => {
+      const name = path.slice(path.indexOf("/") + 1);
+      return make("li", {}, make("button", { type: "button", "data-path": path }, name), ` ${sizeOf(bytes)}`);
+    }));
+    while (list.children.length > ROWS) list.firstChild.remove();
+    list.start = Math.max(total - list.children.length, 0) + 1;
+    $("files-none").hidden = total > 0;
+    $("saved-files").hidden = !total;
+    $("saved-files").textContent = `${total} file${total === 1 ? "" : "s"}`;
+    $("views").querySelector("[data-view=files]").textContent = total ? `Files (${total})` : "Files";
+  }
+
+  /** Shows a picture that was saved, or where another file is. */
+  async showFile(path) {
+    const wanted = (this.wanted = {});
+    let shown;
+    try {
+      const { at, type, data } = await this.ask("saved", { path });
+      shown = [make("p", {}, "It is ", make("code", {}, at))];
+      if (data) {
+        const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type }));
+        const image = make("img", { src: url, alt: path.slice(path.indexOf("/") + 1) });
+        for (const event of ["load", "error"]) image.addEventListener(event, () => URL.revokeObjectURL(url));
+        shown.push(image);
+      }
+    } catch (error) {
+      shown = [error.message];
+    }
+    if (this.wanted === wanted) $("file-shown").replaceChildren(...shown);
+  }
+
+  /** Whether the bot keeps logins, and in which file. */
+  setSession({ isNeeded, file, why }) {
+    const [open, input] = [$("session-file"), $("session-path")];
+    open.hidden = !isNeeded;
+    open.textContent = file ? `Session: ${file.split(/[\\/]/).at(-1)} ▾` : "Session file ▾";
+    if (document.activeElement !== input) input.value = file ?? "";
+    input.disabled = $("session").querySelector("button").disabled = Boolean(why);
+    $("session-said").textContent = why ?? "";
+    if (!isNeeded && $("session").matches(":popover-open")) $("session").hidePopover();
+  }
+
   // Breakpoints.
 
   toggle(id) {
@@ -488,7 +558,7 @@ export class Run {
         type: secret ? "password" : "text",
         autocomplete: secret ? "new-password" : "off",
         spellcheck: "false",
-        placeholder: secret ? (given ? "typed, not shown" : fromEnvironment ? "from the environment" : "not given") : "as the bot has it",
+        placeholder: secret ? (given ? "typed, not shown" : fromEnvironment ? "from the environment" : "not given") : type === "file" ? "the path of a file" : "as the bot has it",
       });
       if (given && !secret) input.value = written(value);
       const give = (value) => this.ask("value", { name, value }).then(() => this.complain(""), (error) => this.complain(error.message));
