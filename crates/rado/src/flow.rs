@@ -29,7 +29,10 @@ pub fn run(args: &Args, checked: &Checked) -> Result<ExitCode, ExitCode> {
     };
     let inputs = common.complete(&flow.inputs, inputs);
     let inputs = inputs.map_err(|message| common.invalid(&message))?;
-    let mut plan = FlowPlan::new(checked, &inputs).map_err(|e| common.cannot_run(&e))?;
+    let session = common.session(args.headed);
+    let options = common.options(&Report::new(common, Counter::hidden()));
+    let mut plan =
+        FlowPlan::new(checked, &inputs, session, options).map_err(|e| common.cannot_run(&e))?;
 
     let folder = Path::new(&common.bot.file).parent();
     let folder = folder.unwrap_or(Path::new(""));
@@ -54,11 +57,22 @@ async fn execute(
     let mut report = Report::new(&args.common, counter.clone());
     report.strict = args.strict;
     report.warn_of_secrets(&args.common, &checked.flow.inputs);
+    if args
+        .common
+        .lacks_session(checked.bots.values().map(|(bot, _)| bot))
+    {
+        report.warn_of_session();
+    }
+    for warning in &plan.warnings {
+        report.warning(warning);
+    }
     let mut rows = Rows::new(output, args.max_rows);
     let mut on_event = |event: FlowEvent<'_>| {
         match event {
             FlowEvent::Row(row) => return report.write(row, &mut rows),
             FlowEvent::Absorbed(error) => report.absorbed(error),
+            FlowEvent::Warning(message) => report.warning(message),
+            FlowEvent::Saved => report.saved += 1,
             FlowEvent::Progress(stages) => counter.show(&progress(stages)),
         }
         Next::Continue(())
@@ -73,6 +87,12 @@ async fn execute(
         outcome = Outcome::NotWritten(error);
     }
     report.stages = plan.counts();
+    tokio::select! {
+        biased;
+        // Asked again, it does not wait for the browser.
+        _ = interruptions.recv() => {}
+        () = plan.close() => {}
+    }
     report.end(plan.id(), started, outcome)
 }
 

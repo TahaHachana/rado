@@ -49,6 +49,8 @@ pub struct Plan<'b> {
     time: String,
     /// The id of the runs that this is one of, and which one it is.
     pub(crate) entry: Option<(String, usize)>,
+    /// The id of the flow's run that this is a part of, and the stage.
+    pub(crate) flow: Option<(String, String)>,
 }
 
 /// An id for a run or several, with the time in it, and that time in ISO 8601. Each is another
@@ -132,6 +134,7 @@ impl<'b> Plan<'b> {
             id,
             time,
             entry: None,
+            flow: None,
         };
         match convert::inputs(&bot.inputs, inputs) {
             Ok(inputs) => {
@@ -157,6 +160,19 @@ impl<'b> Plan<'b> {
             entry: Some((batch.to_owned(), number)),
             ..self
         }
+    }
+
+    /// The run is for a stage of a flow whose run has this id. It saves files in the folder of that.
+    pub fn in_flow(self, flow: &str, stage: &str) -> Self {
+        Self {
+            flow: Some((flow.to_owned(), stage.to_owned())),
+            ..self
+        }
+    }
+
+    /// The name of the folder for the files that it saves (RUN-8).
+    fn files(&self) -> &str {
+        self.flow.as_ref().map_or(&self.id, |(flow, _)| flow)
     }
 
     /// The bot to run.
@@ -443,7 +459,7 @@ impl<'r> Run<'r> {
             facts: Map::new(),
             log,
             files: None,
-            files_folder: Files::new(options.files.as_deref(), &plan.id),
+            files_folder: Files::new(options.files.as_deref(), plan.files()),
             kept: HashMap::new(),
             uncounted: Duration::ZERO,
             depth: 0,

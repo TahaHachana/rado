@@ -2,23 +2,28 @@
 //!
 //! Rows are pulled through the stages from the end, so nothing is read or run that nobody needs.
 
+mod bots;
 mod order;
 mod rows;
 mod work;
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
+use indexmap::IndexMap;
 use rado_bot::stage::{OnRowError, Read, Stage, Work as Defined};
-use rado_bot::{Checked, Flow, Type};
+use rado_bot::{Checked, Field, Flow, Type};
 use serde_json::{Map, Value, json};
 
+use self::bots::{BotSource, shares};
 use self::rows::{FileRows, Given};
 use self::work::{Row, Took, Values, Work, has_script};
+use crate::browser::{SessionOptions, SharedBrowser};
 use crate::convert::{self, Mismatch, convert};
 use crate::error::{Code, Error};
-use crate::run::{Next, Result, Summary, new_id};
+use crate::run::{Next, Options, Result, Summary, new_id};
 use crate::secret::Secrets;
 
 /// How often it tells how far it is.
@@ -51,6 +56,10 @@ pub enum FlowEvent<'e> {
     Row(&'e Map<String, Value>),
     /// An error that `onError` passed over.
     Absorbed(&'e Error),
+    /// Something that people should know. Each is told once.
+    Warning(&'e str),
+    /// A bot saved a file.
+    Saved,
     /// How far it is. It comes now and then.
     Progress(&'e [StageCount]),
 }
@@ -84,40 +93,82 @@ impl StageCount {
 /// One run of a flow, ready to start.
 pub struct FlowPlan<'f> {
     flow: &'f Flow,
-    values: Values,
+    shared: Shared,
     secrets: Secrets,
     chain: Chain<'f>,
+    /// What people should know before it runs.
+    pub warnings: Vec<String>,
+}
+
+/// What the stages share.
+struct Shared {
+    values: Values,
+    /// Started once a bot needs it.
+    browser: Arc<SharedBrowser>,
+    options: Options,
 }
 
 impl<'f> FlowPlan<'f> {
     /// Checks `inputs` against what the flow declares, and opens the files that it reads. Reports
-    /// everything that is wrong with them.
+    /// everything that is wrong with them. Its bots run in the browser that `session` describes, as
+    /// `options` say.
     pub fn new(
         checked: &'f Checked,
         inputs: &Map<String, Value>,
+        session: SessionOptions,
+        options: Options,
     ) -> std::result::Result<Self, Vec<Error>> {
         let flow = &checked.flow;
         let inputs = convert::inputs(&flow.inputs, inputs)?;
         let secrets = Secrets::new(&flow.inputs, &inputs);
         let (id, time) = new_id();
         let values = Values { inputs, id, time };
-        let chain = Chain::new(&flow.stages, &values)?;
+        let mut shares = shares(&flow.stages);
+        let mut warnings = Vec::new();
+        let is_own = session.connect.is_some() || session.profile.is_some();
+        if is_own && shares.values().any(|share| *share > 1) {
+            shares.values_mut().for_each(|share| *share = 1);
+            let message = "with --connect or --profile, bots share one set of logins, so each \
+                           stage runs its bot one by one, whatever \"parallel\" says";
+            warnings.push(message.to_owned());
+        }
+        let building = Building {
+            checked,
+            values: &values,
+            shares,
+        };
+        let chain = building.chain(&flow.stages)?;
         Ok(Self {
             flow,
-            values,
+            shared: Shared {
+                values,
+                browser: Arc::new(SharedBrowser::new(session)),
+                options,
+            },
             secrets,
             chain,
+            warnings,
         })
     }
 
     /// The run's id.
     pub fn id(&self) -> &str {
-        &self.values.id
+        &self.shared.values.id
     }
 
     /// How many rows each stage had so far.
     pub fn counts(&self) -> Vec<StageCount> {
-        self.chain.counts()
+        let mut counts = Vec::new();
+        self.chain.counts(&mut counts);
+        counts
+    }
+
+    /// Ends what still runs, and closes the browser. Needed after [`run`](Self::run), also if that
+    /// was dropped.
+    pub async fn close(&mut self) {
+        self.chain.end();
+        self.chain.close().await;
+        self.shared.browser.close().await;
     }
 
     /// Runs the flow, reporting to `on_event` as it goes. What it did stays if it is dropped.
@@ -126,7 +177,7 @@ impl<'f> FlowPlan<'f> {
         on_event: &mut (dyn FnMut(FlowEvent<'_>) -> Next + Send),
     ) -> Summary {
         let mut summary = Summary {
-            id: self.values.id.clone(),
+            id: self.shared.values.id.clone(),
             error: None,
             message: None,
             rows: 0,
@@ -136,10 +187,27 @@ impl<'f> FlowPlan<'f> {
             secrets: &self.secrets,
             on_event,
             absorbed: 0,
-            told: Instant::now(),
+            warned: HashSet::new(),
+            saved: HashSet::new(),
         };
+        let mut pause = tokio::time::interval(PAUSE);
+        pause.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
-            let row = match self.chain.next(&self.values, &mut tell).await {
+            // The stages keep all that they have if they are asked again.
+            let next = tokio::select! {
+                biased;
+                _ = pause.tick() => None,
+                next = self.chain.next(&self.shared, &mut tell) => Some(next),
+            };
+            let Some(next) = next else {
+                let mut counts = Vec::new();
+                self.chain.counts(&mut counts);
+                if (tell.on_event)(FlowEvent::Progress(&counts)).is_break() {
+                    break;
+                }
+                continue;
+            };
+            let row = match next {
                 Ok(Some(row)) => self.output(row, summary.rows),
                 Ok(None) => break,
                 Err(e) => Err(e),
@@ -164,12 +232,31 @@ impl<'f> FlowPlan<'f> {
     /// A row as the flow declares it (FLW-5).
     fn output(&self, mut row: Row, number: usize) -> Result<Row> {
         let fields = &self.flow.output;
-        row.retain(|name, _| fields.contains_key(name));
+        leave_out(&mut row, fields);
         let mut row = convert::row(&row, fields)
             .map_err(mismatch)
             .map_err(|e| e.at("output", || format!("row {number}")))?;
         self.secrets.mask_all(&mut row);
         Ok(row)
+    }
+}
+
+/// Drops what `fields` do not declare, in lists and objects too.
+fn leave_out(values: &mut Map<String, Value>, fields: &IndexMap<String, Field>) {
+    fn inside(value: &mut Value, field: &Field) {
+        match value {
+            Value::Object(values) => leave_out(values, &field.fields),
+            Value::Array(items) => {
+                if let Some(field) = &field.items {
+                    items.iter_mut().for_each(|item| inside(item, field));
+                }
+            }
+            _ => {}
+        }
+    }
+    values.retain(|name, _| fields.contains_key(name));
+    for (name, value) in values {
+        inside(value, &fields[name]);
     }
 }
 
@@ -185,8 +272,10 @@ struct Tell<'t> {
     secrets: &'t Secrets,
     on_event: &'t mut (dyn FnMut(FlowEvent<'_>) -> Next + Send),
     absorbed: usize,
-    /// When it last told how far the flow is.
-    told: Instant,
+    /// The warnings that were given.
+    warned: HashSet<String>,
+    /// The files that bots of this flow saved, by their paths from the folder of all.
+    saved: HashSet<String>,
 }
 
 /// Stages that rows go through, from one that makes them.
@@ -196,8 +285,15 @@ struct Chain<'f> {
     stages: Vec<Running<'f>>,
 }
 
-/// A first stage.
-struct Source<'f> {
+/// What makes the rows of a chain.
+enum Source<'f> {
+    File(FileSource<'f>),
+    /// A bot, with the chain that gives the rows to run it for. So all stages before it are in there.
+    Bot(BotSource<'f>),
+}
+
+/// The stage `read`.
+struct FileSource<'f> {
     stage: &'f Stage,
     read: &'f Read,
     /// `None` once there are no more rows, or nobody needs them.
@@ -222,27 +318,73 @@ struct Running<'f> {
     is_over: bool,
 }
 
-impl<'f> Chain<'f> {
-    fn new(stages: &'f [Stage], values: &Values) -> std::result::Result<Self, Vec<Error>> {
+/// What is needed to put stages to work.
+struct Building<'f, 'v> {
+    checked: &'f Checked,
+    values: &'v Values,
+    /// How many runs of a bot go at the same time, by stage.
+    shares: HashMap<&'f str, usize>,
+}
+
+impl<'f> Building<'f, '_> {
+    fn chain(&self, stages: &'f [Stage]) -> std::result::Result<Chain<'f>, Vec<Error>> {
         let mut errors = Vec::new();
-        let mut found = |stage: &Stage, error: Error| {
-            errors.push(error.at(&stage.common.id.0, String::new));
-        };
-        let unsupported = |what: &str| {
-            Error::new(
-                Code::InvalidArguments,
-                format!("rado cannot run {what} yet"),
-            )
-        };
-        let mut source = None;
-        let mut running = Vec::new();
+        // `None` once something is wrong. The stages after that are still looked at.
+        let mut chain = None;
         for (i, stage) in stages.iter().enumerate() {
-            if has_script(&stage.work) {
-                found(stage, unsupported("scripts in flows"));
+            match self.add(stage, chain.take(), i == 0) {
+                Ok(longer) => chain = longer,
+                Err(e) => errors.push(e.at(&stage.common.id.0, String::new)),
             }
-            if i > 0 {
-                match Work::new(&stage.work, values) {
-                    Ok(work) => running.push(Running {
+        }
+        match chain {
+            Some(chain) if errors.is_empty() => Ok(chain),
+            _ => Err(errors),
+        }
+    }
+
+    /// Adds a stage to the end of a chain.
+    fn add(
+        &self,
+        stage: &'f Stage,
+        chain: Option<Chain<'f>>,
+        is_first: bool,
+    ) -> Result<Option<Chain<'f>>> {
+        let invalid = |message: String| Error::new(Code::InvalidArguments, message);
+        if has_script(&stage.work) {
+            return Err(invalid("rado cannot run scripts in flows yet".into()));
+        }
+        let source = match &stage.work {
+            Defined::Read(read) => {
+                let name = &read.file.0;
+                let path = self.values.inputs.get(name).and_then(Value::as_str);
+                let path = path.ok_or_else(|| {
+                    invalid(format!(
+                        "it needs a file; give one with --input {name}=FILE"
+                    ))
+                })?;
+                Source::File(FileSource {
+                    stage,
+                    read,
+                    rows: Some(FileRows::open(Path::new(path), &read.fields).map_err(invalid)?),
+                    number: 0,
+                    went: 0,
+                    dropped: 0,
+                    ready: VecDeque::new(),
+                })
+            }
+            Defined::RunBot(run) => {
+                if chain.is_none() && !is_first {
+                    return Ok(None);
+                }
+                let (bot, _) = &self.checked.bots[&run.bot.0];
+                let share = self.shares[&*stage.common.id.0];
+                Source::Bot(BotSource::new(stage, run, bot, chain, share))
+            }
+            other => {
+                let work = Work::new(other, self.values)?;
+                return Ok(chain.map(|mut chain| {
+                    chain.stages.push(Running {
                         stage,
                         work,
                         came: 0,
@@ -250,72 +392,83 @@ impl<'f> Chain<'f> {
                         dropped: 0,
                         ready: VecDeque::new(),
                         is_over: false,
-                    }),
-                    Err(e) => found(stage, e),
-                }
-                continue;
-            }
-            let Defined::Read(read) = &stage.work else {
-                found(
-                    stage,
-                    unsupported(&format!("the stage {:?}", stage.work.name())),
-                );
-                continue;
-            };
-            let name = &read.file.0;
-            let rows = match values.inputs.get(name).and_then(Value::as_str) {
-                Some(path) => FileRows::open(Path::new(path), &read.fields),
-                None => Err(format!(
-                    "it needs a file; give one with --input {name}=FILE"
-                )),
-            };
-            match rows {
-                Ok(rows) => {
-                    source = Some(Source {
-                        stage,
-                        read,
-                        rows: Some(rows),
-                        number: 0,
-                        went: 0,
-                        dropped: 0,
-                        ready: VecDeque::new(),
                     });
-                }
-                Err(e) => found(stage, Error::new(Code::InvalidArguments, e)),
+                    chain
+                }));
             }
-        }
-        match source {
-            Some(source) if errors.is_empty() => Ok(Self {
-                source,
-                stages: running,
-            }),
-            _ => Err(errors),
+        };
+        Ok(Some(Chain {
+            source,
+            stages: Vec::new(),
+        }))
+    }
+}
+
+impl Source<'_> {
+    fn state(&mut self) -> (&mut VecDeque<Row>, bool) {
+        match self {
+            Self::File(file) => (&mut file.ready, file.rows.is_none()),
+            Self::Bot(bot) => (&mut bot.ready, bot.is_over),
         }
     }
 
-    fn counts(&self) -> Vec<StageCount> {
-        let source = StageCount {
-            stage: self.source.stage.common.id.0.clone(),
-            came: None,
-            went: self.source.went,
-            dropped: self.source.dropped,
-        };
-        let stages = self.stages.iter().map(|running| StageCount {
+    async fn pull(&mut self, shared: &Shared, tell: &mut Tell<'_>) -> Result<()> {
+        match self {
+            Self::File(file) => file.pull(tell).await,
+            Self::Bot(bot) => bot.pull(shared, tell).await,
+        }
+    }
+
+    fn end(&mut self) {
+        match self {
+            Self::File(file) => {
+                file.rows = None;
+                file.ready.clear();
+            }
+            Self::Bot(bot) => bot.end(),
+        }
+    }
+}
+
+impl Chain<'_> {
+    /// Adds how many rows each stage had.
+    fn counts(&self, counts: &mut Vec<StageCount>) {
+        match &self.source {
+            Source::File(file) => counts.push(StageCount {
+                stage: file.stage.common.id.0.clone(),
+                came: None,
+                went: file.went,
+                dropped: file.dropped,
+            }),
+            Source::Bot(bot) => bot.counts(counts),
+        }
+        counts.extend(self.stages.iter().map(|running| StageCount {
             stage: running.stage.common.id.0.clone(),
             came: Some(running.came),
             went: running.went,
             dropped: running.dropped,
-        });
-        std::iter::once(source).chain(stages).collect()
+        }));
     }
 
-    /// The next row that comes to the end.
-    async fn next(&mut self, values: &Values, tell: &mut Tell<'_>) -> Result<Option<Row>> {
+    /// Ends all stages.
+    fn end(&mut self) {
+        self.end_before(self.stages.len() + 1);
+    }
+
+    /// Waits until the bots have closed their pages.
+    async fn close(&mut self) {
+        if let Source::Bot(bot) = &mut self.source {
+            bot.close().await;
+        }
+    }
+
+    /// The next row that comes to the end. Nothing is lost if this is dropped while it waits.
+    async fn next(&mut self, shared: &Shared, tell: &mut Tell<'_>) -> Result<Option<Row>> {
         // Looks from the end for a stage that has a row ready, and takes it one stage further.
         let mut at = self.stages.len();
         loop {
             let (ready, is_over) = match at {
-                0 => (&mut self.source.ready, self.source.rows.is_none()),
+                0 => self.source.state(),
                 _ => {
                     let stage = &mut self.stages[at - 1];
                     (&mut stage.ready, stage.is_over)
@@ -326,7 +479,7 @@ impl<'f> Chain<'f> {
                     return Ok(Some(row));
                 }
                 at += 1;
-                self.stages[at - 1].take(row, values, tell)?;
+                self.stages[at - 1].take(row, &shared.values, tell)?;
                 if self.stages[at - 1].work.is_full() {
                     self.end_before(at);
                 }
@@ -339,21 +492,14 @@ impl<'f> Chain<'f> {
             } else if at > 0 {
                 at -= 1;
             } else {
-                self.source.pull(tell).await?;
-                if tell.told.elapsed() > PAUSE {
-                    tell.told = Instant::now();
-                    if (tell.on_event)(FlowEvent::Progress(&self.counts())).is_break() {
-                        return Ok(None);
-                    }
-                }
+                self.source.pull(shared, tell).await?;
             }
         }
     }
 
     /// Ends all before a stage that needs no more rows.
     fn end_before(&mut self, at: usize) {
-        self.source.rows = None;
-        self.source.ready.clear();
+        self.source.end();
         for stage in &mut self.stages[..at - 1] {
             stage.ready.clear();
             stage.is_over = true;
@@ -361,7 +507,7 @@ impl<'f> Chain<'f> {
     }
 }
 
-impl Source<'_> {
+impl FileSource<'_> {
     /// Gets a row ready, or finds that there are no more.
     async fn pull(&mut self, tell: &mut Tell<'_>) -> Result<()> {
         let Some(rows) = &mut self.rows else {
@@ -458,6 +604,13 @@ impl Running<'_> {
 }
 
 impl Tell<'_> {
+    fn warn(&mut self, message: &str) {
+        let message = self.secrets.mask(message);
+        if self.warned.insert(message.clone()) {
+            let _ = (self.on_event)(FlowEvent::Warning(&message));
+        }
+    }
+
     fn absorb(&mut self, errors: impl Iterator<Item = Error>) {
         for error in errors {
             self.absorbed += 1;

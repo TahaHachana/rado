@@ -195,7 +195,13 @@ async fn flow(file: &std::path::Path) -> Duration {
     let checked = rado_bot::Flow::parse(&flow.to_string(), load).unwrap();
     let start = Instant::now();
     let inputs = json!({ "prices": file });
-    let mut plan = rado_run::FlowPlan::new(&checked, inputs.as_object().unwrap()).unwrap();
+    let mut plan = rado_run::FlowPlan::new(
+        &checked,
+        inputs.as_object().unwrap(),
+        Default::default(),
+        Default::default(),
+    )
+    .unwrap();
     let summary = plan.run(&mut |_| rado_run::Next::Continue(())).await;
     assert!(summary.error.is_none() && summary.rows == 50, "{summary:?}");
     start.elapsed()

@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "421f5339-bd24-420f-81bd-4686d3c96c9e",
-    "saved_at": "2026-12-26T13:05:13.203482654Z",
+    "saved_at": "2026-12-26T13:26:21.985168632Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -144,29 +144,6 @@
         "status": "Done",
         "title": "Define the bot format and step definitions",
         "updated_at": "2026-12-24T14:00:25.064088302Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 77,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-26T12:31:11.743081943Z",
-        "description": "Spec: FLW-6, FLW-15, FLW-16, SAF-8\nAfter: Run flows over the rows of a file\n\nThe `bot` stage, with `with`, `fields`, `into` and `parallel`, `retry` and `onError`. All bots share one Chrome, and `delay` and `robots` count for all.\n\nDone when: a flow lists products and opens each in parallel, with rows in order; a bot that fails ends the flow, drops the row or leaves nulls, as `onError` says; files and logins work as in `rado run`; and Ctrl-C ends all and keeps the rows.",
-        "due_date": null,
-        "id": "33d064a4-7462-4a3c-9683-ab7dfbcdec3b",
-        "labels": [
-          "M6",
-          "runner"
-        ],
-        "points": null,
-        "position": 3,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Run bots in a flow",
-        "updated_at": "2026-12-26T12:31:11.743081943Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1974,6 +1951,29 @@
         "status": "Done",
         "title": "Run flows over the rows of a file",
         "updated_at": "2026-12-26T13:05:13.203189581Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 77,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-26T13:26:21.985026012Z",
+        "created_at": "2026-12-26T12:31:11.743081943Z",
+        "description": "Spec: FLW-6, FLW-15, FLW-16, SAF-8\nAfter: Run flows over the rows of a file\n\nThe `bot` stage, with `with`, `fields`, `into` and `parallel`, `retry` and `onError`. All bots share one Chrome, and `delay` and `robots` count for all.\n\nDone when: a flow lists products and opens each in parallel, with rows in order; a bot that fails ends the flow, drops the row or leaves nulls, as `onError` says; files and logins work as in `rado run`; and Ctrl-C ends all and keeps the rows.",
+        "due_date": null,
+        "id": "33d064a4-7462-4a3c-9683-ab7dfbcdec3b",
+        "labels": [
+          "M6",
+          "runner"
+        ],
+        "points": null,
+        "position": 74,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Run bots in a flow",
+        "updated_at": "2026-12-26T13:26:21.985025956Z"
       }
     ],
     "columns": [

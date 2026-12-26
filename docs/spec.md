@@ -765,7 +765,7 @@ same commands. A **stage** takes rows and gives rows, as a step of a bot takes a
   - a `secret` input put in anything but a secret input of a bot
   - a field of `output` that no stage gives
 - **FLW-4 (M6)** A flow names a bot by its path from the flow's own file, with `/`. It cannot leave that folder, so a flow and its bots move together, and one from a stranger reaches no other file. A link out of it is refused too.
-- **FLW-5 (M6)** At the end each row is converted to the flow's `output` as by `emit` (ROW-5). Fields that `output` does not declare are left out, so there is no stage for that.
+- **FLW-5 (M6)** At the end each row is converted to the flow's `output` as by `emit` (ROW-5). Fields that `output` does not declare are left out, in lists and objects too, so there is no stage for that.
 
 ### Stages
 
@@ -787,6 +787,7 @@ same commands. A **stage** takes rows and gives rows, as a step of a bot takes a
 - **FLW-6 (M6)** `bot` gives, for each row that comes in, one row for each that the bot outputs: the row that came in, with the bot's fields added.
   - `with` gives the bot's inputs. They convert as inputs do (ROW-5).
   - `fields` names those of the bot's fields to take, by default all; `{ "detailUrl": "url" }` takes one under another name.
+  - The rows of a run go on as they come, in the order of the rows that they are for. If the bot may fail without ending the flow, or is run again, they wait until it is over, so that a failed run leaves none behind.
   - `into` puts the bot's rows into one list field instead, so there is one row for each that came in. Without `into`, a row for which the bot outputs nothing ends there.
 - **FLW-7 (M6)** `read` gives the rows of a `.csv`, `.json` or `.jsonl` file. `file` is an input of the type `file`, so the person names it (SAF-7), and `fields` declares what is in it, by type. A column that is
   missing is an error before the flow starts; one that is not declared is ignored. Values convert as inputs do: an empty cell of CSV is null, and lists and objects in cells are JSON. JSON holds a list of objects.
@@ -812,9 +813,9 @@ same commands. A **stage** takes rows and gives rows, as a step of a bot takes a
 
 - **FLW-14 (M6)** Rows stream: a row goes on as soon as it is there, so the first result does not wait for the last page. Only `sort`, `group` and the other source of `join` wait for all rows. Rows keep their order, also with `parallel`.
   A stage that is slow holds up those before it: no more than 100 rows wait before a stage.
-- **FLW-15 (M6)** `parallel` is how many runs of a bot go at a time, 16 at most, and 16 in the whole flow. All share one Chrome, with isolated contexts, and `delay` and `robots` count for all together (RUN-9, RUN-10).
-  A bot that a flow runs has the options of the command: `--session`, `--files`, `--headed`, `--allow-file`. With `--profile` or `--connect`, `parallel` counts as 1, and the run says so.
-- **FLW-16 (M6)** `retry` and `onError` work as for steps (STP-1). `fail`, the default, ends the flow; `skip` drops the row; `continue` lets it go on with null in the fields that the stage could not give: for `read` and `set` those that are wrong, for `bot` all. An error names the row by its number in that stage, from 0. The run says how many rows were dropped by which stage.
+- **FLW-15 (M6)** `parallel` is how many runs of a bot go at a time, 16 at most, and 16 in the whole flow: stages that want more together get less each, but one at least. All share one Chrome, with isolated contexts, and `delay` and `robots` count for all together (RUN-9, RUN-10).
+  A bot that a flow runs has the options of the command: `--session`, `--files`, `--headed`, `--allow-file`. With `--profile` or `--connect`, `parallel` counts as 1, and the run says so. The files of all bots of a flow go in one folder, with the id of the flow's run (RUN-8).
+- **FLW-16 (M6)** `retry` and `onError` work as for steps (STP-1). `fail`, the default, ends the flow; `skip` drops the row; `continue` lets it go on with null in the fields that the stage could not give: for `read` and `set` those that are wrong, for `bot` all. If the first stage is a bot that fails, the flow goes on with the rows that it gave until then. `retry` runs the whole bot again. An error names the row by its number in that stage, from 0. The run says how many rows were dropped by which stage.
 - **FLW-17 (M6)** `rado run flow.json` has the options, output and exit codes of RUN-1 to RUN-5. `--max-rows` counts the flow's rows. A list of `--inputs` is an error that points to `read`, which does the same inside the flow.
   While it runs, and in the summary, each stage has how many rows went in and out: with `--json`, the summary has `"stages": [{ "stage", "in", "out", "dropped" }]`, where `dropped` counts those that an error cost.
 - **FLW-18 (M6)** A flow's run is in `.rado/runs` like a bot's, with `flow.json` in place of `bot.json`, and an event for each row that a stage took. The runs of its bots are there too, with the `flow` and `stage` that they belong to, and count as one with it (TRC-5).

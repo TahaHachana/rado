@@ -171,6 +171,11 @@ impl Common {
         }
     }
 
+    /// Whether a bot keeps a login, but no file for it was named.
+    pub fn lacks_session<'b>(&self, bots: impl IntoIterator<Item = &'b Bot>) -> bool {
+        self.session.is_none() && bots.into_iter().any(rado_run::needs_session)
+    }
+
     /// How many runs to keep.
     pub fn keep(&self) -> usize {
         self.keep as usize
@@ -480,8 +485,8 @@ impl Report {
     /// Warns of what is not as it should be before the run starts.
     pub fn warn_of(&mut self, args: &Common, plan: &Plan<'_>, session: &Session) {
         self.warn_of_secrets(args, &plan.bot().inputs);
-        if args.session.is_none() && rado_run::needs_session(plan.bot()) {
-            self.warn("the bot keeps a login with `session`, but only if --session names a file");
+        if args.lacks_session([plan.bot()]) {
+            self.warn_of_session();
         }
         if !session.ignored_settings.is_empty() {
             let names = session.ignored_settings.join(", ");
@@ -489,6 +494,10 @@ impl Report {
                 "settings that do not apply to a browser joined with --connect: {names}"
             ));
         }
+    }
+
+    pub fn warn_of_session(&mut self) {
+        self.warn("the bot keeps a login with `session`, but only if --session names a file");
     }
 
     pub fn warn_of_secrets(&mut self, args: &Common, declared: &IndexMap<String, Input>) {
