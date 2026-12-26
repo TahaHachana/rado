@@ -842,6 +842,7 @@ impl<'r> Run<'r> {
                 let act = OnElement::Fill(value);
                 self.on_element(at, act, step).await?;
             }
+            Action::Upload(bot::Upload { at, files }) => self.upload(at, files, step).await?,
             Action::Select(bot::Select {
                 at,
                 option,

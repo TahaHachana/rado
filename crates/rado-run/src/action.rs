@@ -1,5 +1,6 @@
 //! Steps that act on the page: clicks, form fields, keys and history.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use rado_bot::{Button, Selector, Step};
@@ -13,6 +14,7 @@ use url::Url;
 
 use crate::error::{Code, Error};
 use crate::run::{Result, Run, Wait, check_status, written};
+use crate::upload::put;
 
 /// Something to do to an element.
 #[derive(Debug)]
@@ -23,6 +25,7 @@ pub enum OnElement {
     Check(bool),
     Press(String),
     Scroll,
+    Upload(Vec<PathBuf>),
 }
 
 /// The documents that an action may replace, from before it.
@@ -59,7 +62,13 @@ impl Run<'_> {
                 .frame
                 .locator_of(element.handle.clone(), &description)
                 .with_timeout(left);
-            let result = act.perform(&locator, &element.handle).await;
+            let result = match &act {
+                OnElement::Upload(files) => {
+                    let page = &self.page;
+                    put(page, &locator, &element.handle, files, wait.deadline).await
+                }
+                act => act.perform(&locator, &element.handle).await,
+            };
             let _ = element.handle.dispose().await;
             let error = match result {
                 Ok(()) => break documents,
@@ -220,6 +229,8 @@ impl OnElement {
             }
             Self::Press(key) => locator.press(key).await?,
             Self::Scroll => locator.scroll_into_view().await?,
+            // This needs more than the element.
+            Self::Upload(_) => {}
         }
         Ok(())
     }

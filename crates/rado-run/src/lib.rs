@@ -33,6 +33,7 @@ mod script;
 mod secret;
 pub mod select;
 mod trace;
+mod upload;
 
 pub use browser::{Kept, Session, SessionOptions, SharedBrowser};
 pub use capture::{Capture, PageFiles};

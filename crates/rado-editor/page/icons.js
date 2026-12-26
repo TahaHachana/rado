@@ -16,6 +16,7 @@ export const kinds = {
     select: "M2.5 4.5h11v7h-11zM6 7l2 2 2-2",
     check: "M3 3h10v10H3zM5.5 8l2 2 3.2-4",
     press: "M2 4.500h12v7H2zM5 9.300h6M4.8 6.800h.1M8 6.800h.1M11.2 6.800h.1",
+    upload: "M8 10.500v-8M5 5.500l3-3 3 3M3 10v3.500h10V10",
     js: "M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4",
   } },
   read: { title: "Read and output", types: {

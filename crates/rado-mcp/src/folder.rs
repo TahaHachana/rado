@@ -70,6 +70,27 @@ impl Folder {
         }
     }
 
+    /// Where a file of any kind really is, for a bot to upload.
+    pub fn given(&self, file: &str) -> Result<PathBuf, String> {
+        let path = Path::new(file);
+        if path.components().any(|part| part == Component::ParentDir) {
+            return Err(self.outside(file));
+        }
+        let real = self.root.join(path).canonicalize();
+        let real = real.map_err(
+            |e| match path.is_absolute() && !path.starts_with(&self.root) {
+                // Whether there is such a file elsewhere is not told.
+                true => self.outside(file),
+                false => format!("cannot read {file}: {e}"),
+            },
+        )?;
+        self.check(&real, file)?;
+        match real.is_file() {
+            true => Ok(real),
+            false => Err(format!("{file} is not a file")),
+        }
+    }
+
     /// Where a file that does not exist really will be.
     fn new_file(&self, path: &Path, file: &str) -> Result<PathBuf, String> {
         let folder = path.parent().unwrap_or(&self.root);
@@ -164,7 +185,21 @@ mod tests {
             assert!(folder.session(file).is_err(), "{file}");
         }
 
+        let text = folder.root().join("a.txt");
+        assert_eq!(folder.given("a.txt").unwrap(), text);
+        assert_eq!(folder.given(text.to_str().unwrap()).unwrap(), text);
+
         let out = base.join("out.json");
+        for file in [
+            "../out.json",
+            out.to_str().unwrap(),
+            "/no/file",
+            "sub",
+            "no.txt",
+            "",
+        ] {
+            assert!(folder.given(file).is_err(), "{file}");
+        }
         let new = base.join("new.json");
         for file in [
             "../out.json",
@@ -199,6 +234,9 @@ mod tests {
                 assert!(folder.write(file, "x", true).is_err(), "{file}");
                 assert!(folder.write(file, "x", false).is_err(), "{file}");
                 assert!(folder.session(file).is_err(), "{file}");
+            }
+            for file in ["link.json", "nowhere.json", "up/out.json"] {
+                assert!(folder.given(file).is_err(), "{file}");
             }
             assert!(folder.write("up/new.json", "x", true).is_err());
             assert!(!new.exists());

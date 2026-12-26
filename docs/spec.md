@@ -304,6 +304,9 @@ while it still loads, as when a login is asked for, is followed to the page that
 - **STP-13 (M5)** `upload` puts files in a file field, or in the one that opens when the element `at` is clicked. `files` is one or a list, and each is `${input.NAME}`, an input of
   the type `file`, or `${row.NAME}` or `${var.NAME}` with a file that this run saved. Everything else is an error, so a bot cannot name a file on the
   computer itself (SAF-7).
+  - A path given as an input is relative to the current directory, or to the server's folder over MCP. The file must exist when the step runs.
+  - A file field may be hidden, as styled ones are, but not disabled. For anything else, the step clicks it, and `timeout` counts until a field opens. Several files need a field that takes several.
+  - If the page then goes on to another, the step waits for that, as after a click.
 - **STP-14 (M5)** `session` keeps a login from one run to the next, in the file that the person names with `--session file`. It holds the cookies, and the local storage of the sites that
   the run opened. `"action": "load"` puts them in the browser, `save` replaces the file with what the browser has now, and `clear` empties the
   browser and leaves the file. If there is no such file yet, `load` does nothing. The file is replaced at once, so runs in parallel can share it. So a bot loads, opens the page, signs in only `if` it has to, and saves.
@@ -675,6 +678,7 @@ Editor 2, from what the first person who used the editor said:
 - **SAF-7 (M5)** A bot from a stranger can be run without reading it first for what it does to the computer. In full:
   - It writes only new files, in the files folder (RUN-8), and never opens or runs them.
   - It reads only files that the person gives as inputs of the type `file`. Such an input cannot have a `default` if `upload` uses it, since the bot would then choose the file.
+    A file with logins that `session` saved is never uploaded.
   - The session file (STP-14) is named only on the command line. It holds logins, so only its owner can read it, and it is never in a trace. `--session` together with `--connect` is an error,
     since it would copy the logins of the person's own browser; with `--profile` too, which keeps them already.
   - An agent (AGT-7) can give files and a session (`session_file` of `run` and `open`) only from the server's folder, and the server never shows what is in a session.

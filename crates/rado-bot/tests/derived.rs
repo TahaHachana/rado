@@ -18,6 +18,7 @@ fn everything() -> Value {
         "inputs": {
             "q": { "type": "string", "default": "a" },
             "n": { "type": "integer", "secret": true },
+            "f": { "type": "file" },
         },
         "output": {
             "t": { "type": "string", "required": true },
@@ -57,6 +58,7 @@ fn everything() -> Value {
             { "id": "s24", "do": "wait", "ms": 10 },
             { "id": "s26", "do": "screenshot", "full": true },
             { "id": "s27", "do": "pdf", "paper": "letter", "landscape": true, "name": "a" },
+            { "id": "s29", "do": "upload", "at": "input", "files": ["${input.f}", "${var.v}"] },
             { "id": "s28", "do": "session", "action": "load" },
             { "id": "s25", "do": "download", "at": "img", "name": "${row.t}", "max": 5, "to": "var.v" },
         ],

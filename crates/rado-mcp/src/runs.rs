@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use rado_bot::Bot;
+use rado_bot::{Bot, Type};
 use rado_run::history::{self, Filter, History};
 use rado_run::{
     Capture, Debugger, Error, Event, FILES, Next, Options, Plan, SessionOptions, Summary, Trace,
@@ -15,6 +15,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+use crate::folder::Folder;
 use crate::sessions::Session;
 use crate::tools::Failure;
 
@@ -410,8 +411,13 @@ fn cut(text: &str, length: usize) -> String {
     format!("{}...", &text[..end.unwrap_or_default()])
 }
 
-/// The inputs of a run: those an agent gave, and secrets from the environment.
-fn inputs(bot: &Bot, given: &Map<String, Value>) -> Result<Map<String, Value>, Failure> {
+/// The inputs of a run: those an agent gave, with files from `folder` only, and secrets from the
+/// environment.
+fn inputs(
+    bot: &Bot,
+    given: &Map<String, Value>,
+    folder: &Path,
+) -> Result<Map<String, Value>, Failure> {
     let is_secret = |name: &&String| bot.inputs.get(*name).is_some_and(|input| input.secret);
     if let Some(name) = given.keys().find(is_secret) {
         let variable = secret_variable(name);
@@ -421,6 +427,17 @@ fn inputs(bot: &Bot, given: &Map<String, Value>) -> Result<Map<String, Value>, F
         return Err(message.into());
     }
     let mut inputs = given.clone();
+    for (name, value) in &mut inputs {
+        let is_file = bot
+            .inputs
+            .get(name)
+            .is_some_and(|input| input.r#type == Type::File);
+        if let (true, Value::String(file)) = (is_file, &mut *value) {
+            let path = Folder::new(folder)?.given(file);
+            let path = path.map_err(|e| format!("input {name}: {e}"))?;
+            *file = path.to_string_lossy().into_owned();
+        }
+    }
     inputs.extend(read_secrets(
         bot,
         |_| false,
@@ -442,7 +459,7 @@ async fn execute(
         Ok(bot) => bot,
         Err(problems) => return drop(started.send(Err(problems.into()))),
     };
-    let plan = inputs(&bot, &job.inputs).and_then(|inputs| Ok(Plan::new(&bot, &inputs)?));
+    let plan = inputs(&bot, &job.inputs, &folder).and_then(|inputs| Ok(Plan::new(&bot, &inputs)?));
     let plan = match plan {
         Ok(plan) => plan,
         Err(failure) => return drop(started.send(Err(failure))),

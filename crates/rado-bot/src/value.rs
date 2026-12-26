@@ -317,6 +317,61 @@ impl Format for Selector {
     }
 }
 
+/// Files that the bot was given or has saved (STP-13). It cannot name others, so each is a
+/// reference and nothing else.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Files(pub Vec<Reference>);
+
+impl Files {
+    fn read_one(json: &Value, reader: &mut Reader) -> Option<Reference> {
+        let text = Text::read(json, reader)?;
+        match text.as_reference() {
+            Some(reference @ (Reference::Input(_) | Reference::Row(_) | Reference::Var(_))) => {
+                if let Reference::Input(name) = reference {
+                    reader.uses(Use::Uploads(name.clone()));
+                }
+                Some(reference.clone())
+            }
+            _ => {
+                reader.problem(
+                    "expected one ${input.NAME}, ${row.NAME} or ${var.NAME} and nothing else, \
+                     since a bot cannot name a file itself",
+                );
+                None
+            }
+        }
+    }
+}
+
+impl Format for Files {
+    fn shape() -> Shape {
+        Shape::Files
+    }
+    fn read(json: &Value, reader: &mut Reader) -> Option<Self> {
+        let Value::Array(items) = json else {
+            return Self::read_one(json, reader).map(|file| Self(vec![file]));
+        };
+        if items.is_empty() {
+            reader.problem("there must be a file");
+            return None;
+        }
+        // Read every item before giving up, so each one's problems are reported.
+        let files: Vec<_> = items
+            .iter()
+            .enumerate()
+            .map(|(i, item)| reader.item(i, |r| Self::read_one(item, r)))
+            .collect();
+        files.into_iter().collect::<Option<_>>().map(Self)
+    }
+    fn write(&self) -> Value {
+        let write = |file: &Reference| Value::from(format!("${{{file}}}"));
+        match self.0.as_slice() {
+            [one] => write(one),
+            several => several.iter().map(write).collect(),
+        }
+    }
+}
+
 /// JavaScript, taken as written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JavaScript(pub String);

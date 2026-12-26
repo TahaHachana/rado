@@ -1,8 +1,8 @@
 {
   "version": 18,
   "metadata": {
-    "instance_id": "4feac451-5288-42bf-ba9f-daa89deaf70d",
-    "saved_at": "2026-12-25T19:53:14.315487395Z",
+    "instance_id": "421f5339-bd24-420f-81bd-4686d3c96c9e",
+    "saved_at": "2026-12-26T06:11:56.217987118Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -264,29 +264,6 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 66,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-25T17:07:11.175660603Z",
-        "description": "Spec: STP-13, SAF-7, AGT-7\nAfter: Save files from a run, and add download\n\nDone when: a test server receives a file given as an input and one saved earlier in the run, through a plain field and through a button that opens the chooser; and every other way to name a file is refused by `rado check` or at the step, also over MCP.",
-        "due_date": null,
-        "id": "92fb5ba3-d4d8-445e-9dd6-eace41c4e20d",
-        "labels": [
-          "M5",
-          "runner"
-        ],
-        "points": null,
-        "position": 7,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Add the upload step",
-        "updated_at": "2026-12-25T17:07:11.175660603Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 9,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:32:11.376797639Z",
@@ -476,7 +453,7 @@
         "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
         "completed_at": null,
         "created_at": "2026-12-25T18:57:14.583487782Z",
-        "description": "Spec: EDT-2\n\nThe test `edt_2_changes_are_undone_and_redone` failed once on 2026-12-25 (\"b shows b, not theirs\") and then passed eight times in a row. The suspected cause, not proven: another program writes the bot file just as the editor saves, between the editor's look at the file and its replacement, so one of the two changes is lost. The test itself reads and writes the file in two steps, so it may be at fault too.\n\nDone when: the cause is known; if the editor can lose a change, it cannot any more, or says so, and a test shows it; and the test does not depend on timing.",
+        "description": "Spec: EDT-2\n\nThe test `edt_2_changes_are_undone_and_redone` failed once on 2026-12-25 (\"b shows b, not theirs\") and then passed eight times in a row. It failed again in the same way on 2026-12-26, during card 66, and passed when run once more. The suspected cause, not proven: another program writes the bot file just as the editor saves, between the editor's look at the file and its replacement, so one of the two changes is lost. The test itself reads and writes the file in two steps, so it may be at fault too.\n\nDone when: the cause is known; if the editor can lose a change, it cannot any more, or says so, and a test shows it; and the test does not depend on timing.",
         "due_date": null,
         "id": "da2cf00f-9cdd-4285-953c-0ea085666c7c",
         "labels": [
@@ -491,7 +468,7 @@
         "sprint_logs": [],
         "status": "Todo",
         "title": "Never lose a change made while the editor saves",
-        "updated_at": "2026-12-25T18:57:14.583487782Z"
+        "updated_at": "2026-12-26T06:11:56.217847473Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -1744,6 +1721,29 @@
         "status": "Done",
         "title": "Visit detail pages in parallel",
         "updated_at": "2026-12-25T19:53:14.314967782Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 66,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-26T06:11:56.209049392Z",
+        "created_at": "2026-12-25T17:07:11.175660603Z",
+        "description": "Spec: STP-13, SAF-7, AGT-7\nAfter: Save files from a run, and add download\n\nDone when: a test server receives a file given as an input and one saved earlier in the run, through a plain field and through a button that opens the chooser; and every other way to name a file is refused by `rado check` or at the step, also over MCP.",
+        "due_date": null,
+        "id": "92fb5ba3-d4d8-445e-9dd6-eace41c4e20d",
+        "labels": [
+          "M5",
+          "runner"
+        ],
+        "points": null,
+        "position": 63,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Add the upload step",
+        "updated_at": "2026-12-26T06:11:56.209049355Z"
       }
     ],
     "columns": [

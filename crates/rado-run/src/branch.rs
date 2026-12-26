@@ -294,6 +294,7 @@ impl<'r> Run<'r> {
         let (depth, absorbers) = (self.depth, self.absorbers);
         let sites = self.sites.known();
         let files = self.files_folder.clone();
+        let files_folder = files.clone();
         let tabs = tabs.clone();
         Box::pin(async move {
             let mut told = Vec::new();
@@ -320,6 +321,7 @@ impl<'r> Run<'r> {
             run.depth = depth;
             run.absorbers = absorbers;
             run.sites = sites;
+            run.files_folder = files_folder;
             run.tabs = Some(tabs);
             let result = run.inside(step, 0).await;
             let (row, message) = (run.row, run.message);

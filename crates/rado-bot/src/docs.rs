@@ -70,6 +70,9 @@ fn type_name(shape: &Shape) -> String {
         Shape::Boolean => "true or false".into(),
         Shape::Templated(inner) => format!("{}; or one ${{...}} reference", type_name(inner)),
         Shape::Selector => "selector, or a list to try in order; may contain ${...}".into(),
+        Shape::Files => {
+            "${input.NAME}, ${row.NAME} or ${var.NAME} with a file, or a list of them".into()
+        }
         Shape::Words(words) => {
             let words: Vec<_> = words.iter().map(|w| format!("{:?}", w.name)).collect();
             words.join(" or ")

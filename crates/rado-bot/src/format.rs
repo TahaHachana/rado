@@ -38,6 +38,8 @@ pub enum Shape {
     Templated(Box<Shape>),
     /// A string that may contain `${...}`, or a list of them.
     Selector,
+    /// A string that is one `${...}` reference to a file, or a list of them.
+    Files,
     /// One of these words.
     Words(Vec<WordDef>),
     /// A list.

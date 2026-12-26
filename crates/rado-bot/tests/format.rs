@@ -695,3 +695,43 @@ fn val_4_parallel_that_does_nothing_is_warned_of() {
         "{found:?}"
     );
 }
+
+#[test]
+fn stp_13_only_given_and_saved_files_can_be_uploaded() {
+    let check = |files: &str| {
+        let bot = format!(
+            r#"{{ "rado": 1, "name": "x",
+                "inputs": {{ "f": {{ "type": "file" }}, "s": {{ "type": "string" }},
+                    "d": {{ "type": "file", "default": "/etc/passwd" }} }},
+                "output": {{ "r": {{ "type": "file" }} }},
+                "steps": [{{ "id": "v", "do": "set", "vars": {{ "v": 1 }} }},
+                    {{ "id": "a", "do": "upload", "at": "input", "files": {files} }}] }}"#
+        );
+        let bot = Bot::parse(&bot).map_err(|problems| {
+            let problems = problems.iter().map(ToString::to_string);
+            problems.collect::<Vec<_>>().join("; ")
+        });
+        bot.map(|bot| bot.to_json()["steps"][1]["files"].to_string())
+    };
+    // One is written without a list.
+    for files in [r#""${input.f}""#, r#"["${input.f}","${row.r}","${var.v}"]"#] {
+        assert_eq!(check(files).as_deref(), Ok(files));
+    }
+    assert_eq!(check(r#"["${row.r}"]"#).as_deref(), Ok(r#""${row.r}""#));
+    for (files, why) in [
+        (r#""/etc/passwd""#, "cannot name a file itself"),
+        (r#""${input.f}/../x""#, "cannot name a file itself"),
+        (r#"["${input.f}", "a.txt"]"#, "files[1]: expected one"),
+        (r#""${run.id}""#, "cannot name a file itself"),
+        (r#""""#, "cannot name a file itself"),
+        ("[]", "there must be a file"),
+        ("1", "expected a string"),
+        (r#""${input.s}""#, "must have the type \"file\""),
+        (r#""${input.d}""#, "cannot have a default"),
+        (r#""${input.no}""#, "unknown input"),
+        (r#""${row.no}""#, "unknown output field"),
+    ] {
+        let error = check(files).unwrap_err();
+        assert!(error.contains(why), "{files}: {error}");
+    }
+}

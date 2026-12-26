@@ -9,7 +9,7 @@ use crate::format::{Format, Shape};
 use crate::reader::Reader;
 use crate::scope::Use;
 use crate::value::{
-    Data, Get, JavaScript, Parallel, Pattern, Selector, StepId, Target, Templated, Text,
+    Data, Files, Get, JavaScript, Parallel, Pattern, Selector, StepId, Target, Templated, Text,
 };
 
 /// One, for loops that take every element unless told otherwise.
@@ -313,6 +313,14 @@ steps! {
         name: Option<Text> = None,
         /// Where the path of the file goes.
         to: Option<Target> = None,
+    },
+
+    /// Put files in a file field.
+    Upload = "upload" {
+        /// The file field, or what opens one when it is clicked.
+        at: Selector,
+        /// The files: inputs of the type `file`, or fields and variables with files that this run saved.
+        files: Files,
     },
 
     /// Keep a login from one run to the next, in the file that `rado run --session` names.

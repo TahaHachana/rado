@@ -410,6 +410,60 @@ mod with_chrome {
         });
     }
 
+    /// SAF-7: an agent can upload what is in the server's folder, except logins.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn agt_7_agents_upload_files_of_their_folder_only() {
+        let page = "<input type=file><b></b><script>
+            const field = document.querySelector('input');
+            field.onchange = async () => { document.querySelector('b').textContent = await field.files[0].text(); };
+        </script>";
+        let base = common::serve(&[("/", 200, page)]).await;
+        tokio::task::block_in_place(|| {
+            let mut client = Client::new("upload");
+            let bot = json!({
+                "rado": 1,
+                "name": "test",
+                "inputs": { "f": { "type": "file" } },
+                "output": { "was": { "type": "string" } },
+                "steps": [
+                    { "id": "open", "do": "goto", "url": base },
+                    { "id": "up", "do": "upload", "at": "input", "files": "${input.f}" },
+                    { "id": "sent", "do": "wait", "for": { "exists": "b:text('e')" } },
+                    { "id": "was", "do": "extract", "fields": { "was": { "at": "b" } } },
+                    { "id": "row", "do": "emit" },
+                ],
+            });
+            client
+                .call("check", json!({ "bot": bot, "file": "bot.json" }))
+                .unwrap();
+            let mut chosen = bot.clone();
+            chosen["inputs"]["f"]["default"] = "/etc/hostname".into();
+            let error = client.call("check", json!({ "bot": chosen })).unwrap_err();
+            assert!(error.contains("cannot have a default"), "{error}");
+
+            let outside = client.folder.with_extension("outside.txt");
+            std::fs::write(&outside, "outside").unwrap();
+            std::fs::write(client.folder.join("in.txt"), "inside").unwrap();
+            let login = r#"{ "cookies": [], "origins": [] }"#;
+            std::fs::write(client.folder.join("login.json"), login).unwrap();
+            let mut give = |tool: &str, file: &str| {
+                client.call(tool, json!({ "file": "bot.json", "inputs": { "f": file } }))
+            };
+            let ran = give("run", "in.txt").unwrap();
+            assert!(ran.contains(r#""was":"inside""#), "{ran}");
+            let up = format!("../{}", outside.file_name().unwrap().to_str().unwrap());
+            for tool in ["run", "open"] {
+                for file in [outside.to_str().unwrap(), &up] {
+                    let error = give(tool, file).unwrap_err();
+                    assert!(error.contains("the only folder"), "{file}: {error}");
+                }
+            }
+            let ran = give("run", "login.json").unwrap();
+            assert!(ran.contains("has logins"), "{ran}");
+            std::fs::remove_file(&outside).unwrap();
+        });
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn agt_5_rows_and_traces_are_read_page_by_page() {
         let items: String = (0..1000)

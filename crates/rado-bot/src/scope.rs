@@ -60,6 +60,8 @@ impl Scope {
 pub enum Use {
     /// A `${...}` reference.
     Reads(Reference),
+    /// Uploads the file given as this input.
+    Uploads(String),
     /// Puts a value in a field of the row.
     FillsField(String),
     /// Adds objects to a list field of the row.
@@ -114,6 +116,19 @@ impl UseIn {
                     known("variable", name, Some(set), reader);
                 }
             },
+            Use::Uploads(name) => {
+                // One that is not declared is reported as a reference.
+                let input = bot.get("inputs").and_then(|inputs| inputs.get(name));
+                let Some(input) = input else { return };
+                if input.get("type").and_then(Value::as_str) != Some("file") {
+                    reader.problem(format!("the input {name:?} must have the type \"file\""));
+                } else if input.get("default").is_some() {
+                    reader.problem(format!(
+                        "the input {name:?} cannot have a default if it is uploaded, since the \
+                         bot would then choose the file"
+                    ));
+                }
+            }
             Use::FillsField(name) => self.field(name, bot, reader),
             Use::FillsList(name) => {
                 self.field(name, bot, reader);

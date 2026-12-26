@@ -54,6 +54,7 @@ fn shape(of: &Shape, named: &mut Map<String, Value>) -> Value {
         Shape::Boolean => json!({ "is": "boolean" }),
         Shape::Templated(inner) => json!({ "is": "templated", "of": shape(inner, named) }),
         Shape::Selector => json!({ "is": "selector" }),
+        Shape::Files => json!({ "is": "files" }),
         Shape::Words(words) => {
             let words: Vec<_> = words.iter().map(|w| word(w.name, &w.help)).collect();
             json!({ "is": "words", "words": words })

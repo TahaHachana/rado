@@ -76,7 +76,7 @@ function field(key, value, at) {
   let body;
   if (isMissing && composite.has(shape.is) && key.default == null) {
     body = add(`Add ${key.name}`, at, () => at.set(blank(shape), true));
-  } else if (composite.has(shape.is) || ["list", "map", "pair", "selector"].includes(shape.is)) {
+  } else if (composite.has(shape.is) || ["list", "map", "pair", "selector", "files"].includes(shape.is)) {
     body = control(shape, value ?? clone(key.default) ?? blank(shape), at, key);
     if (!key.required && key.default == null && composite.has(shape.is)) {
       body = make("div", {}, body, button("Remove", `Remove ${key.name}`, () => at.set(undefined, true)));
@@ -171,7 +171,8 @@ function control(shape, value, at, key) {
       const words = key?.required === false && key.default == null ? [{ name: "", label: "not set" }, ...shape.words] : shape.words;
       return choice(at, words, value ?? key?.default, (word) => at.set(word || undefined), name);
     }
-    case "selector": return selector(value, at, key);
+    case "selector": return several(value, at, key, selectors);
+    case "files": return several(value, at, key, files);
     case "list": return list(shape, value, at, key);
     case "pair":
       return make("div", { class: "items" }, ...shape.of.map((of, i) => {
@@ -193,7 +194,13 @@ function control(shape, value, at, key) {
   }
 }
 
-function selector(value, at, key) {
+const selectors = {
+  other: "fallback", remove: "Remove this selector", add: "Add a fallback", help: "Add a selector to try when the ones before match nothing",
+};
+const files = { other: "file", remove: "Remove this file", add: "Add a file", help: "Add a file, such as ${input.photo}" };
+
+/** A text, or a list of them. */
+function several(value, at, key, words) {
   const all = [value].flat();
   const set = (anew) => {
     if (all.length === 1 && all[0] === "" && !key?.required) at.set(undefined, anew);
@@ -202,19 +209,19 @@ function selector(value, at, key) {
   const inputs = all.map((one, i) => {
     const here = all.length === 1 ? at : inside(at, i);
     const input = typed({ ...here, set: (given) => ((all[i] = given), set()) }, one, undefined, (text) => text, {
-      name: i ? `${key?.name}, fallback ${i}` : key?.name,
+      name: i ? `${key?.name}, ${words.other} ${i + (words === files)}` : key?.name,
     });
     // What it matches is shown as it is typed.
-    input.dataset.selector = "";
+    if (words === selectors) input.dataset.selector = "";
     if (!one && !key?.required) input.placeholder = "not set";
     return make(
       "div",
       { class: "item", "data-path": all.length === 1 ? undefined : here.path },
       input,
-      all.length > 1 ? button("✕", "Remove this selector", () => (all.splice(i, 1), set(true))) : undefined,
+      all.length > 1 ? button("✕", words.remove, () => (all.splice(i, 1), set(true))) : undefined,
     );
   });
-  const more = button("Add a fallback", "Add a selector to try when the ones before match nothing", () => {
+  const more = button(words.add, words.help, () => {
     all.push("");
     set(true);
     at.focus(pathTo(at.path, all.length - 1));

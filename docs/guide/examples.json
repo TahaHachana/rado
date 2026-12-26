@@ -43,6 +43,10 @@
       { "id": "read", "do": "extract", "fields": { "title": { "at": "h1" } } },
       { "id": "print", "do": "pdf", "name": "${row.title}" }
     ]],
+    "upload": ["Send a picture that is given when the bot runs, as `--input photo=cat.jpg`.", [
+      { "id": "photo", "do": "upload", "at": "input[type=file]", "files": "${input.photo}" },
+      { "id": "send", "do": "click", "at": "button[type=submit]" }
+    ]],
     "session": ["Sign in only if the login of an earlier run is gone, and keep it for the next. Run it with `--session login.json`.", [
       { "id": "login", "do": "session", "action": "load" },
       { "id": "open", "do": "goto", "url": "https://example.com/account" },

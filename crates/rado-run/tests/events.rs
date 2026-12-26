@@ -173,9 +173,9 @@ async fn trc_2_every_step_type_has_an_event() {
     assert_eq!(end(&events, "no")["error"]["code"], "not_found");
     assert_eq!(end(&events, "name")["position"], "pages[0].items[0]");
 
-    // `fail` ends a run, and those that write files have tests of their own.
+    // `fail` ends a run, and those that read or write files have tests of their own.
     let mut seen: BTreeSet<_> = events.iter().map(|e| e["do"].as_str().unwrap()).collect();
-    seen.extend(["fail", "download", "screenshot", "pdf"]);
+    seen.extend(["fail", "download", "screenshot", "pdf", "upload"]);
     let all: BTreeSet<_> = rado_bot::Action::defs().iter().map(|d| d.name).collect();
     assert_eq!(seen, all);
 

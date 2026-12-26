@@ -21,6 +21,7 @@ A bot is a list of steps, and `do` says of which type each one is. `rado steps` 
 | [`download`](steps/download.md) | Save a file that the page links to, shows or offers. |
 | [`screenshot`](steps/screenshot.md) | Save a picture of what the window shows, of the whole page, or of an element, as a PNG. |
 | [`pdf`](steps/pdf.md) | Save the page as a PDF. |
+| [`upload`](steps/upload.md) | Put files in a file field. |
 | [`session`](steps/session.md) | Keep a login from one run to the next, in the file that `rado run --session` names. |
 | [`emit`](steps/emit.md) | Output the row. |
 | [`each`](steps/each.md) | Run steps for each matching element. Selectors in them are relative to the element. |

@@ -1,9 +1,11 @@
 //! Files that a bot saves (RUN-8).
 
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use crate::error::{Code, Error};
 
@@ -18,6 +20,8 @@ const LONGEST: usize = 200;
 pub(crate) struct Files {
     folder: PathBuf,
     run: String,
+    /// The paths of those that were saved, from the folder of all runs. Clones share them.
+    saved: Arc<Mutex<HashSet<String>>>,
 }
 
 /// A file on its way. It goes away again unless it is [kept](NewFile::keep).
@@ -33,6 +37,7 @@ impl Files {
         Self {
             folder: folder.unwrap_or(Path::new(FILES)).to_owned(),
             run: run.to_owned(),
+            saved: Arc::default(),
         }
     }
 
@@ -44,6 +49,12 @@ impl Files {
     /// Where a file is, by its path from the folder of all runs.
     pub fn at(&self, path: &str) -> PathBuf {
         self.folder.join(path)
+    }
+
+    /// Where a file is that this run saved, by its path from the folder of all runs.
+    pub fn saved(&self, path: &str) -> Option<PathBuf> {
+        let is_own = self.saved.lock().unwrap().contains(path);
+        is_own.then(|| self.at(path))
     }
 
     /// Starts a file with the contents of another.
@@ -121,10 +132,9 @@ impl NewFile {
             }
             self.is_kept = true;
             let size = fs::metadata(&path).map(|about| about.len());
-            return Ok((
-                format!("{}/{name}", self.files.run),
-                size.unwrap_or_default(),
-            ));
+            let path = format!("{}/{name}", self.files.run);
+            self.files.saved.lock().unwrap().insert(path.clone());
+            return Ok((path, size.unwrap_or_default()));
         }
     }
 }
@@ -253,6 +263,13 @@ mod tests {
         assert_eq!(kept("first"), ("one/a.txt".into(), 5));
         assert_eq!(kept("second"), ("one/a-2.txt".into(), 6));
         assert_eq!(kept("third"), ("one/a-3.txt".into(), 5));
+        // STP-13: only what was saved counts, whatever else is there.
+        fs::write(folder.join("one/other.txt"), "").unwrap();
+        assert_eq!(files.saved("one/a.txt"), Some(folder.join("one/a.txt")));
+        for path in ["one/other.txt", "one/../one/a.txt", "a.txt", ""] {
+            assert_eq!(files.saved(path), None, "{path}");
+        }
+        fs::remove_file(folder.join("one/other.txt")).unwrap();
         drop(start("half").unwrap());
         let read = |name| fs::read_to_string(folder.join("one").join(name)).unwrap();
         assert_eq!(

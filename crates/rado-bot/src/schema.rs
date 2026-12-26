@@ -80,6 +80,11 @@ fn shape(shape_of: &Shape, defs: &mut Map<String, Value>) -> Value {
             let selector = json!({ "type": "string", "pattern": r"\S" });
             json!({ "anyOf": [selector, { "type": "array", "items": selector, "minItems": 1 }] })
         }
+        Shape::Files => {
+            let file =
+                json!({ "type": "string", "pattern": r"^\$\{(input|row|var)\.[^\s${}.]+\}$" });
+            json!({ "anyOf": [file, { "type": "array", "items": file, "minItems": 1 }] })
+        }
         Shape::Words(words) => {
             let words: Vec<_> = words
                 .iter()

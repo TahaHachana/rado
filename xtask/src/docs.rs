@@ -170,7 +170,7 @@ fn steps_text(steps: &Value) -> Result<String, String> {
     let bot = json!({
         "rado": rado_bot::FORMAT_VERSION,
         "name": "example",
-        "inputs": { "query": { "type": "string" }, "password": { "type": "string", "secret": true } },
+        "inputs": { "query": { "type": "string" }, "password": { "type": "string", "secret": true }, "photo": { "type": "file" } },
         "output": {
             "title": { "type": "string" },
             "price": { "type": "number" },
