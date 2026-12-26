@@ -128,11 +128,21 @@ impl Open {
     /// Starts a run, from the menu if there is one already: `""`, `to` or `paused`.
     pub async fn start(&self, how: &str) {
         let again = self.tab.locator("#again");
-        if again.is_visible().await.unwrap() {
+        let is_again = again.is_visible().await.unwrap();
+        if is_again {
+            // The run before looks the same as this one at its end, and the buttons move in between.
+            let watch = "(() => { const state = document.querySelector('#run-state'); globalThis.starts = new Promise((go) => new MutationObserver(() => state.textContent === 'Starting' && go(true)).observe(state, { childList: true })); })()";
+            self.tab.evaluate::<Value>(watch).await.unwrap();
             again.click().await.unwrap();
         }
         let start = self.tab.locator(&format!("[data-start='{how}']"));
         start.click().await.unwrap();
+        if is_again {
+            let starts =
+                "Promise.race([starts, new Promise((go) => setTimeout(go, 20000, false))])";
+            let has_started: bool = self.tab.evaluate(starts).await.unwrap();
+            assert!(has_started, "the new run did not start");
+        }
     }
 
     /// Opens "More" where that is in the form, as it is folded at first (EDT-15).
