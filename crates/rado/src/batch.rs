@@ -115,7 +115,7 @@ pub async fn execute(
             outcome = Outcome::NotWritten(error);
         }
         let has_trace = report.has_trace();
-        let code = report.end(&plan, started, outcome);
+        let code = report.end(plan.id(), started, outcome);
         let mut total = total.lock().unwrap();
         total.ran += 1;
         total.failed += usize::from(code == FAILED);
@@ -224,7 +224,10 @@ pub fn check(args: &Args, bot: &Bot, entries: &mut [Entry]) -> Result<(), std::p
             json.insert("entry".into(), number.into());
             errors.push(Value::from(json));
         };
-        match args.common.complete(bot, std::mem::take(&mut entry.inputs)) {
+        match args
+            .common
+            .complete(&bot.inputs, std::mem::take(&mut entry.inputs))
+        {
             Err(message) => {
                 let code = [("code".to_owned(), "invalid_arguments".into())];
                 found(message, code.into_iter().collect());

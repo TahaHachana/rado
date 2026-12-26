@@ -257,7 +257,7 @@ impl State {
         let mut values = self.now().kept.values.clone();
         values.retain(|name, _| bot.inputs.contains_key(name));
         let secrets = rado_run::read_secrets(
-            bot,
+            &bot.inputs,
             |name| values.contains_key(name),
             |name| std::env::var(name).ok(),
         )?;

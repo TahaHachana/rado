@@ -2,7 +2,8 @@
 
 use std::borrow::Cow;
 
-use rado_bot::Bot;
+use indexmap::IndexMap;
+use rado_bot::Input;
 use serde_json::{Map, Value};
 
 use crate::error::Error;
@@ -27,17 +28,17 @@ pub fn variable(name: &str) -> String {
     variable
 }
 
-/// Reads the secret inputs of `bot` that were not `given` from environment variables, or from
+/// Reads the secret ones of the inputs `declared` that were not `given` from environment variables, or from
 /// the files that variables name. `get` looks up a variable.
 pub fn read_secrets(
-    bot: &Bot,
+    declared: &IndexMap<String, Input>,
     given: impl Fn(&str) -> bool,
     get: impl Fn(&str) -> Option<String>,
 ) -> Result<Map<String, Value>, String> {
     use rado_bot::Type;
 
     let mut secrets = Map::new();
-    for (name, input) in &bot.inputs {
+    for (name, input) in declared {
         if !input.secret || given(name) {
             continue;
         }
@@ -75,9 +76,9 @@ impl std::fmt::Debug for Secrets {
 }
 
 impl Secrets {
-    pub(crate) fn new(bot: &Bot, inputs: &Map<String, Value>) -> Self {
+    pub(crate) fn new(declared: &IndexMap<String, Input>, inputs: &Map<String, Value>) -> Self {
         let mut found = Vec::new();
-        for (name, input) in &bot.inputs {
+        for (name, input) in declared {
             if let (true, Some(value)) = (input.secret, inputs.get(name)) {
                 collect(value, &mut found);
             }
@@ -218,6 +219,7 @@ fn forms(text: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use rado_bot::Bot;
     use serde_json::json;
 
     use super::*;
@@ -236,7 +238,7 @@ mod tests {
     }
 
     fn secrets(inputs: Value) -> Secrets {
-        Secrets::new(&bot(), inputs.as_object().unwrap())
+        Secrets::new(&bot().inputs, inputs.as_object().unwrap())
     }
 
     #[test]
@@ -257,7 +259,7 @@ mod tests {
         std::fs::write(&file, "from file \r\n").unwrap();
         let read = |given: &str, keys: &str| {
             read_secrets(
-                &bot(),
+                &bot().inputs,
                 |name| name == given,
                 |variable| match variable {
                     "RADO_SECRET_PASSWORD_FILE" => Some(file.display().to_string()),

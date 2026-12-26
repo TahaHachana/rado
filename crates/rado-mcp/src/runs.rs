@@ -439,7 +439,7 @@ fn inputs(
         }
     }
     inputs.extend(read_secrets(
-        bot,
+        &bot.inputs,
         |_| false,
         |name| std::env::var(name).ok(),
     )?);

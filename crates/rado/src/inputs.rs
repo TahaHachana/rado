@@ -2,7 +2,9 @@
 
 use std::path::Path;
 
-use rado_bot::{Bot, Type};
+use indexmap::IndexMap;
+use rado_bot::{Input, Type};
+use rado_run::Table;
 use serde_json::{Map, Value};
 
 /// What a file of inputs has.
@@ -20,14 +22,14 @@ pub struct Entry {
 }
 
 /// Reads a JSON or CSV file.
-pub fn read(path: &Path, bot: &Bot) -> Result<Given, String> {
+pub fn read(path: &Path, declared: &IndexMap<String, Input>) -> Result<Given, String> {
     let shown = path.display();
     let source = std::fs::read_to_string(path).map_err(|e| format!("cannot read {shown}: {e}"))?;
     let is_csv = path
         .extension()
         .is_some_and(|ending| ending.eq_ignore_ascii_case("csv"));
     let given = match is_csv {
-        true => csv(&source, bot).map_err(|e| format!("{shown}: {e}"))?,
+        true => csv(&source, declared).map_err(|e| format!("{shown}: {e}"))?,
         false => json(&source).map_err(|e| format!("{shown} {e}"))?,
     };
     match &given {
@@ -57,42 +59,27 @@ fn json(source: &str) -> Result<Given, String> {
     }
 }
 
-fn csv(source: &str, bot: &Bot) -> Result<Given, String> {
-    let mut lines = records(source)?.into_iter();
-    let Some((_, names)) = lines.next() else {
-        return Ok(Given::Many(Vec::new()));
-    };
-    let names: Vec<_> = names.iter().map(|name| name.trim()).collect();
-    for (i, name) in names.iter().enumerate() {
-        if name.is_empty() {
-            return Err(format!("column {} has no name in the first line", i + 1));
-        }
-        if names[..i].contains(name) {
-            return Err(format!("there are two columns {name:?}"));
-        }
-    }
-    let entries = lines.map(|(line, cells)| {
+fn csv(source: &str, declared: &IndexMap<String, Input>) -> Result<Given, String> {
+    let mut table = Table::open(source.as_bytes())?;
+    let mut entries = Vec::new();
+    while let Some((line, cells)) = table.line()? {
         let place = format!("line {line}");
-        if cells.len() != names.len() {
-            let (is, are) = (cells.len(), names.len());
-            return Err(format!("{place} has {is} cells, and the first line {are}"));
-        }
         let mut inputs = Map::new();
-        for (name, cell) in names.iter().zip(cells) {
+        for (name, cell) in table.names.iter().zip(cells) {
             // An empty cell is an input that is not given.
             if !cell.is_empty() {
-                let value = value(bot, name, &cell).map_err(|e| format!("{place}: {e}"))?;
-                inputs.insert((*name).to_owned(), value);
+                let value = value(declared, name, &cell).map_err(|e| format!("{place}: {e}"))?;
+                inputs.insert(name.clone(), value);
             }
         }
-        Ok(Entry { inputs, place })
-    });
-    Ok(Given::Many(entries.collect::<Result<_, _>>()?))
+        entries.push(Entry { inputs, place });
+    }
+    Ok(Given::Many(entries))
 }
 
 /// An input that was written as text. Lists and objects are JSON.
-pub fn value(bot: &Bot, name: &str, text: &str) -> Result<Value, String> {
-    let kind = bot.inputs.get(name).map(|input| input.r#type);
+pub fn value(declared: &IndexMap<String, Input>, name: &str, text: &str) -> Result<Value, String> {
+    let kind = declared.get(name).map(|input| input.r#type);
     match kind {
         Some(Type::List | Type::Object) => {
             serde_json::from_str(text).map_err(|e| format!("input {name} is not valid JSON: {e}"))
@@ -101,64 +88,10 @@ pub fn value(bot: &Bot, name: &str, text: &str) -> Result<Value, String> {
     }
 }
 
-/// The lines of a CSV file (RFC 4180) that are not empty, each with its number, from 1.
-fn records(source: &str) -> Result<Vec<(usize, Vec<String>)>, String> {
-    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
-    let mut records = Vec::new();
-    let mut cells = Vec::new();
-    let mut cell = String::new();
-    let mut was_quoted = false;
-    let (mut line, mut start) = (1, 1);
-    let mut chars = source.chars().peekable();
-    loop {
-        let next = chars.next();
-        match next {
-            Some('"') if cell.is_empty() && !was_quoted => {
-                was_quoted = true;
-                loop {
-                    match chars.next() {
-                        Some('"') if chars.peek() == Some(&'"') => {
-                            chars.next();
-                            cell.push('"');
-                        }
-                        Some('"') => break,
-                        Some(c) => {
-                            line += usize::from(c == '\n');
-                            cell.push(c);
-                        }
-                        None => return Err(format!("line {start} has a quote without its end")),
-                    }
-                }
-                if !matches!(chars.peek(), None | Some(',' | '\r' | '\n')) {
-                    return Err(format!("line {line} goes on after the end of a quote"));
-                }
-            }
-            Some('\r') if chars.peek() == Some(&'\n') => {}
-            Some(',') => {
-                cells.push(std::mem::take(&mut cell));
-                was_quoted = false;
-            }
-            None | Some('\n' | '\r') => {
-                let is_empty = cells.is_empty() && cell.is_empty() && !was_quoted;
-                cells.push(std::mem::take(&mut cell));
-                let cells = std::mem::take(&mut cells);
-                if !is_empty {
-                    records.push((start, cells));
-                }
-                if next.is_none() {
-                    return Ok(records);
-                }
-                was_quoted = false;
-                line += 1;
-                start = line;
-            }
-            Some(c) => cell.push(c),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use rado_bot::Bot;
+
     use super::*;
     use serde_json::json;
 
@@ -166,7 +99,7 @@ mod tests {
         let bot = r#"{ "rado": 1, "name": "x", "steps": [],
             "inputs": { "a": { "type": "string" }, "b": { "type": "list", "items": { "type": "string" } } } }"#;
         let bot = Bot::parse(bot).unwrap();
-        let Given::Many(entries) = csv(source, &bot)? else {
+        let Given::Many(entries) = csv(source, &bot.inputs)? else {
             unreachable!("it is a list");
         };
         Ok(entries

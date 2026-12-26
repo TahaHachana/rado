@@ -1259,6 +1259,7 @@ dependencies = [
  "clap",
  "flate2",
  "futures",
+ "indexmap",
  "rado-bot",
  "rado-cdp",
  "rado-editor",

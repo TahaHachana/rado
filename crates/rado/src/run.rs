@@ -1,4 +1,4 @@
-//! `rado run`: runs a bot.
+//! `rado run`: runs a bot, or a flow (see `flow.rs`).
 
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -6,15 +6,17 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use rado_bot::Bot;
+use indexmap::IndexMap;
+use rado_bot::{Bot, Field, Input};
 use rado_run::history::clean;
 use rado_run::{
-    Capture, Error, Event, FILES, Next, Options, Plan, Session, SessionOptions, Summary, Trace,
+    Capture, Error, Event, FILES, Next, Options, Plan, Session, SessionOptions, StageCount,
+    Summary, Trace,
 };
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::file;
+use crate::file::{self, Document};
 use crate::inputs::{self, Given};
 use crate::output::Output;
 
@@ -96,8 +98,11 @@ fn name_and_value(text: &str) -> Result<(String, String), String> {
 pub fn run(mut args: Args) -> Result<ExitCode, ExitCode> {
     // Standard output is for rows.
     args.common.bot.errors_to_stderr = true;
-    let (bot, source) = args.common.bot.read()?;
-    let mut entries = match args.common.given(&bot)? {
+    let (bot, source) = match args.common.bot.read_any()? {
+        (Document::Bot(bot), source) => (bot, source),
+        (Document::Flow(flow), _) => return crate::flow::run(&args, &flow),
+    };
+    let mut entries = match args.common.given(&bot.inputs)? {
         Given::Many(entries) => Some(entries),
         Given::One(_) if args.parallel > 1 => {
             let message = "--parallel is for --inputs with a list";
@@ -112,7 +117,7 @@ pub fn run(mut args: Args) -> Result<ExitCode, ExitCode> {
         Some(_) => None,
         None => Some(args.common.plan(&bot)?),
     };
-    let output = args.output(&bot);
+    let output = args.output(&bot.output, &[]);
     let mut output = output.map_err(|message| args.common.invalid(&message))?;
     let Some(plan) = plan else {
         let entries = entries.unwrap_or_default();
@@ -131,35 +136,38 @@ impl Common {
 
     /// Plans a run with the inputs.
     pub fn plan<'b>(&self, bot: &'b Bot) -> Result<Plan<'b>, ExitCode> {
-        let inputs = match self.given(bot)? {
+        let inputs = match self.given(&bot.inputs)? {
             Given::One(inputs) => inputs,
             Given::Many(_) => {
                 let message = "a list of inputs is for `rado run`; this takes those of one run";
                 return Err(self.invalid(message));
             }
         };
-        let inputs = self.complete(bot, inputs);
+        let inputs = self.complete(&bot.inputs, inputs);
         let inputs = inputs.map_err(|message| self.invalid(&message))?;
-        Plan::new(bot, &inputs).map_err(|errors| {
-            let json: Vec<_> = errors.iter().map(Error::to_json).collect();
-            self.bot.print_errors(&json, || {
-                for error in &errors {
-                    eprintln!("error: {error}");
-                }
-            });
-            ExitCode::from(crate::INVALID)
-        })
+        Plan::new(bot, &inputs).map_err(|errors| self.cannot_run(&errors))
+    }
+
+    /// Prints why a run cannot start, and returns the exit code.
+    pub fn cannot_run(&self, errors: &[Error]) -> ExitCode {
+        let json: Vec<_> = errors.iter().map(Error::to_json).collect();
+        self.bot.print_errors(&json, || {
+            for error in errors {
+                eprintln!("error: {error}");
+            }
+        });
+        ExitCode::from(crate::INVALID)
     }
 
     /// The inputs in the file.
-    fn given(&self, bot: &Bot) -> Result<Given, ExitCode> {
+    pub fn given(&self, declared: &IndexMap<String, Input>) -> Result<Given, ExitCode> {
         // Better now than once the bot has signed in.
         if let Some(session) = &self.session {
             rado_run::read_session(session).map_err(|message| self.invalid(&message))?;
         }
         match &self.inputs {
             None => Ok(Given::One(Map::new())),
-            Some(path) => inputs::read(path, bot).map_err(|message| self.invalid(&message)),
+            Some(path) => inputs::read(path, declared).map_err(|message| self.invalid(&message)),
         }
     }
 
@@ -206,30 +214,38 @@ impl Common {
     /// Adds the inputs from the command line and secrets from the environment to those of a file.
     pub fn complete(
         &self,
-        bot: &Bot,
+        declared: &IndexMap<String, Input>,
         mut inputs: Map<String, Value>,
     ) -> Result<Map<String, Value>, String> {
         let given =
             |name: &str| inputs.contains_key(name) || self.input.iter().any(|(n, _)| n == name);
-        let secrets = rado_run::read_secrets(bot, given, |name| std::env::var(name).ok())?;
+        let secrets = rado_run::read_secrets(declared, given, |name| std::env::var(name).ok())?;
         inputs.extend(secrets);
         for (name, value) in &self.input {
-            let value = inputs::value(bot, name, value)?;
+            let value = inputs::value(declared, name, value)?;
             inputs.insert(name.clone(), value);
         }
         Ok(inputs)
     }
 
     /// The secrets given in the command line.
-    fn exposed_secrets<'a>(&'a self, plan: &Plan<'a>) -> impl Iterator<Item = &'a str> {
-        let inputs = &plan.bot().inputs;
+    fn exposed_secrets<'a>(
+        &'a self,
+        declared: &'a IndexMap<String, Input>,
+    ) -> impl Iterator<Item = &'a str> {
         let names = self.input.iter().map(|(name, _)| name.as_str());
-        names.filter(move |name| inputs.get(*name).is_some_and(|input| input.secret))
+        names.filter(move |name| declared.get(*name).is_some_and(|input| input.secret))
     }
 }
 
 impl Args {
-    fn output(&self, bot: &Bot) -> Result<Output, String> {
+    /// Where rows with these fields go. The run reads the files `read`, besides those that the
+    /// arguments name.
+    pub fn output(
+        &self,
+        fields: &IndexMap<String, Field>,
+        read: &[PathBuf],
+    ) -> Result<Output, String> {
         let Some(path) = &self.out else {
             return Ok(Output::stdout());
         };
@@ -241,17 +257,17 @@ impl Args {
         }
         // Writing rows must not destroy what the run reads.
         if let Ok(out) = path.canonicalize() {
-            let read = [
+            let named = [
                 Some(PathBuf::from(&self.common.bot.file)),
                 self.common.inputs.clone(),
                 self.common.session.clone(),
             ];
-            let mut read = read.iter().flatten();
+            let mut read = named.iter().flatten().chain(read);
             if read.any(|read| read.canonicalize().is_ok_and(|read| read == out)) {
                 return Err(format!("--out would replace {shown}, which this run reads"));
             }
         }
-        let fields: Vec<_> = bot.output.keys().map(String::as_str).collect();
+        let fields: Vec<_> = fields.keys().map(String::as_str).collect();
         Output::create(path, &fields).map_err(|e| format!("cannot write {shown}: {e}"))
     }
 }
@@ -266,10 +282,10 @@ async fn execute(args: &Args, plan: &Plan<'_>, source: &str, output: &mut Output
     let session = args.common.session(args.headed);
     let session = tokio::select! {
         biased;
-        _ = interruptions.recv() => return report.end(plan, started, Outcome::Interrupted),
+        _ = interruptions.recv() => return report.end(plan.id(), started, Outcome::Interrupted),
         session = Session::open(plan, &session) => match session {
             Ok(session) => session,
-            Err(error) => return report.end(plan, started, Outcome::Failed(error)),
+            Err(error) => return report.end(plan.id(), started, Outcome::Failed(error)),
         },
     };
     report.warn_of(&args.common, plan, &session);
@@ -289,8 +305,8 @@ async fn execute(args: &Args, plan: &Plan<'_>, source: &str, output: &mut Output
         () = session.close() => {}
     }
     match report.write_error.take() {
-        Some(error) => report.end(plan, started, Outcome::NotWritten(error)),
-        None => report.end(plan, started, outcome),
+        Some(error) => report.end(plan.id(), started, Outcome::NotWritten(error)),
+        None => report.end(plan.id(), started, outcome),
     }
 }
 
@@ -328,6 +344,14 @@ struct Count {
     shown: Option<Instant>,
 }
 
+impl Count {
+    fn show(&mut self, text: &str) {
+        self.shown = Some(Instant::now());
+        eprint!("\r{text}\x1b[K");
+        let _ = std::io::stderr().flush();
+    }
+}
+
 impl Counter {
     pub fn new(args: &Args) -> Self {
         let screen_has_rows = args.out.is_none() && std::io::stdout().is_terminal();
@@ -357,9 +381,16 @@ impl Counter {
         count.rows += 1;
         let due = |last: Instant| last.elapsed() > Duration::from_millis(100);
         if count.shows && count.shown.is_none_or(due) {
-            count.shown = Some(Instant::now());
-            eprint!("\r{}", rows(count.rows));
-            let _ = std::io::stderr().flush();
+            let rows = rows(count.rows);
+            count.show(&rows);
+        }
+    }
+
+    /// Shows how far it is in the place of the count.
+    pub fn show(&self, progress: &str) {
+        let mut count = self.0.lock().unwrap();
+        if count.shows {
+            count.show(progress);
         }
     }
 }
@@ -395,7 +426,7 @@ pub fn interruptions() -> UnboundedReceiver<Interruption> {
 
 /// How the command ended.
 pub enum Outcome {
-    /// The bot ran to its end, or failed.
+    /// The bot or flow ran to its end, or failed.
     Ended(Summary),
     /// The browser could not be opened.
     Failed(Error),
@@ -422,6 +453,8 @@ pub struct Report {
     /// Why a row could not be written.
     pub write_error: Option<String>,
     pub trace: Option<Trace>,
+    /// How many rows the stages of a flow had.
+    pub stages: Vec<StageCount>,
     keep: usize,
 }
 
@@ -439,18 +472,14 @@ impl Report {
             entry: None,
             write_error: None,
             trace: None,
+            stages: Vec::new(),
             keep: args.keep as usize,
         }
     }
 
     /// Warns of what is not as it should be before the run starts.
     pub fn warn_of(&mut self, args: &Common, plan: &Plan<'_>, session: &Session) {
-        for name in args.exposed_secrets(plan) {
-            self.warn(&format!(
-                "other programs can see the secret {name} in the command line; use {} instead",
-                rado_run::secret_variable(name)
-            ));
-        }
+        self.warn_of_secrets(args, &plan.bot().inputs);
         if args.session.is_none() && rado_run::needs_session(plan.bot()) {
             self.warn("the bot keeps a login with `session`, but only if --session names a file");
         }
@@ -458,6 +487,15 @@ impl Report {
             let names = session.ignored_settings.join(", ");
             self.warn(&format!(
                 "settings that do not apply to a browser joined with --connect: {names}"
+            ));
+        }
+    }
+
+    pub fn warn_of_secrets(&mut self, args: &Common, declared: &IndexMap<String, Input>) {
+        for name in args.exposed_secrets(declared) {
+            self.warn(&format!(
+                "other programs can see the secret {name} in the command line; use {} instead",
+                rado_run::secret_variable(name)
             ));
         }
     }
@@ -497,22 +535,7 @@ impl Report {
             trace.event(event);
         }
         match event {
-            Event::Row { row, .. } => {
-                let mut rows = rows.lock().unwrap();
-                if rows.is_full() {
-                    return Next::Break(());
-                }
-                if let Err(e) = rows.output.row(row) {
-                    rows.is_broken = true;
-                    self.write_error = Some(e.to_string());
-                    return Next::Break(());
-                }
-                rows.count += 1;
-                self.row();
-                if rows.is_full() {
-                    return Next::Break(());
-                }
-            }
+            Event::Row { row, .. } => return self.write(row, &mut rows.lock().unwrap()),
             Event::Saved { .. } => self.saved += 1,
             Event::Absorbed(error) => self.absorbed(error),
             Event::Warning(message) => self.warning(message),
@@ -525,6 +548,24 @@ impl Report {
             _ => {}
         }
         Next::Continue(())
+    }
+
+    /// Writes a row, unless there are enough.
+    pub fn write(&mut self, row: &Map<String, Value>, rows: &mut Rows<'_>) -> Next {
+        if rows.is_full() {
+            return Next::Break(());
+        }
+        if let Err(e) = rows.output.row(row) {
+            rows.is_broken = true;
+            self.write_error = Some(e.to_string());
+            return Next::Break(());
+        }
+        rows.count += 1;
+        self.row();
+        match rows.is_full() {
+            true => Next::Break(()),
+            false => Next::Continue(()),
+        }
     }
 
     pub fn has_trace(&self) -> bool {
@@ -600,7 +641,7 @@ impl Report {
     /// Finishes the trace. Returns the summary, the trace's folder and the exit code.
     pub fn close(
         &mut self,
-        plan: &Plan<'_>,
+        id: &str,
         started: Instant,
         outcome: &Outcome,
     ) -> (Map<String, Value>, Option<PathBuf>, u8) {
@@ -627,13 +668,17 @@ impl Report {
 
         let mut summary = Map::new();
         summary.insert("ok".into(), (code == 0).into());
-        summary.insert("run".into(), plan.id().into());
+        summary.insert("run".into(), id.into());
         summary.insert("rows".into(), self.rows.into());
         summary.insert("absorbed".into(), self.absorbed.into());
+        if !self.stages.is_empty() {
+            let stages = self.stages.iter().map(StageCount::to_json);
+            summary.insert("stages".into(), stages.collect());
+        }
         let seconds = started.elapsed().as_millis() as f64 / 1000.0;
         summary.insert("seconds".into(), seconds.into());
         if self.saved > 0 {
-            let folder = self.files.join(plan.id());
+            let folder = self.files.join(id);
             let files = json!({ "saved": self.saved, "folder": folder.to_string_lossy() });
             summary.insert("files".into(), files);
         }
@@ -654,8 +699,8 @@ impl Report {
     }
 
     /// Prints the summary, and returns the exit code.
-    pub fn end(&mut self, plan: &Plan<'_>, started: Instant, outcome: Outcome) -> u8 {
-        let (summary, trace, code) = self.close(plan, started, &outcome);
+    pub fn end(&mut self, id: &str, started: Instant, outcome: Outcome) -> u8 {
+        let (summary, trace, code) = self.close(id, started, &outcome);
         if self.json {
             let mut event = Map::new();
             let name = match self.entry {
@@ -684,6 +729,9 @@ impl Report {
         if let Some(message) = message {
             self.say(&format!("stopped: {message}"));
         }
+        for line in crate::flow::table(&self.stages) {
+            self.line(&line);
+        }
         // Those of several entries are told together.
         if self.entry.is_none() {
             let how = if interrupted {
@@ -696,7 +744,7 @@ impl Report {
             let seconds = started.elapsed().as_secs_f64();
             self.line(&format!("{how}{} in {seconds:.1} s", parts.join(", ")));
             if self.saved > 0 {
-                let folder = self.files.join(plan.id());
+                let folder = self.files.join(id);
                 self.line(&files(self.saved, &folder));
             }
         }

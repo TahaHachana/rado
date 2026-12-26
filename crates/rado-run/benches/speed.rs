@@ -162,6 +162,45 @@ async fn details(base: &str, parallel: usize) -> Duration {
     time
 }
 
+/// A file with 100,000 rows, half of them with a URL that was there before.
+fn prices() -> String {
+    let mut file = String::from("name,price,shop,url\n");
+    for i in 0..100_000 {
+        let (price, shop, page) = (i % 977, i % 50, i / 2);
+        file += &format!("Item {i},\"£{price}.50\",shop-{shop},https://x.test/{page}\n");
+    }
+    file
+}
+
+async fn flow(file: &std::path::Path) -> Duration {
+    let flow = json!({
+        "rado": 1,
+        "name": "speed",
+        "inputs": { "prices": { "type": "file" } },
+        "output": { "shop": { "type": "string" }, "n": { "type": "integer" } },
+        "stages": [
+            { "id": "rows", "do": "read", "file": "${input.prices}", "fields": {
+                "name": { "type": "string" }, "price": { "type": "string" },
+                "shop": { "type": "string" }, "url": { "type": "url" } } },
+            { "id": "clean", "do": "set", "fields": {
+                "price": { "value": "${row.price}", "clean": [{ "number": "." }] },
+                "label": "${row.name} at ${row.shop}" } },
+            { "id": "cheap", "do": "filter", "when": { "at_most": ["${row.price}", 900] } },
+            { "id": "once", "do": "unique", "by": ["url"] },
+            { "id": "shops", "do": "group", "by": ["shop"], "fields": {
+                "n": "count", "lowest": { "min": "price" } } },
+        ],
+    });
+    let load = &mut |_: &str| unreachable!("it has no bots");
+    let checked = rado_bot::Flow::parse(&flow.to_string(), load).unwrap();
+    let start = Instant::now();
+    let inputs = json!({ "prices": file });
+    let mut plan = rado_run::FlowPlan::new(&checked, inputs.as_object().unwrap()).unwrap();
+    let summary = plan.run(&mut |_| rado_run::Next::Continue(())).await;
+    assert!(summary.error.is_none() && summary.rows == 50, "{summary:?}");
+    start.elapsed()
+}
+
 fn report(name: &str, mut times: Vec<Duration>, target: Option<f64>) -> f64 {
     times.sort();
     let ms = |time: Duration| time.as_secs_f64() * 1000.0;
@@ -239,4 +278,13 @@ async fn main() {
     }
     let one = report("  40 detail pages, one by one", one, None);
     report("PERF-5: the same, 8 at a time", eight, Some(one / 4.0));
+
+    let file = std::env::temp_dir().join(format!("rado-speed-{}.csv", std::process::id()));
+    std::fs::write(&file, prices()).unwrap();
+    let mut flows = Vec::new();
+    for _ in 0..RUNS {
+        flows.push(flow(&file).await);
+    }
+    std::fs::remove_file(&file).unwrap();
+    report("PERF-6: 100,000 rows through a flow", flows, Some(2000.0));
 }

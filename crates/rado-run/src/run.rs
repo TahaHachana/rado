@@ -133,9 +133,9 @@ impl<'b> Plan<'b> {
             time,
             entry: None,
         };
-        match convert::inputs(bot, inputs) {
+        match convert::inputs(&bot.inputs, inputs) {
             Ok(inputs) => {
-                plan.secrets = Secrets::new(bot, &inputs);
+                plan.secrets = Secrets::new(&bot.inputs, &inputs);
                 plan.inputs = inputs;
                 match plan.settings() {
                     Ok(settings) => plan.settings = settings,
@@ -239,6 +239,32 @@ impl<'b> Plan<'b> {
             absorbed: run.absorbed,
         }
     }
+}
+
+/// Puts values in a text.
+pub(crate) fn fill_text(text: &Text, value: &dyn Fn(&Reference) -> Value) -> Result<String> {
+    text.fill(|r| in_text(r, value(r)))
+        .map_err(Error::invalid_value)
+}
+
+/// Puts values in all texts of `data`. One that is only a reference becomes what it refers to.
+pub(crate) fn fill(data: &Data, value: &dyn Fn(&Reference) -> Value) -> Result<Value> {
+    Ok(match data {
+        Data::Plain(value) => value.clone(),
+        Data::Text(text) => match text.as_reference() {
+            Some(reference) => value(reference),
+            None => fill_text(text, value)?.into(),
+        },
+        Data::List(items) => {
+            let items = items.iter().map(|item| fill(item, value));
+            Value::Array(items.collect::<Result<_>>()?)
+        }
+        Data::Object(entries) => {
+            let entries = entries.iter();
+            let entries = entries.map(|(name, data)| Ok((name.clone(), fill(data, value)?)));
+            Value::Object(entries.collect::<Result<_>>()?)
+        }
+    })
 }
 
 /// The value of `reference` inside a text.
@@ -1371,8 +1397,7 @@ impl<'r> Run<'r> {
     }
 
     pub(crate) fn text(&self, text: &Text) -> Result<String> {
-        text.fill(|r| self.value_text(r))
-            .map_err(Error::invalid_value)
+        fill_text(text, &|r| self.value(r))
     }
 
     pub(crate) fn setting<T: rado_bot::Format + Clone>(&self, setting: &Templated<T>) -> Result<T> {
@@ -1389,18 +1414,7 @@ impl<'r> Run<'r> {
     }
 
     pub(crate) fn data(&self, data: &Data) -> Result<Value> {
-        Ok(match data {
-            Data::Plain(value) => value.clone(),
-            Data::Text(text) => match text.as_reference() {
-                Some(reference) => self.value(reference),
-                None => self.text(text)?.into(),
-            },
-            Data::List(items) => {
-                let items = items.iter().map(|item| self.data(item));
-                Value::Array(items.collect::<Result<_>>()?)
-            }
-            Data::Object(entries) => self.data_map(entries)?.into(),
-        })
+        fill(data, &|r| self.value(r))
     }
 
     fn data_map(&self, entries: &IndexMap<String, Data>) -> Result<Map<String, Value>> {

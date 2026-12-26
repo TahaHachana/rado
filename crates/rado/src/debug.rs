@@ -51,10 +51,10 @@ async fn debug(args: &Args, plan: &Plan<'_>, source: &str) -> u8 {
     let session = common.session(!args.headless);
     let session = tokio::select! {
         biased;
-        _ = interruptions.recv() => return report.end(plan, started, Outcome::Interrupted),
+        _ = interruptions.recv() => return report.end(plan.id(), started, Outcome::Interrupted),
         session = Session::open(plan, &session) => match session {
             Ok(session) => session,
-            Err(error) => return report.end(plan, started, Outcome::Failed(error)),
+            Err(error) => return report.end(plan.id(), started, Outcome::Failed(error)),
         },
     };
     report.warn_of(common, plan, &session);
@@ -138,12 +138,12 @@ async fn debug(args: &Args, plan: &Plan<'_>, source: &str) -> u8 {
         () = session.close() => {}
     }
     let code = if json {
-        let (mut summary, _, code) = report.close(plan, started, &outcome);
+        let (mut summary, _, code) = report.close(plan.id(), started, &outcome);
         summary.insert("unsaved".into(), talk.control.has_edits().into());
         notify("ended", &summary.into());
         code
     } else {
-        report.end(plan, started, outcome)
+        report.end(plan.id(), started, outcome)
     };
     talk.offer_to_save().await;
     code

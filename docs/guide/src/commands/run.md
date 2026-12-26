@@ -2,7 +2,7 @@
 
 <!-- Made by `cargo xtask docs`. Changes here are lost. -->
 
-Run a bot.
+Run a bot or flow.
 
 ```sh
 rado run [OPTIONS] <FILE>

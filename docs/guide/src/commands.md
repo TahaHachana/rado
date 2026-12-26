@@ -6,7 +6,7 @@
 
 | Command | What it does |
 |---|---|
-| [`rado run`](commands/run.md) | Run a bot. |
+| [`rado run`](commands/run.md) | Run a bot or flow. |
 | [`rado debug`](commands/debug.md) | Run a bot step by step, look around in it and mend it. |
 | [`rado edit`](commands/edit.md) | Build and debug a bot in an editor, beside the site in Chrome. |
 | [`rado trace`](commands/trace.md) | Show what happened in a run. |

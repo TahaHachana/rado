@@ -81,7 +81,7 @@ impl Run<'_> {
 
 /// Whether two values are equal. Values from a page are texts, so a text equals a number or
 /// boolean that is written like it.
-fn equal(a: &Value, b: &Value) -> bool {
+pub(crate) fn equal(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
         (Value::String(text), other @ (Value::Number(_) | Value::Bool(_)))

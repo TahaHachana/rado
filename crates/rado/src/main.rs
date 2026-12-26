@@ -4,6 +4,7 @@ mod batch;
 mod debug;
 mod edit;
 mod file;
+mod flow;
 mod inputs;
 mod output;
 mod run;
@@ -27,7 +28,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Run a bot.
+    /// Run a bot or flow.
     Run(run::Args),
     /// Run a bot step by step, look around in it and mend it.
     Debug(debug::Args),

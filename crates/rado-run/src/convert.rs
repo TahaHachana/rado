@@ -1,7 +1,7 @@
 //! Converts values to the types a bot declares (ROW-5).
 
 use indexmap::IndexMap;
-use rado_bot::{Bot, Field, Type};
+use rado_bot::{Field, Input, Type};
 use serde_json::{Map, Number, Value};
 
 use crate::error::{Code, Error};
@@ -24,17 +24,20 @@ pub fn row(
     object(values, fields, "")
 }
 
-/// The inputs of a run: those `given`, with defaults for the others.
-pub fn inputs(bot: &Bot, given: &Map<String, Value>) -> Result<Map<String, Value>, Vec<Error>> {
+/// The inputs of a run: those `given`, with defaults for the others that are `declared`.
+pub fn inputs(
+    declared: &IndexMap<String, Input>,
+    given: &Map<String, Value>,
+) -> Result<Map<String, Value>, Vec<Error>> {
     let mut inputs = Map::new();
     let mut errors = Vec::new();
     let error = |name: &str, message: String| {
         Error::new(Code::InvalidArguments, message).fact("input", name)
     };
-    for name in given.keys().filter(|name| !bot.inputs.contains_key(*name)) {
-        errors.push(error(name, format!("the bot has no input {name:?}")));
+    for name in given.keys().filter(|name| !declared.contains_key(*name)) {
+        errors.push(error(name, format!("there is no input {name:?}")));
     }
-    for (name, input) in &bot.inputs {
+    for (name, input) in declared {
         let value = given.get(name).filter(|value| !value.is_null());
         let value = value.or(input.default.as_ref()).unwrap_or(&Value::Null);
         let field = Field {
@@ -96,7 +99,8 @@ fn object(
         .collect()
 }
 
-fn convert(value: &Value, field: &Field, path: &str) -> Result<Value, Mismatch> {
+/// Converts a value. `path` says which it is.
+pub fn convert(value: &Value, field: &Field, path: &str) -> Result<Value, Mismatch> {
     let mismatch = |message: String| Mismatch {
         path: path.to_owned(),
         message,
@@ -176,7 +180,7 @@ fn convert(value: &Value, field: &Field, path: &str) -> Result<Value, Mismatch> 
 }
 
 /// `number` as an integer, if it is one, such as 3.0.
-fn whole(number: &Number) -> Option<Number> {
+pub fn whole(number: &Number) -> Option<Number> {
     if number.is_i64() || number.is_u64() {
         return Some(number.clone());
     }
@@ -187,7 +191,8 @@ fn whole(number: &Number) -> Option<Number> {
     Some(Number::from(float as i64))
 }
 
-fn number(text: &str) -> Option<Number> {
+/// The number that a text is.
+pub fn number(text: &str) -> Option<Number> {
     if let Ok(integer) = text.parse::<i64>() {
         return Some(integer.into());
     }
@@ -205,6 +210,8 @@ pub fn short(value: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
+    use rado_bot::Bot;
+
     use super::*;
     use serde_json::json;
 
@@ -288,7 +295,7 @@ mod tests {
             "o": { "type": "url" },
         } });
         let bot = Bot::parse(&bot.to_string()).unwrap();
-        let inputs = |given: Value| inputs(&bot, given.as_object().unwrap());
+        let inputs = |given: Value| inputs(&bot.inputs, given.as_object().unwrap());
         assert_eq!(
             Value::Object(inputs(json!({ "q": "x" })).unwrap()),
             json!({ "n": 3, "q": "x", "o": null })
@@ -298,7 +305,7 @@ mod tests {
         assert_eq!(
             errors,
             [
-                "the bot has no input \"p\"",
+                "there is no input \"p\"",
                 "input n: expected a whole number, found \"x\"",
                 "input q: required, but has no value",
             ]
