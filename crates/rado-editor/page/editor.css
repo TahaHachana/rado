@@ -324,3 +324,8 @@ body:not(.flow) #add-stage { display: none; }
 .flow #type-list button { grid-template-columns: 26px 1fr auto; }
 .flow #type-list b { grid-area: 1 / 2; }
 .flow #type-list span:not(.icon, .kind) { grid-area: 2 / 2 / 3 / 4; }
+body:not(.flow) [data-act=open] { display: none !important; }
+#back { font-weight: 600; }
+#from select { max-width: 320px; }
+#new-bot form { display: grid; gap: 12px; }
+#new-bot label { display: grid; gap: 4px; }

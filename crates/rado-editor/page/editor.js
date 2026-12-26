@@ -35,6 +35,30 @@ let problems = [];
 /** What the bot does for nothing, though it is valid. */
 let warnings = [];
 
+/** The fields of rows after each stage of a flow, by its id, and the bots that it can have. */
+let gives = {};
+let bots = [];
+
+/** The file that is open, and what was made of the others that were: a flow, and bots that were opened from it. */
+let shownFile = null;
+const left = new Map();
+
+/** The texts of the page that say something else for a flow. */
+const worded = ["steps", "step", "step-menu", "types", "outside"].flatMap((id) => {
+  const found = [];
+  const texts = document.createTreeWalker($(id), NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const text = texts.currentNode;
+    if (!text.parentElement.closest("[data-act=open]")) found.push([text.data, (said) => (text.data = said)]);
+  }
+  for (const element of [$(id), ...$(id).querySelectorAll("*")]) {
+    for (const name of ["title", "aria-label", "placeholder"]) {
+      if (element.hasAttribute(name)) found.push([element.getAttribute(name), (said) => element.setAttribute(name, said)]);
+    }
+  }
+  return found;
+});
+
 // Talking with rado.
 
 const waiting = new Map();
@@ -81,10 +105,16 @@ function send(bytes) {
 }
 
 const told = {
-  state({ file, bot, warnings, version: now, outside, format, window, site: pages, run: now_, rows, files, session, did, breakpoints, values }) {
+  state({ file, back, from, gives: given, bot, warnings, version: now, outside, format, window, site: pages, run: now_, rows, files, session, did, breakpoints, values }) {
     complain("");
     model.setFormat(format);
-    if (model.isFlow()) becomeFlow();
+    dress();
+    if (file !== shownFile) turnTo(file);
+    gives = given ?? {};
+    $("back").hidden = !back;
+    $("back").textContent = `← ${back}`;
+    told.from(from);
+    if (model.isFlow()) findBots();
     $("file").textContent = file;
     $("create").hidden = bot !== null;
     $("bot").hidden = bot === null;
@@ -144,7 +174,18 @@ const told = {
     bring(bot);
   },
   /** A bot of the flow was changed, which can make it valid or not. */
-  bots: () => draft && save(),
+  bots() {
+    if (!model.isFlow()) return;
+    save();
+    findBots();
+  },
+  /** The rows of the flow that a bot can be tried with. */
+  from(from) {
+    const rows = from?.rows ?? [];
+    $("from").hidden = rows.length < 2;
+    $("from").lastElementChild.replaceChildren(...rows.map((text, i) => make("option", { value: i }, `row ${i + 1}: ${text}`)));
+    $("from").lastElementChild.value = from?.row ?? 0;
+  },
   /** The file is no bot any more. */
   outside(message) {
     $("outside").firstElementChild.textContent = message ?? "";
@@ -167,21 +208,33 @@ const told = {
   },
 };
 
-/** Shows what is for flows, and hides what is for the site and the run of a bot. */
-function becomeFlow() {
-  if ($("bot").classList.contains("flow")) return;
-  document.body.classList.add("flow");
-  $("bot").classList.add("flow");
-  if (graph.isOn) showAsGraph(false);
-  for (const part of ["steps", "step", "step-menu", "types", "outside"]) {
-    const texts = document.createTreeWalker($(part), NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) texts.currentNode.data = model.say(texts.currentNode.data);
-    for (const element of [$(part), ...$(part).querySelectorAll("*")]) {
-      for (const name of ["title", "aria-label", "placeholder"]) {
-        if (element.hasAttribute(name)) element.setAttribute(name, model.say(element.getAttribute(name)));
-      }
-    }
-  }
+/** Shows what is for flows, or for bots, in their words. */
+function dress() {
+  const isFlow = model.isFlow();
+  if ($("bot").classList.contains("flow") === isFlow) return;
+  document.body.classList.toggle("flow", isFlow);
+  $("bot").classList.toggle("flow", isFlow);
+  for (const [text, set] of worded) set(model.say(text));
+  showAsGraph(!isFlow && wantsGraph);
+}
+
+/** Leaves the file that was open for another. What is not saved yet comes back with it. */
+function turnTo(file) {
+  if (draft) left.set(shownFile, { draft, base, applied, done, undone, selected, part });
+  shownFile = file;
+  const fresh = { draft: null, base: null, applied: "", done: [], undone: [], selected: null, part: "step" };
+  ({ draft, base, applied, done, undone, part, selected } = left.get(file) ?? fresh);
+  choose(selected);
+  [problems, warnings] = [[], []];
+  extracts.clear();
+  // What is typed in the form of the other file is not for this one.
+  isShowing = true;
+  $("form").replaceChildren();
+  isShowing = false;
+  isChoosing = false;
+  for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+  run.older = undefined;
+  run.view("rows");
 }
 
 function complain(text) {
@@ -275,8 +328,11 @@ async function save(replace = false) {
   try {
     while (isChanged && !isChoosing) {
       isChanged = false;
-      const sentVersion = version;
+      const [sentVersion, sentFile] = [version, shownFile];
       const said = await ask("change", { bot: draft, version, replace });
+      // It is about a file that is not open any more.
+      if (shownFile !== sentFile) continue;
+      if (said.gives) ({ gives } = said);
       // Something newer may have come from elsewhere meanwhile, which counts on from this.
       if (version === sentVersion) {
         version = said.version;
@@ -532,6 +588,7 @@ const menu = new Menu({
     name("break", areBreaks(chosen) ? `Do not pause before ${it}` : `Pause before ${it}`);
     if (isSeveral) menu.querySelector("[data-act=here]").disabled = true;
     if (isSeveral && !model.areTogether(chosen)) for (const act of ["up", "down", "in", "out"]) menu.querySelector(`[data-act=${act}]`).disabled = true;
+    menu.querySelector("[data-act=open]").disabled = isSeveral || !chosen[0]?.step.bot;
     if (!run.canRunTo()) menu.querySelector("[data-act=here]").disabled = true;
   },
 });
@@ -539,18 +596,22 @@ const menu = new Menu({
 /** Whether the run pauses before all of these steps. */
 const areBreaks = (chosen) => chosen.length > 0 && chosen.every(({ step }) => run.breakpoints.some(({ id }) => id === step.id));
 
+/** Whether the person chose the graph last. Flows have none yet. */
+let wantsGraph = false;
+
 function showAsGraph(isOn) {
   graph.turn(isOn);
   $("as-graph").setAttribute("aria-pressed", isOn);
 }
 
 $("as-graph").addEventListener("click", () => {
-  showAsGraph(!graph.isOn);
+  wantsGraph = !graph.isOn;
+  showAsGraph(wantsGraph);
   // Each editor has a port of its own, and of what a browser keeps, only cookies do not mind.
   document.cookie = `rado-view=${graph.isOn ? "graph" : "list"}; max-age=31536000; samesite=strict`;
   showTree();
 });
-if (/(^|; )rado-view=graph(;|$)/.test(document.cookie)) showAsGraph(true);
+if (/(^|; )rado-view=graph(;|$)/.test(document.cookie)) showAsGraph((wantsGraph = true));
 
 const past = new Past({
   ask,
@@ -670,7 +731,8 @@ function formOf(row) {
     focus: focusPath,
     renamed,
     // Of what a step fills, and of the output.
-    known: (path) => (row.step && path === model.pathTo(row.path, "fields") ? Object.keys(model.fieldsOf(draft, listsAround(row)) ?? {}) : undefined),
+    own: (path, value, set) => (model.isFlow() && row.step?.do === "bot" && path === model.pathTo(row.path, "bot") ? botChooser(row, value, set) : undefined),
+    known: (path) => (model.isFlow() ? inputsFor(row, path) : row.step && path === model.pathTo(row.path, "fields") ? Object.keys(model.fieldsOf(draft, listsAround(row)) ?? {}) : undefined),
     filledBy,
     changed: (anew) => isShowing || changed(row, anew),
   };
@@ -685,6 +747,95 @@ function formOf(row) {
   if (isJson || !def) return [title, jsonForm(row)];
   return [title, make("p", { class: "help" }, def.help), ...forms.stepForm(row.step, def, at)];
 }
+
+/** The names of the inputs that the bot of a stage has, for its `with`. */
+function inputsFor({ step, path: at }, path) {
+  if (step?.do !== "bot" || path !== model.pathTo(at, "with")) return undefined;
+  return Object.keys(bots.find(({ bot }) => bot === step.bot)?.inputs ?? {});
+}
+
+/** Lets a person choose the bot of a stage, make a new one, or open it (EDT-20). */
+function botChooser(row, value, set) {
+  const about = bots.find(({ bot }) => bot === value);
+  const named = ({ bot, fields }) => `${bot}${fields?.length ? ` (${fields.join(", ")})` : ""}`;
+  const options = bots.map((one) => make("option", { value: one.bot }, named(one)));
+  if (!about) options.unshift(make("option", { value: value ?? "" }, value ? `${value} (no valid bot)` : "Choose a bot"));
+  const select = make("select", { id: `in:${row.path}.bot`, "aria-label": "bot" }, ...options);
+  select.value = value ?? "";
+  select.addEventListener("change", () => set(select.value, true));
+  const open = make("button", { type: "button", onclick: () => openBot() }, "Open the bot");
+  open.disabled = !about;
+  return make("div", { class: "items" }, select, make("div", { class: "line" }, open, make("button", { type: "button", onclick: () => askForBot(row) }, "New bot")));
+}
+
+/** Asks which bots there are now, and shows them. */
+async function findBots() {
+  const found = await ask("bots").catch(() => bots);
+  if (same(found, bots) || !model.isFlow()) return;
+  bots = found;
+  const typing = document.activeElement;
+  // A list that is open is not taken away.
+  if (draft && shownRow()?.step?.do === "bot" && !(typing?.tagName === "SELECT" && $("form").contains(typing))) showForm();
+}
+
+window.addEventListener("focus", () => model.isFlow() && findBots());
+
+/** Opens the bot of the selected stage here, instead of the flow. */
+async function openBot() {
+  await ready();
+  const step = selectedRow()?.step;
+  if (!model.isFlow() || step?.do !== "bot" || !step.bot) return;
+  await ask("openBot", { flow: draft, stage: step.id, bot: step.bot }).then(() => complain(""), (error) => complain(error.message));
+}
+
+/** The fields that rows have before a stage. */
+const fieldsBefore = ({ keys, index }) => (index ? gives[model.listAt(draft, keys)[index - 1].id] ?? [] : []);
+
+/** Asks what a new bot is for. The first stage has one address, and later ones often another for each row. */
+function askForBot(row) {
+  const { name, url, from } = $("new-bot").querySelector("form").elements;
+  const fields = fieldsBefore(row);
+  from.replaceChildren(make("option", { value: "" }, "Always the same address"), ...fields.map((field) => make("option", { value: field }, `The address in ${field} of each row`)));
+  from.value = fields.find((field) => /url|link|href/i.test(field)) ?? "";
+  from.parentElement.hidden = !fields.length;
+  [name.value, url.value] = ["", ""];
+  from.dispatchEvent(new Event("change"));
+  $("new-bot").querySelector("[role=alert]").textContent = "";
+  $("new-bot").showModal();
+  name.focus();
+}
+
+$("new-bot").querySelector("[name=from]").addEventListener("change", ({ target }) => {
+  const { url } = target.form.elements;
+  url.disabled = url.parentElement.hidden = target.value !== "";
+});
+$("new-bot-cancel").addEventListener("click", () => $("new-bot").close());
+$("new-bot").querySelector("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const row = selectedRow();
+  const { name, url, from } = event.target.elements;
+  try {
+    const made = await ask("newBot", { name: name.value, url: url.value, from: from.value });
+    $("new-bot").close();
+    row.step.bot = made.bot;
+    // What the bot before got is not for this one.
+    delete row.step.with;
+    delete row.step.fields;
+    if (Object.keys(made.with).length) row.step.with = made.with;
+    changed(undefined, true);
+    await openBot();
+  } catch (error) {
+    $("new-bot").querySelector("[role=alert]").textContent = error.message;
+  }
+});
+
+$("back").addEventListener("click", async () => {
+  await ready();
+  ask("back").catch((error) => complain(error.message));
+});
+$("from").lastElementChild.addEventListener("change", ({ target }) =>
+  ask("row", { row: Number(target.value) }).catch((error) => complain(error.message)));
+$("tree").addEventListener("dblclick", ({ target }) => target.closest("[role=treeitem]") && openBot());
 
 /** The list fields that the row of a step is in. */
 const listsAround = ({ holder }) => (holder ? [...listsAround(holder), ...(holder.step?.into ? [holder.step.into] : [])] : []);
@@ -818,6 +969,7 @@ function act(name) {
   if (name === "paste") return paste(copied);
   // Flows are not paused (EDT-22).
   if (model.isFlow() && (name === "here" || name === "break")) return;
+  if (name === "open") return openBot();
   if (name === "here") return run.toSelected();
   const chosen = chosenRows();
   if (name === "break") {
@@ -945,7 +1097,7 @@ document.addEventListener("keydown", (event) => {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || (key !== "z" && key !== "y") || !draft) return;
   // What is being typed is undone by the browser.
   const { applied, value } = document.activeElement ?? {};
-  if ($("conflicts").open || $("types").open || (applied !== undefined && value !== applied)) return;
+  if (document.querySelector("dialog[open]") || (applied !== undefined && value !== applied)) return;
   event.preventDefault();
   act(key === "y" || event.shiftKey ? "redo" : "undo");
 });

@@ -9,7 +9,9 @@ use std::time::Duration;
 
 use common::{expect, serve};
 use open::Open;
-use serde_json::{Value, json};
+use rado_bot::Flow;
+use rado_run::{Capture, FlowEvent, FlowPlan, Next};
+use serde_json::{Map, Value, json};
 
 const IDLE: Duration = Duration::from_secs(60);
 
@@ -77,6 +79,17 @@ impl Open {
                 return inside('picked-outline', {x}, {y}) && !inside('picked', {x}, {y}); }})()"
         );
         assert!(self.tab.evaluate::<bool>(&script).await.unwrap());
+    }
+
+    async fn focus_tree(&self) {
+        let script = "document.querySelector(\"#tree [tabindex='0']\").focus()";
+        self.tab.evaluate::<Value>(script).await.unwrap();
+    }
+
+    /// Waits until a bot that was opened from its flow is saved.
+    async fn saved_text(&self) {
+        let written = self.tab.locator("#saved:not([aria-busy])");
+        expect(&written).to_have_text("Saved").await.unwrap();
     }
 
     async fn clicks_on(&self, selector: &str) {
@@ -211,6 +224,189 @@ async fn edt_12_the_list_detail_bot_is_made_in_the_live_page() {
     let made = open.makes_the_list_detail_bot(&site, ["", ""]).await;
     assert_eq!(Value::from(made), rows());
     open.end().await;
+}
+
+/// Runs a flow as `rado run` does, with its trace where the editor has them.
+async fn run_flow(open: &Open) -> Vec<Value> {
+    let source = std::fs::read_to_string(&open.file).unwrap();
+    let folder = open.file.parent().unwrap();
+    let checked = Flow::parse(&source, &mut rado_run::bots_in(folder)).unwrap();
+    let options = Default::default();
+    let plan = FlowPlan::new(&checked, &Map::new(), Default::default(), options, None);
+    let mut plan = plan.unwrap();
+    let file = Some(&*open.file);
+    let trace = plan.trace(&open.folder, &source, file, folder, Capture::Errors);
+    let trace = trace.unwrap();
+    let mut rows = Vec::new();
+    let mut on_event = |event: FlowEvent<'_>| {
+        trace.flow_event(&event);
+        if let FlowEvent::Row { row, .. } = event {
+            rows.push(row.clone().into());
+        }
+        Next::Continue(())
+    };
+    let summary = plan.run(&mut on_event).await;
+    assert!(summary.error.is_none(), "{:?}", summary.error);
+    plan.close().await;
+    trace.end(&Map::new(), 0).unwrap();
+    rows
+}
+
+/// A flow and its two bots are made in one window, without typing the name of a file or a reference.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_20_bots_are_made_and_opened_from_their_flow() {
+    let [one, two, three] = details();
+    let pages = [
+        ("/", 200, LIST),
+        ("/1", 200, &one),
+        ("/2", 200, &two),
+        ("/3", 200, &three),
+    ];
+    let site = serve(&pages).await;
+    let open = Open::flow("bots", None, &[]).await;
+    let folder = open.file.parent().unwrap().to_owned();
+    open.clicks_on("[name=kind][value=flow]").await;
+    let name = open.tab.locator("#create [name=name]");
+    name.fill("watch").await.unwrap();
+    open.clicks_on("#create button").await;
+    open.has("#name", "watch").await;
+    let new = |name: &str| open.tab.locator(&format!("#new-bot [name={name}]"));
+
+    // The first bot has one address.
+    open.clicks_on("#add-stage").await;
+    open.press(&["Enter"]).await;
+    open.has("#form h2", "Run a bot").await;
+    open.clicks_on("[data-path$='.bot'] .line button:last-child")
+        .await;
+    expect(&new("from")).to_be_hidden().await.unwrap();
+    new("name").fill("All products").await.unwrap();
+    new("url").fill("not a page").await.unwrap();
+    open.press(&["Enter"]).await;
+    let said = "\"https://not a page\" is not the address of a page";
+    open.has("#new-bot [role=alert]", said).await;
+    new("url").fill(&site).await.unwrap();
+    open.press(&["Enter"]).await;
+    open.has("#name", "All products").await;
+    open.has("#back", "← watch").await;
+    // Now everything is as for any bot.
+    open.has("#forms [data-form=step]", "Step").await;
+    open.start("").await;
+    open.is("At the end").await;
+    open.starts_to_pick().await;
+    open.pick((10.0, 12.0), "h2:text_is('Lamp')").await;
+    open.clicks_on("#picked [data-list]").await;
+    open.clicks_on("#pick-build").await;
+    open.added("each").await;
+    open.clicks_on("[data-command=stop]").await;
+    open.is("Ended").await;
+    open.start("").await;
+    open.is("At the end").await;
+    open.clicks_on("[data-command=continue]").await;
+    open.is("Ended (3 rows").await;
+
+    // Back in the flow, which nobody wrote before, since it had no bot.
+    open.clicks_on("#back").await;
+    open.has("#name", "watch").await;
+    open.has("#forms [data-form=step]", "Stage").await;
+    let bot = open.tab.locator("[id='in:stages[0].bot']");
+    expect(&bot)
+        .to_have_value("all-products.json")
+        .await
+        .unwrap();
+    open.has(
+        "[id='in:stages[0].bot'] option",
+        "all-products.json (title, link)",
+    )
+    .await;
+    let saved = open.saved().await;
+    let list = json!({ "id": "bot", "do": "bot", "bot": "all-products.json" });
+    assert_eq!(saved["stages"], json!([list]));
+
+    // The second one gets its address from each row, and can be tried with those of the first.
+    open.clicks_on("#add-stage").await;
+    open.write("run a bot").await;
+    open.press(&["Enter"]).await;
+    open.clicks_on("[data-path$='.bot'] .line button:last-child")
+        .await;
+    expect(&new("from")).to_have_value("link").await.unwrap();
+    expect(&new("url")).to_be_hidden().await.unwrap();
+    new("name").fill("Product").await.unwrap();
+    open.press(&["Enter"]).await;
+    open.has("#name", "Product").await;
+    let rows = open.tab.locator("#from option");
+    expect(&rows).to_have_count(3).await.unwrap();
+    open.start("").await;
+    open.is("At the end").await;
+    open.starts_to_pick().await;
+    open.pick((10.0, 15.0), "p.price").await;
+    open.clicks_on("#picked [data-step=extract]:nth-of-type(2)")
+        .await;
+    open.added("extract").await;
+    open.select("extract").await;
+    open.press(&["+"]).await;
+    open.write("emit").await;
+    open.press(&["Enter"]).await;
+    let bot = |name: &str| {
+        let bot = std::fs::read_to_string(folder.join(name)).unwrap();
+        serde_json::from_str::<Value>(&bot).unwrap()
+    };
+    open.saved_text().await;
+    assert_eq!(bot("product.json")["steps"][0]["url"], "${input.url}");
+    let row = open.tab.locator("#from select");
+    row.select_option(&["1"]).await.unwrap();
+    open.start("").await;
+    open.is("At the end").await;
+    open.has("#rows tbody td:last-child", "120.5").await;
+
+    // A run that is paused ends with going back.
+    open.clicks_on("#back").await;
+    open.has("#name", "watch").await;
+    let saved = open.saved().await;
+    let product = json!({ "id": "bot-2", "do": "bot", "bot": "product.json", "with": { "url": "${row.link}" } });
+    assert_eq!(saved["stages"], json!([list, product]));
+    open.focus_tree().await;
+    // The bot of the stage, and then the stage.
+    open.press(&["Control+z", "Control+z"]).await;
+    let undone = open.tab.locator("#tree > *");
+    expect(&undone).to_have_count(1).await.unwrap();
+    open.press(&["Control+Shift+z", "Control+Shift+z"]).await;
+    expect(&undone).to_have_count(2).await.unwrap();
+    open.saved().await;
+
+    // After a run of the flow, the bot opens with what it got there. The choice of the row stays.
+    run_flow(&open).await;
+    open.select("bot-2").await;
+    open.act("open").await;
+    open.has("#name", "Product").await;
+    expect(&rows).to_have_count(3).await.unwrap();
+    open.has("#from option:nth-child(3)", &format!("row 3: {site}/3"))
+        .await;
+    expect(&row).to_have_value("1").await.unwrap();
+
+    // A change that the flow does not fit any more is said at its stage.
+    open.select("Inputs").await;
+    open.set("name:inputs.url", "address").await;
+    open.saved_text().await;
+    open.clicks_on("#back").await;
+    open.has("#name", "watch").await;
+    open.select("bot-2").await;
+    open.has("#saved", "2 problems").await;
+    open.has(
+        "[data-path='stages[1].with.url'] .wrong-here",
+        "unknown input of the bot \"url\"; expected address",
+    )
+    .await;
+    let offered = open.tab.locator("[data-path$='.with'] .known option");
+    expect(&offered).to_have_count(2).await.unwrap();
+    open.set("name:stages[1].with.url", "address").await;
+    let saved = open.saved().await;
+    assert_eq!(
+        saved["stages"][1]["with"],
+        json!({ "address": "${row.link}" })
+    );
+    open.stop.notify_one();
+    open.ended().await;
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 /// The list is in an iframe of another site, and the products in shadow roots.

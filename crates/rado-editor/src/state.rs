@@ -1,5 +1,6 @@
 //! What all tabs of the editor show.
 
+use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{broadcast, watch};
 
+use crate::bots::{self, Given};
 use crate::live::Site;
 use crate::run::{Kept, Run, Wanted};
 
@@ -25,7 +27,6 @@ const TRIES: usize = 20;
 
 #[derive(Debug)]
 pub struct State {
-    file: PathBuf,
     now: Mutex<Now>,
     told: broadcast::Sender<Told>,
     tabs: watch::Sender<usize>,
@@ -45,11 +46,18 @@ pub struct Told {
 
 #[derive(Debug)]
 pub(crate) struct Now {
+    file: PathBuf,
     open: Option<Open>,
     /// What is in the file. Nothing if a flow was started that is not written yet.
     source: String,
     /// The bots that a flow named last, valid or not, as they were read.
     bots: Vec<(String, Result<String, String>)>,
+    /// The flow to go back to, if this is a bot that was opened from it (EDT-20).
+    back: Option<Back>,
+    /// Which row was chosen last for a stage, by its id.
+    chosen: HashMap<String, usize>,
+    /// What is kept for the runs of the other files that were open.
+    others: HashMap<PathBuf, Kept>,
     /// Counts the changes.
     version: u64,
     /// What is wrong with the file, if somebody left no bot in it.
@@ -57,6 +65,25 @@ pub(crate) struct Now {
     window: Window,
     pub run: Run,
     pub kept: Kept,
+}
+
+/// A flow while one of its bots is open.
+#[derive(Debug)]
+struct Back {
+    file: PathBuf,
+    open: Open,
+    source: String,
+    /// The stage that the bot was opened from, with the rows that it can be tried with.
+    stage: String,
+    given: Vec<Given>,
+}
+
+/// A bot of a flow that is to be opened.
+#[derive(Debug, Clone)]
+pub struct Target {
+    file: PathBuf,
+    stage: String,
+    given: Vec<Given>,
 }
 
 /// What is edited.
@@ -87,7 +114,7 @@ impl Open {
             return Bot::parse(source).map(|bot| Self::Bot(Arc::new(bot)));
         }
         bots.clear();
-        let mut load = rado_run::bots_in(file.parent().unwrap_or(Path::new("")));
+        let mut load = rado_run::bots_in(folder_of(file));
         let checked = Flow::parse(source, &mut |path| {
             let bot = load(path);
             bots.push((path.to_owned(), bot.clone()));
@@ -116,6 +143,13 @@ impl Open {
         match self {
             Self::Bot(bot) => bot.to_text(),
             Self::Flow(checked) => checked.flow.to_text(),
+        }
+    }
+
+    fn name(&self) -> &str {
+        match self {
+            Self::Bot(bot) => &bot.name,
+            Self::Flow(checked) => &checked.flow.name,
         }
     }
 
@@ -176,11 +210,14 @@ impl State {
         let (wanted, receiver) = unbounded_channel();
         let (open, source) = document.unzip();
         let state = Self {
-            file,
             now: Mutex::new(Now {
+                file,
                 open: open.map(Open::from),
                 source: source.unwrap_or_default(),
                 bots: Vec::new(),
+                back: None,
+                chosen: HashMap::new(),
+                others: HashMap::new(),
                 version: 0,
                 outside: None,
                 window: Window::Closed,
@@ -205,8 +242,8 @@ impl State {
         let _ = self.wanted.send(wanted);
     }
 
-    pub fn file(&self) -> &Path {
-        &self.file
+    pub fn file(&self) -> PathBuf {
+        self.now().file.clone()
     }
 
     /// The bot and the text of its file.
@@ -231,9 +268,12 @@ impl State {
             _ => crate::format::describe(),
         };
         let state = json!({
-            "file": self.file.display().to_string(),
+            "file": now.file.display().to_string(),
             "bot": now.open.as_ref().map(Open::to_json),
             "warnings": now.warnings(),
+            "gives": now.gives(),
+            "back": now.back.as_ref().map(|back| back.open.name()),
+            "from": now.from(),
             "version": now.version,
             "outside": now.outside,
             "format": format,
@@ -310,28 +350,15 @@ impl State {
         if name.is_empty() || url.is_empty() {
             return Err("a bot needs a name and the address of a page".into());
         }
-        let url = match url.contains("://") {
-            true => url.to_owned(),
-            false => format!("https://{url}"),
-        };
-        url::Url::parse(&url).map_err(|_| format!("{url:?} is not the address of a page"))?;
-        let bot = json!({
-            "rado": rado_bot::FORMAT_VERSION,
-            "name": name,
-            "steps": [{ "id": "open", "do": "goto", "url": url }],
-        });
-        let bot = Bot::parse(&bot.to_string()).map_err(|problems| {
-            let problems: Vec<_> = problems.iter().map(ToString::to_string).collect();
-            problems.join("; ")
-        })?;
+        let bot = bots::start(name, &bots::address(url)?, &json!({}))?;
         // Somebody else may have made one meanwhile.
         let file = OpenOptions::new()
             .write(true)
             .create_new(true)
-            .open(&self.file);
+            .open(&now.file);
         let text = bot.to_text();
         file.and_then(|mut file| file.write_all(text.as_bytes()))
-            .map_err(|e| format!("cannot write {}: {e}", self.file.display()))?;
+            .map_err(|e| format!("cannot write {}: {e}", now.file.display()))?;
         now.open = Some(Document::Bot(bot).into());
         now.source = text;
         now.version += 1;
@@ -350,8 +377,8 @@ impl State {
         if name.is_empty() {
             return Err("a flow needs a name".into());
         }
-        if self.file.exists() {
-            return Err(format!("there is a file {} already", self.file.display()));
+        if now.file.exists() {
+            return Err(format!("there is a file {} already", now.file.display()));
         }
         let flow = Flow {
             rado: rado_bot::FORMAT_VERSION,
@@ -383,10 +410,11 @@ impl State {
         replaces: bool,
     ) -> Result<Value, Failure> {
         let mut now = self.now();
+        let file = now.file.clone();
         let mut tries = 1;
         loop {
             // What the file has now is replaced, and nothing that is written to it meanwhile.
-            let there = std::fs::read_to_string(&self.file);
+            let there = std::fs::read_to_string(&file);
             let wrong = self.look(&mut now);
             if version != now.version {
                 return Err(Failure::Outdated);
@@ -394,12 +422,21 @@ impl State {
             let Some(open) = now.open.clone() else {
                 return Err(Failure::Other("there is nothing to change yet".into()));
             };
-            let read = open.read(&bot.to_string(), &self.file, &mut now.bots);
+            let read = open.read(&bot.to_string(), &file, &mut now.bots);
             let bot = match read {
                 Ok(bot) => bot,
                 Err(problems) => {
                     let problems: Vec<_> = problems.iter().map(problem).collect();
-                    return Ok(json!({ "version": now.version, "problems": problems }));
+                    let gives = match open {
+                        Open::Flow(_) => {
+                            let mut load = rado_run::bots_in(folder_of(&file));
+                            gives_json(&Flow::gives(&bot.to_string(), &mut load))
+                        }
+                        Open::Bot(_) => Value::Null,
+                    };
+                    return Ok(
+                        json!({ "version": now.version, "problems": problems, "gives": gives }),
+                    );
                 }
             };
             if let (Some(wrong), false) = (&wrong, replaces) {
@@ -415,20 +452,19 @@ impl State {
             }
             let text = bot.to_text();
             let written = match there {
-                Ok(there) => rado_run::replace_same(&self.file, &there, &text),
+                Ok(there) => rado_run::replace_same(&file, &there, &text),
                 // It is gone, which the person knows then.
-                Err(e) if e.kind() == ErrorKind::NotFound => create(&self.file, &text),
+                Err(e) if e.kind() == ErrorKind::NotFound => create(&file, &text),
                 Err(e) => Err(e),
             };
             let written = match written {
                 // It went away just now.
                 Err(e) if e.kind() == ErrorKind::NotFound && tries < TRIES => false,
-                written => written.map_err(|e| {
-                    Failure::Other(format!("cannot write {}: {e}", self.file.display()))
-                })?,
+                written => written
+                    .map_err(|e| Failure::Other(format!("cannot write {}: {e}", file.display())))?,
             };
             if !written && tries == TRIES {
-                let message = format!("{} changes all the time", self.file.display());
+                let message = format!("{} changes all the time", file.display());
                 return Err(Failure::Other(message));
             }
             tries += 1;
@@ -448,7 +484,124 @@ impl State {
         }
         let bot = now.open.as_ref().map(Open::to_json);
         let warnings = now.warnings();
-        Ok(json!({ "version": now.version, "problems": [], "warnings": warnings, "bot": bot }))
+        let gives = now.gives();
+        Ok(
+            json!({ "version": now.version, "problems": [], "warnings": warnings, "bot": bot, "gives": gives }),
+        )
+    }
+
+    /// The bots that a stage of the flow can have.
+    pub fn bots(&self) -> Value {
+        bots::list(folder_of(&self.file()))
+    }
+
+    /// Writes a new bot beside the flow. `from` is the field of a row with its address, if it is
+    /// another for each.
+    pub fn create_bot(&self, name: &str, url: &str, from: &str) -> Result<Value, String> {
+        if !matches!(self.now().open, Some(Open::Flow(_))) {
+            return Err("there is no flow that it could be for".into());
+        }
+        bots::create(folder_of(&self.file()), name, url, from)
+    }
+
+    /// Asks for the bot of a stage to be opened instead of the flow, once a run is over. `flow` is
+    /// what the person has of it, and `runs` the folder with runs.
+    pub fn open_bot(&self, runs: &Path, flow: &Value, id: &str, bot: &str) -> Result<(), String> {
+        if !matches!(self.now().open, Some(Open::Flow(_))) {
+            return Err("there is no flow whose bot could be opened".into());
+        }
+        let file = self.file();
+        let folder = folder_of(&file);
+        let cannot = |why: String| format!("cannot open {bot}: {why}");
+        // It says also when that is outside of the folder.
+        let source = rado_run::bots_in(folder)(bot).map_err(cannot)?;
+        if let Err(problems) = Bot::parse(&source) {
+            let first = problems.first().map(ToString::to_string);
+            return Err(cannot(first.unwrap_or_default()));
+        }
+        self.want(Wanted::Open(Target {
+            given: bots::given(runs, &file, flow, id),
+            file: folder.join(bot),
+            stage: id.to_owned(),
+        }));
+        Ok(())
+    }
+
+    /// Shows a bot of the flow instead of it. Returns whether it did.
+    pub(crate) fn go_to(&self, target: Target) -> bool {
+        let mut now = self.now();
+        let read = std::fs::read_to_string(&target.file).map_err(|e| e.to_string());
+        let read = read.and_then(|source| match Bot::parse(&source) {
+            Ok(bot) => Ok((Open::Bot(Arc::new(bot)), source)),
+            Err(problems) => Err(problems
+                .first()
+                .map(ToString::to_string)
+                .unwrap_or_default()),
+        });
+        let (bot, source) = match read {
+            Ok(read) => read,
+            Err(why) => {
+                let message = format!("cannot open {}: {why}", target.file.display());
+                self.tell(None, notification("complaint", &message.into()));
+                return false;
+            }
+        };
+        // It may have been asked for twice.
+        if now.back.is_some() {
+            return false;
+        }
+        let Some(flow) = now.open.replace(bot) else {
+            return false;
+        };
+        let file = std::mem::replace(&mut now.file, target.file);
+        let back = Back {
+            source: std::mem::replace(&mut now.source, source),
+            open: flow,
+            stage: target.stage,
+            given: target.given,
+            file: file.clone(),
+        };
+        let row = now.chosen.get(&back.stage).copied().unwrap_or_default();
+        now.back = Some(back);
+        now.turn_from(file);
+        now.take_row(row);
+        drop(now);
+        self.tell(None, self.message());
+        true
+    }
+
+    /// Asks for the flow that the bot was opened from.
+    pub fn leave_bot(&self) -> Result<(), String> {
+        if self.now().back.is_none() {
+            return Err("this bot was not opened from a flow".into());
+        }
+        self.want(Wanted::Back);
+        Ok(())
+    }
+
+    /// Shows the flow again that a bot was opened from.
+    pub(crate) fn go_back(&self) {
+        let mut now = self.now();
+        let Some(back) = now.back.take() else {
+            return;
+        };
+        let file = std::mem::replace(&mut now.file, back.file);
+        now.open = Some(back.open);
+        now.source = back.source;
+        now.turn_from(file);
+        drop(now);
+        self.tell(None, self.message());
+    }
+
+    /// Takes the values for the next run from another row.
+    pub fn choose_row(&self, row: usize) -> Result<Value, Failure> {
+        let mut now = self.now();
+        now.take_row(row);
+        self.tell(None, notification("from", &now.from()));
+        if let Some(bot) = now.bot() {
+            self.tell(None, notification("values", &now.kept.values(bot)));
+        }
+        Ok(json!({}))
     }
 
     /// Tells all tabs when the file was changed elsewhere, for ever.
@@ -474,7 +627,7 @@ impl State {
     /// Tells all tabs when a bot of the flow was changed. They send the flow again, and hear what
     /// that makes of it.
     fn look_at_bots(&self, now: &mut Now) {
-        let mut load = rado_run::bots_in(self.file.parent().unwrap_or(Path::new("")));
+        let mut load = rado_run::bots_in(folder_of(&now.file));
         let mut is_changed = false;
         for (path, was) in &mut now.bots {
             let bot = load(path);
@@ -489,8 +642,9 @@ impl State {
     /// Takes over what is in the file, if somebody changed it. Returns what is wrong if that is not
     /// what it was any more.
     fn look(&self, now: &mut Now) -> Option<String> {
-        let shown = self.file.display();
-        let there = match std::fs::read_to_string(&self.file) {
+        let file = now.file.clone();
+        let shown = file.display();
+        let there = match std::fs::read_to_string(&file) {
             Ok(there) => there,
             // A new flow is not written yet.
             Err(e) if e.kind() == ErrorKind::NotFound && now.source.is_empty() => return None,
@@ -501,7 +655,7 @@ impl State {
         };
         if there != now.source {
             let open = now.open.clone()?;
-            let read = open.read(&there, &self.file, &mut now.bots);
+            let read = open.read(&there, &file, &mut now.bots);
             let bot = match read {
                 Ok(bot) => bot,
                 Err(problems) => {
@@ -545,6 +699,62 @@ impl Now {
         }
     }
 
+    /// Starts anew after another file was open.
+    fn turn_from(&mut self, file: PathBuf) {
+        self.version += 1;
+        self.outside = None;
+        self.bots.clear();
+        self.run = Run::default();
+        let fresh = Kept {
+            has_logins: self.kept.has_logins,
+            ..Default::default()
+        };
+        let kept = self.others.remove(&self.file).unwrap_or(fresh);
+        self.others
+            .insert(file, std::mem::replace(&mut self.kept, kept));
+    }
+
+    /// Gives the bot the inputs of a row of its flow.
+    fn take_row(&mut self, row: usize) {
+        let Some(back) = &self.back else { return };
+        let row = row.min(back.given.len().saturating_sub(1));
+        let Some(given) = back.given.get(row) else {
+            return;
+        };
+        let (stage, inputs) = (back.stage.clone(), given.inputs.clone());
+        // What another row had and this one has not.
+        for name in back.given.iter().flat_map(|given| given.inputs.keys()) {
+            self.kept.values.remove(name);
+        }
+        self.chosen.insert(stage, row);
+        let Some(bot) = self.bot().cloned() else {
+            return;
+        };
+        for (name, value) in inputs {
+            // Those that are secret were masked in the trace.
+            if bot.inputs.get(&name).is_some_and(|input| !input.secret) {
+                self.kept.values.insert(name, value);
+            }
+        }
+    }
+
+    /// The rows that the bot can be tried with, and which is chosen.
+    fn from(&self) -> Value {
+        let Some(back) = &self.back else {
+            return Value::Null;
+        };
+        let rows: Vec<_> = back.given.iter().map(|given| &given.text).collect();
+        json!({ "stage": back.stage, "rows": rows, "row": self.chosen.get(&back.stage) })
+    }
+
+    /// The fields that rows have after each stage of a flow.
+    fn gives(&self) -> Value {
+        match &self.open {
+            Some(Open::Flow(checked)) => gives_json(&checked.gives),
+            _ => Value::Null,
+        }
+    }
+
     /// What the bot or flow does for nothing.
     fn warnings(&self) -> Vec<Value> {
         match &self.open {
@@ -576,6 +786,18 @@ impl From<String> for Failure {
     fn from(message: String) -> Self {
         Self::Other(message)
     }
+}
+
+fn gives_json<'g>(gives: impl IntoIterator<Item = (&'g String, &'g Vec<String>)>) -> Value {
+    let gives = gives
+        .into_iter()
+        .map(|(id, names)| (id.clone(), json!(names)));
+    gives.collect::<serde_json::Map<_, _>>().into()
+}
+
+/// The folder of a file.
+fn folder_of(file: &Path) -> &Path {
+    file.parent().unwrap_or(Path::new(""))
 }
 
 /// Writes a file unless there is one. Returns whether there was none.

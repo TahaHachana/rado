@@ -683,9 +683,10 @@ People make flows here, and agents over MCP (AGT-10). Nobody has to write or rea
   - The stages show as a list or as a graph (EDT-13), made from the order of the file, which holds no positions. In the graph the sources of `merge` and the other source of `join` are lines of their own that come together there.
   - A stage is added from a list that says what each does in plain words, "Put the rows of several bots together" and not `merge`. At the start of a line only those are offered that make rows.
 - **EDT-20 (M6b)** The bots of a flow are made and opened from it, in the same window.
-  - A stage `bot` offers the bots in the flow's folder, with their fields, and "New bot": that asks for a name and a first address, writes the file beside the flow, and opens it.
+  - A stage `bot` offers the bots in the flow's folder, with their fields, and "New bot": that asks for a name and a first address, writes the file beside the flow, and opens it. After the first stage, the address can come from a field of each row; the bot then has an input `url`, which the stage fills.
   - Opening a bot shows it as `rado edit` does, with its site, picking and runs. A way back to the flow is always there. The stage then has the bot's fields and inputs as they are now, and what no longer fits is marked.
-  - A bot that runs for each row opens with the inputs of a row of the flow's last run, and the person can choose another row. So it is made on a real page.
+  - A bot that runs for each row opens with the inputs of a row of the flow's last run, and the person can choose another row. So it is made on a real page. If it did not run then, its inputs are worked out from the rows that came to its stage, or from the last run of the bot before.
+  - Opening a bot, and going back, ends the run under way. What is not saved yet, and what can be undone, is there again after it.
 - **EDT-21 (M6b)** Forms know what a row has at each stage (FLW-3), so fields are chosen and not typed.
   - Wherever a value can come from a field or an input, there is a list of those that fit, with a value from the last run beside each. Text can be mixed with them.
   - The inputs of a stage's bot are listed with their types. One with the name and type of a field gets it by itself. The two sides of `join` are chosen from the fields of both.

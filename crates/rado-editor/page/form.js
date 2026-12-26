@@ -75,8 +75,10 @@ function field(key, value, at) {
   const { shape } = key;
   const help = [key.help, shape.hint ?? shape.of?.hint].filter(Boolean).join(" ");
   const isMissing = value === undefined && !key.required;
-  let body;
-  if (isMissing && composite.has(shape.is) && key.default == null) {
+  let body = at.own?.(at.path, value, at.set);
+  if (body) {
+    // The page has a control of its own for it.
+  } else if (isMissing && composite.has(shape.is) && key.default == null) {
     body = add(`Add ${key.name}`, at, () => at.set(blank(shape), true));
   } else if (composite.has(shape.is) || ["list", "map", "pair", "selector", "files", "either"].includes(shape.is)) {
     body = control(shape, value ?? clone(key.default) ?? blank(shape), at, key);
@@ -372,8 +374,8 @@ function map(shape, value, at, key) {
     at.focus(pathTo(at.path, name), "name:");
   });
   if (!others?.length) return make("div", { class: "items" }, ...shown, more);
-  const options = [make("option", { value: "" }, "Fill one of the output"), ...others.map((name) => make("option", { value: name }, name))];
-  const known = make("select", { class: "known", "aria-label": "Fill a field of the output" }, ...options);
+  const options = [make("option", { value: "" }, isFlow() ? "Give an input of the bot" : "Fill one of the output"), ...others.map((name) => make("option", { value: name }, name))];
+  const known = make("select", { class: "known", "aria-label": isFlow() ? "Give an input of the bot" : "Fill a field of the output" }, ...options);
   known.addEventListener("change", () => {
     const name = known.value;
     if (!name) return;

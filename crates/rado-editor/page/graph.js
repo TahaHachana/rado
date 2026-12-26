@@ -2,7 +2,7 @@
 // file knows nothing of it.
 
 import { make } from "./make.js";
-import { isInside } from "./model.js";
+import { isInside, say } from "./model.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -254,7 +254,7 @@ export class Graph {
       : { up: ["↑", "Move up"], down: ["↓", "Move down"], in: ["→", "Move into the step before"], out: ["←", "Move out"] };
     for (const [act, [arrow, does]] of Object.entries(moves)) {
       const [name, keys] = document.querySelector(`#step-menu [data-act=${act}]`).children;
-      name.textContent = does;
+      name.textContent = say(does);
       keys.textContent = `Alt+${arrow}`;
     }
     this.shown = undefined;

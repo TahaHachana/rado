@@ -96,6 +96,27 @@ impl Flow {
         }
     }
 
+    /// The names of the fields that rows have after each stage, by its id, as far as that is known
+    /// of a flow that may not be valid.
+    pub fn gives(
+        source: &str,
+        load: &mut dyn FnMut(&str) -> Result<String, String>,
+    ) -> IndexMap<String, Vec<String>> {
+        let Ok((json, mut reader)) = open(source) else {
+            return IndexMap::new();
+        };
+        let mut check = Check {
+            inputs: inputs(&json),
+            load,
+            bots: IndexMap::new(),
+            gives: IndexMap::new(),
+        };
+        if let Some(stages) = json.get("stages") {
+            check.stages(stages, &mut reader);
+        }
+        check.gives
+    }
+
     /// The flow's file in canonical form.
     pub fn to_text(&self) -> String {
         crate::text::write(&self.to_json())

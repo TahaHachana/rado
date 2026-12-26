@@ -9,9 +9,11 @@
 </head>
 <body>
 <header>
+  <button id="back" type="button" title="Go back to the flow" hidden></button>
   <h1 id="name">rado</h1>
   <span id="file"></span>
   <span id="saved" role="status"></span>
+  <label id="from" title="The bot runs with the inputs that it gets for this row of the flow" hidden>Try it with <select></select></label>
   <span id="window" role="status"></span>
   <button id="look" type="button" title="Change between the light and the dark look"></button>
   <button id="to-editor" type="button" title="Show the site above the steps, with its logins. This ends the run." hidden>Show the site here</button>
@@ -191,6 +193,7 @@
   <button type="button" role="menuitem" data-act="add"><span>Add a step after it</span><kbd>+</kbd></button>
   <button type="button" role="menuitem" data-act="here"><span>Run to here</span><kbd></kbd></button>
   <button type="button" role="menuitem" data-act="break"><span>Pause before it</span><kbd>B</kbd></button>
+  <button type="button" role="menuitem" data-act="open"><span>Open the bot</span><kbd></kbd></button>
   <hr>
   <button type="button" role="menuitem" data-act="cut"><span>Cut</span><kbd>Ctrl+X</kbd></button>
   <button type="button" role="menuitem" data-act="copy"><span>Copy</span><kbd>Ctrl+C</kbd></button>
@@ -207,6 +210,17 @@
 <dialog id="types" aria-label="Add a step">
   <input id="type-filter" aria-label="Find a step type" placeholder="Find a step type" autocomplete="off" spellcheck="false">
   <div id="type-list"></div>
+</dialog>
+<dialog id="new-bot" aria-labelledby="new-bot-title">
+  <form>
+    <h2 id="new-bot-title">A new bot for this stage</h2>
+    <label>Name <input name="name" required autocomplete="off"></label>
+    <label>First page <select name="from"></select></label>
+    <label>Address <input name="url" required autocomplete="off" spellcheck="false" placeholder="https://example.com/"></label>
+    <p class="help">It is written beside the flow, and opens here.</p>
+    <p class="bad" role="alert"></p>
+    <div class="line"><button>Create</button> <button type="button" id="new-bot-cancel">Cancel</button></div>
+  </form>
 </dialog>
 <dialog id="conflicts" aria-labelledby="conflicts-title">
   <form>

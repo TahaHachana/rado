@@ -118,8 +118,8 @@ async fn edt_19_a_flow_is_made_with_the_keyboard() {
         let place = open.tab.locator(&format!("#tree > :nth-child({row})"));
         place.click().await.unwrap();
         open.add("run a bot").await;
-        open.write(file).await;
-        open.press(&["Enter"]).await;
+        open.set(&format!("in:stages[0].sources[{}][0].bot", row - 2), file)
+            .await;
     }
     open.saved().await;
     // The two do not call it the same.
@@ -171,8 +171,7 @@ async fn edt_19_a_flow_is_made_with_the_keyboard() {
     let place = open.tab.locator("#tree > :last-child");
     place.click().await.unwrap();
     open.add("run a bot").await;
-    open.write("b.json").await;
-    open.press(&["Enter"]).await;
+    open.set("in:stages[2].stages[0].bot", "b.json").await;
     // The same field has another name there.
     open.select("join").await;
     let there = open.tab.locator("[aria-label='Name of name there']");
@@ -294,7 +293,11 @@ async fn edt_19_changes_made_elsewhere_show_within_a_second() {
 
     // One that is not saved yet waits for its bot.
     open.select("a").await;
-    open.set("in:stages[0].bot", "new.json").await;
+    open.tab.locator("#as-json").click().await.unwrap();
+    let new = json!({ "id": "a", "do": "bot", "bot": "new.json" });
+    open.set("json", &new.to_string()).await;
+    let apply = open.tab.locator("#form [data-path] > button");
+    apply.click().await.unwrap();
     open.has("#saved", "Not saved: 1 problem").await;
     std::fs::write(folder.join("new.json"), bot(&["name"]).to_string()).unwrap();
     assert_eq!(open.saved().await["stages"][0]["bot"], "new.json");

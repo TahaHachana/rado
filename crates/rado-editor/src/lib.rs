@@ -2,6 +2,7 @@
 //! for the site that it scrapes.
 
 mod ask;
+mod bots;
 mod did;
 mod format;
 mod live;

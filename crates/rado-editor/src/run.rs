@@ -15,7 +15,7 @@ use rado_run::{
 use serde_json::{Map, Value, json};
 
 use crate::did::Did;
-use crate::state::{Failure, Now, State, notification};
+use crate::state::{Failure, Now, State, Target, notification};
 
 /// How many rows are shown (EDT-9).
 pub const ROWS: usize = 1000;
@@ -34,6 +34,10 @@ pub enum Wanted {
     Run(Start, bool),
     /// The site in a window of its own, or in the editor (EDT-11).
     Move { to_window: bool },
+    /// A bot of the flow instead of it, after ending a run that is under way (EDT-20).
+    Open(Target),
+    /// The flow that the bot was opened from.
+    Back,
 }
 
 /// How a run starts.
@@ -95,10 +99,10 @@ enum Status {
 /// What is kept from one run to the next.
 #[derive(Debug, Default)]
 pub struct Kept {
-    breakpoints: BTreeSet<Breakpoint>,
-    at_errors: bool,
+    pub breakpoints: BTreeSet<Breakpoint>,
+    pub at_errors: bool,
     /// The inputs that were typed. Secrets among them are never told to anyone (EDT-8).
-    values: Map<String, Value>,
+    pub values: Map<String, Value>,
     /// The file that keeps the bot's logins (STP-14).
     pub session: Option<PathBuf>,
     /// Whether the browser keeps logins of its own.

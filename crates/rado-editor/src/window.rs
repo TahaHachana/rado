@@ -89,6 +89,24 @@ impl Windows<'_> {
                     }
                 }
             };
+            // Each file has a browser of its own, as each bot of a flow has when that runs.
+            let want = match want {
+                Wanted::Open(target) => {
+                    self.close().await;
+                    self.kept = None;
+                    match self.state.go_to(target) {
+                        true => Wanted::Window,
+                        false => continue,
+                    }
+                }
+                Wanted::Back => {
+                    self.close().await;
+                    self.kept = None;
+                    self.state.go_back();
+                    continue;
+                }
+                want => want,
+            };
             let Some((bot, source)) = self.state.bot_and_source() else {
                 continue;
             };
@@ -112,6 +130,8 @@ impl Windows<'_> {
                     self.move_site(&bot, to_window).await;
                     None
                 }
+                // These were done above.
+                Wanted::Open(_) | Wanted::Back => None,
             };
         }
         self.close().await;
@@ -252,7 +272,7 @@ impl Windows<'_> {
             return None;
         }
         let session = self.session.as_ref()?;
-        let trace = Trace::create(self.folder, &plan, source, Some(state.file()));
+        let trace = Trace::create(self.folder, &plan, source, Some(&state.file()));
         let trace = match trace {
             Ok(trace) => trace,
             Err(e) => {
@@ -262,7 +282,7 @@ impl Windows<'_> {
             }
         };
 
-        let (control, debugger) = Debugger::with_file(bot, state.file(), source);
+        let (control, debugger) = Debugger::with_file(bot, &state.file(), source);
         state.run_started(&plan, bot.clone(), &control);
         let options = Options {
             capture,
@@ -309,6 +329,10 @@ impl Windows<'_> {
                         Some(want @ Wanted::Move { .. }) => {
                             next = Some(want);
                             state.cut("the site was moved");
+                        }
+                        Some(want @ (Wanted::Open(_) | Wanted::Back)) => {
+                            next = Some(want);
+                            state.cut("another file was opened");
                         }
                         // It is open.
                         _ => continue,

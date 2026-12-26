@@ -1,0 +1,285 @@
+//! The bots of a flow (EDT-20): which there are, new ones, and rows to try them with.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use rado_bot::{Bot, Reference, Text};
+use rado_run::FlowHistory;
+use rado_run::history::{History, fit, runs};
+use serde_json::{Map, Value, json};
+
+/// How many files are looked at. A flow can be in a folder that is full of other things.
+const FILES: usize = 1000;
+/// How large the file of a bot may be to be offered.
+const SIZE: u64 = 1 << 20;
+/// How many rows can be chosen from.
+const ROWS: usize = 100;
+
+/// Values for the inputs of a bot, from a row that came to its stage.
+#[derive(Debug, Clone)]
+pub struct Given {
+    /// What people know it by.
+    pub text: String,
+    pub inputs: Map<String, Value>,
+}
+
+/// The bots in the folder of a flow and those right below, by their paths.
+pub fn list(folder: &Path) -> Value {
+    let mut found = Vec::new();
+    let mut left = FILES;
+    let mut below = Vec::new();
+    look_in(folder, "", &mut left, &mut found, &mut below);
+    for (path, name) in below {
+        look_in(
+            &path,
+            &format!("{name}/"),
+            &mut left,
+            &mut found,
+            &mut Vec::new(),
+        );
+    }
+    found.sort_by(|a, b| a["bot"].as_str().cmp(&b["bot"].as_str()));
+    found.into()
+}
+
+fn look_in(
+    folder: &Path,
+    before: &str,
+    left: &mut usize,
+    found: &mut Vec<Value>,
+    below: &mut Vec<(PathBuf, String)>,
+) {
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // A link could lead out of the folder (FLW-4).
+        let Ok(about) = entry.metadata() else {
+            continue;
+        };
+        if name.starts_with('.') || *left == 0 {
+            continue;
+        }
+        *left -= 1;
+        if about.is_dir() {
+            below.push((entry.path(), name));
+        } else if about.is_file() && about.len() <= SIZE && name.ends_with(".json") {
+            let source = std::fs::read_to_string(entry.path()).unwrap_or_default();
+            if let Ok(bot) = Bot::parse(&source) {
+                let bot = bot.to_json();
+                found.push(json!({
+                    "bot": format!("{before}{name}"),
+                    "fields": bot["output"].as_object().map(|o| o.keys().collect::<Vec<_>>()),
+                    "inputs": bot["inputs"],
+                }));
+            }
+        }
+    }
+}
+
+/// Writes a new bot into `folder`, which opens `url`, or the address in the field `from` of each
+/// row. Returns what the stage has for it.
+pub fn create(folder: &Path, name: &str, url: &str, from: &str) -> Result<Value, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("a bot needs a name".into());
+    }
+    let (url, inputs, with) = if from.is_empty() {
+        (address(url)?, json!({}), json!({}))
+    } else {
+        let input = json!({ "url": { "type": "url", "required": true } });
+        let with = json!({ "url": format!("${{row.{from}}}") });
+        ("${input.url}".to_owned(), input, with)
+    };
+    let bot = start(name, &url, &inputs)?;
+    let words = name.to_lowercase();
+    let words = words.split(|c: char| !c.is_alphanumeric());
+    let words: Vec<_> = words.filter(|word| !word.is_empty()).collect();
+    let stem = match words.is_empty() {
+        true => "bot".to_owned(),
+        false => words.join("-"),
+    };
+    for n in 1..100 {
+        let file = match n {
+            1 => format!("{stem}.json"),
+            _ => format!("{stem}-{n}.json"),
+        };
+        let path = folder.join(&file);
+        let written = std::fs::File::create_new(&path)
+            .and_then(|mut new| new.write_all(bot.to_text().as_bytes()));
+        match written {
+            Ok(()) => return Ok(json!({ "bot": file, "with": with })),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(format!("cannot write {}: {e}", path.display())),
+        }
+    }
+    Err(format!(
+        "there are many bots called {stem} already; choose another name"
+    ))
+}
+
+/// The address of a page, as people type it.
+pub fn address(url: &str) -> Result<String, String> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err("a bot needs the address of a page".into());
+    }
+    let url = match url.contains("://") {
+        true => url.to_owned(),
+        false => format!("https://{url}"),
+    };
+    url::Url::parse(&url).map_err(|_| format!("{url:?} is not the address of a page"))?;
+    Ok(url)
+}
+
+/// A bot that only opens a page.
+pub fn start(name: &str, url: &str, inputs: &Value) -> Result<Bot, String> {
+    let bot = json!({
+        "rado": rado_bot::FORMAT_VERSION,
+        "name": name,
+        "inputs": inputs,
+        "steps": [{ "id": "open", "do": "goto", "url": url }],
+    });
+    Bot::parse(&bot.to_string()).map_err(|problems| {
+        let problems: Vec<_> = problems.iter().map(ToString::to_string).collect();
+        problems.join("; ")
+    })
+}
+
+/// What the bot of a stage got in the last run of the flow, for each row. If it did not run then,
+/// this is worked out from the rows that came to it, or without any, from what is always the same.
+/// Runs are in `runs_in`.
+pub fn given(runs_in: &Path, file: &Path, flow: &Value, id: &str) -> Vec<Given> {
+    let Some((stage, before)) = find(&flow["stages"], id) else {
+        return Vec::new();
+    };
+    let whole = |file: &Path| file.canonicalize().unwrap_or_else(|_| file.to_owned());
+    let is_of = |summary: &Value, file: &Path| summary["file"] == *whole(file).to_string_lossy();
+    let all = runs(runs_in);
+    let last = all.iter().find(|(folder, summary)| {
+        FlowHistory::is_in(folder) && summary["flow"].is_null() && is_of(summary, file)
+    });
+    let bot_of = |stage: &Value| {
+        let path = stage["bot"].as_str()?;
+        Some(file.parent()?.join(path))
+    };
+
+    if let Some((_, last)) = last {
+        let bot = bot_of(stage);
+        let is_here = |summary: &&Value| {
+            summary["flow"] == last["run"]
+                && summary["stage"] == id
+                // The stage may have had another bot then.
+                && bot.as_deref().is_some_and(|bot| is_of(summary, bot))
+        };
+        let mut here: Vec<_> = all.iter().map(|(_, run)| run).filter(is_here).collect();
+        // The newest is first, and counts if a row was tried again.
+        here.sort_by_key(|run| run["row"].as_u64());
+        here.dedup_by_key(|run| run["row"].as_u64());
+        let given = here.into_iter().take(ROWS).filter_map(|run| {
+            let mut inputs = run["inputs"].as_object()?.clone();
+            inputs.retain(|_, value| !value.is_null());
+            Some(Given::new(inputs))
+        });
+        let given: Vec<_> = given.collect();
+        if !given.is_empty() {
+            return given;
+        }
+    }
+
+    let rows = before.and_then(|before| {
+        let id = before["id"].as_str()?;
+        let of_flow = last.and_then(|(folder, _)| FlowHistory::read(folder.clone()).ok());
+        let rows = of_flow.and_then(|history| history.rows_after(id).ok());
+        if let Some(rows) = rows.filter(|rows| !rows.is_empty()) {
+            return Some(rows);
+        }
+        // The rows of a first bot are known from its own runs too.
+        let is_first = find(&flow["stages"], id)?.1.is_none();
+        let bot = bot_of(before).filter(|_| is_first)?;
+        let run = all.iter().find(|(_, summary)| is_of(summary, &bot))?;
+        let rows = History::read(run.0.clone()).ok()?.rows(1);
+        Some(rows.iter().map(|row| renamed(row, before)).collect())
+    });
+    let with = stage["with"].as_object().cloned().unwrap_or_default();
+    let resolve = |row: &Value| {
+        let values = with.iter().filter_map(|(name, value)| {
+            Some((
+                name.clone(),
+                resolved(value, row, flow).filter(|v| !v.is_null())?,
+            ))
+        });
+        Given::new(values.collect())
+    };
+    let rows = rows.unwrap_or_default();
+    if rows.is_empty() {
+        return vec![resolve(&Value::Null)];
+    }
+    rows.iter().take(ROWS).map(resolve).collect()
+}
+
+impl Given {
+    fn new(inputs: Map<String, Value>) -> Self {
+        let text = inputs.values().map(|value| match value {
+            Value::String(text) => text.clone(),
+            value => value.to_string(),
+        });
+        let text = fit(&text.collect::<Vec<_>>().join(", "));
+        Self { text, inputs }
+    }
+}
+
+/// The stage with this id, and the one before it.
+fn find<'f>(stages: &'f Value, id: &str) -> Option<(&'f Value, Option<&'f Value>)> {
+    let stages = stages.as_array()?;
+    for (i, stage) in stages.iter().enumerate() {
+        if stage["id"] == id {
+            return Some((stage, i.checked_sub(1).map(|i| &stages[i])));
+        }
+        let sources = stage["sources"].as_array().into_iter().flatten();
+        let inner = sources.chain([&stage["stages"]]);
+        if let Some(found) = inner.into_iter().find_map(|stages| find(stages, id)) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// A row of a bot as its stage gives it on.
+fn renamed(row: &Value, stage: &Value) -> Value {
+    match stage["fields"].as_object() {
+        Some(fields) => fields
+            .iter()
+            .map(|(name, there)| {
+                let there = there.as_str().unwrap_or_default();
+                (name.clone(), row[there].clone())
+            })
+            .collect::<Map<_, _>>()
+            .into(),
+        None => row.clone(),
+    }
+}
+
+/// A value with what its references stand for. `None` if one is not known.
+fn resolved(value: &Value, row: &Value, flow: &Value) -> Option<Value> {
+    let of = |reference: &Reference| match reference {
+        Reference::Row(name) => row.get(name).cloned(),
+        Reference::Input(name) => flow["inputs"][name].get("default").cloned(),
+        _ => None,
+    };
+    match value {
+        Value::String(text) => {
+            let text = Text::parse(text).ok()?;
+            if let Some(reference) = text.as_reference() {
+                return of(reference);
+            }
+            let filled = text.fill(|reference| match of(reference) {
+                Some(Value::String(text)) => Ok(text),
+                Some(Value::Null) => Ok(String::new()),
+                Some(value) => Ok(value.to_string()),
+                None => Err(()),
+            });
+            filled.ok().map(Value::from)
+        }
+        Value::Array(items) => items.iter().map(|item| resolved(item, row, flow)).collect(),
+        value => Some(value.clone()),
+    }
+}

@@ -347,7 +347,7 @@ fn look_back(editor: &Editor, request: &Value) -> Result<Value, Failure> {
         return editor.state.saved(&editor.folder, path);
     }
     let file = editor.state.file();
-    editor.past.answer(&editor.folder, file, method, params)
+    editor.past.answer(&editor.folder, &file, method, params)
 }
 
 /// Reads a JSON-RPC request, as `rado debug --json` does (DBG-6). There is none in a notification.
@@ -390,6 +390,22 @@ fn act(editor: &Editor, tab: &Tab<'_>, request: &Value) -> Result<Value, Failure
             let replaces = params["replace"] == true;
             state.change(tab, &params["bot"], version, replaces)
         }
+        "bots" => Ok(state.bots()),
+        "newBot" => Ok(state.create_bot(given("name"), given("url"), given("from"))?),
+        "openBot" => {
+            state.open_bot(
+                &editor.folder,
+                &params["flow"],
+                given("stage"),
+                given("bot"),
+            )?;
+            Ok(json!({}))
+        }
+        "back" => {
+            state.leave_bot()?;
+            Ok(json!({}))
+        }
+        "row" => state.choose_row(params["row"].as_u64().unwrap_or_default() as usize),
         "openWindow" => {
             state.want(Wanted::Window);
             Ok(json!({}))
