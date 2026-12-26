@@ -59,6 +59,7 @@ fn everything() -> Value {
             { "id": "s26", "do": "screenshot", "full": true },
             { "id": "s27", "do": "pdf", "paper": "letter", "landscape": true, "name": "a" },
             { "id": "s29", "do": "upload", "at": "input", "files": ["${input.f}", "${var.v}"] },
+            { "id": "s30", "do": "cookies", "set": { "a": "${input.q}" }, "url": "https://x.test" },
             { "id": "s28", "do": "session", "action": "load" },
             { "id": "s25", "do": "download", "at": "img", "name": "${row.t}", "max": 5, "to": "var.v" },
         ],

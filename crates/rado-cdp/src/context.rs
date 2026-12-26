@@ -41,6 +41,16 @@ async fn local_storage(page: &Page) -> Result<Option<crate::storage::OriginStora
 const WRITE_LOCAL_STORAGE: &str =
     "(entries) => { for (const [name, value] of entries) localStorage.setItem(name, value); }";
 
+pub(crate) fn partition_key(
+    cookie: &crate::storage::StoredCookie,
+) -> Option<network::CookiePartitionKey> {
+    let top_level_site = cookie.partition_key.clone()?;
+    Some(network::CookiePartitionKey {
+        top_level_site,
+        has_cross_site_ancestor: cookie.has_cross_site_ancestor.unwrap_or(false),
+    })
+}
+
 fn same_site_from_cdp(same_site: network::CookieSameSite) -> Option<crate::storage::SameSite> {
     use crate::storage::SameSite;
     match same_site {
@@ -742,15 +752,9 @@ impl BrowserContext {
         Ok(())
     }
 
-    /// The context's cookies, and the local storage of the origin each of its pages is on. Save
-    /// it with [`StorageState::save`](crate::storage::StorageState::save) to start other
-    /// contexts from it.
-    ///
-    /// A cross-site iframe's storage is left out: Chrome partitions it by the site that embeds
-    /// it, so it is not the storage that origin has when visited directly, and cannot be set
-    /// again the way a page's own storage can. A same-origin iframe shares its page's storage.
-    pub async fn storage_state(&self) -> Result<crate::storage::StorageState> {
-        use crate::storage::{OriginStorage, StorageState, StoredCookie};
+    /// Every cookie in this context, with all that is needed to set it again or to
+    /// [delete](Page::delete_cookies) it.
+    pub async fn stored_cookies(&self) -> Result<Vec<crate::storage::StoredCookie>> {
         let result = self
             .inner
             .browser
@@ -759,10 +763,9 @@ impl BrowserContext {
                 browser_context_id: Some(self.inner.id.clone()),
             })
             .await?;
-        let cookies = result
-            .cookies
-            .into_iter()
-            .map(|c| StoredCookie {
+        let cookies = result.cookies.into_iter();
+        Ok(cookies
+            .map(|c| crate::storage::StoredCookie {
                 expires: if c.session { -1.0 } else { c.expires },
                 same_site: c.same_site.and_then(same_site_from_cdp),
                 has_cross_site_ancestor: c
@@ -777,7 +780,19 @@ impl BrowserContext {
                 http_only: c.http_only,
                 secure: c.secure,
             })
-            .collect();
+            .collect())
+    }
+
+    /// The context's cookies, and the local storage of the origin each of its pages is on. Save
+    /// it with [`StorageState::save`](crate::storage::StorageState::save) to start other
+    /// contexts from it.
+    ///
+    /// A cross-site iframe's storage is left out: Chrome partitions it by the site that embeds
+    /// it, so it is not the storage that origin has when visited directly, and cannot be set
+    /// again the way a page's own storage can. A same-origin iframe shares its page's storage.
+    pub async fn storage_state(&self) -> Result<crate::storage::StorageState> {
+        use crate::storage::{OriginStorage, StorageState};
+        let cookies = self.stored_cookies().await?;
 
         let mut origins: Vec<OriginStorage> = Vec::new();
         for page in self.pages() {
@@ -906,12 +921,7 @@ impl BrowserContext {
                     http_only: Some(c.http_only),
                     same_site: c.same_site.map(same_site_to_cdp),
                     expires: (c.expires >= 0.0).then_some(c.expires),
-                    partition_key: c.partition_key.clone().map(|top_level_site| {
-                        network::CookiePartitionKey {
-                            top_level_site,
-                            has_cross_site_ancestor: c.has_cross_site_ancestor.unwrap_or(false),
-                        }
-                    }),
+                    partition_key: partition_key(c),
                     ..Default::default()
                 })
                 .collect();

@@ -31,6 +31,7 @@
   - [pdf](steps/pdf.md)
   - [upload](steps/upload.md)
   - [session](steps/session.md)
+  - [cookies](steps/cookies.md)
   - [emit](steps/emit.md)
   - [each](steps/each.md)
   - [paginate](steps/paginate.md)

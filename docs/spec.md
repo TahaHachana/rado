@@ -316,6 +316,11 @@ while it still loads, as when a login is asked for, is followed to the page that
 - **STP-15 (M5)** `cookies` works on the site of the current page, or that of `url`, which a bot needs to set a cookie before its first `goto`. `"read": name` gives the value to
   `to`, or null; `"set": { name: value }` sets them until the run ends; `"remove": name` removes one, and `"clear": true` all of that site. It never touches
   other sites.
+  - The cookies of a site are those that a browser sends to its host, whatever their path, also those that scripts cannot see. So on `www.shop.test` that is a cookie of `.shop.test` too, but not one of
+    `api.shop.test`. As in any browser, ports do not count.
+  - Of several cookies with one name, `read` gives the one that is sent to the address, or else any. `remove` removes them all, and is no error without any.
+  - A cookie that is set is for the whole host, is seen by scripts, and takes the place of those with its name. With `--connect` it stays until that browser is closed.
+  - Without `url` before the first page, the step fails.
 - **STP-16 (M5)** `hover` waits as `click` does, and leaves the mouse there, so that a menu stays open for the next step. `forward` without a page to go to is an
   error, like `back`. `remove` and `style` change every match, not only the first, and only until the page is loaded again. They wait for one and fail
   without it, unless `optional`. `style` wins over the style sheets of the page.

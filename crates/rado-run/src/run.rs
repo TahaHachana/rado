@@ -905,6 +905,7 @@ impl<'r> Run<'r> {
                 self.session(session.action, timeout(settings.timeout))
                     .await?;
             }
+            Action::Cookies(cookies) => self.cookies(cookies).await?,
             Action::Download(download) => {
                 let next = self.download(step, download, timeout(settings.timeout));
                 if next.await?.is_break() {

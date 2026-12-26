@@ -735,3 +735,32 @@ fn stp_13_only_given_and_saved_files_can_be_uploaded() {
         assert!(error.contains(why), "{files}: {error}");
     }
 }
+
+#[test]
+fn stp_15_a_cookies_step_does_one_thing() {
+    let check = |keys: &str| {
+        let bot = format!(
+            r#"{{ "rado": 1, "name": "x", "steps": [{{ "id": "a", "do": "cookies", {keys} }}] }}"#
+        );
+        let bot = Bot::parse(&bot).map(drop);
+        bot.map_err(|problems| problems[0].to_string())
+    };
+    for keys in [
+        r#""read": "a", "to": "var.a""#,
+        r#""set": { "a": "b" }, "url": "https://x.test""#,
+        r#""remove": "a""#,
+        r#""clear": true"#,
+    ] {
+        assert_eq!(check(keys), Ok(()), "{keys}");
+    }
+    for (keys, why) in [
+        (r#""url": "https://x.test""#, "read"),
+        (r#""remove": "a", "clear": true"#, "clear"),
+        (r#""clear": false"#, "must be true"),
+        (r#""read": "a""#, "needs \"to\""),
+        (r#""clear": true, "to": "var.a""#, "only for \"read\""),
+    ] {
+        let error = check(keys).unwrap_err();
+        assert!(error.contains(why), "{keys}: {error}");
+    }
+}

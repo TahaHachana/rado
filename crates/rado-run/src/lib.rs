@@ -10,6 +10,7 @@ mod clean;
 mod command;
 mod condition;
 mod convert;
+mod cookies;
 mod debug;
 mod download;
 mod edit;

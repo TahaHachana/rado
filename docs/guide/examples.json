@@ -57,6 +57,10 @@
         { "id": "keep", "do": "session", "action": "save" }
       ] }
     ]],
+    "cookies": ["Say yes to the cookie banner before the first page opens.", [
+      { "id": "consent", "do": "cookies", "set": { "consent": "yes" }, "url": "https://example.com" },
+      { "id": "open", "do": "goto", "url": "https://example.com" }
+    ]],
     "emit": ["Output a row for each item of a list.", [
       { "id": "items", "do": "each", "at": "li.item", "steps": [
         { "id": "read", "do": "extract", "fields": { "title": { "at": "h2" } } },

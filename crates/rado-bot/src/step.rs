@@ -147,6 +147,16 @@ impl Step {
                 r.problem("this takes either the whole page or the element \"at\"")
             });
         }
+        if def.name == "cookies" {
+            if step.get("clear") == Some(&false.into()) {
+                reader.key("clear", |r| r.problem("must be true, or left out"));
+            }
+            match (step.contains_key("read"), step.contains_key("to")) {
+                (true, false) => reader.key("read", |r| r.problem("this needs \"to\"")),
+                (false, true) => reader.key("to", |r| r.problem("only for \"read\"")),
+                _ => {}
+            }
+        }
         if def.name == "emit" {
             reader.uses(Use::Emits);
         }
@@ -328,6 +338,22 @@ steps! {
         /// What to do with the login.
         action: SessionAction,
     },
+
+    /// Read, set, remove or clear cookies of a site.
+    Cookies = "cookies" {
+        /// The name of a cookie to read. Needs `to`, which gets null if there is none.
+        read: Option<Text> = None,
+        /// Values of cookies to set, by name. They last until the run ends.
+        set: Option<IndexMap<String, Text>> = None,
+        /// The name of a cookie to remove.
+        remove: Option<Text> = None,
+        /// Remove all cookies of the site.
+        clear: bool = false,
+        /// An address of the site; that of the page when left out. Needed before the first `goto`.
+        url: Option<Text> = None,
+        /// Where the value that was read goes.
+        to: Option<Target> = None,
+    } one_of [read, set, remove, clear],
 
     /// Output the row.
     Emit = "emit" {},

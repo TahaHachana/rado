@@ -23,6 +23,7 @@ A bot is a list of steps, and `do` says of which type each one is. `rado steps` 
 | [`pdf`](steps/pdf.md) | Save the page as a PDF. |
 | [`upload`](steps/upload.md) | Put files in a file field. |
 | [`session`](steps/session.md) | Keep a login from one run to the next, in the file that `rado run --session` names. |
+| [`cookies`](steps/cookies.md) | Read, set, remove or clear cookies of a site. |
 | [`emit`](steps/emit.md) | Output the row. |
 | [`each`](steps/each.md) | Run steps for each matching element. Selectors in them are relative to the element. |
 | [`paginate`](steps/paginate.md) | Run steps on each page of results: run them, click next, repeat until there is no next. |

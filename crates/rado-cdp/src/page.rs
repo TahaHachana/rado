@@ -1448,6 +1448,21 @@ impl Page {
         Ok(d)
     }
 
+    /// Deletes these cookies of the page's context, and no others.
+    pub async fn delete_cookies(&self, cookies: &[crate::storage::StoredCookie]) -> Result<()> {
+        for cookie in cookies {
+            let delete = network::DeleteCookiesParams {
+                name: cookie.name.clone(),
+                url: None,
+                domain: Some(cookie.domain.clone()),
+                path: Some(cookie.path.clone()),
+                partition_key: crate::context::partition_key(cookie),
+            };
+            self.inner.session.send(&delete).await?;
+        }
+        Ok(())
+    }
+
     /// Handles file pickers the page opens. The handler should answer with
     /// [`FileChooser::set_files`]; a chooser nobody answers stays empty.
     pub fn on_file_chooser<F, Fut>(&self, handler: F)
