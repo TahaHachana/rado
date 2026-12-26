@@ -5,6 +5,8 @@
 mod common;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use rado_bot::Bot;
@@ -130,6 +132,11 @@ async fn run(base: &str, each: Value, how: How, max: usize) -> Ran {
     let plan = Plan::new(&bot, &Map::new()).unwrap();
     let page = common::page().await.unwrap();
     let own = folder(plan.id());
+    let opened = Arc::new(AtomicUsize::new(0));
+    let count = opened.clone();
+    page.context().on_page(move |_| {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
     let debugger = (how == How::Debugged).then(|| Debugger::new(&bot));
     let (control, debugger) = debugger.unzip();
     let options = Options {
@@ -175,6 +182,10 @@ async fn run(base: &str, each: Value, how: How, max: usize) -> Ran {
     };
     let (summary, ()) = tokio::join!(plan.run(&page, &options, &mut on_event), go_on);
     let took = started.elapsed();
+    // Nor does one that was about to open come now, even if it is closed at once.
+    let (mut tabs, before) = (page.context().pages().len(), opened.load(Ordering::SeqCst));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    tabs += opened.load(Ordering::SeqCst) - before;
     for event in &mut events {
         let event = event.as_object_mut().unwrap();
         event.remove("at");
@@ -196,7 +207,7 @@ async fn run(base: &str, each: Value, how: How, max: usize) -> Ran {
             "absorbed": summary.absorbed,
         }),
         took,
-        tabs: page.context().pages().len(),
+        tabs,
         files: saved,
     }
 }
@@ -286,6 +297,22 @@ async fn run_7_a_run_that_ends_early_ends_at_the_same_place() {
     let (ran, _) = both(&base, json!({}), steps, 5).await;
     assert_eq!(ran.rows.len(), 5);
     assert_eq!(ran.files.len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn run_7_a_run_that_ends_leaves_no_tab_that_was_opening() {
+    let base = shop(8).await;
+    // The first row is enough. It comes at different times while the others open their tabs.
+    for wait in (5..=40).step_by(5) {
+        let each = json!({ "id": "items", "do": "each", "at": "li", "parallel": 8, "steps": [
+            { "id": "if", "do": "if", "when": { "equals": ["${loop.index}", 0] }, "steps": [
+                { "id": "wait", "do": "extract", "timeout": wait, "onError": "continue", "fields": { "price": { "at": "i" } } },
+                emit(),
+            ], "else": [{ "id": "page", "do": "visit", "at": "a", "steps": [name()] }] },
+        ] });
+        let ran = run(&base, each, How::AtOnce, 1).await;
+        assert_eq!((ran.rows.len(), ran.tabs), (1, 1), "after {wait} ms");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

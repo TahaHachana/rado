@@ -12,6 +12,7 @@ use futures::StreamExt;
 use futures::stream::FuturesOrdered;
 use rado_cdp::{BrowserContext, Page};
 use serde_json::{Map, Value};
+use tokio::sync::RwLock;
 
 use crate::capture::{Capture, ERRORS, PageFiles};
 use crate::error::{Code, Error};
@@ -162,7 +163,11 @@ impl Start {
 
 /// The tabs that the iterations of one loop opened, to close them if the loop ends early.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Tabs(Arc<Mutex<Open>>);
+pub(crate) struct Tabs {
+    open: Arc<Mutex<Open>>,
+    /// Each tab that is about to open holds this, until it is in `open` or closed again.
+    opening: Arc<RwLock<()>>,
+}
 
 #[derive(Debug, Default)]
 struct Open {
@@ -173,11 +178,13 @@ struct Open {
 impl Tabs {
     pub async fn open(&self, context: BrowserContext) -> Result<Page> {
         let tabs = self.clone();
+        let held = self.opening.clone().read_owned().await;
         // It goes on if the iteration is dropped, so that no tab is left without an owner.
         let opening = tokio::spawn(async move {
+            let _held = held;
             let page = context.new_page().await?;
             let is_over = {
-                let mut open = tabs.0.lock().unwrap();
+                let mut open = tabs.open.lock().unwrap();
                 open.pages.retain(|page| !page.is_closed());
                 open.pages.push(page.clone());
                 open.is_over
@@ -199,12 +206,14 @@ impl Tabs {
     /// Closes those that are left, and those that are about to open.
     async fn close(&self) {
         let pages = {
-            let mut open = self.0.lock().unwrap();
+            let mut open = self.open.lock().unwrap();
             open.is_over = true;
             std::mem::take(&mut open.pages)
         };
         let open = pages.iter().filter(|page| !page.is_closed());
         futures::future::join_all(open.map(Page::close)).await;
+        // rado may end right after the run, and would leave them in a browser that it joined.
+        let _ = self.opening.write().await;
     }
 }
 
