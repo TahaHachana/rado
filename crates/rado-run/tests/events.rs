@@ -99,7 +99,12 @@ async fn trc_2_every_step_type_has_an_event() {
             [{ "id": "yes", "do": "wait", "ms": 1 }]] },
         { "id": "go", "do": "click", "at": "a" },
         { "id": "return", "do": "back" },
+        { "id": "forth", "do": "forward" },
+        { "id": "return-2", "do": "back" },
         { "id": "again", "do": "reload" },
+        { "id": "over", "do": "hover", "at": "#go" },
+        { "id": "tint", "do": "style", "at": "li", "set": { "color": "red" } },
+        { "id": "drop", "do": "remove", "at": "#none", "optional": true },
         { "id": "pages", "do": "paginate", "next": "#no", "steps": [
             { "id": "items", "do": "each", "at": "li", "into": "list", "steps": [
                 { "id": "name", "do": "extract", "fields": { "name": { "at": "a" } } }] }] },
@@ -125,6 +130,8 @@ async fn trc_2_every_step_type_has_an_event() {
             "box",
             json!({ "checked": true, "selector": "[type=checkbox]", "matched": 1 }),
         ),
+        ("over", json!({ "selector": "#go", "matched": 1 })),
+        ("drop", json!({ "matched": 0 })),
         ("tab", json!({ "key": "Tab" })),
         ("down", json!({ "selector": "#go", "matched": 1 })),
         (

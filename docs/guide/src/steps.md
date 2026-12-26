@@ -9,8 +9,10 @@ A bot is a list of steps, and `do` says of which type each one is. `rado steps` 
 | [`goto`](steps/goto.md) | Open a URL in this page. |
 | [`visit`](steps/visit.md) | Open a link or URL in a new tab, run steps there, and close it. The page stays as it is. |
 | [`back`](steps/back.md) | Go back in the page's history. |
+| [`forward`](steps/forward.md) | Go forward in the page's history, after `back`. |
 | [`reload`](steps/reload.md) | Load the page again. |
 | [`click`](steps/click.md) | Click an element. |
+| [`hover`](steps/hover.md) | Move the mouse over an element, and leave it there. For menus that open under the mouse. |
 | [`fill`](steps/fill.md) | Set a text field. |
 | [`select`](steps/select.md) | Choose an option of a `<select>`. |
 | [`check`](steps/check.md) | Tick or untick a checkbox, or choose a radio button. |
@@ -18,6 +20,8 @@ A bot is a list of steps, and `do` says of which type each one is. `rado steps` 
 | [`extract`](steps/extract.md) | Read values from the page into fields of the row. |
 | [`set`](steps/set.md) | Set fields of the row, or variables. |
 | [`js`](steps/js.md) | Run JavaScript in the page. |
+| [`remove`](steps/remove.md) | Take elements out of the page, such as a banner that covers it. |
+| [`style`](steps/style.md) | Set CSS properties of elements, over what the page says. |
 | [`download`](steps/download.md) | Save a file that the page links to, shows or offers. |
 | [`screenshot`](steps/screenshot.md) | Save a picture of what the window shows, of the whole page, or of an element, as a PNG. |
 | [`pdf`](steps/pdf.md) | Save the page as a PDF. |

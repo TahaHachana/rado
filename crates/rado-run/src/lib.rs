@@ -3,6 +3,7 @@
 //! [`Plan::new`] checks a bot's inputs before a browser is needed, and [`Plan::run`] runs it.
 
 mod action;
+mod alter;
 mod branch;
 mod browser;
 mod capture;

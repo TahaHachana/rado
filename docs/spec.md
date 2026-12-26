@@ -324,6 +324,8 @@ while it still loads, as when a login is asked for, is followed to the page that
 - **STP-16 (M5)** `hover` waits as `click` does, and leaves the mouse there, so that a menu stays open for the next step. `forward` without a page to go to is an
   error, like `back`. `remove` and `style` change every match, not only the first, and only until the page is loaded again. They wait for one and fail
   without it, unless `optional`. `style` wins over the style sheets of the page.
+  - With `optional` they do not wait, as `extract` does not (STP-3): what is not there yet is left alone.
+  - `set` has the names of CSS, such as `background-color`. A property or value that Chrome does not know is an error, and then nothing is changed.
 - **STP-17 (M5)** `while` looks at `when` (STP-5) before each time, or with `"first": true` runs once before it looks. With `max`, it ends there like the other
   loops. Without, it fails with `loop_limit` after 1,000 times, since a loop that long is more likely a mistake, and ending quietly would hide
   that rows are missing.

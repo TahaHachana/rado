@@ -25,6 +25,7 @@ pub enum OnElement {
     Check(bool),
     Press(String),
     Scroll,
+    Hover,
     Upload(Vec<PathBuf>),
 }
 
@@ -157,6 +158,17 @@ impl Run<'_> {
         self.opened(response).await
     }
 
+    pub(crate) async fn forward(&mut self, timeout: Duration) -> Result<()> {
+        let page = self.page.clone();
+        let before = page.history_entry().await?;
+        let response = page.go_forward_with(until_parsed(timeout)).await?;
+        if page.history_entry().await? == before {
+            let message = "there is no page to go forward to";
+            return Err(Error::new(Code::NavigationFailed, message).fact("url", page.url()));
+        }
+        self.opened(response).await
+    }
+
     pub(crate) async fn reload(&mut self, timeout: Duration) -> Result<()> {
         let response = self.page.reload_with(until_parsed(timeout)).await?;
         self.opened(response).await
@@ -229,6 +241,7 @@ impl OnElement {
             }
             Self::Press(key) => locator.press(key).await?,
             Self::Scroll => locator.scroll_into_view().await?,
+            Self::Hover => locator.hover().await?,
             // This needs more than the element.
             Self::Upload(_) => {}
         }

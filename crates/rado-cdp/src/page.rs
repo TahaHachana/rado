@@ -967,7 +967,12 @@ impl Page {
 
     /// Goes forward in history; `None` when there is nothing to go forward to.
     pub async fn go_forward(&self) -> Result<Option<Response>> {
-        self.go_history(1, NavigateOptions::default()).await
+        self.go_forward_with(NavigateOptions::default()).await
+    }
+
+    /// Goes forward with a timeout or load state of its own.
+    pub async fn go_forward_with(&self, options: NavigateOptions) -> Result<Option<Response>> {
+        self.go_history(1, options).await
     }
 
     async fn go_history(&self, delta: i64, options: NavigateOptions) -> Result<Option<Response>> {

@@ -214,6 +214,9 @@ steps! {
     /// Go back in the page's history.
     Back = "back" {},
 
+    /// Go forward in the page's history, after `back`.
+    Forward = "forward" {},
+
     /// Load the page again.
     Reload = "reload" {},
 
@@ -225,6 +228,12 @@ steps! {
         button: Button = Button::Left,
         /// Click with JavaScript instead of the mouse, even if the element is hidden or covered.
         js: bool = false,
+    },
+
+    /// Move the mouse over an element, and leave it there. For menus that open under the mouse.
+    Hover = "hover" {
+        /// The element.
+        at: Selector,
     },
 
     /// Set a text field.
@@ -283,6 +292,24 @@ steps! {
         at: Option<Selector> = None,
         /// Where the returned value goes.
         to: Option<Target> = None,
+    },
+
+    /// Take elements out of the page, such as a banner that covers it.
+    Remove = "remove" {
+        /// The elements: all that match.
+        at: Selector,
+        /// Go on when there is no such element, without waiting for one.
+        optional: bool = false,
+    },
+
+    /// Set CSS properties of elements, over what the page says.
+    Style = "style" {
+        /// The elements: all that match.
+        at: Selector,
+        /// Values, by the name of the property, such as `display`.
+        set: IndexMap<String, Text>,
+        /// Go on when there is no such element, without waiting for one.
+        optional: bool = false,
     },
 
     /// Save a file that the page links to, shows or offers.

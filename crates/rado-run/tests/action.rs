@@ -368,3 +368,118 @@ async fn stp_5_wait_ends() {
     row("", vec![json!({ "do": "wait", "ms": 300 })]).await;
     assert!(start.elapsed().as_millis() >= 300);
 }
+
+#[tokio::test]
+async fn stp_16_a_menu_stays_open_under_the_mouse() {
+    let menu = "<style>ul { display: none } nav:hover ul { display: block }</style>
+        <nav style='width: 200px'>Menu<ul><li><button onclick=\"out.textContent = 'chosen'\">Lamps</button></ul></nav>
+        <p id=out></p>";
+    let click = json!({ "do": "click", "at": "button", "timeout": 500 });
+    let steps = vec![
+        json!({ "do": "hover", "at": "nav" }),
+        click.clone(),
+        read("#out"),
+    ];
+    let covered = "<div style='position: fixed; inset: 0; background: red'></div><nav>Menu</nav>";
+    let hover = |at: &str| vec![json!({ "do": "hover", "at": at, "timeout": 300 })];
+    let (open, closed, missing, covered) = tokio::join!(
+        row(menu, steps),
+        error(menu, vec![click]),
+        error(menu, hover("#no")),
+        error(covered, hover("nav")),
+    );
+    assert_eq!(open["a"], "chosen");
+    assert_eq!(closed.code, Code::NotActionable, "{closed:?}");
+    assert_eq!(missing.code, Code::NotFound, "{missing:?}");
+    // It waits for what a click waits for.
+    assert_eq!(covered.code, Code::NotActionable, "{covered:?}");
+}
+
+#[tokio::test]
+async fn stp_16_forward_goes_where_back_came_from() {
+    let base = common::serve(&[("/", 200, "<h1>one</h1>"), ("/two", 200, "<h1>two</h1>")]).await;
+    let goto = |path: &str| json!({ "do": "goto", "url": format!("${{input.base}}{path}") });
+    let read = |field: &str| json!({ "do": "extract", "fields": { field: { "at": "h1" } } });
+    let (back, forward) = (json!({ "do": "back" }), json!({ "do": "forward" }));
+    let steps = vec![
+        goto("/"),
+        goto("/two"),
+        back,
+        read("a"),
+        forward.clone(),
+        read("b"),
+    ];
+    let (rows, summary) = run_at(&base, steps).await;
+    assert!(summary.error.is_none(), "{:?}", summary.error);
+    assert_eq!(rows[0], json!({ "a": "one", "b": "two" }));
+    let (_, summary) = run_at(&base, vec![goto("/"), forward]).await;
+    let error = summary.error.unwrap();
+    assert_eq!(error.code, Code::NavigationFailed, "{error:?}");
+}
+
+#[tokio::test]
+async fn stp_16_remove_and_style_change_every_match() {
+    let page = "<style>b { display: none !important }</style><p id=out></p>
+        <i>1</i><b>x</b><b style='display: none'>y</b><i>2</i><iframe srcdoc='<i>3</i><i>4</i><u>5</u>'></iframe>";
+    let texts = |at: &str| {
+        json!({ "do": "js", "to": "row.a", "code": format!(
+            "[...document.querySelectorAll('{at}')].map(e => e.textContent + getComputedStyle(e).display + getComputedStyle(e).color).join()") })
+    };
+    let count =
+        |at: &str| json!({ "do": "extract", "fields": { "b": { "at": at, "get": "count" } } });
+    let remove = |at: Value| json!({ "do": "remove", "at": at, "timeout": 300 });
+    let style = |set: Value| json!({ "do": "style", "at": "b", "set": set, "timeout": 300 });
+    let optional = |mut step: Value| {
+        step["optional"] = true.into();
+        step["at"] = "#no".into();
+        step["timeout"] = 60_000.into();
+        step
+    };
+    let shown = json!({ "display": "inline", "color": "rgb(1, 2, 3) !important" });
+    let wrong = json!({ "color": "red", "colour": "red" });
+    let started = Instant::now();
+    let (removed, framed, styled, left, missing, unstyled, unknown, kept) = tokio::join!(
+        row(page, vec![remove(json!("i")), count("i")]),
+        row(
+            page,
+            vec![remove(json!("iframe >> i")), count("iframe >> *:visible")]
+        ),
+        row(page, vec![style(shown.clone()), texts("b")]),
+        row(
+            page,
+            vec![
+                optional(remove(json!("i"))),
+                optional(style(shown)),
+                count("i")
+            ]
+        ),
+        error(page, vec![remove(json!(["#no", "#never"]))]),
+        error(
+            page,
+            vec![json!({ "do": "style", "at": "#no", "set": {}, "timeout": 300 })]
+        ),
+        error(page, vec![style(wrong.clone())]),
+        row(
+            page,
+            vec![
+                json!({ "do": "try", "any": [[{ "id": "x", "do": "style", "at": "b", "set": wrong }], []] }),
+                texts("b")
+            ]
+        ),
+    );
+    assert_eq!(removed["b"], "0");
+    // The document, its body and the one element of another type.
+    assert_eq!(framed["b"], "3");
+    let one = |text: &str| format!("{text}inlinergb(1, 2, 3)");
+    assert_eq!(styled["a"], format!("{},{}", one("x"), one("y")));
+    assert_eq!(left["b"], "2");
+    assert_eq!(missing.code, Code::NotFound, "{missing:?}");
+    assert_eq!(unstyled.code, Code::NotFound, "{unstyled:?}");
+    assert_eq!(unknown.code, Code::InvalidValue, "{unknown:?}");
+    assert!(unknown.message.contains("colour"), "{unknown:?}");
+    assert_eq!(kept["a"], "xnonergb(0, 0, 0),ynonergb(0, 0, 0)");
+    assert!(
+        started.elapsed().as_secs() < 30,
+        "an optional one is not waited for"
+    );
+}

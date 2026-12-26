@@ -836,6 +836,17 @@ impl<'r> Run<'r> {
                 };
                 self.on_element(at, act, step).await?;
             }
+            Action::Hover(bot::Hover { at }) => {
+                self.on_element(at, OnElement::Hover, step).await?;
+            }
+            Action::Remove(bot::Remove { at, optional }) => {
+                self.remove(at, *optional, timeout(settings.timeout))
+                    .await?;
+            }
+            Action::Style(bot::Style { at, set, optional }) => {
+                self.style(at, set, *optional, timeout(settings.timeout))
+                    .await?;
+            }
             Action::Fill(bot::Fill { at, value }) => {
                 let value = self.text(value)?;
                 self.note("value", self.short(&value.as_str().into()));
@@ -913,6 +924,7 @@ impl<'r> Run<'r> {
                 }
             }
             Action::Back(_) => self.back(timeout(settings.navigation_timeout)).await?,
+            Action::Forward(_) => self.forward(timeout(settings.navigation_timeout)).await?,
             Action::Reload(_) => self.reload(timeout(settings.navigation_timeout)).await?,
             Action::Wait(bot::Wait { r#for, ms }) => {
                 if let Some(condition) = r#for {

@@ -35,6 +35,20 @@
     ]],
     "set": ["Fill a field without reading it from the page.", [{ "id": "source", "do": "set", "fields": { "title": "Results for ${input.query}" } }]],
     "js": ["Close a banner with JavaScript.", [{ "id": "banner", "do": "js", "code": "document.querySelector('#banner')?.remove()" }]],
+    "hover": ["Open a menu that shows only under the mouse, and click in it.", [
+      { "id": "menu", "do": "hover", "at": "nav .products" },
+      { "id": "lamps", "do": "click", "at": "nav .products a.lamps" }
+    ]],
+    "forward": ["Go back to the list, and then to the page again.", [
+      { "id": "to-list", "do": "back" },
+      { "id": "again", "do": "forward" }
+    ]],
+    "remove": ["Take a newsletter window away, if there is one.", [
+      { "id": "no-window", "do": "remove", "at": [".newsletter", ".overlay"], "optional": true }
+    ]],
+    "style": ["Show all the answers that a page keeps folded.", [
+      { "id": "unfold", "do": "style", "at": ".answer", "set": { "display": "block" } }
+    ]],
     "download": ["Save the picture of a product under the name of the product.", [
       { "id": "picture", "do": "download", "at": ".product img", "name": "${row.title}", "to": "var.picture" }
     ]],
