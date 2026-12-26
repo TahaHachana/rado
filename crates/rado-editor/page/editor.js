@@ -250,8 +250,10 @@ async function save(replace = false) {
       const sentVersion = version;
       const said = await ask("change", { bot: draft, version, replace });
       // Something newer may have come from elsewhere meanwhile, which counts on from this.
-      if (version === sentVersion) version = said.version;
-      if (said.bot) base = said.bot;
+      if (version === sentVersion) {
+        version = said.version;
+        if (said.bot) base = said.bot;
+      }
       if (!isChanged) {
         problems = said.problems;
         warnings = said.warnings ?? [];

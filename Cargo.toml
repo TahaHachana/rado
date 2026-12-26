@@ -27,6 +27,7 @@ rado-mcp = { version = "0.5.1", path = "crates/rado-mcp" }
 rado-run = { version = "0.5.1", path = "crates/rado-run" }
 regex = "1"
 rmcp = { version = "3", default-features = false, features = ["base64", "server", "transport-io"] }
+rustix = { version = "1", features = ["fs"] }
 serde = { version = "1", features = ["derive"] }
 # preserve_order: the order of keys in a bot, such as output fields, means something.
 serde_json = { version = "1", features = ["preserve_order"] }

@@ -1338,6 +1338,7 @@ dependencies = [
  "rado-bot",
  "rado-cdp",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "thiserror",

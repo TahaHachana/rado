@@ -2,13 +2,55 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Gives a file that exists new contents at once: whoever reads it meanwhile gets the old ones or
 /// the new ones, and so it is left if rado is stopped just then.
 pub fn replace_file(path: &Path, text: &str) -> io::Result<()> {
     // A link stays one.
     let path = &path.canonicalize()?;
+    let Some(new) = beside(path, text)? else {
+        return fs::write(path, text);
+    };
+    put(&new, path, text)
+}
+
+/// As [`replace_file`], but only if the file still has the contents `was`. Returns whether it did.
+/// What another program writes at the same moment is kept, and counts as other contents.
+pub fn replace_same(path: &Path, was: &str, text: &str) -> io::Result<bool> {
+    let path = &path.canonicalize()?;
+    let new = beside(path, text)?;
+    let is_same = fs::read(path).map(|now| now == was.as_bytes());
+    if !matches!(is_same, Ok(true)) {
+        if let Some(new) = &new {
+            let _ = fs::remove_file(new);
+        }
+        return is_same;
+    }
+    let Some(new) = new else {
+        return fs::write(path, text).map(|()| true);
+    };
+    if swap(&new, path).is_err() {
+        // Not every system and folder can do that.
+        return put(&new, path, text).map(|()| true);
+    }
+    // Now the old file is at `new`, with all that was written to it until then.
+    let mut is_kept = false;
+    if fs::read(&new)? != was.as_bytes() {
+        // Whoever is still writing it goes on in it once it is back.
+        swap(&new, path)?;
+        // Somebody may have written over the new contents too, and that is the latest.
+        if fs::read(&new)? != text.as_bytes() {
+            swap(&new, path)?;
+        }
+        is_kept = true;
+    }
+    let _ = fs::remove_file(&new);
+    Ok(!is_kept)
+}
+
+/// Makes a file with the contents beside `path`, to take its place. Some folders take none.
+fn beside(path: &Path, text: &str) -> io::Result<Option<PathBuf>> {
     // Another file could take the place of one that must not be written.
     let permissions = OpenOptions::new()
         .write(true)
@@ -19,19 +61,40 @@ pub fn replace_file(path: &Path, text: &str) -> io::Result<()> {
     name.push(path.file_name().unwrap_or_default());
     name.push(format!(".{}.new", std::process::id()));
     let new = path.with_file_name(name);
-    let replaced = File::create_new(&new).and_then(|mut file| {
+    let made = File::create_new(&new).and_then(|mut file| {
         file.write_all(text.as_bytes())?;
-        file.set_permissions(permissions)?;
-        drop(file);
-        fs::rename(&new, path)
+        file.set_permissions(permissions)
     });
-    replaced.or_else(|e| {
-        // Some folders take no new files, and on Windows a file that is being read stays.
-        if e.kind() != io::ErrorKind::AlreadyExists {
-            let _ = fs::remove_file(&new);
+    match made {
+        Ok(()) => Ok(Some(new)),
+        Err(e) => {
+            if e.kind() != io::ErrorKind::AlreadyExists {
+                let _ = fs::remove_file(&new);
+            }
+            Ok(None)
         }
+    }
+}
+
+/// Puts the file `new` in the place of another.
+fn put(new: &Path, path: &Path, text: &str) -> io::Result<()> {
+    fs::rename(new, path).or_else(|_| {
+        // On Windows a file that is being read stays.
+        let _ = fs::remove_file(new);
         fs::write(path, text)
     })
+}
+
+/// Lets two files change places at once.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn swap(a: &Path, b: &Path) -> io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    Ok(renameat_with(CWD, a, CWD, b, RenameFlags::EXCHANGE)?)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn swap(_: &Path, _: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 #[cfg(test)]
@@ -66,6 +129,23 @@ mod tests {
             }
         });
         // Nothing else is left there.
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn edt_2_only_what_was_read_is_replaced() {
+        let folder = folder("same");
+        let file = folder.join("bot.json");
+        fs::write(&file, "old").unwrap();
+        assert!(replace_same(&file, "old", "new").unwrap());
+        assert!(!replace_same(&file, "old", "newer").unwrap());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "new");
+        // Another program has begun to write, and goes on after this.
+        let mut writing = File::create(&file).unwrap();
+        assert!(!replace_same(&file, "new", "newer").unwrap());
+        writing.write_all(b"theirs").unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "theirs");
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
         fs::remove_dir_all(folder).unwrap();
     }

@@ -196,13 +196,19 @@ impl Draft {
         let shown = path.display();
         let now = std::fs::read_to_string(&*path)
             .map_err(|e| invalid(&format!("cannot read {shown}: {e}")))?;
-        if now != *source {
+        let changed = || {
             let message = format!("{shown} has changed since it was read; nothing was written");
-            return Err(invalid(&message));
+            invalid(&message)
+        };
+        if now != *source {
+            return Err(changed());
         }
         let text = parse(&self.json)?.to_text();
-        crate::replace_file(path, &text)
+        let replaced = crate::replace_same(path, source, &text)
             .map_err(|e| invalid(&format!("cannot write {shown}: {e}")))?;
+        if !replaced {
+            return Err(changed());
+        }
         *source = text;
         self.changed.clear();
         Ok(true)

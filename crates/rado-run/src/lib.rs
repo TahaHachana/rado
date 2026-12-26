@@ -45,7 +45,7 @@ pub use files::FILES;
 pub use login::{is_session, needs_session, read_session};
 pub use manners::Manners;
 pub use pages::LoopEnd;
-pub use replace::replace_file;
+pub use replace::{replace_file, replace_same};
 pub use run::{Next, Options, Plan, Summary, new_id};
 pub use secret::{Secrets, read_secrets, variable as secret_variable};
 pub use trace::{RUNS, Trace, delete_old_runs};

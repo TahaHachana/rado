@@ -334,6 +334,8 @@ async fn edt_2_changes_are_undone_and_redone() {
     open.select("loop").await;
     open.press(&["Delete"]).await;
     open.has("#tree [aria-selected=true] .id", "b").await;
+    // One made before this is saved would be of another version.
+    open.saved().await;
     // Somebody else's change is no part of it.
     let mut expected = steps();
     expected[1]["at"] = "theirs".into();

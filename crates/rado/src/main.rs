@@ -139,12 +139,16 @@ fn fmt(args: &file::Args, check: bool) -> Result<ExitCode, ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     if changed {
-        rado_run::replace_file(std::path::Path::new(&args.file), &formatted).map_err(|e| {
-            args.fail(
-                "invalid_arguments",
-                &format!("cannot write {}: {e}", args.file),
-            )
-        })?;
+        let file = std::path::Path::new(&args.file);
+        let why = match rado_run::replace_same(file, &source, &formatted) {
+            Ok(true) => None,
+            Ok(false) => Some("it has changed since it was read".to_owned()),
+            Err(e) => Some(e.to_string()),
+        };
+        if let Some(why) = why {
+            let message = format!("cannot write {}: {why}", args.file);
+            return Err(args.fail("invalid_arguments", &message));
+        }
     }
     if args.json {
         crate::output::print(format_args!(

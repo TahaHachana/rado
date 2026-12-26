@@ -1,7 +1,7 @@
 //! What all tabs of the editor show.
 
-use std::fs::OpenOptions;
-use std::io::Write;
+use std::fs::{File, OpenOptions};
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -19,6 +19,9 @@ use crate::run::{Kept, Run, Wanted};
 const BEHIND: usize = 256;
 /// How often to look whether the file was changed.
 const WATCH: Duration = Duration::from_millis(300);
+
+/// How often to try to save when somebody else writes the file each time.
+const TRIES: usize = 20;
 
 #[derive(Debug)]
 pub struct State {
@@ -271,33 +274,53 @@ impl State {
         replaces: bool,
     ) -> Result<Value, Failure> {
         let mut now = self.now();
-        let wrong = self.look(&mut now);
-        if version != now.version {
-            return Err(Failure::Outdated);
-        }
-        let bot = match Bot::parse(&bot.to_string()) {
-            Ok(bot) => bot,
-            Err(problems) => {
-                let problems: Vec<_> = problems.iter().map(problem).collect();
-                return Ok(json!({ "version": now.version, "problems": problems }));
+        let mut tries = 1;
+        loop {
+            // What the file has now is replaced, and nothing that is written to it meanwhile.
+            let there = std::fs::read_to_string(&self.file);
+            let wrong = self.look(&mut now);
+            if version != now.version {
+                return Err(Failure::Outdated);
             }
-        };
-        if let (Some(wrong), false) = (&wrong, replaces) {
-            now.outside = Some(wrong.clone());
-            self.tell(None, notification("outside", &json!(wrong)));
-            return Err(Failure::Other(wrong.clone()));
-        }
-        // A file that only has another form is left as it is.
-        if wrong.is_some() || now.bot.as_deref() != Some(&bot) {
-            let text = bot.to_text();
-            // It may be gone, which the person knows then.
-            let written = match self.file.exists() {
-                true => rado_run::replace_file(&self.file, &text),
-                false => std::fs::write(&self.file, &text),
+            let bot = match Bot::parse(&bot.to_string()) {
+                Ok(bot) => bot,
+                Err(problems) => {
+                    let problems: Vec<_> = problems.iter().map(problem).collect();
+                    return Ok(json!({ "version": now.version, "problems": problems }));
+                }
             };
-            written.map_err(|e| {
-                Failure::Other(format!("cannot write {}: {e}", self.file.display()))
-            })?;
+            if let (Some(wrong), false) = (&wrong, replaces) {
+                now.outside = Some(wrong.clone());
+                self.tell(None, notification("outside", &json!(wrong)));
+                return Err(Failure::Other(wrong.clone()));
+            }
+            // A file that only has another form is left as it is.
+            if wrong.is_none() && now.bot.as_deref() == Some(&bot) {
+                break;
+            }
+            let text = bot.to_text();
+            let written = match there {
+                Ok(there) => rado_run::replace_same(&self.file, &there, &text),
+                // It is gone, which the person knows then.
+                Err(e) if e.kind() == ErrorKind::NotFound => create(&self.file, &text),
+                Err(e) => Err(e),
+            };
+            let written = match written {
+                // It went away just now.
+                Err(e) if e.kind() == ErrorKind::NotFound && tries < TRIES => false,
+                written => written.map_err(|e| {
+                    Failure::Other(format!("cannot write {}: {e}", self.file.display()))
+                })?,
+            };
+            if !written && tries == TRIES {
+                let message = format!("{} changes all the time", self.file.display());
+                return Err(Failure::Other(message));
+            }
+            tries += 1;
+            if !written {
+                // Somebody was quicker. This looks at what they wrote.
+                continue;
+            }
             now.source = text;
             now.version += 1;
             now.bot = Some(Arc::new(bot));
@@ -306,6 +329,7 @@ impl State {
             if now.outside.take().is_some() {
                 self.tell(None, notification("outside", &Value::Null));
             }
+            break;
         }
         let bot = now.bot.as_ref().map(|bot| bot.to_json());
         let warnings = now.warnings();
@@ -337,7 +361,7 @@ impl State {
         let shown = self.file.display();
         let there = match std::fs::read_to_string(&self.file) {
             Ok(there) => there,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Err(e) if e.kind() == ErrorKind::NotFound => {
                 return Some(format!("{shown} is gone"));
             }
             Err(e) => return Some(format!("cannot read {shown}: {e}")),
@@ -399,6 +423,19 @@ impl From<String> for Failure {
     }
 }
 
+/// Writes a file unless there is one. Returns whether there was none.
+fn create(file: &Path, text: &str) -> std::io::Result<bool> {
+    match File::create_new(file) {
+        Ok(mut file) => file.write_all(text.as_bytes()).map(|()| true),
+        // A link to a file that is gone stays one.
+        Err(e) if e.kind() == ErrorKind::AlreadyExists && !file.exists() => {
+            std::fs::write(file, text).map(|()| true)
+        }
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
 /// What is wrong and where, without the position, since the page has no lines.
 fn problem(problem: &Problem) -> Value {
     json!({ "path": problem.path, "message": problem.message, "suggestion": problem.suggestion })
@@ -406,4 +443,46 @@ fn problem(problem: &Problem) -> Value {
 
 pub(crate) fn notification(method: &str, params: &Value) -> String {
     json!({ "jsonrpc": "2.0", "method": method, "params": params }).to_string()
+}
+
+// Elsewhere two files cannot change places.
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+mod tests {
+    use super::*;
+
+    /// Another program writes the file at any moment of a save. Its change is there afterwards.
+    #[test]
+    fn edt_2_a_change_made_while_the_editor_saves_is_not_lost() {
+        let file = std::env::temp_dir().join(format!("rado-meanwhile-{}.json", std::process::id()));
+        let bot = |name: &str, at: &str| {
+            let steps = json!([{ "id": "a", "do": "click", "at": at }]);
+            json!({ "rado": 1, "name": name, "steps": steps })
+        };
+        let text = |bot: &Value| Bot::parse(&bot.to_string()).unwrap().to_text();
+        let first = text(&bot("first", "a"));
+        let (mut lost, mut met) = (0, 0);
+        for round in 0..400_u32 {
+            std::fs::write(&file, &first).unwrap();
+            let read = (Bot::parse(&first).unwrap(), first.clone());
+            let (state, _wanted) = State::new(file.clone(), Some(read));
+            let tab = state.tab();
+            let theirs = text(&bot("theirs", "a"));
+            let start = std::sync::Barrier::new(2);
+            let changed = std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    start.wait();
+                    // At another moment each time.
+                    let since = std::time::Instant::now();
+                    while since.elapsed() < Duration::from_micros((round % 100).into()) {}
+                    std::fs::write(&file, &theirs).unwrap();
+                });
+                start.wait();
+                state.change(&tab, &bot("first", "mine"), 0, false)
+            });
+            met += u32::from(changed.is_err());
+            lost += u32::from(std::fs::read_to_string(&file).unwrap() != theirs);
+        }
+        let _ = std::fs::remove_file(&file);
+        assert_eq!(lost, 0, "changes lost, and {met} met");
+    }
 }
