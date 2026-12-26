@@ -3,6 +3,7 @@
 
 import { icon } from "./icons.js";
 import { make } from "./make.js";
+import { isFlow, say } from "./model.js";
 
 const plain = (value) => (typeof value === "string" ? value : JSON.stringify(value));
 const selector = (value) => [value].flat().map(plain).join(" or ");
@@ -16,6 +17,8 @@ export function said(condition) {
     case "exists": return `${selector(value)} exists`;
     case "missing": return `${selector(value)} is missing`;
     case "equals": return Array.isArray(value) ? value.map(plain).join(" = ") : plain(value);
+    case "at_most": return value.map(plain).join(" is at most ");
+    case "at_least": return value.map(plain).join(" is at least ");
     case "matches": return Array.isArray(value) ? value.map(plain).join(" matches ") : plain(value);
     case "all": return Array.isArray(value) ? all("and") : plain(value);
     case "any": return Array.isArray(value) ? all("or") : plain(value);
@@ -25,8 +28,26 @@ export function said(condition) {
   }
 }
 
+/** Fields that a stage names, some with another name or an order: a list, or an object. */
+const names = (fields) => (Array.isArray(fields) ? fields : Object.entries(fields ?? {}))
+  .map((field) => (typeof field === "string" ? field : (Array.isArray(field) ? field : Object.entries(field)[0]).join(" "))).join(", ");
+
+/** What a stage of a flow does, in a few words. */
+function ofStage({ do: type, bot, file, fields, when, by, field, max }) {
+  switch (type) {
+    case "bot": return plain(bot);
+    case "read": return plain(file);
+    case "set": return Object.keys(fields ?? {}).join(", ");
+    case "filter": return said(when);
+    case "split": return plain(field);
+    case "limit": return plain(max);
+    default: return names(by);
+  }
+}
+
 /** What a step does, in a few words. */
 function summary(step) {
+  if (isFlow()) return ofStage(step);
   const { at, url, next, when, message, key, fields, vars, ms, action, full, read, set, remove, clear } = step;
   const where = at ?? next;
   if (url !== undefined) return plain(url);
@@ -230,7 +251,7 @@ export class Tree {
         item.dataset.type = row.step?.do ?? "";
         drawn.replaceWith(row.step ? icon(row.step.do) : make("span", { class: "icon" }));
       }
-      set(id, row.step?.id ?? "No steps");
+      set(id, row.step?.id ?? say("No steps"));
       set(about, row.step ? summary(row.step) : "");
       item.className = [!row.step && "none", wrong.has(row.key) && "wrong"].filter(Boolean).join(" ");
       item.style.setProperty("--depth", row.depth);

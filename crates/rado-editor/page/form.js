@@ -1,7 +1,7 @@
 // Forms, made from the format's description (EDT-3). Each control changes the draft in place.
 
 import { button, make } from "./make.js";
-import { blank, blankVariant, clone, format, pathTo, renameKey, stepKeys } from "./model.js";
+import { blank, blankVariant, clone, format, isFlow, pathTo, renameKey, stepKeys } from "./model.js";
 
 /**
  * Where a control is and what it changes. `set` takes the new value, or nothing to leave the key out. `now` is told
@@ -15,6 +15,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const usual = {
   click: [], download: ["at", "url", "name", "to"], screenshot: ["at", "full", "name", "to"], pdf: ["name", "to"], cookies: ["url", "to"], remove: ["optional"], style: ["optional"], press: ["at"], set: ["fields", "vars"], js: ["at", "to"], each: ["max", "into"], paginate: ["max"], while: ["max"], each_option: ["max", "into"], load_more: ["max"],
   scroll: ["at", "until"], wait: ["for", "ms"], fail: ["message"], stop: ["message"],
+  bot: ["with", "fields", "parallel"], split: ["to"], group: ["by"], join: ["fields", "only"], store: ["only", "to"], SetField: ["clean", "type"],
   Read: ["at", "get", "until", "optional"], Settings: ["timeout", "navigationTimeout", "delay"], Field: ["items", "fields"], Input: ["items", "fields", "default"],
 };
 
@@ -56,7 +57,7 @@ function fields(def, keys, value, at) {
 /** Whether to show a key. What only some types of field have would be in the way of the others. */
 function applies(def, key, value) {
   if (def.name === "Read" && key.name === "until") return value.until !== undefined || value.get === "range";
-  if (def.name !== "Field" && def.name !== "Input") return true;
+  if (!["Field", "Input", "SetField"].includes(def.name)) return true;
   if (key.name !== "items" && key.name !== "fields") return true;
   return value[key.name] !== undefined || value.type === { items: "list", fields: "object" }[key.name];
 }
@@ -77,7 +78,7 @@ function field(key, value, at) {
   let body;
   if (isMissing && composite.has(shape.is) && key.default == null) {
     body = add(`Add ${key.name}`, at, () => at.set(blank(shape), true));
-  } else if (composite.has(shape.is) || ["list", "map", "pair", "selector", "files"].includes(shape.is)) {
+  } else if (composite.has(shape.is) || ["list", "map", "pair", "selector", "files", "either"].includes(shape.is)) {
     body = control(shape, value ?? clone(key.default) ?? blank(shape), at, key);
     if (!key.required && key.default == null && composite.has(shape.is)) {
       body = make("div", {}, body, button("Remove", `Remove ${key.name}`, () => at.set(undefined, true)));
@@ -189,10 +190,69 @@ function control(shape, value, at, key) {
       return make("div", { class: "object" }, ...object(format.named[shape.name], value, here));
     }
     case "tagged": return tagged(shape, value, at, name);
+    case "either": return either(shape, value, at, key);
     case "data":
     case "json": return data(value, at, name);
     default: return make("span", {}, JSON.stringify(value));
   }
+}
+
+/** What can be written in two ways, of which the shorter is for the usual case. */
+function either({ of: [short, long] }, value, at, key) {
+  if (short.is === "object") {
+    // A value, or how to work it out.
+    const isWhole = typeof value === "object" && value !== null && !Array.isArray(value);
+    const whole = isWhole ? value : { value };
+    const set = (anew) => {
+      const [only, ...more] = Object.keys(whole);
+      const isPlain = only === "value" && !more.length && (typeof whole.value !== "object" || whole.value === null || Array.isArray(whole.value));
+      at.set(isPlain ? whole.value : whole, anew);
+    };
+    return make("div", { class: "object" }, ...object(format.named[short.name], whole, { ...at, changed: set }));
+  }
+  if (short.is === "text") {
+    // A field, and which way to sort by it.
+    let [name, way] = typeof value === "string" ? [value] : Object.entries(value)[0];
+    const [usual, ...others] = long.of.words;
+    way ??= usual.name;
+    const set = () => at.set(others.some((other) => other.name === way) ? { [name]: way } : name);
+    const input = typed({ ...at, set: (given) => ((name = given), set()) }, name, undefined, (text) => text, { name: key?.name });
+    const words = long.of.words.map((word) => ({ ...word, label: word.help.replace(/\.$/, "") }));
+    return make("div", { class: "item" }, input, choice({ ...at, path: `${at.path} way` }, words, way, (to) => ((way = to), set()), `Order of ${key?.name}`));
+  }
+  return pairs(value, at, key);
+}
+
+/** Names of fields, some of which have another name where they come from. */
+function pairs(value, at, key) {
+  const all = Array.isArray(value) ? value.map((name) => [name, name]) : Object.entries(value);
+  const set = (anew) => {
+    if (!all.length && key?.required === false) at.set(undefined, anew);
+    else at.set(all.every(([name, there]) => name === there) ? all.map(([name]) => name) : Object.fromEntries(all), anew);
+  };
+  const shown = all.map(([name, there], i) => {
+    const here = inside(at, Array.isArray(value) ? i : name, (given) => {
+      if (all.some(([other], n) => n !== i && other === given)) {
+        at.complain(`There is a ${given} already`);
+        return at.changed(true);
+      }
+      all[i] = [given, there === name ? given : there];
+      set(true);
+    });
+    const from = { ...here, path: `${here.path} there`, set: (given) => ((all[i][1] = given || name), set(true)) };
+    const other = typed(from, there === name ? "" : there, undefined, (text) => text, { name: `Name of ${name} there` });
+    other.placeholder = "the same name there";
+    const remove = button("✕", `Remove ${name}`, () => (all.splice(i, 1), set(true)));
+    return make("div", { class: "item", "data-path": here.path }, typed(here, name, undefined, (text) => text, { name: `${key?.name} ${i + 1}` }), other, remove);
+  });
+  const text = `Add to ${key?.name}`;
+  const more = button(text, text, () => {
+    if (all.some(([name]) => name === "")) return;
+    all.push(["", ""]);
+    set(true);
+    at.focus(pathTo(at.path, all.every(([name, there]) => name === there) ? all.length - 1 : ""));
+  });
+  return make("div", { class: "items" }, ...shown, more);
 }
 
 const selectors = {
@@ -256,7 +316,7 @@ function list(shape, value, at, key) {
     const what = `${name} ${i + 1}`;
     return make("div", { class: "item", "data-path": here.path }, control(shape.of, item, here, { name: what }), order(what, i, items.length, move, remove));
   });
-  const text = ofSteps ? "Add an alternative" : `Add to ${name}`;
+  const text = ofSteps ? (isFlow() ? "Add a source" : "Add an alternative") : `Add to ${name}`;
   const more = button(text, text, () => {
     items.push(blank(shape.of));
     at.set(items, true);

@@ -20,7 +20,12 @@
 <p id="problem" role="alert" hidden></p>
 <p id="outside" role="alert" hidden><span></span> <button type="button">Replace it with this bot</button></p>
 <form id="create" hidden>
-  <h2>A new bot</h2>
+  <h2>What do you want to make?</h2>
+  <fieldset>
+    <legend>There is no file yet, so this makes a new one.</legend>
+    <label><input type="radio" name="kind" value="bot" checked> A bot, which gets rows from one site</label>
+    <label><input type="radio" name="kind" value="flow"> A flow, which connects bots and works on their rows</label>
+  </fieldset>
   <label>Name <input name="name" required autocomplete="off"></label>
   <label>First page <input name="url" required autocomplete="off" spellcheck="false" placeholder="https://example.com/"></label>
   <button>Create</button>
@@ -69,6 +74,7 @@
         <button type="button" id="session-file" popovertarget="session" title="The file that keeps the bot's logins from one run to the next" hidden></button>
       </div>
       <div id="toolbar" role="toolbar" aria-label="The steps">
+        <button type="button" id="add-stage" data-act="add" title="Add a stage after the selected one (+)">Add a stage</button>
         <button type="button" class="tool" data-act="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3 3 6l3 3M3 6h6.500a3.500 3.500 0 0 1 0 7H6"/></svg></button>
         <button type="button" class="tool" data-act="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3l3 3-3 3M13 6H6.500a3.500 3.500 0 0 0 0 7H10"/></svg></button>
         <span id="zoom">

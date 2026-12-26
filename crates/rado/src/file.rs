@@ -4,17 +4,11 @@ use std::io::Read;
 use std::path::Path;
 use std::process::ExitCode;
 
-use rado_bot::{Bot, Checked, Flow, Problem};
+pub use rado_bot::Document;
+use rado_bot::{Bot, Flow, Problem};
 use serde_json::{Value, json};
 
 use crate::INVALID;
-
-/// What a file can hold.
-pub enum Document {
-    Bot(Bot),
-    /// A flow, checked together with its bots.
-    Flow(Checked),
-}
 
 /// Which bot, and how to print the result.
 #[derive(clap::Args)]

@@ -5,7 +5,7 @@ import * as forms from "./form.js";
 import { ListDrag } from "./list-drag.js";
 import { make } from "./make.js";
 import { merge, same } from "./merge.js";
-import { icon, kindOf, kinds } from "./icons.js";
+import { icon, kindOf, kinds, titleOf } from "./icons.js";
 import { Menu } from "./menu.js";
 import * as model from "./model.js";
 import { Past } from "./past.js";
@@ -84,14 +84,18 @@ const told = {
   state({ file, bot, warnings, version: now, outside, format, window, site: pages, run: now_, rows, files, session, did, breakpoints, values }) {
     complain("");
     model.setFormat(format);
+    if (model.isFlow()) becomeFlow();
     $("file").textContent = file;
     $("create").hidden = bot !== null;
     $("bot").hidden = bot === null;
     // After a lost connection, a draft of the same version goes on.
     if (bot && (!draft || now !== version)) told.bot({ bot, version: now, warnings });
     else if (draft) save();
+    // Its bots may have changed since it was read, and a new one has no stage yet.
+    if (model.isFlow() && draft) save();
     told.window(window);
-    site.show(pages);
+    // A flow has none of its own.
+    site.show(model.isFlow() ? null : pages);
     told.outside(outside);
     run.setBreakpoints(breakpoints);
     run.setValues(values);
@@ -116,6 +120,7 @@ const told = {
   log: (line) => run.log(line),
   picked: (about) => showPick(about),
   site(about) {
+    if (model.isFlow()) return;
     site.show(about);
     // It is beside the element then.
     if (about && !$("pick-panel").hidden) run.view("rows");
@@ -138,6 +143,8 @@ const told = {
     version = now;
     bring(bot);
   },
+  /** A bot of the flow was changed, which can make it valid or not. */
+  bots: () => draft && save(),
   /** The file is no bot any more. */
   outside(message) {
     $("outside").firstElementChild.textContent = message ?? "";
@@ -147,7 +154,7 @@ const told = {
   },
   window({ state, errors = [], ignoredSettings = [], isOwn = false }) {
     const words = {
-      closed: draft ? "Chrome is closed" : "",
+      closed: draft && !model.isFlow() ? "Chrome is closed" : "",
       opening: "Chrome is opening",
       open: "Chrome is open",
       failed: "Chrome is not open",
@@ -155,10 +162,27 @@ const told = {
     const ignored = ignoredSettings.length ? `, without the settings ${ignoredSettings.join(", ")}` : "";
     $("window").textContent = words[state] + ignored;
     $("to-editor").hidden = !isOwn;
-    $("open-window").hidden = !draft || (state !== "closed" && state !== "failed");
+    $("open-window").hidden = !draft || model.isFlow() || (state !== "closed" && state !== "failed");
     complain(errors.map((error) => error.message).join("\n"));
   },
 };
+
+/** Shows what is for flows, and hides what is for the site and the run of a bot. */
+function becomeFlow() {
+  if ($("bot").classList.contains("flow")) return;
+  document.body.classList.add("flow");
+  $("bot").classList.add("flow");
+  if (graph.isOn) showAsGraph(false);
+  for (const part of ["steps", "step", "step-menu", "types", "outside"]) {
+    const texts = document.createTreeWalker($(part), NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) texts.currentNode.data = model.say(texts.currentNode.data);
+    for (const element of [$(part), ...$(part).querySelectorAll("*")]) {
+      for (const name of ["title", "aria-label", "placeholder"]) {
+        if (element.hasAttribute(name)) element.setAttribute(name, model.say(element.getAttribute(name)));
+      }
+    }
+  }
+}
 
 function complain(text) {
   $("problem").textContent = text;
@@ -500,10 +524,10 @@ const menu = new Menu({
     for (const item of menu.querySelectorAll("button")) item.disabled = !chosen.length && !["add", "paste", "remove"].includes(item.dataset.act);
     const name = (act, text) => (menu.querySelector(`[data-act=${act}] > span`).textContent = text);
     for (const [act, does] of [["cut", "Cut"], ["copy", "Copy"], ["duplicate", "Duplicate"], ["remove", "Delete"]]) {
-      name(act, isSeveral ? `${does} ${chosen.length} steps` : does);
+      name(act, model.say(isSeveral ? `${does} ${chosen.length} steps` : does));
     }
     const it = isSeveral ? "them" : "it";
-    name("add", `Add a step after ${it}`);
+    name("add", model.say(`Add a step after ${it}`));
     name("paste", `Paste after ${it}`);
     name("break", areBreaks(chosen) ? `Do not pause before ${it}` : `Pause before ${it}`);
     if (isSeveral) menu.querySelector("[data-act=here]").disabled = true;
@@ -590,10 +614,12 @@ function showTree() {
   const chosen = shown.filter(isChosen).map((row) => row.key);
   tree.show(shown, selected, wrong, warned, new Set(chosen));
   $("several").hidden = chosen.length < 2 || part !== "step";
-  $("several").textContent = `${chosen.length} steps are selected. This is the form of ${selected}.`;
+  $("several").textContent = `${chosen.length} ${model.say("steps")} are selected. This is the form of ${selected}.`;
   chooseTab($("forms"), (tab) => tab.dataset.form === part);
   for (const tab of $("forms").children) tab.classList.toggle("wrong", wrong.has(tab.dataset.form));
-  $("saved").textContent = problems.length ? `Not saved: ${problems.length} problem${problems.length === 1 ? "" : "s"}` : "Saved";
+  // A flow in its file can stop fitting its bots.
+  const isWritten = model.isFlow() && model.stepsOf(draft).length > 0 && same(draft, base);
+  $("saved").textContent = problems.length ? `${isWritten ? "" : "Not saved: "}${problems.length} problem${problems.length === 1 ? "" : "s"}` : "Saved";
   $("problems").replaceChildren(...all.map(({ path, message, suggestion, kind, row }) => {
     const text = `${message}${suggestion ? `; did you mean ${suggestion}?` : ""}`;
     const go = () => {
@@ -601,7 +627,7 @@ function showTree() {
       else if (row) select(row.key);
       focusPath(path);
     };
-    return make("li", {}, make("button", { type: "button", class: kind, onclick: go }, `${row?.step?.id ?? row?.section ?? "bot"}: ${text}`));
+    return make("li", {}, make("button", { type: "button", class: kind, onclick: go }, `${row?.step?.id ?? row?.section ?? model.say("bot")}: ${text}`));
   }));
 }
 
@@ -652,10 +678,10 @@ function formOf(row) {
     const keys = format().filter((key) => row.keys.includes(key.name));
     return forms.object({ name: "Bot", keys }, draft, at);
   }
-  if (!row.step) return [make("h2", {}, "No steps"), make("p", {}, "Add the first with the + in the graph, or the + key.")];
+  if (!row.step) return [make("h2", {}, model.say("No steps")), make("p", {}, model.isFlow() ? "Say where the rows come from." : "Add the first with the + in the graph, or the + key."), ...(model.isFlow() ? [make("button", { type: "button", onclick: () => pick() }, "Add a stage")] : [])];
   const def = model.definition(row.step);
   const isJson = $("as-json").checked;
-  const title = make("h2", {}, icon(row.step.do), make("code", {}, row.step.do));
+  const title = make("h2", {}, icon(row.step.do), model.isFlow() ? titleOf(row.step.do) : make("code", {}, row.step.do));
   if (isJson || !def) return [title, jsonForm(row)];
   return [title, make("p", { class: "help" }, def.help), ...forms.stepForm(row.step, def, at)];
 }
@@ -683,15 +709,15 @@ const format = () => model.format.bot;
 
 /** A step as JSON, with those in it. */
 function jsonForm(row) {
-  const text = make("textarea", { id: "json", class: "code", rows: 16, spellcheck: "false", "aria-label": "The step as JSON" });
+  const text = make("textarea", { id: "json", class: "code", rows: 16, spellcheck: "false", "aria-label": model.say("The step as JSON") });
   text.value = JSON.stringify(row.step, null, 2);
   const apply = () => {
     let step;
     try {
       step = JSON.parse(text.value);
-      if (typeof step !== "object" || step === null || Array.isArray(step)) throw new Error("a step is an object");
+      if (typeof step !== "object" || step === null || Array.isArray(step)) throw new Error(model.say("a step is an object"));
     } catch (error) {
-      return complain(`That is not a step: ${error.message}`);
+      return complain(`${model.say("That is not a step")}: ${error.message}`);
     }
     complain("");
     model.listAt(draft, row.keys)[row.index] = step;
@@ -705,7 +731,7 @@ function jsonForm(row) {
 function changed(row, anew = false) {
   if (row?.step && row.step.id !== row.key) {
     if (model.rows(draft).filter((other) => other.key === row.step.id).length > 1) {
-      complain(`There is a step ${row.step.id} already`);
+      complain(`There is a ${model.say("step")} ${row.step.id} already`);
       row.step.id = row.key;
       return showForm();
     }
@@ -790,6 +816,8 @@ function act(name) {
   if (name === "undo") return goBack(done, undone, true);
   if (name === "redo") return goBack(undone, done, false);
   if (name === "paste") return paste(copied);
+  // Flows are not paused (EDT-22).
+  if (model.isFlow() && (name === "here" || name === "break")) return;
   if (name === "here") return run.toSelected();
   const chosen = chosenRows();
   if (name === "break") {
@@ -838,7 +866,7 @@ function copy(steps) {
 /** Adds steps that were copied after the selected ones. */
 function paste(text) {
   const steps = model.stepsIn(text);
-  if (!steps) return complain(text ? "What was copied is not a step" : "Copy or cut a step first");
+  if (!steps) return complain(model.say(text ? "What was copied is not a step" : "Copy or cut a step first"));
   complain("");
   part = "step";
   chooseAll(model.paste(draft, lastRow(), steps));
@@ -869,10 +897,14 @@ function pick(place) {
     const fields = shownControls();
     (fields[1] ?? fields[0])?.focus();
   };
-  const order = Object.keys(kinds);
-  const types = model.format.steps.toSorted((a, b) => order.indexOf(kindOf(a.name)) - order.indexOf(kindOf(b.name)));
+  const order = Object.keys(kinds());
+  const row = place?.row ?? lastRow();
+  // Only some stages make rows, and some only that.
+  const isFirst = !row.step || (row.index === 0 && place?.isAfter === false);
+  const fits = (def) => !model.isFlow() || (isFirst ? def.canBeFirst : !def.mustBeFirst);
+  const types = model.format.steps.filter(fits).toSorted((a, b) => order.indexOf(kindOf(a.name)) - order.indexOf(kindOf(b.name)));
   $("type-list").replaceChildren(...types.map((def) =>
-    make("button", { type: "button", onclick: () => add(def.name) }, make("code", {}, def.name), icon(def.name), make("span", {}, def.help), make("span", { class: "kind" }, kinds[kindOf(def.name)].title))));
+    make("button", { type: "button", onclick: () => add(def.name) }, model.isFlow() ? make("b", { "data-type": def.name }, titleOf(def.name)) : make("code", {}, def.name), icon(def.name), make("span", {}, def.help), make("span", { class: "kind" }, kinds()[kindOf(def.name)].title))));
   $("type-filter").value = "";
   $("types").showModal();
   $("type-filter").focus();
@@ -882,11 +914,13 @@ const shownTypes = () => [...$("type-list").children].filter((button) => !button
 
 $("type-filter").addEventListener("input", () => {
   const words = $("type-filter").value.toLowerCase().split(/\s+/);
-  const matches = (button) => words.every((word) => button.textContent.toLowerCase().includes(word));
+  // A stage is also found by the name that it has in the file.
+  const textOf = (button) => `${button.firstChild.dataset.type ?? ""} ${button.textContent}`.toLowerCase();
+  const matches = (button) => words.every((word) => textOf(button).includes(word));
   for (const button of $("type-list").children) button.hidden = !matches(button);
   // Those whose name starts so come first.
   const [first] = words;
-  const starts = (button) => button.firstChild.textContent.startsWith(first);
+  const starts = (button) => (button.firstChild.dataset.type ?? button.firstChild.textContent).startsWith(first);
   $("type-list").prepend(...[...$("type-list").children].filter(starts));
 });
 
@@ -926,6 +960,13 @@ $("create").addEventListener("submit", async (event) => {
     complain(error.message);
   }
 });
+for (const kind of $("create").elements.kind) {
+  kind.addEventListener("change", () => {
+    const isFlow = $("create").elements.kind.value === "flow";
+    $("create").elements.url.disabled = isFlow;
+    $("create").elements.url.parentElement.hidden = isFlow;
+  });
+}
 $("open-window").addEventListener("click", () => ask("openWindow").catch((error) => complain(error.message)));
 
 connect();

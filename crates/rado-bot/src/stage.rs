@@ -190,6 +190,18 @@ steps! {
     },
 }
 
+impl Work {
+    /// Whether a stage of this type makes rows, so that it can be the first of its stages.
+    pub fn can_be_first(name: &str) -> bool {
+        name == "bot" || Self::must_be_first(name)
+    }
+
+    /// Whether it takes no rows, so that it can be nowhere else.
+    pub fn must_be_first(name: &str) -> bool {
+        matches!(name, "read" | "merge")
+    }
+}
+
 words! {
     /// Which rows `join` lets through.
     pub enum Matched {

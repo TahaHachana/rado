@@ -45,6 +45,15 @@ pub struct Checked {
     pub warnings: Vec<Problem>,
 }
 
+/// What a file can hold.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Document {
+    /// A bot.
+    Bot(Bot),
+    /// A flow, checked together with its bots.
+    Flow(Checked),
+}
+
 impl Flow {
     /// Whether this is the source of a flow and not of a bot.
     pub fn is_in(source: &str) -> bool {
@@ -208,8 +217,8 @@ impl Check<'_> {
             return;
         };
         let kind = json.get("do").and_then(Value::as_str).unwrap_or_default();
-        let is_source = matches!(kind, "read" | "merge");
-        if is_first && !is_source && kind != "bot" && Work::defs().iter().any(|d| d.name == kind) {
+        let is_source = Work::must_be_first(kind);
+        if is_first && !Work::can_be_first(kind) && Work::defs().iter().any(|d| d.name == kind) {
             reader.key("do", |r| {
                 r.problem("the first stage must make rows; expected bot, read or merge")
             });

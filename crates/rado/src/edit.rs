@@ -13,7 +13,7 @@ use crate::{INVALID, file};
 
 #[derive(clap::Args)]
 pub struct Args {
-    /// The bot's file. A new bot is started if there is none.
+    /// The bot's or flow's file. If there is none, the editor asks which to start.
     file: String,
     /// Only print the editor's address, and do not open it.
     #[arg(long)]
@@ -41,7 +41,7 @@ pub fn run(args: Args) -> Result<ExitCode, ExitCode> {
     if args.file == "-" {
         return Err(fail("the editor needs a file that it can write"));
     }
-    let bot = match path.try_exists() {
+    let document = match path.try_exists() {
         Ok(false) => None,
         _ => {
             let file = file::Args {
@@ -49,7 +49,7 @@ pub fn run(args: Args) -> Result<ExitCode, ExitCode> {
                 json: false,
                 errors_to_stderr: true,
             };
-            Some(file.read()?)
+            Some(file.read_any()?)
         }
     };
     let runtime = tokio::runtime::Runtime::new()
@@ -57,7 +57,7 @@ pub fn run(args: Args) -> Result<ExitCode, ExitCode> {
     let served = runtime.block_on(async {
         // From the start, so that no browser is left behind.
         let mut interruptions = interruptions();
-        let editor = Editor::new(path, bot).await?;
+        let editor = Editor::new(path, document).await?;
         let address = editor.address();
         print(format_args!(
             "The editor is at {address}\nIt ends with Ctrl-C, or {} seconds after its last tab was closed.\n",

@@ -1,6 +1,6 @@
 // Brings two changes of one bot together (EDT-2), step by step.
 
-import { allSteps, clone, listAt, listsOf } from "./model.js";
+import { allSteps, clone, format, listAt, listsOf, say, stepsOf } from "./model.js";
 
 /** Keys whose object is a list of names that the bot chooses, in an order that counts. */
 const named = new Set(["inputs", "output", "fields", "vars", "headers"]);
@@ -52,28 +52,28 @@ export function merge(base, mine, theirs, choices = {}) {
     else merged[part] = clone(value);
   }
 
-  const byId = (bot) => new Map(allSteps(bot.steps).map((step) => [step.id, step]));
+  const byId = (bot) => new Map(allSteps(stepsOf(bot)).map((step) => [step.id, step]));
   const [was, here, there] = [base, mine, theirs].map(byId);
   const isChanged = (step) => !was.has(step.id) || !same(own(was.get(step.id)), own(step));
   /** A step that one changed and the other deleted makes the lists differ in what counts. */
   const lost = (steps, others) => [...steps.values()].some((step) => was.has(step.id) && !others.has(step.id) && isChanged(step));
-  const lists = [base, mine, theirs].map((bot) => outline(bot.steps));
+  const lists = [base, mine, theirs].map((bot) => outline(stepsOf(bot)));
   const tell = (step) => (isChanged(step) ? (was.has(step.id) ? " (changed)" : " (new)") : "");
   let order;
   if (lost(here, there) || lost(there, here)) {
-    conflicts.push({ key: "/steps", what: "steps", mine: outline(mine.steps, tell), theirs: outline(theirs.steps, tell) });
+    conflicts.push({ key: "/steps", what: say("steps"), mine: outline(stepsOf(mine), tell), theirs: outline(stepsOf(theirs), tell) });
     order = choices["/steps"] ? mine : theirs;
   } else if (lists[0] !== lists[1] && lists[0] !== lists[2] && lists[1] !== lists[2]) {
-    conflicts.push({ key: "/steps", what: "steps", mine: outline(mine.steps, tell), theirs: outline(theirs.steps, tell) });
+    conflicts.push({ key: "/steps", what: say("steps"), mine: outline(stepsOf(mine), tell), theirs: outline(stepsOf(theirs), tell) });
     order = choices["/steps"] ? mine : theirs;
   } else {
     order = lists[0] === lists[1] ? theirs : mine;
   }
-  merged.steps = clone(order.steps);
-  for (const step of allSteps(merged.steps)) {
+  merged[format.list] = clone(stepsOf(order));
+  for (const step of allSteps(stepsOf(merged))) {
     const all = [was, here, there].map((steps) => steps.get(step.id));
     if (!all[1] || !all[2]) continue;
-    const value = pick(`step ${step.id}`, `step ${step.id}`, all.map((step) => step && own(step)));
+    const value = pick(`step ${step.id}`, say(`step `) + step.id, all.map((step) => step && own(step)));
     const held = listsOf(step).map((list) => list.keys[0]);
     for (const key of Object.keys(step)) if (!held.includes(key)) delete step[key];
     // Another type may hold no steps.

@@ -203,7 +203,9 @@ impl Kept {
 impl State {
     /// Tells tabs, and the run, of another bot.
     pub(crate) fn renewed(&self, now: &mut Now) {
-        let Some(bot) = now.bot.clone() else { return };
+        let Some(bot) = now.bot().cloned() else {
+            return;
+        };
         now.run.renew(&bot);
         self.tell_run(now);
         // Without its step, a breakpoint would only confuse.
@@ -328,7 +330,7 @@ impl State {
         now.run.did.hear(event);
         match event {
             Event::Paused(pause) => {
-                if let Some(bot) = now.bot.clone() {
+                if let Some(bot) = now.bot().cloned() {
                     now.run.renew(&bot);
                 }
                 let how = match start {
@@ -435,7 +437,7 @@ impl State {
     /// Keeps a value for the next runs, or forgets it.
     pub fn set_value(&self, name: &str, value: &Value) -> Result<Value, Failure> {
         let mut now = self.now();
-        let Some(bot) = now.bot.clone() else {
+        let Some(bot) = now.bot().cloned() else {
             return Err(Failure::Other("there is no bot yet".into()));
         };
         let Some(input) = bot.inputs.get(name) else {
@@ -467,7 +469,7 @@ impl State {
             rado_run::read_session(file).map_err(Failure::Other)?;
         }
         let mut now = self.now();
-        let Some(bot) = now.bot.clone() else {
+        let Some(bot) = now.bot().cloned() else {
             return Err(Failure::Other("there is no bot yet".into()));
         };
         if now.kept.has_logins {
@@ -557,7 +559,7 @@ impl State {
         // A debugger of its own checks it, and knows all breakpoints afterwards.
         let answer = {
             let mut now = self.now();
-            let bot = now.bot.as_ref();
+            let bot = now.bot();
             let bot = bot.ok_or_else(|| Failure::Other("there is no bot yet".into()))?;
             let (checked, _) = Debugger::new(bot);
             checked.break_at_errors(now.kept.at_errors);

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use rado_bot::Bot;
+use rado_bot::Document;
 use rado_run::SessionOptions;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -24,7 +24,7 @@ use crate::run::Wanted;
 use crate::server::Access;
 use crate::state::State;
 
-/// An editor for one bot, listening on this computer only (SAF-4).
+/// An editor for one bot or flow, listening on this computer only (SAF-4).
 #[derive(Debug)]
 pub struct Editor {
     listener: TcpListener,
@@ -34,12 +34,12 @@ pub struct Editor {
 }
 
 impl Editor {
-    /// Starts to listen. `bot` is what is in `file`, read and as text. Without it, the editor asks
-    /// for what it needs to write one, and `file` must not exist.
-    pub async fn new(file: PathBuf, bot: Option<(Bot, String)>) -> Result<Self, String> {
+    /// Starts to listen. `document` is what is in `file`, read and as text. Without it, the
+    /// editor asks for what it needs to write one, and `file` must not exist.
+    pub async fn new(file: PathBuf, document: Option<(Document, String)>) -> Result<Self, String> {
         let error = |e: std::io::Error| format!("cannot listen on this computer: {e}");
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.map_err(error)?;
-        let (state, wanted) = State::new(file, bot);
+        let (state, wanted) = State::new(file, document);
         let port = listener.local_addr().map_err(error)?.port();
         Ok(Self {
             listener,

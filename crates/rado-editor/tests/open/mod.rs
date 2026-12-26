@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rado_bot::Bot;
+use rado_bot::{Bot, Document, Flow};
 use rado_cdp::{Cookie, Page};
 use rado_editor::Editor;
 use rado_run::SessionOptions;
@@ -47,19 +47,53 @@ impl Open {
         let file = format!("rado-editor-{name}-{}.json", std::process::id());
         let file = std::env::temp_dir().join(file);
         let _ = std::fs::remove_file(&file);
-        let has_bot = bot.is_some();
         let bot = bot.map(|bot| {
             let bot = Bot::parse(&bot.to_string()).unwrap();
             let source = bot.to_text();
             std::fs::write(&file, &source).unwrap();
-            (bot, source)
+            (Document::Bot(bot), source)
         });
+        Self::serve(file, bot, idle, options).await
+    }
+
+    /// With a flow, or none yet, in a folder of its own with these files beside it.
+    pub async fn flow(name: &str, flow: Option<Value>, files: &[(&str, Value)]) -> Self {
+        let folder = format!("rado-editor-{name}-{}", std::process::id());
+        let folder = std::env::temp_dir().join(folder);
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir(&folder).unwrap();
+        for (name, json) in files {
+            std::fs::write(folder.join(name), json.to_string()).unwrap();
+        }
+        let file = folder.join("flow.json");
+        let flow = flow.map(|flow| {
+            let flow = Flow::parse(&flow.to_string(), &mut rado_run::bots_in(&folder)).unwrap();
+            let source = flow.flow.to_text();
+            std::fs::write(&file, &source).unwrap();
+            (Document::Flow(flow), source)
+        });
+        Self::serve(
+            file,
+            flow,
+            Duration::from_secs(60),
+            SessionOptions::default(),
+        )
+        .await
+    }
+
+    async fn serve(
+        file: PathBuf,
+        document: Option<(Document, String)>,
+        idle: Duration,
+        options: SessionOptions,
+    ) -> Self {
+        let has_document = document.is_some();
         // Where runs are kept.
         let folder = file.with_extension("runs");
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir(&folder).unwrap();
         let runs = folder.clone();
-        let editor = Editor::new(file.clone(), bot).await.unwrap();
+        let editor = Editor::new(file.clone(), document).await.unwrap();
         let address = editor.address();
         let stop = Arc::new(Notify::new());
         let stopped = stop.clone();
@@ -74,7 +108,7 @@ impl Open {
             tab.context().add_cookies(&[cookie]).await.unwrap();
         }
         tab.goto(&address).await.unwrap();
-        if has_bot {
+        if has_document {
             let first = tab.locator("#tree > :first-child");
             let first = expect(&first).with_timeout(Duration::from_secs(20));
             first.to_be_visible().await.unwrap();
@@ -219,7 +253,15 @@ impl Open {
 
     fn file(&self) -> Value {
         let source = std::fs::read_to_string(&self.file).unwrap();
-        assert_eq!(source, Bot::parse(&source).unwrap().to_text());
+        let text = match Flow::is_in(&source) {
+            true => {
+                let folder = self.file.parent().unwrap();
+                let flow = Flow::parse(&source, &mut rado_run::bots_in(folder));
+                flow.unwrap().flow.to_text()
+            }
+            false => Bot::parse(&source).unwrap().to_text(),
+        };
+        assert_eq!(source, text);
         serde_json::from_str(&source).unwrap()
     }
 }

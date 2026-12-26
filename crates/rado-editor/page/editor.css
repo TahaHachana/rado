@@ -54,6 +54,9 @@ code, .code { font-family: ui-monospace, monospace; font-size: 13px; }
 #create { display: grid; gap: 12px; max-width: 420px; padding: 16px; }
 #create label { display: grid; gap: 4px; }
 #create button { justify-self: start; }
+#create fieldset { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; }
+#create fieldset label { display: flex; align-items: baseline; gap: 6px; }
+#create legend { margin-bottom: 8px; color: var(--quiet); }
 
 #bot { flex: 1; min-height: 0; display: grid; position: relative; --left: 40%; --left-live: 60%; --steps: 60%; --steps-live: 40%; grid-template-columns: var(--left) minmax(0, 1fr); }
 #bot > section { overflow: auto; padding: 8px 16px 32px; background: var(--back); }
@@ -310,3 +313,14 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 .more > summary .help { font-weight: 400; }
 .more > .field { margin-top: 12px; }
 header { background: var(--ground); }
+
+/* A flow has no site and no run that is paused. */
+.flow :is(#site, #run, #run-bar, #split-down, #zoom, #as-graph, .break, [data-act=here], [data-act=break]) { display: none !important; }
+#bot.flow { grid-template-rows: minmax(0, 1fr); }
+#bot.flow > #split-across { height: 100%; }
+body:not(.flow) #add-stage { display: none; }
+.flow #toolbar { flex: 1; }
+#add-stage { margin-right: auto; }
+.flow #type-list button { grid-template-columns: 26px 1fr auto; }
+.flow #type-list b { grid-area: 1 / 2; }
+.flow #type-list span:not(.icon, .kind) { grid-area: 2 / 2 / 3 / 4; }

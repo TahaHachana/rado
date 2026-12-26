@@ -1,9 +1,10 @@
 // What step types look like (EDT-15). The name of the type is always beside the icon.
 
 import { make } from "./make.js";
+import { isFlow } from "./model.js";
 
 /** Kinds of steps, each with its colour, and what the steps of that kind look like on 16 by 16 dots. */
-export const kinds = {
+const stepKinds = {
   go: { title: "Go to pages", types: {
     goto: "M2 8h11M9 4l4 4-4 4",
     visit: "M7 3H3v10h10V9M9.5 2.5h4v4M13.5 2.5 7.5 8.5",
@@ -51,7 +52,52 @@ export const kinds = {
   } },
 };
 
-export const kindOf = (type) => Object.keys(kinds).find((kind) => Object.hasOwn(kinds[kind].types, type)) ?? "flow";
+/** The same for the stages of a flow, in the colours of steps. */
+const stageKinds = {
+  go: { title: "Get rows", types: {
+    bot: "M3 6h10v7H3zM8 6V3M6.800 2.500h2.400M6 9h.1M10 9h.1M6.500 11.200h3",
+    read: "M4 2.500h5l3 3v8H4zM9 2.500v3h3M6 8h4M6 10.500h4",
+  } },
+  repeat: { title: "Combine rows", types: {
+    merge: "M2 4h3l4 4h5M2 12h3l4-4M11.500 5.500 14 8l-2.500 2.500",
+    join: "M6 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM10 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
+  } },
+  use: { title: "Change rows", types: {
+    set: "M3 6h10M3 10h10",
+    split: "M2 8h4M6 8l4-4.500h4M6 8h8M6 8l4 4.500h4",
+    group: "M3 3h10M3 6h10M3 9h10M8 9v4.500M6 11.500l2 2 2-2",
+  } },
+  flow: { title: "Choose rows", types: {
+    filter: "M2.500 3h11L9.500 8v5l-3-1.500V8z",
+    unique: "M3 3h7v7H3zM6 13h7V6",
+    sort: "M5 3v10M2.500 10.500 5 13l2.500-2.500M9 4h5M9 8h3.500M9 12h2",
+    limit: "M3 4h10M3 7h10M2 10.500h12M6 13.500h4",
+  } },
+  read: { title: "Compare runs", types: {
+    store: "M3 4c0-2 10-2 10 0s-10 2-10 0zM3 4v8c0 2 10 2 10 0V4M3 8c0 2 10 2 10 0",
+  } },
+};
+
+/** What each stage does, as people say it. */
+const titles = {
+  bot: "Run a bot",
+  read: "Take the rows of a file",
+  merge: "Put the rows of several bots together",
+  join: "Add what another source knows about each row",
+  set: "Set or change fields",
+  split: "Make a row for each item of a list",
+  group: "Sum up the rows that belong together",
+  filter: "Let only some rows through",
+  unique: "Leave out rows that came before",
+  sort: "Put the rows in order",
+  limit: "Take only the first rows",
+  store: "Find what is new since the last run",
+};
+export const titleOf = (type) => titles[type] ?? type;
+
+export const kinds = () => (isFlow() ? stageKinds : stepKinds);
+
+export const kindOf = (type) => Object.keys(kinds()).find((kind) => Object.hasOwn(kinds()[kind].types, type)) ?? "flow";
 
 /** The icon of a step type. A type that is new in the format has a dot. */
 export function icon(type) {
@@ -59,7 +105,7 @@ export function icon(type) {
   const space = document.getElementById("graph-lines").namespaceURI;
   const [drawing, path] = ["svg", "path"].map((name) => document.createElementNS(space, name));
   drawing.setAttribute("viewBox", "0 0 16 16");
-  path.setAttribute("d", kinds[kind].types[type] ?? "M7 8h2");
+  path.setAttribute("d", kinds()[kind].types[type] ?? "M7 8h2");
   drawing.append(path);
   return make("span", { class: "icon", "aria-hidden": "true", "data-kind": kind }, drawing);
 }

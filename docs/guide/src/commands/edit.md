@@ -20,7 +20,7 @@ rado edit books.json
 
 | Argument | What it means |
 |---|---|
-| `<FILE>` | The bot's file. A new bot is started if there is none. |
+| `<FILE>` | The bot's or flow's file. If there is none, the editor asks which to start. |
 
 ## Options
 

@@ -678,8 +678,8 @@ Editor 2, from what the first person who used the editor said:
 
 People make flows here, and agents over MCP (AGT-10). Nobody has to write or read the JSON of either, name a file that rado could offer, or know an option of the command line.
 
-- **EDT-19 (M6b)** `rado edit flow.json` opens a flow in the same editor. For a file that does not exist, the editor asks which it is to be: a bot, for one site, or a flow, which connects bots.
-  - The stages take the place of the steps, with the same list, menu, keys, undo, dragging, copying, and JSON for one stage (EDT-3, EDT-17). What EDT-2, EDT-10, EDT-15 and EDT-16 say holds here too: each valid change is saved at once, and one made elsewhere shows within a second, also one in a bot of the flow.
+- **EDT-19 (M6b)** `rado edit flow.json` opens a flow in the same editor. For a file that does not exist, the editor asks which it is to be: a bot, for one site, or a flow, which connects bots. A new flow is written with the first change that makes it valid, since one without stages is not.
+  - The stages take the place of the steps, with the same list, menu, keys, undo, dragging, copying, and JSON for one stage (EDT-3, EDT-17). What EDT-2, EDT-10, EDT-15 and EDT-16 say holds here too: each valid change is saved at once, and one made elsewhere shows within a second, also one in a bot of the flow. If the flow no longer fits a bot that was changed, its stages say so.
   - The stages show as a list or as a graph (EDT-13), made from the order of the file, which holds no positions. In the graph the sources of `merge` and the other source of `join` are lines of their own that come together there.
   - A stage is added from a list that says what each does in plain words, "Put the rows of several bots together" and not `merge`. At the start of a line only those are offered that make rows.
 - **EDT-20 (M6b)** The bots of a flow are made and opened from it, in the same window.

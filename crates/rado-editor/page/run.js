@@ -2,6 +2,7 @@
 // for.
 
 import { button, make } from "./make.js";
+import { isFlow } from "./model.js";
 import { chooseTab, walkTabs } from "./tabs.js";
 
 const $ = (id) => document.getElementById(id);
@@ -52,7 +53,7 @@ export class Run {
         F9: () => paused && $("pick").click(),
         "Shift+F11": () => paused && this.go("out"),
       };
-      if (!keys[name] || event.ctrlKey || event.altKey || document.querySelector("dialog[open]") || $("bot").hidden) return;
+      if (!keys[name] || event.ctrlKey || event.altKey || document.querySelector("dialog[open]") || $("bot").hidden || isFlow()) return;
       event.preventDefault();
       keys[name]();
     });

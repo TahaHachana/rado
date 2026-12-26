@@ -1,7 +1,24 @@
 //! Describes the bot format to the page, which makes its forms from this (ARC-2, EDT-3).
 
-use rado_bot::{Action, Bot, KeyDef, ObjectDef, Shape, StepCommon, StringKind};
+use rado_bot::stage::{StageCommon, Work};
+use rado_bot::{Action, Bot, Flow, KeyDef, ObjectDef, Shape, StepCommon, StringKind};
 use serde_json::{Map, Value, json};
+
+/// The keys of a flow and its stages, in the same form as those of a bot.
+pub fn describe_flow() -> Value {
+    let mut named = Map::new();
+    let flow = keys(Flow::def().keys, &mut named);
+    let common = keys(StageCommon::def().keys, &mut named);
+    let stages = Work::defs().into_iter().map(|def| {
+        let name = def.name;
+        let mut stage = object(def, &mut named);
+        stage["canBeFirst"] = Work::can_be_first(name).into();
+        stage["mustBeFirst"] = Work::must_be_first(name).into();
+        stage
+    });
+    let stages: Vec<_> = stages.collect();
+    json!({ "list": "stages", "bot": flow, "common": common, "steps": stages, "named": named })
+}
 
 /// The keys of a bot and its steps, with the objects in them by name.
 pub fn describe() -> Value {
@@ -12,7 +29,7 @@ pub fn describe() -> Value {
         .into_iter()
         .map(|def| object(def, &mut named))
         .collect();
-    json!({ "bot": bot, "common": common, "steps": steps, "named": named })
+    json!({ "list": "steps", "bot": bot, "common": common, "steps": steps, "named": named })
 }
 
 fn object(def: ObjectDef, named: &mut Map<String, Value>) -> Value {
@@ -82,7 +99,6 @@ fn shape(of: &Shape, named: &mut Map<String, Value>) -> Value {
             json!({ "is": "tagged", "name": name })
         }
         Shape::Step => json!({ "is": "step" }),
-        // Only flows have these, which the editor does not open yet.
         Shape::Stage => json!({ "is": "stage" }),
         Shape::Either(a, b) => {
             json!({ "is": "either", "of": [shape(a, named), shape(b, named)] })

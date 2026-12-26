@@ -1,10 +1,21 @@
-// The bot as JSON, and what can be done to it.
+// The bot or flow as JSON, and what can be done to it. What is said of steps here holds for the stages of a flow too.
 
 /** Describes the format; see format.rs. */
 export let format;
 export function setFormat(described) {
   format = described;
 }
+
+/** Whether it is a flow, whose stages take the place of steps. */
+export const isFlow = () => format?.list === "stages";
+
+/** A text about a bot and its steps, in the words for a flow if it is one. */
+export const say = (text) => (isFlow()
+  ? text.replace(/\b([Ss])tep(s?)\b/g, (_, s, many) => `${s === "S" ? "Stage" : "stage"}${many}`).replace(/\bbot\b/g, "flow")
+  : text);
+
+/** The outermost steps, or those of an earlier version. */
+export const stepsOf = (bot) => bot[format.list];
 
 export const clone = (json) => structuredClone(json);
 
@@ -20,7 +31,7 @@ export const isIn = (path, outer) => path === outer || (path.startsWith(outer) &
 
 export const definition = (step) => format.steps.find((def) => def.name === step.do);
 
-const holdsSteps = (shape) => shape.is === "step" || (shape.is === "list" && holdsSteps(shape.of));
+const holdsSteps = (shape) => shape.is === "step" || shape.is === "stage" || (shape.is === "list" && holdsSteps(shape.of));
 
 /** The keys of a step that are edited in the list of steps, not in its form. */
 export const stepKeys = (def) => def.keys.filter((key) => holdsSteps(key.shape));
@@ -28,8 +39,8 @@ export const stepKeys = (def) => def.keys.filter((key) => holdsSteps(key.shape))
 /** The lists of steps that a step holds: the keys and indices to each, and a word for people. */
 export function listsOf(step) {
   return stepKeys(definition(step) ?? { keys: [] }).flatMap((key, i) => {
-    if (key.shape.of.is === "step") return [{ keys: [key.name], word: i > 0 ? key.name : "" }];
-    return (step[key.name] ?? []).map((_, n) => ({ keys: [key.name, n], word: n > 0 ? "or" : "first" }));
+    if (key.shape.of.is !== "list") return [{ keys: [key.name], word: i > 0 ? key.name : "" }];
+    return (step[key.name] ?? []).map((_, n) => ({ keys: [key.name, n], word: n > 0 ? (isFlow() ? "then" : "or") : "first" }));
   });
 }
 
@@ -47,7 +58,7 @@ export function listAt(bot, keys, make = false) {
  * The steps in the order they are shown. A list without steps has one row, without a step, so that there is a place to
  * add the first.
  */
-export function rows(bot, keys = ["steps"], depth = 0, word = "", holder = undefined) {
+export function rows(bot, keys = [format.list], depth = 0, word = "", holder = undefined) {
   const path = keys.reduce(pathTo, "");
   const steps = listAt(bot, keys);
   if (!steps.length) return [{ keys, index: 0, depth, word, holder, path, key: path }];
@@ -77,7 +88,7 @@ function freshId(base, taken) {
   return id;
 }
 
-const idsOf = (bot) => new Set(allSteps(bot.steps).map((step) => step.id));
+const idsOf = (bot) => new Set(allSteps(stepsOf(bot)).map((step) => step.id));
 
 /** A value to start from, as empty as the format allows. */
 export function blank(shape) {
@@ -90,6 +101,8 @@ export function blank(shape) {
     case "pair": return shape.of.map(blank);
     case "map": return {};
     case "object": return blankObject(format.named[shape.name]);
+    // A value as it is, rather than how to work it out.
+    case "either": return blank(shape.of[shape.of[0].is === "object" ? 1 : 0]);
     case "tagged": return blankVariant(format.named[shape.name].variants[0]);
     default: return "";
   }
@@ -270,7 +283,7 @@ function renameReferences(json, kind, from, to) {
 
 /** Changes what refers to an input. */
 export function renameInput(bot, from, to) {
-  renameReferences(bot.steps, "input", from, to);
+  renameReferences(stepsOf(bot), "input", from, to);
   renameReferences(bot.settings, "input", from, to);
 }
 
@@ -279,6 +292,8 @@ export function renameInput(bot, from, to) {
  * `into` is an item of its list.
  */
 export function renameField(bot, lists, from, to) {
+  // In a flow, the fields come from its bots.
+  if (isFlow()) return;
   const visit = (steps, scope) => {
     for (const step of steps) {
       const inner = step.into === undefined ? scope : [...scope, step.into];
@@ -346,6 +361,7 @@ const isRead = (bot, name) => JSON.stringify(bot).includes(`\${row.${name}}`);
 
 /** Declares the fields that steps fill since `before`, and fits the types that nobody chose. */
 export function connect(before, bot) {
+  if (isFlow()) return;
   const key = ({ lists, name }) => JSON.stringify([lists, name]);
   const old = new Map(fills(before).map((fill) => [key(fill), fill]));
   const now = fills(bot);
@@ -368,6 +384,7 @@ export function connect(before, bot) {
 
 /** A field was renamed in a step, where it has its new name already. */
 export function renameFill(bot, lists, from, to) {
+  if (isFlow()) return;
   const declared = fieldsOf(bot, lists);
   const isFilled = fills(bot).some((fill) => fill.name === from && same(fill.lists, lists));
   if (!declared?.[from] || isFilled || declared[to]) return;

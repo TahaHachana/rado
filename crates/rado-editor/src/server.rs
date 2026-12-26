@@ -379,7 +379,10 @@ fn act(editor: &Editor, tab: &Tab<'_>, request: &Value) -> Result<Value, Failure
     let given = |name: &str| params[name].as_str().unwrap_or_default();
     match request["method"].as_str().unwrap_or_default() {
         "create" => {
-            state.create(given("name"), given("url"))?;
+            match given("kind") {
+                "flow" => state.create_flow(given("name"))?,
+                _ => state.create(given("name"), given("url"))?,
+            }
             Ok(json!({}))
         }
         "change" => {
