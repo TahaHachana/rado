@@ -21,6 +21,8 @@ cargo install rado
 - [First rows](first.md): a table of books in a few minutes. Start here
 - [Making a bot in the editor](editor.md): more about each product, from its own page, still without writing anything
 - [Writing a bot by hand](by-hand.md): what is in the file, and how to write one yourself
+- [Saving files](files.md): pictures, PDFs, and pages as they were
+- [Many inputs and pages at once](many.md): run a bot for a whole table, several at a time
 - [Mending a broken bot](debugging.md): find out why a bot fails, and change it on the page where it failed
 - [Common problems](problems.md): rows are missing, a banner is in the way, a site wants a login
 - [Connecting an agent](agents.md): let an AI agent build, run and mend bots

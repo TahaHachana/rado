@@ -766,7 +766,7 @@ This specification is for building rado. The documentation is for people who use
 - **DOC-4 (M4c)** Every bot in the documentation is valid, and those for the example pages give the rows that the text shows. Tests run them, and follow the guides to the editor button by button.
 - **DOC-5 (M4c)** The pictures of the editor are taken by a command, `cargo xtask pictures`, from the example pages, in both looks. So they are renewed when the editor changes, and show nothing private. Each has a text for people who cannot see it. The site shows the one that fits the reader's look.
 - **DOC-6 (M4c)** The readme stays short: what rado is ("A web scraping tool for humans and AI agents", which the site, crates.io, GitHub and `rado --help` say too), one picture, how to install it, and where the documentation is.
-- **DOC-7 (M5)** Two more guides: saving files, and running a bot for many inputs and pages at once. "Common problems" tells how to keep a login with `session`, and what a warning about `robots.txt` means.
+- **DOC-7 (M5)** Two more guides: saving files, and running a bot for many inputs and pages at once. "Common problems" tells how to keep a login with `session`, and what a warning about `robots.txt` means. The two come after writing by hand (DOC-2). Tests follow them, and get the rows and files that they show.
 
 ## Appendix A. dexi steps in rado
 

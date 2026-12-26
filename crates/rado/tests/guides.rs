@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
+use regex::Regex;
 use serde_json::{Map, Value, json};
 use tokio::sync::Semaphore;
 
@@ -137,6 +138,89 @@ async fn doc_4_writing_a_bot_by_hand() {
     assert_eq!(runs, 4);
 }
 
+/// The ids of runs as the same one, since each run has another.
+fn without_ids(text: &str) -> String {
+    let id = Regex::new(r"\d{8}-\d{6}-[0-9a-f]{4}").unwrap();
+    id.replace_all(text, "RUN").into_owned()
+}
+
+/// Follows a guide: writes the bots and tables in it, runs what it says, and compares what that gives.
+/// Returns how many commands there were.
+fn follow(guide: &str, folder: &Folder) -> usize {
+    let blocks = blocks(guide);
+    let mut blocks = blocks.into_iter().peekable();
+    let mut runs = 0;
+    while let Some((language, block)) = blocks.next() {
+        match language {
+            "json" if block.starts_with("\"settings\"") => {
+                let bot = format!(r#"{{ "rado": 1, "name": "part", {block}, "steps": [] }}"#);
+                rado_bot::Bot::parse(&bot).unwrap();
+            }
+            "json" => {
+                let bot: Value = serde_json::from_str(block).unwrap();
+                let file = format!("{}.json", bot["name"].as_str().unwrap());
+                folder.write(&file, block);
+                assert_eq!(folder.rado(&["fmt", "--check", &file]), "", "{block}");
+            }
+            "csv" => folder.write("products.csv", block),
+            _ => {}
+        }
+        let Some(args) = block.strip_prefix("rado run ") else {
+            continue;
+        };
+        let args: Vec<_> = ["run"].into_iter().chain(args.split_whitespace()).collect();
+        let (_, shown) = blocks.next().unwrap();
+        let mut said = folder.rado(&args);
+        let mut shown = shown.to_owned();
+        if let Some(at) = args.iter().position(|arg| *arg == "--out") {
+            assert_eq!(said, "");
+            let sorted = |text: &str| {
+                let mut lines: Vec<_> = text.lines().map(str::to_owned).collect();
+                lines[1..].sort();
+                lines.join("\n")
+            };
+            said = std::fs::read_to_string(folder.path.join(args[at + 1])).unwrap();
+            (said, shown) = (sorted(&said), sorted(&shown));
+        }
+        assert_eq!(without_ids(&said), without_ids(&shown), "{args:?}");
+        runs += 1;
+    }
+    runs
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn doc_7_files_are_saved_as_the_guide_shows() {
+    let folder = Folder::new("files", &serve_pages().await);
+    let guide = guide("files.md");
+    let runs = tokio::task::block_in_place(|| follow(&guide, &folder));
+    assert_eq!(runs, 3);
+    // The files of the rows are there, and nothing else is.
+    let mut saved = Vec::new();
+    for run in std::fs::read_dir(folder.path.join("files")).unwrap() {
+        for file in std::fs::read_dir(run.unwrap().path()).unwrap() {
+            let file = file.unwrap();
+            assert!(file.metadata().unwrap().len() > 0);
+            saved.push(file.file_name().into_string().unwrap());
+        }
+    }
+    saved.sort();
+    let names = Regex::new(r#"\d{8}-\d{6}-[0-9a-f]{4}/([^"]+)"#).unwrap();
+    let mut shown: Vec<_> = names
+        .captures_iter(&guide)
+        .map(|c| c[1].to_owned())
+        .collect();
+    shown.sort();
+    assert_eq!(saved, shown);
+    assert_eq!(saved.len(), 8);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn doc_7_a_bot_runs_for_many_as_the_guide_shows() {
+    let folder = Folder::new("many", &serve_pages().await);
+    let runs = tokio::task::block_in_place(|| follow(&guide("many.md"), &folder));
+    assert_eq!(runs, 5);
+}
+
 /// The fields that steps read, as the output of a bot.
 fn fields(json: &Value, output: &mut Map<String, Value>) {
     if let Some(names) = json.get("fields").and_then(Value::as_object) {
@@ -191,10 +275,19 @@ async fn doc_4_common_problems_happen_and_are_solved() {
             text = text.replace("late.html", "later.html");
         }
         folder.write("bot.json", &text);
+        let keeps = part.contains("\"session\"");
         let turns = turns.clone();
         runs.push(tokio::spawn(async move {
             let _turn = turns.acquire_owned().await.unwrap();
             tokio::task::block_in_place(|| {
+                if keeps {
+                    let run = ["run", "bot.json", "--session", "login.json"];
+                    assert_eq!(folder.rado(&run), shown);
+                    // The next run needs no password.
+                    text = text.replace("${input.password}", "wrong");
+                    folder.write("bot.json", &text);
+                    return assert_eq!(folder.rado(&run), shown);
+                }
                 assert_eq!(folder.rado(&["run", "bot.json"]), shown, "{bot:#}")
             });
             shown.starts_with("error: ")
@@ -204,7 +297,7 @@ async fn doc_4_common_problems_happen_and_are_solved() {
     for run in runs {
         failed += usize::from(run.await.unwrap());
     }
-    assert_eq!((count, failed), (15, 5));
+    assert_eq!((count, failed), (16, 5));
 
     // The site refuses the bot.
     let folder = Folder::new("refused", &site);

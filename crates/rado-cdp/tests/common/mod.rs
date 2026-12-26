@@ -45,7 +45,8 @@ pub fn html(body: &str) -> String {
 /// - a body `ATTACHMENT:<name>:<body>` is served as a download named `<name>`;
 /// - a path containing `/slow` answers after 400ms, `/slower` after 1500ms, and `/never` not at all;
 /// - `/echo` answers with JSON describing the request (method, path, body);
-/// - a path ending `.js` is served as JavaScript and one ending `.css` as CSS;
+/// - a path ending `.js` is served as JavaScript and one ending `.css` as CSS,
+///   and `.svg` as a picture;
 /// - a body starting `{` or `[` is served as JSON, anything else as HTML.
 pub async fn serve(routes: &[(&str, u16, &str)]) -> String {
     serve_at(0, routes).await
@@ -122,6 +123,8 @@ pub async fn serve_at(port: u16, routes: &[(&str, u16, &str)]) -> String {
                     "text/javascript; charset=utf-8"
                 } else if path.ends_with(".css") {
                     "text/css; charset=utf-8"
+                } else if path.ends_with(".svg") {
+                    "image/svg+xml"
                 } else if content.starts_with('{') || content.starts_with('[') {
                     "application/json"
                 } else {

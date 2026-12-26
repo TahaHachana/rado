@@ -287,6 +287,34 @@ rado takes it from the environment, as in `RADO_SECRET_PASSWORD=rado rado run me
 {"welcome":"Welcome, Ann"}
 ```
 
+### Keep the login in a file
+
+Signing in again for every run is slow, and some sites do not like it. [`session`](steps/session.md) keeps the login. This signs in only if it has to:
+
+```json
+{ "id": "login", "do": "session", "action": "load" },
+{ "id": "open", "do": "goto", "url": "http://localhost:8000/members.html" },
+{ "id": "either", "do": "wait", "for": { "exists": "#welcome:text(Welcome), [name=password]" } },
+{ "id": "signed-out", "do": "if", "when": { "exists": "[name=password]" }, "steps": [
+  { "id": "name", "do": "fill", "at": "[name=user]", "value": "Ann" },
+  { "id": "password", "do": "fill", "at": "[name=password]", "value": "${input.password}" },
+  { "id": "sign-in", "do": "click", "at": "button" },
+  { "id": "in", "do": "wait", "for": { "exists": "#welcome:text(Welcome)" } },
+  { "id": "keep", "do": "session", "action": "save" }
+] },
+{ "id": "read", "do": "extract", "fields": { "welcome": { "at": "#welcome" } } },
+{ "id": "save", "do": "emit" }
+```
+
+```
+{"welcome":"Welcome, Ann"}
+```
+
+You say which file, with `rado run members.json --session login.json`. The first run makes it, and the next ones are signed in from the start. In
+the editor, choose **Session file** above the steps. Whoever has the file is signed in too, so do not share it.
+
+### Sign in yourself
+
 If signing in needs more than that, such as a code from your phone, do it once yourself and keep the login in a folder:
 
 ```
@@ -315,6 +343,23 @@ error: open: https://example.com/ answered with status 403 (http_error)
 - Ask the owners. Many are glad to help if they know what it is for.
 
 rado does not get around such blocks, or solve puzzles that ask whether you are a person.
+
+## rado warns of a robots.txt
+
+```
+warning: the robots.txt of https://example.com asks bots not to open https://example.com/private/a; the bot's setting `robots` can be "obey" or "ignore"
+```
+
+Many sites have a file, `robots.txt`, that says which pages bots should leave alone. The bot opened one of those. That is only a warning, and the
+run goes on, but the owners have asked for it, so look for another way to the data first. The warning comes once for each site.
+
+With this, the bot does not open such pages, and fails where it would:
+
+```json
+"settings": { "robots": "obey" }
+```
+
+`"ignore"` is for sites where you may do it, such as your own: rado does not look at the file then.
 
 ## It works in the editor, but not in `rado run`
 

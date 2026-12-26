@@ -219,6 +219,8 @@ shop.json:12:42: steps[1].steps[0].feilds: unknown key "feilds"; did you mean "f
 | repeat until something changes | [`while`](steps/while.md) |
 | search, or fill in a form | [`fill`](steps/fill.md), [`select`](steps/select.md), [`check`](steps/check.md), [`click`](steps/click.md) |
 | do something only sometimes | [`if`](steps/if.md), [`try`](steps/try.md) |
+| save pictures and other files | [Saving files](files.md) |
+| run it for a whole list, or faster | [Many inputs and pages at once](many.md) |
 | work something out | [`js`](steps/js.md) |
 
 [Steps](steps.md) has all of them, each with an example. When a bot does not do what you want, [Common problems](problems.md) may have the reason.

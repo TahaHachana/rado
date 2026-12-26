@@ -225,3 +225,27 @@ async fn run_10_pages_opened_side_by_side_are_looked_at_too() {
     assert_eq!(said.last().unwrap()["absorbed"], 6, "{said:?}");
     assert_eq!(sites.times("/private/a"), 0);
 }
+
+/// "Common problems" shows the warning as it is (DOC-7).
+#[tokio::test(flavor = "multi_thread")]
+async fn doc_7_the_guide_shows_the_warning() {
+    let guide = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/guide/src/problems.md"
+    );
+    let guide = std::fs::read_to_string(guide)
+        .unwrap()
+        .replace("\r\n", "\n");
+    let sites = sites().await;
+    let steps = json!([goto("open", "http://example.com/private/a")]);
+    let said = sites.run("guide", None, steps.clone()).await;
+    let warning = said[0]["message"].as_str().unwrap();
+    let warning = warning.replace("http://", "https://");
+    assert!(
+        guide.contains(&format!("```\nwarning: {warning}\n```")),
+        "{warning}"
+    );
+    assert!(guide.contains("\"settings\": { \"robots\": \"obey\" }"));
+    let said = sites.run("guide-obey", Some("obey"), steps).await;
+    assert_eq!(said.last().unwrap()["error"]["code"], "robots_disallowed");
+}

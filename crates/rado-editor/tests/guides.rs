@@ -116,7 +116,7 @@ impl Reader {
         page.goto(url).await.unwrap();
         // The middle of its text, as that of a heading can be far to the right.
         let middle = format!(
-            "(() => {{ const range = document.createRange(); range.selectNodeContents(document.querySelector(\"{css}\")); const b = range.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }})()"
+            "(() => {{ const e = document.querySelector(\"{css}\"), range = document.createRange(); range.selectNodeContents(e); const b = (e.firstChild ? range : e).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }})()"
         );
         let (x, y): (f64, f64) = page.evaluate(&middle).await.unwrap();
         let place = format!(
@@ -456,5 +456,40 @@ async fn doc_4_making_a_bot_in_the_editor() {
     me.is("Ended (3 rows").await;
     let rows = me.rows();
     me.says(&format!("```json\n{rows}```"));
+    me.ends().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn doc_7_saving_pictures_in_the_editor() {
+    let names = ["catalogue.html", "lamp.svg", "chair.svg"];
+    let files = names.map(|name| (format!("/{name}"), read(&format!("examples/pages/{name}"))));
+    let pages: Vec<_> = files
+        .iter()
+        .map(|(at, page)| (&**at, 200, &**page))
+        .collect();
+    let site = common::serve(&pages).await;
+    let catalogue = format!("{site}/catalogue.html");
+    let me = Reader::new("files.md", "pictures.json").await;
+    me.says("`http://localhost:8000/catalogue.html`");
+    me.creates("pictures", &catalogue).await;
+    me.chooses("Create").await;
+    me.chooses("Run").await;
+    me.is("At the end").await;
+    let each = "Save the picture of each of the 2 li";
+    me.picks(&catalogue, ".item img", each).await;
+    me.chooses(each).await;
+    me.said("Added each, and it worked").await;
+    me.chooses("2 files").await;
+    me.says("**Files**");
+    let shown = "[...document.querySelectorAll('#files button')].map((b) => b.textContent)";
+    let shown: Vec<String> = me.open.tab.evaluate(shown).await.unwrap();
+    assert_eq!(shown, ["lamp.svg", "chair.svg"]);
+    for name in shown {
+        me.says(&format!("`{name}`"));
+    }
+    me.clicks_on("#files button").await;
+    let picture = me.open.tab.locator("#file-shown img");
+    expect(&picture).to_be_visible().await.unwrap();
+    assert_eq!(me.rows().lines().count(), 2);
     me.ends().await;
 }
