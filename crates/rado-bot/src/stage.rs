@@ -138,7 +138,7 @@ steps! {
 
     /// Put the rows in order. It waits for all of them.
     Sort = "sort" {
-        /// The fields to compare: the first, then the second if that is equal, and so on. Null comes last.
+        /// The fields to compare: the first, then the second if that is equal, and so on. Null comes last. The largest is first with `{ "price": "desc" }` in place of the name.
         by: Vec<SortBy>,
     },
 

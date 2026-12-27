@@ -2,7 +2,7 @@
 
 <!-- Made by `cargo xtask docs`. Changes here are lost. -->
 
-Some keys of [steps](steps.md) take one of these.
+Some keys of [steps](steps.md) and of the [stages of flows](stages.md) take one of these.
 
 ## Read
 
@@ -53,3 +53,56 @@ One of these:
 | `{ "all": … }` | list of [Condition](values.md#condition) | All of these hold. |
 | `{ "any": … }` | list of [Condition](values.md#condition) | At least one of these holds. |
 | `{ "not": … }` | [Condition](values.md#condition) | This does not hold. |
+
+## Field
+
+A field of an output row, or of a list or object.
+
+| Key | Takes | What it means |
+|---|---|---|
+| `type` | "string" or "integer" or "number" or "boolean" or "datetime" or "url" or "file" or "list" or "object" | **Required.** Its type.<br>`"string"`: Text.<br>`"integer"`: A whole number.<br>`"number"`: A number.<br>`"boolean"`: true or false.<br>`"datetime"`: A date and time.<br>`"url"`: An absolute URL.<br>`"file"`: A file.<br>`"list"`: A list. `items` says of what.<br>`"object"`: An object. `fields` says with which fields. |
+| `items` | [Field](values.md#field) | Optional. What a list holds. |
+| `fields` | object with, by name, [Field](values.md#field) | Default: `{}`. The fields of an object, by name. |
+| `required` | true or false | Default: `false`. Refuse to output a row without it. |
+
+## SetField
+
+How to work out a field.
+
+| Key | Takes | What it means |
+|---|---|---|
+| `value` | any JSON value; its strings may contain `${...}` | Optional. The value. |
+| `js` | JavaScript | Optional. JavaScript that gives the value: an expression, or a function body with `return`. It needs `type`. |
+| `clean` | list of [Clean](values.md#clean) | Default: `[]`. Changes to the value, applied in order. Null is left as it is. |
+| `type` | "string" or "integer" or "number" or "boolean" or "datetime" or "url" or "file" or "list" or "object" | Optional. The type to convert it to; that of the value when left out.<br>`"string"`: Text.<br>`"integer"`: A whole number.<br>`"number"`: A number.<br>`"boolean"`: true or false.<br>`"datetime"`: A date and time.<br>`"url"`: An absolute URL.<br>`"file"`: A file.<br>`"list"`: A list. `items` says of what.<br>`"object"`: An object. `fields` says with which fields. |
+| `items` | [Field](values.md#field) | Optional. What a list holds. |
+| `fields` | object with, by name, [Field](values.md#field) | Default: `{}`. The fields of an object, by name. |
+
+## Test
+
+One of these:
+
+| Form | Takes | What it means |
+|---|---|---|
+| `{ "equals": … }` | [any JSON value; its strings may contain `${...}`, any JSON value; its strings may contain `${...}`] | Two values are equal. |
+| `{ "at_most": … }` | [any JSON value; its strings may contain `${...}`, any JSON value; its strings may contain `${...}`] | The first value is as much as the second, or less. Numbers and dates are compared as such, others as texts. It does not hold for null. |
+| `{ "at_least": … }` | [any JSON value; its strings may contain `${...}`, any JSON value; its strings may contain `${...}`] | The first value is as much as the second, or more, compared as in `at_most`. |
+| `{ "matches": … }` | [text; may contain `${...}`, regular expression] | A text matches a regular expression. |
+| `{ "js": … }` | JavaScript | JavaScript gives something true: an expression, or a function body with `return`. |
+| `{ "all": … }` | list of [Test](values.md#test) | All of these hold. |
+| `{ "any": … }` | list of [Test](values.md#test) | At least one of these holds. |
+| `{ "not": … }` | [Test](values.md#test) | This does not hold. |
+
+## Summary
+
+One of these:
+
+| Form | Takes | What it means |
+|---|---|---|
+| `"count"` | | How many rows there are. |
+| `{ "sum": … }` | text | The sum of a field. |
+| `{ "min": … }` | text | The smallest value of a field. |
+| `{ "max": … }` | text | The largest value of a field. |
+| `{ "average": … }` | text | The average of a field. |
+| `{ "first": … }` | text | The first value of a field. |
+| `{ "list": … }` | text | All values of a field, in a list. |

@@ -141,6 +141,43 @@
       ] }
     ]]
   },
+  "stages": {
+    "bot": ["Open the page of each product, three at a time, and add its description to the row.", [
+      { "id": "product", "do": "bot", "bot": "product.json", "with": { "url": "${row.url}" }, "parallel": 3 }
+    ]],
+    "read": ["Start with the rows of a table that is given with `--input list=products.csv`.", [
+      { "id": "list", "do": "read", "file": "${input.list}", "fields": { "title": { "type": "string" }, "price": { "type": "number" } } }
+    ]],
+    "set": ["Write titles in one way, so that they can be compared with those of another site.", [
+      { "id": "key", "do": "set", "fields": { "key": { "value": "${row.title}", "clean": ["trim", "lower"] } } }
+    ]],
+    "filter": ["Keep what costs 100 at most.", [
+      { "id": "cheap", "do": "filter", "when": { "at_most": ["${row.price}", 100] } }
+    ]],
+    "unique": ["Drop products that are in the list twice.", [{ "id": "once", "do": "unique", "by": ["url"] }]],
+    "split": ["Make a row for each tag of a product.", [{ "id": "tags", "do": "split", "field": "tags", "to": "tag" }]],
+    "sort": ["Put the dearest first, and those with the same price by their title.", [
+      { "id": "order", "do": "sort", "by": [{ "price": "desc" }, "title"] }
+    ]],
+    "group": ["Count the products of each shop, and find its lowest price.", [
+      { "id": "shops", "do": "group", "by": ["shop"], "fields": { "products": "count", "lowest": { "min": "price" } } }
+    ]],
+    "limit": ["Take ten rows, and open no more pages than they need.", [{ "id": "few", "do": "limit", "max": 10 }]],
+    "merge": ["Put the products of two shops in one list.", [
+      { "id": "both", "do": "merge", "sources": [
+        [{ "id": "here", "do": "bot", "bot": "shop-a.json" }],
+        [{ "id": "there", "do": "bot", "bot": "shop-b.json" }]
+      ] }
+    ]],
+    "join": ["Add the price that another shop has for the same title.", [
+      { "id": "other", "do": "join", "by": ["title"], "fields": { "otherPrice": "price" }, "stages": [
+        { "id": "there", "do": "bot", "bot": "shop-b.json" }
+      ] }
+    ]],
+    "store": ["Give only what is new or has changed since the last run. The rows are kept in the file that `--store` names.", [
+      { "id": "changes", "do": "store", "by": ["url"], "only": ["new", "changed"], "to": "change" }
+    ]]
+  },
   "commands": {
     "run": ["Run a bot for three rows, and write them to a table.", "rado run books.json --max-rows 3 --out books.csv"],
     "debug": ["Pause before the first step, in a browser that you can see.", "rado debug books.json"],

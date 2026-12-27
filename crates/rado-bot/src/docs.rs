@@ -95,7 +95,11 @@ fn type_name(shape: &Shape) -> String {
             let words: Vec<_> = words.iter().map(|w| format!("{:?}", w.name)).collect();
             words.join(" or ")
         }
-        Shape::List(item) => format!("list of {}", type_name(item)),
+        Shape::List(item) => match &**item {
+            // As a choice, it would seem to be one in place of the list.
+            Shape::Either(a, b) => format!("list of either {} or {}", type_name(a), type_name(b)),
+            item => format!("list of {}", type_name(item)),
+        },
         Shape::Pair(a, b) => format!("[{}, {}]", type_name(a), type_name(b)),
         Shape::Map(value) => format!("object with, by name, {}", type_name(value)),
         Shape::Object(def) => def().name.into(),

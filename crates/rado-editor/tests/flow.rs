@@ -802,6 +802,41 @@ async fn edt_21_the_price_watch_is_made_by_choosing() {
     open.end().await;
 }
 
+/// The answer to the first change has new fields. The form gets them, also if there was a second
+/// change before that answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_21_new_fields_come_also_between_two_changes() {
+    let bot = |field: &str| {
+        let output = json!({ field: { "type": "string" } });
+        json!({ "rado": 1, "name": "shop", "output": output, "steps": [{ "id": "row", "do": "emit" }] })
+    };
+    let join =
+        json!({ "id": "join", "do": "join", "by": ["name"], "stages": [source("b", "b.json")] });
+    let stages = json!([source("a", "a.json"), join]);
+    let bots = [
+        ("a.json", bot("name")),
+        ("b.json", bot("name")),
+        ("c.json", bot("title")),
+    ];
+    let open = Open::flow("between", Some(flow(&stages)), &bots).await;
+    open.select("b").await;
+    open.saved().await;
+    // Both at once, so no answer comes in between.
+    let changes = "(() => {
+        const change = (e, value) => { e.value = value; e.dispatchEvent(new Event('change', { bubbles: true })); };
+        change(document.getElementById('in:stages[1].stages[0].bot'), 'c.json');
+        [...document.querySelectorAll('#tree .id')].find((e) => e.textContent === 'join').click();
+        change(document.getElementById('in:stages[1].note'), 'Titles');
+    })()";
+    open.tab.evaluate::<Value>(changes).await.unwrap();
+    open.choose("[aria-label='Name of name there']", "title")
+        .await;
+    let saved = open.saved().await;
+    assert_eq!(saved["stages"][1]["by"], json!({ "name": "title" }));
+    assert_eq!(saved["stages"][1]["note"], "Titles");
+    open.end().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_21_only_fields_that_fit_are_offered() {
     let bot = json!({
