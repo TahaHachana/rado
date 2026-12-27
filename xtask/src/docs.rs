@@ -6,13 +6,13 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
 
-use rado_bot::{Bot, step_docs, step_list};
+use rado_bot::{Bot, Flow, stage_docs, stage_list, step_docs, step_list};
 use serde_json::{Value, json};
 
 /// Where the pages are.
 const FOLDER: &str = "docs/guide/src";
 /// Everything in these folders is made here.
-const MADE: [&str; 2] = ["steps", "commands"];
+const MADE: [&str; 3] = ["steps", "stages", "commands"];
 const NOTE: &str = "<!-- Made by `cargo xtask docs`. Changes here are lost. -->\n\n";
 const REFERENCE: &str = "# Reference\n";
 
@@ -38,17 +38,35 @@ pub fn pages(
     for step in items(&steps) {
         let name = text(step, "name");
         let docs = step_docs(name).ok_or_else(|| format!("no step {name}"))?;
-        pages.insert(
-            format!("steps/{name}.md"),
-            step_page(&docs, &examples["steps"][name])?,
-        );
+        let page = type_page(&STEP, &docs, &examples["steps"][name], steps_text)?;
+        pages.insert(format!("steps/{name}.md"), page);
         let _ = writeln!(reference, "  - [{name}](steps/{name}.md)");
         let help = prose(text(step, "help"));
         let _ = writeln!(list, "| [`{name}`](steps/{name}.md) | {help} |");
     }
     let goto = step_docs("goto").ok_or("no step goto")?;
     pages.insert("steps.md".into(), steps_page(&list, &goto["commonKeys"]));
-    pages.insert("values.md".into(), values_page(names())?);
+
+    reference.push_str("- [Stages of flows](stages.md)\n");
+    let mut list = String::new();
+    let stages = stage_list();
+    let stage_names = || items(&stages).map(|stage| text(stage, "name"));
+    no_others(&examples["stages"], stage_names().collect())?;
+    for stage in items(&stages) {
+        let name = text(stage, "name");
+        let docs = stage_docs(name).ok_or_else(|| format!("no stage {name}"))?;
+        let page = type_page(&STAGE, &docs, &examples["stages"][name], stages_text)?;
+        pages.insert(format!("stages/{name}.md"), page);
+        let _ = writeln!(reference, "  - [{name}](stages/{name}.md)");
+        let help = prose(text(stage, "help"));
+        let _ = writeln!(list, "| [`{name}`](stages/{name}.md) | {help} |");
+    }
+    let bot = stage_docs("bot").ok_or("no stage bot")?;
+    pages.insert("stages.md".into(), stages_page(&list, &bot["commonKeys"]));
+
+    let docs = names().map(step_docs);
+    let docs = docs.chain(stage_names().map(stage_docs));
+    pages.insert("values.md".into(), values_page(docs.flatten())?);
     reference.push_str("- [Reading, cleaning and conditions](values.md)\n");
 
     reference.push_str("- [Commands](commands.md)\n");
@@ -134,15 +152,40 @@ fn no_others(examples: &Value, names: Vec<&str>) -> Result<(), String> {
     }
 }
 
-fn step_page(docs: &Value, example: &Value) -> Result<String, String> {
+/// What the page of a step differs in from that of a stage.
+struct Kind {
+    name: &'static str,
+    page: &'static str,
+}
+
+const STEP: Kind = Kind {
+    name: "step",
+    page: "steps.md",
+};
+const STAGE: Kind = Kind {
+    name: "stage",
+    page: "stages.md",
+};
+
+/// The page of a type of step or stage. `written` gives the example as it stands in a file.
+fn type_page(
+    kind: &Kind,
+    docs: &Value,
+    example: &Value,
+    written: fn(&Value) -> Result<String, String>,
+) -> Result<String, String> {
+    let Kind {
+        name: kind,
+        page: all,
+    } = kind;
     let name = text(docs, "name");
     let mut page = format!("# {name}\n\n{NOTE}{}\n\n", prose(text(docs, "help")));
     let about = example[0]
         .as_str()
-        .ok_or_else(|| format!("examples.json: no example for the step {name:?}"))?;
-    let steps = steps_text(&example[1]).map_err(|e| format!("example of {name}: {e}"))?;
+        .ok_or_else(|| format!("examples.json: no example for the {kind} {name:?}"))?;
+    let steps = written(&example[1]).map_err(|e| format!("example of {name}: {e}"))?;
     if !steps.contains(&format!("\"do\": \"{name}\"")) {
-        return Err(format!("example of {name}: it has no such step"));
+        return Err(format!("example of {name}: it has no such {kind}"));
     }
     let _ = write!(
         page,
@@ -161,7 +204,10 @@ fn step_page(docs: &Value, example: &Value) -> Result<String, String> {
             keys.join("` and `")
         );
     }
-    page.push_str("\nIt also has the [keys of every step](../steps.md#keys-of-every-step).\n");
+    let _ = write!(
+        page,
+        "\nIt also has the [keys of every {kind}](../{all}#keys-of-every-{kind}).\n"
+    );
     Ok(page)
 }
 
@@ -183,8 +229,57 @@ fn steps_text(steps: &Value) -> Result<String, String> {
         let problems: Vec<_> = problems.iter().map(ToString::to_string).collect();
         problems.join("; ")
     })?;
-    let text = bot.to_text();
-    let (_, steps) = text.split_once("\n  \"steps\": [").ok_or("no steps")?;
+    list_text(&bot.to_text(), "steps")
+}
+
+/// Stages as they stand in the file of a flow. They must be valid, with these bots beside it.
+fn stages_text(stages: &Value) -> Result<String, String> {
+    let bot = |inputs: Value, output: Value| json!({ "rado": rado_bot::FORMAT_VERSION, "name": "example", "inputs": inputs, "output": output, "steps": [] });
+    let list = json!({
+        "title": { "type": "string" },
+        "url": { "type": "url" },
+        "tags": { "type": "list", "items": { "type": "string" } },
+        "shop": { "type": "string" },
+        "price": { "type": "number" },
+    });
+    let mut load = |path: &str| match path {
+        "product.json" => {
+            let inputs = json!({ "url": { "type": "url" } });
+            Ok(bot(inputs, json!({ "description": { "type": "string" } })).to_string())
+        }
+        _ => Ok(bot(json!({}), list.clone()).to_string()),
+    };
+    // A first stage is needed, and those of most examples come after one.
+    let is_first = ["read", "merge"]
+        .map(Value::from)
+        .contains(&stages[0]["do"]);
+    let mut all = Vec::new();
+    if !is_first {
+        all.push(json!({ "id": "before", "do": "bot", "bot": "before.json" }));
+    }
+    all.extend(items(stages).cloned());
+    let flow = json!({
+        "rado": rado_bot::FORMAT_VERSION,
+        "name": "example",
+        "inputs": { "list": { "type": "file" } },
+        "stages": all,
+    });
+    let checked = Flow::parse(&flow.to_string(), &mut load).map_err(|problems| {
+        let problems: Vec<_> = problems.iter().map(ToString::to_string).collect();
+        problems.join("; ")
+    })?;
+    let text = list_text(&checked.flow.to_text(), "stages")?;
+    if is_first {
+        return Ok(text);
+    }
+    let (_, rest) = text.split_once('\n').ok_or("no stage after the first")?;
+    Ok(rest.to_owned())
+}
+
+/// The items of a list of steps or stages in a file, without what is around them.
+fn list_text(text: &str, name: &str) -> Result<String, String> {
+    let start = format!("\n  \"{name}\": [");
+    let (_, steps) = text.split_once(&*start).ok_or("no steps")?;
     let steps = steps.trim_end().trim_end_matches('}').trim_end();
     let steps = steps.strip_suffix(']').ok_or("no end of the steps")?;
     let lines = steps.trim_matches('\n').trim_end().lines();
@@ -203,14 +298,23 @@ fn steps_page(list: &str, common: &Value) -> String {
     page
 }
 
-/// The objects and choices that the keys of steps mention.
-fn values_page<'n>(steps: impl Iterator<Item = &'n str>) -> Result<String, String> {
+fn stages_page(list: &str, common: &Value) -> String {
     let mut page = format!(
-        "# Reading, cleaning and conditions\n\n{NOTE}Some keys of [steps](steps.md) take one of these.\n"
+        "# Stages of flows\n\n{NOTE}A flow is a list of stages, through which rows go from the first to the last. `do` says of which type each \
+         one is. `rado steps --flow` prints this list too, and `rado steps --flow join` describes one of them.\n\n\
+         | Stage | What it does |\n|---|---|\n{list}\n## Keys of every stage\n\n"
+    );
+    keys_table(common, "", &mut page);
+    page
+}
+
+/// The objects and choices that the keys of steps and stages mention.
+fn values_page(all: impl Iterator<Item = Value>) -> Result<String, String> {
+    let mut page = format!(
+        "# Reading, cleaning and conditions\n\n{NOTE}Some keys of [steps](steps.md) and of the [stages of flows](stages.md) take one of these.\n"
     );
     let mut seen = Vec::new();
-    for step in steps {
-        let docs = step_docs(step).ok_or("no such step")?;
+    for docs in all {
         for kind in items(&docs["types"]) {
             let name = text(kind, "name");
             if seen.iter().any(|known| known == name) {
@@ -259,11 +363,16 @@ fn keys_table(keys: &Value, up: &str, page: &mut String) {
 }
 
 /// The types with a part of their own in `values.md`, and the steps.
-const KINDS: [(&str, &str); 4] = [
+const KINDS: [(&str, &str); 9] = [
     ("Read", "values.md#read"),
     ("Clean", "values.md#clean"),
     ("Condition", "values.md#condition"),
+    ("Field", "values.md#field"),
+    ("SetField", "values.md#setfield"),
+    ("Test", "values.md#test"),
+    ("Summary", "values.md#summary"),
     ("step", "steps.md"),
+    ("stage", "stages.md"),
 ];
 
 fn link(name: &str) -> Option<&'static str> {

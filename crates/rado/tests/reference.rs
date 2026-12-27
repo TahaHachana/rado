@@ -22,10 +22,14 @@ fn doc_3_the_reference_is_up_to_date() {
     let pages = docs::pages(&root(), rado).unwrap();
     let stale = docs::stale(&root(), &pages);
     assert!(stale.is_empty(), "run `cargo xtask docs`: {stale:?}");
-    // Each step type and command has a page.
+    // Each type of step and stage, and each command has a page.
     for step in rado_bot::step_list().as_array().unwrap() {
         let page = format!("steps/{}.md", step["name"].as_str().unwrap());
         assert!(pages.contains_key(&page), "{page}");
+    }
+    for stage in rado_bot::stage_list().as_array().unwrap() {
+        let page = format!("stages/{}.md", stage["name"].as_str().unwrap());
+        assert!(pages[&page].contains("## Example"), "{page}");
     }
     for command in ["run", "edit", "steps"] {
         assert!(pages.contains_key(&format!("commands/{command}.md")));
