@@ -151,12 +151,18 @@ export class After {
   }
 }
 
+/** Rows are counted from 1 here, as in the tables. What comes after a colon is of the site. */
+const countOne = (text) => {
+  const [, place, rest] = text.match(/^([^:]*)(.*)$/s);
+  return place.replace(/\brow (\d+)/g, (_, n) => `row ${Number(n) + 1}`) + rest;
+};
+
 /** Says where a value in the run of a flow came from. */
 export async function originOf(ask, params, openStep) {
   try {
     const origins = await ask("flowOrigin", params);
     if (!origins.length) return ["no stage set it"];
-    return [`from ${origins.map(({ text }) => text).join(" and ")}`, ...stepsOf(origins, openStep)];
+    return [`from ${origins.map(({ text }) => countOne(text)).join(" and ")}`, ...stepsOf(origins, openStep)];
   } catch (error) {
     return [error.message];
   }

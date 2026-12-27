@@ -120,6 +120,8 @@ export function newStep(bot, type) {
   const def = format.steps.find((def) => def.name === type);
   const step = { id: freshId(type, idsOf(bot)), do: type, ...blankObject(def) };
   for (const key of stepKeys(def)) if (key.required && key.shape.of.is === "list") step[key.name] = [[], []];
+  // As the list of stages calls it: what is new.
+  if (isFlow() && type === "store") step.only = ["new", "changed"];
   return step;
 }
 

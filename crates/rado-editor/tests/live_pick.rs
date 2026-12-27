@@ -136,6 +136,14 @@ impl Open {
         self.clicks_on("#picked [data-list]").await;
         let name = self.tab.locator("#pick-fields [aria-label=Name]").first();
         expect(&name).to_have_value("title").await.unwrap();
+        // The table has the room that there is, and not only that beside the element.
+        let fits = "(async () => { const p = document.getElementById('picked'), site = p.parentElement;
+            for (let i = 0; i < 50; i++) {
+                if (p.scrollHeight <= p.clientHeight + 1 || p.offsetHeight >= site.clientHeight - 40) return true;
+                await new Promise((go) => setTimeout(go, 50));
+            }
+            return false; })()";
+        assert!(self.tab.evaluate::<bool>(fits).await.unwrap());
         name.fill("name").await.unwrap();
         self.clicks_on("[aria-label='Keep link']").await;
         self.clicks_on("#pick-build").await;

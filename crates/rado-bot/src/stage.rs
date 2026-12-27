@@ -176,7 +176,7 @@ steps! {
         stages: Vec<Stage>,
     },
 
-    /// Keep rows from one run to the next, in the file given with `--store`, and say what is new.
+    /// Keep rows from one run to the next, and say what is new. The editor has a file for them, and `rado run` takes one with `--store`.
     Store = "store" {
         /// The fields that tell which row it is.
         by: Vec<String>,
@@ -451,6 +451,10 @@ impl Format for BotPath {
                 && !part.starts_with("..")
                 && !part.contains(['\\', ':'])
         };
+        if path.is_empty() {
+            reader.problem("choose a bot, or make a new one");
+            return None;
+        }
         if !path.split('/').all(stays) {
             reader.problem(format!(
                 "{path:?} is not the path of a file in the flow's folder or one below, with /"

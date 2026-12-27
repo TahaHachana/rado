@@ -142,12 +142,22 @@ export function showPicked(panel, about, { taken, inputs, add, use, isInLoop, ou
       said.textContent = now.checked ? "Running it" : "";
       said.textContent = await add({ step, trial, output: isInto ? { [name]: { type: "list", items: { type: "object", fields: output } } } : output }, now.checked);
     };
-    const head = ["Keep", "Name", "Type", "First values", "From"].map((text) => make("th", { scope: "col" }, text));
+    const all = make("input", { type: "checkbox", "aria-label": "Keep all" });
+    const count = () => {
+      const kept = lines.filter(({ kept }) => kept.checked).length;
+      all.checked = kept === lines.length;
+      all.indeterminate = kept > 0 && !all.checked;
+    };
+    all.addEventListener("change", () => lines.forEach(({ kept }) => (kept.checked = all.checked)));
+    lines.forEach(({ kept }) => kept.addEventListener("change", count));
+    count();
+    const head = ["Name", "Type", "First values", "From"].map((text) => make("th", { scope: "col" }, text));
     table.replaceChildren(
       ...(isInto ? [make("div", { class: "line" }, make("label", { for: "pick-into" }, "A list in each row, named"), into)] : []),
-      make("table", {}, make("thead", {}, make("tr", {}, ...head)), make("tbody", {}, ...lines.map(({ row }) => row))),
+      make("table", {}, make("thead", {}, make("tr", {}, make("th", { scope: "col" }, make("label", {}, all, " Keep")), ...head)), make("tbody", {}, ...lines.map(({ row }) => row))),
       make("button", { type: "button", id: "pick-build", onclick: build }, `Extract these from all ${list.count}`),
     );
+    panel.classList.add("lists");
     lines[0]?.input.focus();
     outline(list.selector);
   };
@@ -169,9 +179,12 @@ export function showPicked(panel, about, { taken, inputs, add, use, isInLoop, ou
   const buttons = stepsFor(about, selector, "", taken(), inputs()).map(({ title, step }, i) =>
     make("button", { type: "button", "data-step": step.do, onclick: () => act(i) }, title));
   const name = about.text || about.shown || about.names[0] || "";
+  panel.classList.remove("lists");
   panel.replaceChildren(
     make("p", {}, make("strong", {}, about.kind), name ? ` “${name.length > 120 ? `${name.slice(0, 120)}...` : name}”` : ""),
     make("fieldset", { id: "pick-selectors" }, make("legend", {}, "Selector"), ...offered),
+    // The next element may have more or fewer before it.
+    ...(isInLoop() && /:nth-of-type\(/.test(selector) ? [make("p", { class: "help", id: "pick-counts" }, "It is only found by counting, which may give something else for the next one. Check the rows.")] : []),
     ...(value ? [make("div", { class: "line" }, make("label", { for: "pick-value" }, about.options ? "Option" : "Value"), value)] : []),
     ...(lists.length ? [make("div", { class: "line" }, ...lists), table] : []),
     make("div", { class: "line" }, ...buttons, make("button", { type: "button", id: "pick-use", onclick: async () => (said.textContent = await use(selector)) }, "Put the selector in the selected step")),

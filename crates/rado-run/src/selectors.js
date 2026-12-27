@@ -78,22 +78,48 @@
     }
     return found.length === 1 && (one.next ? found[0].nextElementSibling : found[0]) === node;
   };
-  // The label in front of an element, as in `<li><b>Web</b>: <a>`: a selector for it from what holds both. The label has to be
-  // the first text there, and to end with a colon.
-  const labelled = (node, root) => {
-    const parent = node.parentElement;
-    if (!parent || parent === root || !root.contains(parent)) return null;
-    let before = '';
-    for (const other of parent.childNodes) {
-      if (other === node) break;
-      if (other.nodeType === 1 || other.nodeType === 3) before += other.textContent.slice(0, 500);
+  // The label of an element, as in `<li><b>Web</b>: <a>` or in `<p><b>Size:</b> 5</p>`, where it is in the element
+  // itself. It has to be the first text there, and to end with a colon.
+  const isLabel = (text) => text.length <= 40 && isPlain(text) && /^[^:]*\p{L}[^:]*:$/u.test(text);
+  const labelOf = (node) => {
+    const inner = node.firstElementChild;
+    // One with much in it is no value.
+    if (inner && node.children.length < 5 && !/^(a|button|h[1-6])$/.test(node.localName)) {
+      const text = squeeze(node.textContent.slice(0, 500));
+      const label = text.slice(0, text.indexOf(':') + 1);
+      // It is marked as something of its own, or any title with a colon would do.
+      const first = squeeze(inner.textContent.slice(0, 500));
+      if (isLabel(label) && text.length > label.length && first && (first === label || first + ':' === label)) return { label, holder: node };
     }
-    const label = squeeze(before);
-    if (!/^[^:]*\p{L}[^:]*:$/u.test(label) || label.length > 40 || !isPlain(label)) return null;
-    const [holder, tag] = [CSS.escape(parent.localName), CSS.escape(node.localName)];
-    const holders = [...all(root, holder)].filter((other) => squeeze(other.textContent).toLowerCase().startsWith(label.toLowerCase()));
+    const parent = node.parentElement;
+    if (!parent) return null;
+    // Most have no label, which is soon seen at the end of what is just before them.
+    let last = node.previousSibling;
+    while (last && !last.textContent.trim()) last = last.previousSibling;
+    if (!last?.textContent.trimEnd().endsWith(':')) return null;
+    let before = '';
+    for (let other = parent.firstChild; other !== node; other = other.nextSibling) {
+      if (other.nodeType === 1 || other.nodeType === 3) before = squeeze(before + other.textContent.slice(0, 500) + '.').slice(0, -1);
+      // There can be thousands before it.
+      if (before.length > 40) return null;
+    }
+    before = squeeze(before);
+    return isLabel(before) ? { label: before, holder: parent } : null;
+  };
+  // A selector by that label.
+  const labelled = (node, context) => {
+    const { root } = context;
+    const { label, holder } = labelOf(node) ?? {};
+    if (!label || holder === root || !root.contains(holder)) return null;
+    const [outer, tag] = [CSS.escape(holder.localName), CSS.escape(node.localName)];
+    // How all of a kind start is only read once.
+    const starts = (context.starts ??= new Map());
+    if (!starts.has(outer)) starts.set(outer, [...all(root, outer)].map((other) => [other, squeeze(other.textContent.slice(0, 500)).toLowerCase()]));
+    const holders = starts.get(outer).filter(([, start]) => start.startsWith(label.toLowerCase())).map(([other]) => other);
+    const css = `${outer}:text_start('${label}')`;
+    if (holder === node) return holders.length === 1 ? css : null;
     const found = holders.flatMap((other) => [...other.children].filter((child) => child.localName === node.localName));
-    return found.length === 1 ? `${holder}:text_start('${label}') > ${tag}` : null;
+    return found.length === 1 ? `${css} > ${tag}` : null;
   };
   const write = (before, one) =>
     before + one.css + (one.text === undefined ? '' : `:text_is('${one.text}')`) + (one.next ? ':next' : '');
@@ -128,7 +154,7 @@
       }
       above = above.parentElement;
     }
-    const byLabel = labelled(node, root);
+    const byLabel = labelled(node, context);
     if (byLabel) yield byLabel;
     if (!isGeneral) {
       yield* only(texts);

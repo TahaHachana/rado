@@ -613,16 +613,17 @@ The editor is two windows: a web page with the bot, in the person's own browser,
   step it is paused at, or after the last one at the end. It runs at once if the person wants, a loop only for its first 3 elements or 2 pages.
   "Go through the pages with it" takes a loop with `emit` that is right before into the new `paginate`, with one undo for both, and says to run the bot again. An empty one says that it has no steps yet.
   "Go to its page" adds a `visit` for a link, and runs the bot again until it is in there, so that what is on that page can be picked. A number in a text can be extracted as one (STP-10).
-  Iframes and open shadow roots work too. Outlines never change the document. Picking ends when the run goes on.
+  Iframes and open shadow roots work too, and an icon that `::before` draws stands for its element. Outlines never change the document. Picking ends when the run goes on.
 - **EDT-5 (M4)** "Extract table or list" builds the loop, `extract` and `emit` from one example element. It proposes a field for each text, link and image
   in the element, with a name, type and the first values, to keep, rename or drop. What only some of the elements have becomes optional, what can be
   there several times a list, and prices and counts numbers (STP-10). What is the same in all, such as "Read more", is proposed as dropped. Header rows of tables name the fields, and are no rows.
-  Inside another loop, a list goes into a field of its row instead (`into`).
+  Inside another loop, a list goes into a field of its row instead (`into`). All fields can be kept or dropped at once.
   - When a field is read but no `emit` gives out its row, the warning has a button that adds one: at the end of the loop that each row is of, or else of the bot.
 - **EDT-6 (M4)** Suggested selectors favour stable attributes and text over position, and are those of `look` (AGT-4). Several are offered, best first, for a new step
   or in place of that of the selected one. While the run is paused, a selector shows live, as it is typed, how many elements it matches from the current one, and outlines the first.
   - In a loop, those that can fit every item come first. What only the picked one has, such as the title that a link shows, comes after them.
-  - A value with a label in front of it, such as `Web: ...`, is found by that label rather than by its place, since a line before it may be missing elsewhere.
+  - A value with a label in front of it, such as `Web: ...`, is found by that label rather than by its place, since a line before it may be missing elsewhere. The label names the field too.
+    It may stand beside the element or in it. In a loop, the editor says when a selector only counts places.
 - **EDT-7 (M4)** Everything in DBG-1 to DBG-4 has a control, and breakpoints are set in the list of steps. A finished run can be browsed as a timeline:
   each step with what it did, its error, and the page as it was (TRC-3): at errors, or after every step if that was asked for before the run. A run that
   failed opens at the error. The page's HTML is shown as text only.
@@ -651,6 +652,7 @@ Editor 2, from what the first person who used the editor said:
     - The site can be moved to a window at any time, and back. That starts another Chrome, and ends the run. It takes along the address, the cookies, the local storage of the pages that are open, and the session storage of the one that shows, so logins last. If no window can be opened, the site stays in the editor.
   - Pictures go only through the editor's WebSocket (SAF-4), and are never written to disk. The protocol log leaves them out. Secrets that are on the page can be seen in them, as in any browser. In addresses and titles they are masked (SAF-1).
 - **EDT-12 (M4b)** Picking (EDT-4) happens in the live page: elements are outlined under the mouse there, and the actions for what was picked appear beside it.
+  - The table of the fields of a list has all the height of the site, if it needs it.
   - What was picked stays outlined until the page is scrolled. Once a step was added, only what came of it is said, below the site, so that the next element can be picked.
   - Turning on picking shows the tab that the run is in.
 - **EDT-13 (M4b)** The steps show as a list (EDT-3) or as a graph, and the person switches between them. The one that was used last shows next time. The graph is drawn from the nested steps (Q1), so the bot's file has no positions in it, and nobody has to lay anything out.
@@ -699,12 +701,14 @@ People make flows here, and agents over MCP (AGT-10). Nobody has to write or rea
   - The inputs of a stage's bot are listed with their types. One with the name and type of a field gets it by itself, or else that of an input of the flow. The two sides of `join` are chosen from the fields of both.
   - Conditions, sorting and what `group` works out are put together from choices. A script is there for what is left, behind "More".
   - The output starts as all fields of the last stage, and follows them until the person changes it. It can be set back to them.
+  - A new `store` lets only what is `new` or `changed` through.
 - **EDT-22 (M6b)** The flow runs in the editor. Each stage says how many rows came in, went out and were dropped, and whether it works, waits, is done or failed. They change as it runs (EDT-14), and those of the last run stay.
   - "Try" runs it with the first few rows of each source, 5 unless the person says otherwise. "Run" runs all of it.
   - With a stage `store`, the editor offers a file beside the flow, named after it, and shows which one is used. "Try" compares with it but changes nothing in it, or what was tried would not be new any more. The person can empty it, after a question. A trial needs no such file, and one that another run uses can be compared with too.
   - A file for an input is chosen from those in the flow's folder, or named by its path. Bots, flows, stores and logins are not offered.
   - The run is ended by the person, by starting another, or by opening a bot. After going back from a bot, the counts and rows are there again.
   - A flow is not paused. What a debugger is for is done in its bots.
+  - If no row came to the end, the editor says at which stage they ended, and after `store` that nothing is new.
 - **EDT-23 (M6b)** The rows after any stage show as a table: select the stage, or its line in the graph. They are the first 1,000 (AGT-10), and can be compared with those that came in: which were dropped, and what was changed or added. Those that were dropped are shown where they would have been, and what was changed has the old value beside it. A row of a group is compared with the first row of the group. While the flow runs, or if it ended early, only what is sure counts as dropped.
   - Selecting a value shows where it came from, back through the stages to the step and selector in a bot, and opens that (FLW-18). The bot is then tried with the row that the value is of. This holds for the rows that came to the end too.
   - A change to a stage that needs no site shows on the rows of the last run at once, without opening a page. The same holds for the stages after it, up to the next bot. It says so when these rows are of an older version of what comes before.

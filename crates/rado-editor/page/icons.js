@@ -88,7 +88,7 @@ const titles = {
   split: "Make a row for each item of a list",
   group: "Sum up the rows that belong together",
   filter: "Let only some rows through",
-  unique: "Leave out rows that came before",
+  unique: "Leave out rows that come twice in a run",
   sort: "Put the rows in order",
   limit: "Take only the first rows",
   store: "Find what is new since the last run",

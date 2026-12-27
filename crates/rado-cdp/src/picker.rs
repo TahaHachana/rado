@@ -4,10 +4,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use serde_json::Value;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::task::JoinHandle;
 
-use crate::cdp::{dom, overlay};
+use crate::cdp::{dom, overlay, runtime};
 use crate::error::Result;
 use crate::frame::Frame;
 use crate::handles::{ElementHandle, call_function};
@@ -134,20 +135,11 @@ impl Picked {
     /// since nothing else can be found again.
     pub async fn element(&self, page: &Page) -> Result<Option<(Frame, ElementHandle)>> {
         let session = &self.session;
-        let resolved = session
-            .send(&dom::ResolveNodeParams {
-                backend_node_id: Some(self.node),
-                ..Default::default()
-            })
-            .await?;
-        let Some(object_id) = resolved.object.object_id else {
-            return Ok(None);
-        };
-        let node = ElementHandle::new(session.clone(), object_id);
-        let element = node.derive(REACHABLE).await?;
-        let document = node.derive("function() { return this.ownerDocument; }");
-        let document = document.await?;
-        let (Some(element), Some(document)) = (element, document) else {
+        let mut found = self.reachable(self.resolve().await?).await?;
+        if found.is_none() {
+            found = self.reachable(self.drawn_by().await?).await?;
+        }
+        let Some((element, document)) = found else {
             return Ok(None);
         };
         let wanted = document.backend_node_id().await?;
@@ -175,6 +167,68 @@ impl Picked {
     }
 }
 
+impl Picked {
+    /// What scripts can have of the node.
+    async fn resolve(&self) -> Result<Option<ElementHandle>> {
+        let params = dom::ResolveNodeParams {
+            backend_node_id: Some(self.node),
+            ..Default::default()
+        };
+        let object = self.session.send(&params).await?.object;
+        let of = |id| ElementHandle::new(self.session.clone(), id);
+        Ok(object.object_id.map(of))
+    }
+
+    /// The element of a node that can be found again, and its document. What is only drawn, such as
+    /// `::before`, has none.
+    async fn reachable(
+        &self,
+        node: Option<ElementHandle>,
+    ) -> Result<Option<(ElementHandle, ElementHandle)>> {
+        let Some(node) = node else { return Ok(None) };
+        let element = node.derive(REACHABLE).await?;
+        let document = node.derive("function() { return this.ownerDocument; }");
+        Ok(element.zip(document.await?))
+    }
+
+    /// The element whose style draws what was clicked, which is the one that the document has there.
+    async fn drawn_by(&self) -> Result<Option<ElementHandle>> {
+        let params = dom::GetContentQuadsParams {
+            backend_node_id: Some(self.node),
+            ..Default::default()
+        };
+        let quads = self.session.send(&params).await?.quads;
+        let Some(quad) = quads.first().filter(|quad| quad.len() == 8) else {
+            return Ok(None);
+        };
+        let middle = |from: usize| quad.iter().skip(from).step_by(2).sum::<f64>() / 4.0;
+        let script = "function(x, y) {
+            let found = null;
+            for (let root = this; root; ) {
+                const inner = root.elementFromPoint(x, y);
+                if (!inner || inner === found) break;
+                found = inner;
+                if (/^i?frame$/.test(found.localName) && found.contentDocument) {
+                    const { left, top } = found.getBoundingClientRect();
+                    [x, y] = [x - left - found.clientLeft, y - top - found.clientTop];
+                    root = found.contentDocument;
+                } else root = found.shadowRoot;
+            }
+            return found;
+        }";
+        let params = runtime::EvaluateParams {
+            expression: "document".to_owned(),
+            ..Default::default()
+        };
+        let Some(document) = self.session.send(&params).await?.result.object_id else {
+            return Ok(None);
+        };
+        let document = ElementHandle::new(self.session.clone(), document);
+        let place = [middle(0).into(), middle(1).into()];
+        document.derive_with(script, &place).await
+    }
+}
+
 const REACHABLE: &str = "function() {
     let element = this;
     while (element && element.nodeType !== 1) element = element.parentNode;
@@ -189,7 +243,11 @@ const REACHABLE: &str = "function() {
 impl ElementHandle {
     /// What `function` returns, if that is a node.
     async fn derive(&self, function: &str) -> Result<Option<Self>> {
-        let object = call_function(&self.session, &self.object_id, function, &[], false, false);
+        self.derive_with(function, &[]).await
+    }
+
+    async fn derive_with(&self, function: &str, args: &[Value]) -> Result<Option<Self>> {
+        let object = call_function(&self.session, &self.object_id, function, args, false, false);
         let object_id = object.await?.object_id;
         Ok(object_id.map(|id| Self::new(self.session.clone(), id)))
     }

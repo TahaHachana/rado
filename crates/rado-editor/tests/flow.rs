@@ -771,11 +771,12 @@ async fn edt_21_the_price_watch_is_made_by_choosing() {
 
     open.add_as("say what is new", "changes").await;
     open.choose("[aria-label='Add to by']", "key").await;
-    for (n, word) in ["new", "changed"].iter().enumerate() {
-        open.clicks("[aria-label='Add to only']").await;
-        open.choose(&format!("[aria-label='only {}']", n + 1), word)
-            .await;
-    }
+    // Only what is new goes on from the start. A word that is there is not added again.
+    let second = open.tab.locator("[aria-label='only 2']");
+    expect(&second).to_have_value("changed").await.unwrap();
+    open.clicks("[aria-label='Remove only 2']").await;
+    open.clicks("[aria-label='Add to only']").await;
+    expect(&second).to_have_value("changed").await.unwrap();
     open.set("in:stages[4].to", "change").await;
     let saved = open.saved().await;
     let expected: Value = serde_json::from_str(&example("shops/price-watch.json")).unwrap();
@@ -798,6 +799,10 @@ async fn edt_21_the_price_watch_is_made_by_choosing() {
     assert_eq!(names(&saved), "name url price marketPrice change");
     open.start("").await;
     open.run_is("Ended (3 rows").await;
+    open.start("").await;
+    open.run_is("Ended (0 rows").await;
+    let said = "All 3 rows that came to changes ended there: nothing is new since the last run.";
+    open.has("#origin", said).await;
     open.select("Output").await;
     open.clicks("#follows button").await;
     let saved = open.saved().await;
@@ -837,6 +842,54 @@ async fn edt_21_new_fields_come_also_between_two_changes() {
     let saved = open.saved().await;
     assert_eq!(saved["stages"][1]["by"], json!({ "name": "title" }));
     assert_eq!(saved["stages"][1]["note"], "Titles");
+    open.end().await;
+}
+
+/// A name that is being typed is applied with Enter, also if the form was shown anew meanwhile.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_19_a_name_is_applied_after_a_change_elsewhere() {
+    let set = json!({ "id": "set", "do": "set", "fields": { "key": "${row.name}" } });
+    let first = flow(&json!([source("a", "a.json"), set]));
+    let open = Open::flow("typed", Some(first.clone()), &shops()).await;
+    open.select("set").await;
+    let name = "name:stages[1].fields.key";
+    let field = open.tab.locator(&format!("[id='{name}']"));
+    field.click().await.unwrap();
+    open.press(&["Control+a"]).await;
+    open.write("code").await;
+    let mut other = first;
+    other["stages"][0]["note"] = "The first".into();
+    std::fs::write(&open.file, other.to_string()).unwrap();
+    open.select("a").await;
+    let note = open.tab.locator("[id='in:stages[0].note']");
+    expect(&note).to_have_value("The first").await.unwrap();
+    let saved = open.saved().await;
+    assert!(
+        saved["stages"][1]["fields"]["code"].is_string(),
+        "{saved:#}"
+    );
+
+    // Without leaving it.
+    open.select("set").await;
+    let field = open.tab.locator("[id='name:stages[1].fields.code']");
+    field.click().await.unwrap();
+    open.press(&["Control+a"]).await;
+    open.write("key").await;
+    let mut other = saved;
+    other["stages"][0]["note"] = "Again".into();
+    std::fs::write(&open.file, other.to_string()).unwrap();
+    let written = "document.querySelector('#form').dataset.old = ''; new Promise((go) => new MutationObserver(() => go(true)).observe(document.querySelector('#form'), { childList: true }))";
+    let _ = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        open.tab.evaluate::<bool>(written),
+    )
+    .await;
+    open.press(&["Enter"]).await;
+    let field = open.tab.locator("[id='name:stages[1].fields.key']");
+    expect(&field).to_have_count(1).await.unwrap();
+    let saved = open.saved().await;
+    assert_eq!(saved["stages"][0]["note"], "Again");
+    assert!(saved["stages"][1]["fields"]["key"].is_string(), "{saved:#}");
     open.end().await;
 }
 
@@ -1148,7 +1201,7 @@ async fn edt_23_a_changed_stage_shows_its_rows_without_a_run() {
         .await;
     let origin = open.tab.locator("#after-origin");
     expect(&origin)
-        .to_contain_text("price: from product row 1")
+        .to_contain_text("price: from product row 2")
         .await
         .unwrap();
     // Undone, the rows are those of the run again.

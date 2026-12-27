@@ -17,7 +17,7 @@ A flow is a list of stages, through which rows go from the first to the last. `d
 | [`limit`](stages/limit.md) | Let the first rows through, and end what comes before. |
 | [`merge`](stages/merge.md) | Give the rows of several sources, one after the other. Only as a first stage. |
 | [`join`](stages/join.md) | Add fields of the rows of another source that match. It waits for all rows of that source. |
-| [`store`](stages/store.md) | Keep rows from one run to the next, in the file given with `--store`, and say what is new. |
+| [`store`](stages/store.md) | Keep rows from one run to the next, and say what is new. The editor has a file for them, and `rado run` takes one with `--store`. |
 
 ## Keys of every stage
 
