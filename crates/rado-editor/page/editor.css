@@ -227,7 +227,8 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 :is(#rows, #after) :is(td, th) { padding: 2px 8px; border: 1px solid var(--line); text-align: left; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: normal; }
 :is(#rows, #after) thead th { position: sticky; top: 0; background: var(--back); font-weight: 600; }
 :is(#rows, #after) td[aria-selected=true] { background: var(--chosen); }
-:is(#origin, #after-origin) { margin: 0; overflow-wrap: anywhere; }
+:is(#origin, #after-origin, #after-old) { margin: 0; overflow-wrap: anywhere; }
+#after-old { font-weight: 600; }
 #log { margin: 0; padding-left: 40px; }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0; }
 .line > .code { flex: 1; min-width: 160px; }

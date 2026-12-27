@@ -701,6 +701,9 @@ People make flows here, and agents over MCP (AGT-10). Nobody has to write or rea
 - **EDT-23 (M6b)** The rows after any stage show as a table: select the stage, or its line in the graph. They are the first 1,000 (AGT-10), and can be compared with those that came in: which were dropped, and what was changed or added. Those that were dropped are shown where they would have been, and what was changed has the old value beside it. A row of a group is compared with the first row of the group. While the flow runs, or if it ended early, only what is sure counts as dropped.
   - Selecting a value shows where it came from, back through the stages to the step and selector in a bot, and opens that (FLW-18). The bot is then tried with the row that the value is of. This holds for the rows that came to the end too.
   - A change to a stage that needs no site shows on the rows of the last run at once, without opening a page. The same holds for the stages after it, up to the next bot. It says so when these rows are of an older version of what comes before.
+    - "A change" is also another value of an input that the stage uses, a changed bot, and a stage before it that was moved or removed. The rows of a bot stay those of the last run until the flow runs again.
+    - What is worked out anew comes from the rows that the run kept, the first 1,000 after each stage, and it says if there were more. Scripts run as in FLW-10.
+    - `store` compares with its file as it was before the last run, of which that run keeps a copy. The file itself is not changed.
 - **EDT-24 (M6b)** An error shows at its stage, with its row. "Open the bot there" opens the bot with the inputs of that run, and runs it to where it failed, so that it can be mended and the flow run again.
 
 ## 9. Safety

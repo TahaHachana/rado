@@ -12,6 +12,7 @@ use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use rado_cdp::FilePayload;
+use rado_run::{FlowHistory, SessionOptions};
 use serde_json::{Value, json};
 use tokio::sync::broadcast::error::RecvError;
 
@@ -84,14 +85,25 @@ struct Editor {
     /// Where runs are kept.
     folder: Arc<Path>,
     past: Past,
+    /// How browsers are started.
+    browser: Arc<SessionOptions>,
+    /// The rows after stages that were worked out last.
+    made: bots::MadeLast,
 }
 
-pub fn router(access: Access, state: Arc<State>, folder: &Path) -> Router {
+pub fn router(
+    access: Access,
+    state: Arc<State>,
+    folder: &Path,
+    browser: &SessionOptions,
+) -> Router {
     let shared = Editor {
         access: Arc::new(access),
         state,
         folder: folder.into(),
         past: Past::default(),
+        browser: Arc::new(browser.clone()),
+        made: bots::MadeLast::default(),
     };
     Router::new()
         .route("/socket", get(socket))
@@ -367,7 +379,20 @@ fn look_back(editor: &Editor, request: &Value) -> Result<Value, Failure> {
     }
     if method == "after" {
         let stage = params["stage"].as_str().unwrap_or_default();
-        return Ok(bots::after(&editor.folder, &file, stage));
+        let flow = editor.state.flow_and_source();
+        let flow = flow.map(|(flow, _)| flow);
+        let given = editor.state.now().kept.values.clone();
+        let after = bots::after(
+            &editor.folder,
+            &file,
+            flow.as_deref(),
+            &given,
+            stage,
+            &editor.browser,
+            &editor.made,
+        );
+        // This is a thread for what takes time.
+        return Ok(tokio::runtime::Handle::current().block_on(after));
     }
     if method == "flowOrigin" {
         let run = Past::folder_of(&editor.folder, params["run"].as_str().unwrap_or_default())?;
@@ -377,7 +402,13 @@ fn look_back(editor: &Editor, request: &Value) -> Result<Value, Failure> {
             let history = editor.past.open(&editor.folder, run)?;
             editor.state.origin(&history, row, field)
         };
-        return bots::origins(&run, params["stage"].as_str(), row, field, open);
+        let stage = params["stage"].as_str();
+        let run = match (params["made"].as_u64(), stage) {
+            (Some(made), _) => editor.made.get(made)?.history()?,
+            (None, Some(_)) => FlowHistory::read_stages(run)?,
+            (None, None) => FlowHistory::read(run)?,
+        };
+        return bots::origins(&run, stage, row, field, open);
     }
     editor.past.answer(&editor.folder, &file, method, params)
 }

@@ -22,6 +22,8 @@ pub const RUNS: &str = ".rado/runs";
 pub(crate) const INPUTS: &str = "inputs.json";
 /// The file with rows after each stage of a flow.
 pub(crate) const PASSED: &str = "stages.jsonl";
+/// The file of the stages `store` as it was before the run.
+pub(crate) const STORE: &str = "store.jsonl";
 /// How many rows are kept after each stage, so that the trace of a large file stays small.
 pub const PASSED_ROWS: usize = 1000;
 /// How long events may wait to be written.
@@ -171,6 +173,27 @@ impl Trace {
     /// The folder of the run.
     pub fn folder(&self) -> &Path {
         &self.folder
+    }
+
+    /// Keeps a copy of the file of the stages `store`, if there is one. Those of earlier runs of the
+    /// flow go, since only the last run is worked on and these can be large.
+    pub(crate) fn keep_store(&self, store: &Path) -> io::Result<()> {
+        if store.exists() {
+            fs::copy(store, self.folder.join(STORE))?;
+        }
+        let runs = self.folder.parent().map(fs::read_dir).transpose()?;
+        for entry in runs.into_iter().flatten().flatten() {
+            let (path, is_folder) = (entry.path(), entry.file_type().is_ok_and(|t| t.is_dir()));
+            let copy = path.join(STORE);
+            if is_folder
+                && path != self.folder
+                && copy.is_file()
+                && summary(&path).is_some_and(|summary| is_run_of(&path, &summary, &self.about))
+            {
+                let _ = fs::remove_file(copy);
+            }
+        }
+        Ok(())
     }
 
     /// Keeps an event. It is written in the background; [`Trace::end`] tells if that failed.

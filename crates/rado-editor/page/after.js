@@ -41,8 +41,14 @@ export class After {
     // Another may have been chosen meanwhile. What is there already stays, with what is selected in it.
     const text = JSON.stringify(found);
     if (this.asked !== asked || text === this.shown) return;
-    this.shown = text;
     this.draw(found);
+    this.shown = text;
+  }
+
+  /** The flow or its inputs were changed. Several things tell of the same change. */
+  again() {
+    clearTimeout(this.changed);
+    this.changed = setTimeout(() => $("after-panel").hidden || this.show(), 50);
   }
 
   /** While the flow runs, there is more now and then. */
@@ -58,7 +64,7 @@ export class After {
     this.found = undefined;
     $("after").tHead.replaceChildren();
     $("after").tBodies[0].replaceChildren();
-    for (const id of ["after-said", "after-origin"]) $(id).textContent = "";
+    for (const id of ["after-said", "after-old", "after-origin"]) $(id).textContent = "";
     $("after-compare").parentElement.hidden = true;
     $("after-box").scrollTo(0, 0);
   }
@@ -73,6 +79,7 @@ export class After {
     const changed = new Set(rows.flatMap(({ was }) => Object.keys(was ?? {})));
     this.columns = [...new Set([...rows, ...dropped].flatMap(({ row }) => Object.keys(row)))];
     $("after-said").textContent = this.about(found, added, changed);
+    $("after-old").textContent = this.isOld(found);
     $("after-compare").parentElement.hidden = !came;
     const head = this.columns.map((name) => make("th", { scope: "col", class: added.has(name) ? "new" : undefined }, name, added.has(name) ? make("small", {}, " new") : undefined));
     if (this.columns.length) $("after").tHead.replaceChildren(make("tr", {}, make("th", { scope: "col" }, "#"), ...head));
@@ -93,9 +100,18 @@ export class After {
     $("after-box").scrollTo(scrollLeft, scrollTop);
   }
 
-  about({ in: came, out, came: before, do: type, rows, dropped }, added, changed) {
+  /** Says what is not as the next run would have it. */
+  isOld({ changed, error }) {
+    const said = [];
+    if (changed.length) said.push(`These rows are from before ${list(changed)} changed. Run the flow to get new ones.`);
+    if (error) said.push(`There are no more, because of an error: ${error}`);
+    return said.join(" ");
+  }
+
+  about({ isAgain, isPart, in: came, out, came: before, do: type, rows, dropped }, added, changed) {
     const all = rows.length < out ? ` The first ${rows.length.toLocaleString("en")} are here.` : "";
-    if (!before) return `${count(out)}.${all}`;
+    if (!before && !isAgain) return `${count(out)}.${all}`;
+    if (!before) return `${count(out)}.${all} Worked out from the ${isPart ? "first " : ""}rows of the last run.`;
     const parts = [`${count(came)} came in`];
     if (dropped.length) parts.push(`${dropped.length.toLocaleString("en")} ${dropped.length === 1 ? "was" : "were"} dropped`);
     parts.push(`${out.toLocaleString("en")} went on`);
@@ -103,6 +119,7 @@ export class After {
     if (added.size) said.push(`Added: ${list([...added])}.`);
     if (changed.size) said.push(`Changed: ${list([...changed])}.`);
     if (type === "group" && changed.size) said.push("Each is compared with the first row of its group.");
+    if (isAgain) said.push(`Worked out from the ${isPart ? "first " : ""}rows of the last run.`);
     return said.join(" ");
   }
 
@@ -125,11 +142,11 @@ export class After {
   async choose(cell) {
     const { row, dropped } = cell.parentElement.dataset;
     const field = this.columns[cell.cellIndex - 1];
-    const { run, came } = this.found;
+    const { run, made, came } = this.found;
     // One that was dropped is still known as it came out of the stage before.
     const [stage, number] = row === undefined ? [came, dropped] : [this.stage, row];
     const chosen = (this.chosen = {});
-    const said = await originOf(this.ask, { run, stage, row: Number(number), field }, this.openStep);
+    const said = await originOf(this.ask, { run, made, stage, row: Number(number), field }, this.openStep);
     if (this.chosen === chosen && cell.isConnected) $("after-origin").replaceChildren(`${field}: `, ...said);
   }
 }

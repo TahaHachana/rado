@@ -80,7 +80,7 @@ impl<'f> MergeSource<'f> {
                 row.insert(name.clone(), Value::Null);
             }
         }
-        if shared.tracing.is_some() {
+        if shared.notes_ways() {
             row.way.pass(&self.id, Place::Row(self.went));
         }
         self.went += 1;

@@ -27,6 +27,8 @@ pub struct FlowHistory {
     before: HashMap<String, String>,
     /// The runs of bots that were read so far; `None` for those that are not kept.
     runs: RefCell<HashMap<String, Option<Rc<History>>>>,
+    /// The rows after the stages, if they are not those of the trace.
+    passed: Option<Vec<Value>>,
 }
 
 /// Where a value came from.
@@ -61,6 +63,26 @@ impl From<String> for Origin {
     }
 }
 
+/// The stages of a flow, those in other stages too.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Stages {
+    pub all: Vec<Value>,
+    /// The stage whose rows come to a stage, by its id. A first one has none.
+    pub before: HashMap<String, String>,
+}
+
+impl Stages {
+    pub fn of(flow: &Value) -> Self {
+        let mut stages = Self::default();
+        flatten(&flow["stages"], &mut stages.all, &mut stages.before);
+        stages
+    }
+
+    pub fn get(&self, id: &str) -> Option<&Value> {
+        self.all.iter().find(|stage| stage["id"] == id)
+    }
+}
+
 /// Which item of a list to follow back, and which field in it.
 #[derive(Clone, Copy)]
 struct Item<'i> {
@@ -90,8 +112,10 @@ impl FlowHistory {
         let failed = |e: &dyn std::fmt::Display| format!("cannot read {}: {e}", flow.display());
         let flow = std::fs::read_to_string(&flow).map_err(|e| failed(&e))?;
         let flow: Value = serde_json::from_str(&flow).map_err(|e| failed(&e))?;
-        let (mut stages, mut before) = (Vec::new(), HashMap::new());
-        flatten(&flow["stages"], &mut stages, &mut before);
+        let Stages {
+            all: stages,
+            before,
+        } = Stages::of(&flow);
         Ok(Self {
             summary: summary(&folder).unwrap_or_default(),
             events: Vec::new(),
@@ -99,7 +123,19 @@ impl FlowHistory {
             stages,
             before,
             runs: RefCell::default(),
+            passed: None,
         })
+    }
+
+    /// The same run with other rows after the stages, and with `summary` for how it went.
+    pub(super) fn with(self, stages: Stages, passed: Vec<Value>, summary: Value) -> Self {
+        Self {
+            stages: stages.all,
+            before: stages.before,
+            passed: Some(passed),
+            summary,
+            ..self
+        }
     }
 
     /// The events that `filter` names, where a step is a stage.
@@ -216,7 +252,10 @@ impl FlowHistory {
         Ok(rows.collect())
     }
 
-    fn lines(&self) -> Result<Vec<Value>, String> {
+    pub(super) fn lines(&self) -> Result<Vec<Value>, String> {
+        if let Some(lines) = &self.passed {
+            return Ok(lines.clone());
+        }
         let path = self.folder.join(PASSED);
         if !path.is_file() {
             return Err("this run kept no rows after its stages".into());

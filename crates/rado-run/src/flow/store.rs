@@ -132,6 +132,10 @@ impl StoreFile {
         })
     }
 
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     fn stages(&self) -> MutexGuard<'_, IndexMap<String, Rows>> {
         self.stages.lock().unwrap()
     }

@@ -166,7 +166,10 @@ const told = {
   },
   complaint: (text) => complain(text),
   breakpoints: (all) => run.setBreakpoints(all),
-  values: (values) => run.setValues(values),
+  values(values) {
+    run.setValues(values);
+    if (model.isFlow()) run.after.again();
+  },
   bot({ bot, version: now, warnings: found, gives: given }) {
     warnings = found;
     if (given) gives = given;
@@ -368,6 +371,7 @@ async function save(replace = false) {
         if (isNew) refreshForm();
         showTree();
         mark();
+        if (model.isFlow()) run.after.again();
       }
     }
   } catch (error) {

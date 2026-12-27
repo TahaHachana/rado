@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Serialize, Serializer};
+use serde_json::Value;
 
 /// How many rows of a group, or that were joined to one, are noted.
 pub const MEMBERS: usize = 20;
@@ -34,6 +35,8 @@ pub enum Place {
     Joined(u64, Vec<Way>),
     /// So many rows, with the ways of the first.
     Group(u64, Vec<Way>),
+    /// All of the way up to there, as the trace of an earlier run has it.
+    Kept(Vec<Value>),
 }
 
 impl Way {
@@ -50,6 +53,13 @@ impl Way {
             place,
             before,
         }));
+    }
+
+    /// The way that a row had in an earlier run, up to `stage`.
+    pub fn kept(stage: &Arc<str>, marks: Vec<Value>) -> Self {
+        let mut way = Self::default();
+        way.pass(stage, Place::Kept(marks));
+        way
     }
 
     /// Says which item of the row in the last stage it is.
@@ -105,9 +115,16 @@ impl Serialize for Way {
             marks.push(&**mark);
             way = &mark.before;
         }
-        let mut list = serializer.serialize_seq(Some(marks.len()))?;
+        let mut list = serializer.serialize_seq(None)?;
         for mark in marks.into_iter().rev() {
-            list.serialize_element(mark)?;
+            match &mark.place {
+                Place::Kept(marks) => {
+                    for mark in marks {
+                        list.serialize_element(mark)?;
+                    }
+                }
+                _ => list.serialize_element(mark)?,
+            }
         }
         list.end()
     }
@@ -138,6 +155,8 @@ impl Serialize for Mark {
                 map.serialize_entry("row", row)?;
                 map.serialize_entry("with", others)?;
             }
+            // The way has these one by one.
+            Place::Kept(_) => {}
             Place::Group(rows, first) => {
                 map.serialize_entry("rows", rows)?;
                 map.serialize_entry("from", first)?;

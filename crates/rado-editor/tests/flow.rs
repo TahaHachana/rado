@@ -1020,3 +1020,97 @@ async fn edt_23_rows_after_a_stage_lead_back_to_the_bots() {
         .await;
     open.end().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_23_a_changed_stage_shows_its_rows_without_a_run() {
+    let (site, bots) = price_watch().await;
+    let bot = |id: &str, with: Value| json!({ "id": id, "do": "bot", "bot": format!("{id}.json"), "with": with });
+    let mut first = flow(&json!([
+        bot("products", json!({ "site": "${input.site}" })),
+        { "id": "some", "do": "filter", "when": { "matches": ["${row.name}", "a"] } },
+        bot("product", json!({ "url": "${row.url}" })),
+        { "id": "cheap", "do": "filter", "when": { "at_most": ["${row.price}", 50] } },
+        { "id": "said", "do": "set", "fields": { "name": "${row.name}!" } },
+    ]));
+    first["inputs"] = json!({ "site": { "type": "string", "default": site } });
+    first["output"] = json!({ "name": { "type": "string" } });
+    let open = Open::flow("again", Some(first), &bots).await;
+    let runs = || {
+        let runs = std::fs::read_dir(open.folder.join(".rado/runs")).unwrap();
+        runs.count()
+    };
+    open.start("").await;
+    open.run_is("Ended (1 row").await;
+    let ran = runs();
+    open.select("cheap").await;
+    open.has("#after-said", "2 rows came in, 1 was dropped, 1 went on.")
+        .await;
+
+    // The changed filter, and the stage after it.
+    let more = "2 rows came in, 2 went on. Worked out from the rows of the last run.";
+    open.set("in:stages[3].when.at_most[1]", "200").await;
+    open.has("#after-said", more).await;
+    open.has("#after-old", "").await;
+    open.select("said").await;
+    open.has(
+        "#after-said",
+        "2 rows came in, 2 went on. Changed: name. Worked out from the rows of the last run.",
+    )
+    .await;
+    // A value leads back to the bot as after a run.
+    open.clicks("#after tbody tr:nth-child(2) td:nth-of-type(3)")
+        .await;
+    let origin = open.tab.locator("#after-origin");
+    expect(&origin)
+        .to_contain_text("price: from product row 1")
+        .await
+        .unwrap();
+    // Undone, the rows are those of the run again.
+    open.select("cheap").await;
+    open.focus_list().await;
+    open.press(&["Control+z"]).await;
+    open.has("#after-said", "2 rows came in, 1 was dropped, 1 went on.")
+        .await;
+
+    // A script needs no site either.
+    open.saved().await;
+    let mut other: Value =
+        serde_json::from_str(&std::fs::read_to_string(&open.file).unwrap()).unwrap();
+    other["stages"][3]["when"] = json!({ "js": "row.price > 100" });
+    std::fs::write(&open.file, other.to_string()).unwrap();
+    open.has("#after tbody tr:not(.dropped) td", "Chair").await;
+
+    // The bot after a changed stage has not seen its rows.
+    other["stages"][1]["when"] = json!({ "matches": ["${row.name}", "."] });
+    std::fs::write(&open.file, other.to_string()).unwrap();
+    open.has(
+        "#after-old",
+        "These rows are from before some changed. Run the flow to get new ones.",
+    )
+    .await;
+    open.select("some").await;
+    open.has(
+        "#after-said",
+        "3 rows came in, 3 went on. Worked out from the rows of the last run.",
+    )
+    .await;
+    open.has("#after-old", "").await;
+
+    // So has a bot that was changed itself.
+    let file = open.file.with_file_name("products.json");
+    let mut products: Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    products["name"] = "others".into();
+    std::fs::write(&file, products.to_string()).unwrap();
+    open.has(
+        "#after-old",
+        "These rows are from before products changed. Run the flow to get new ones.",
+    )
+    .await;
+    assert_eq!(runs(), ran);
+    open.start("").await;
+    open.run_is("Ended (1 row").await;
+    open.has("#after-said", "3 rows came in, 3 went on.").await;
+    open.has("#after-old", "").await;
+    open.end().await;
+}

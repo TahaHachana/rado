@@ -2,6 +2,7 @@
 //!
 //! Rows are pulled through the stages from the end, so nothing is read or run that nobody needs.
 
+mod again;
 mod bots;
 mod history;
 mod order;
@@ -24,6 +25,7 @@ use rado_bot::stage::{OnRowError, Read, Stage, Work as Defined};
 use rado_bot::{Checked, Field, Flow, Type};
 use serde_json::{Map, Value, json};
 
+pub use self::again::Again;
 use self::bots::{BotSource, shares};
 pub use self::history::{FlowHistory, Origin, ReadBy};
 use self::rows::{FileRows, Given};
@@ -213,8 +215,17 @@ struct Shared {
     open_inputs: Map<String, Value>,
     options: Options,
     tells_all_rows: bool,
+    /// Whether the rows are those of an earlier run, so that their ways go on without a trace.
+    is_again: bool,
     /// `None` if no trace is kept.
     tracing: Option<Arc<Tracing>>,
+}
+
+impl Shared {
+    /// Whether rows note the stages that they come through.
+    fn notes_ways(&self) -> bool {
+        self.is_again || self.tracing.is_some()
+    }
 }
 
 /// Where the traces of the bots go.
@@ -304,6 +315,7 @@ impl<'f> FlowPlan<'f> {
             values: &values,
             shares,
             most: most.map(|most| most.get().into()),
+            kept: HashMap::new(),
         };
         let chain = building.chain(&flow.stages)?;
         let mut open_inputs = values.inputs.clone();
@@ -328,6 +340,7 @@ impl<'f> FlowPlan<'f> {
                 open_inputs,
                 options,
                 tells_all_rows: false,
+                is_again: false,
                 tracing: None,
             },
             secrets,
@@ -375,6 +388,10 @@ impl<'f> FlowPlan<'f> {
         capture: Capture,
     ) -> io::Result<Trace> {
         let trace = Trace::of_flow(folder, self, source, file)?;
+        if let (true, Some(store)) = (self.shared.tells_all_rows, &self.store) {
+            // This run changes the file, and what a changed stage does is compared with it as it was.
+            trace.keep_store(store.path())?;
+        }
         self.shared.options.capture = capture;
         self.shared.tracing = Some(Arc::new(Tracing {
             folder: folder.to_owned(),
@@ -563,6 +580,15 @@ enum Source<'f> {
     Merge(MergeSource<'f>),
     /// The chain before it, and that of the other source.
     Join(JoinSource<'f>),
+    /// Rows of an earlier run.
+    Kept(KeptSource),
+}
+
+/// The rows that came out of a stage in an earlier run.
+struct KeptSource {
+    /// The stage's id.
+    id: Arc<str>,
+    ready: VecDeque<Row>,
 }
 
 /// The stage `read`.
@@ -606,6 +632,8 @@ struct Building<'f, 'v> {
     shares: HashMap<&'f str, usize>,
     /// How many rows of each source are taken, for a trial.
     most: Option<u64>,
+    /// The rows after some stages, by their ids, which are taken instead of what makes them.
+    kept: HashMap<String, Vec<Row>>,
 }
 
 impl<'f> Building<'f, '_> {
@@ -613,7 +641,21 @@ impl<'f> Building<'f, '_> {
         let mut errors = Vec::new();
         // `None` once something is wrong. The stages after that are still looked at.
         let mut chain = None;
-        for (i, stage) in stages.iter().enumerate() {
+        let kept = |stage: &Stage| self.kept.get(&stage.common.id.0);
+        let start = stages.iter().rposition(|stage| kept(stage).is_some());
+        if let Some(stage) = start.map(|at| &stages[at]) {
+            chain = Some(Chain {
+                source: Source::Kept(KeptSource {
+                    id: stage.common.id.0.as_str().into(),
+                    ready: kept(stage).into_iter().flatten().cloned().collect(),
+                }),
+                most: None,
+                taken: 0,
+                stages: Vec::new(),
+            });
+        }
+        let first = start.map_or(0, |at| at + 1);
+        for (i, stage) in stages.iter().enumerate().skip(first) {
             match self.add(stage, chain.take(), i == 0) {
                 Ok(longer) => chain = longer,
                 Err(found) => {
@@ -741,6 +783,7 @@ impl Source<'_> {
             Self::Script(script) => &script.running.id,
             Self::Merge(merge) => &merge.id,
             Self::Join(join) => &join.running.id,
+            Self::Kept(kept) => &kept.id,
         }
     }
 
@@ -754,6 +797,7 @@ impl Source<'_> {
                 (&mut merge.ready, is_over)
             }
             Self::Join(join) => (&mut join.running.ready, join.running.is_over),
+            Self::Kept(kept) => (&mut kept.ready, true),
         }
     }
 
@@ -764,6 +808,7 @@ impl Source<'_> {
             Self::Script(script) => script.pull(shared, tell).await,
             Self::Merge(merge) => merge.pull(shared, tell).await,
             Self::Join(join) => join.pull(shared, tell).await,
+            Self::Kept(_) => Ok(()),
         }
     }
 
@@ -777,6 +822,7 @@ impl Source<'_> {
             Self::Script(script) => script.end(),
             Self::Merge(merge) => merge.end(),
             Self::Join(join) => join.end(),
+            Self::Kept(kept) => kept.ready.clear(),
         }
     }
 }
@@ -797,6 +843,8 @@ impl Chain<'_> {
             Source::Script(script) => script.counts(counts),
             Source::Merge(merge) => merge.counts(counts),
             Source::Join(join) => join.counts(counts),
+            // It was counted in its own run.
+            Source::Kept(_) => {}
         }
         // It may have been quicker than the stages after it.
         if let (Some(most), Some(source)) = (self.most, counts.last_mut()) {
@@ -813,7 +861,7 @@ impl Chain<'_> {
     /// Waits until the bots have closed their pages.
     async fn close(&mut self) {
         match &mut self.source {
-            Source::File(_) => {}
+            Source::File(_) | Source::Kept(_) => {}
             Source::Bot(bot) => bot.close().await,
             Source::Script(script) => script.close().await,
             Source::Merge(merge) => merge.close().await,
@@ -900,7 +948,7 @@ impl FileSource<'_> {
         let number = self.number;
         self.number += 1;
         let mut row = Row::from(row);
-        if shared.tracing.is_some() {
+        if shared.notes_ways() {
             row.way.pass(&self.id, Place::Row(number));
         }
         let (mut out, mut errors) = (Vec::with_capacity(1), Vec::new());
@@ -972,7 +1020,7 @@ impl Running<'_> {
         let started = Instant::now();
         let (id, number) = (&self.stage.common.id.0, self.came);
         self.came += 1;
-        if shared.tracing.is_some() {
+        if shared.notes_ways() {
             row.way.pass(&self.id, Place::Row(number));
         }
         let (mut out, mut errors) = (Vec::with_capacity(1), Vec::new());

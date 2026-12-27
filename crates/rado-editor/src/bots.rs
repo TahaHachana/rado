@@ -1,11 +1,13 @@
 //! The bots of a flow (EDT-20): which there are, new ones, and rows to try them with.
 
+use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
-use rado_bot::{Bot, Reference, Text};
-use rado_run::FlowHistory;
+use rado_bot::{Bot, Checked, Reference, Text};
 use rado_run::history::{History, fit, runs};
+use rado_run::{Again, FlowHistory, SessionOptions};
 use serde_json::{Map, Value, json};
 
 use crate::state::Failure;
@@ -20,6 +22,8 @@ const HEAD: u64 = 1 << 10;
 const SAMPLE: usize = 40;
 /// How many rows can be chosen from.
 const ROWS: usize = 100;
+/// How many times rows that were worked out are kept. Each tab shows one at a time.
+const MADE: usize = 8;
 
 /// Values for the inputs of a bot, from a row that came to its stage.
 #[derive(Debug, Clone)]
@@ -194,17 +198,69 @@ fn last_run(runs_in: &Path, file: &Path) -> Option<PathBuf> {
     last.map(|(folder, _)| folder)
 }
 
-/// The rows after a stage in the last run of the flow in `file`, with what the stage did to them
-/// (EDT-23), or why there are none.
-pub fn after(runs_in: &Path, file: &Path, stage: &str) -> Value {
-    let Some(folder) = last_run(runs_in, file) else {
+/// The rows after stages that were worked out last, each with a number, so that it can be asked
+/// where their values came from.
+#[derive(Debug, Clone, Default)]
+pub struct MadeLast(Arc<Mutex<MadeRows>>);
+
+#[derive(Debug, Default)]
+struct MadeRows {
+    count: u64,
+    last: VecDeque<(u64, Value, Arc<Again>)>,
+}
+
+impl MadeLast {
+    /// Keeps some. The same rows have the same number, or tabs would show them anew.
+    fn keep(&self, found: &Value, again: Again) -> u64 {
+        let mut made = self.0.lock().unwrap();
+        let known = made.last.iter().position(|(_, known, _)| known == found);
+        let number = match known.and_then(|at| made.last.remove(at)) {
+            Some((number, ..)) => number,
+            None => {
+                made.count += 1;
+                made.count
+            }
+        };
+        made.last
+            .push_back((number, found.clone(), Arc::new(again)));
+        if made.last.len() > MADE {
+            made.last.pop_front();
+        }
+        number
+    }
+
+    pub fn get(&self, number: u64) -> Result<Arc<Again>, Failure> {
+        let made = self.0.lock().unwrap();
+        let found = made.last.iter().find(|(known, ..)| *known == number);
+        let found = found.map(|(.., again)| again.clone());
+        found.ok_or_else(|| Failure::Other("select the stage again to see where it is from".into()))
+    }
+}
+
+/// The rows after a stage of `flow`, which is in `file`, with what the stage did to them (EDT-23),
+/// or why there are none. They are those of the last run, or made from them if the flow was changed
+/// since. `given` are the inputs for the next run.
+pub async fn after(
+    runs_in: &Path,
+    file: &Path,
+    flow: Option<&Checked>,
+    given: &Map<String, Value>,
+    stage: &str,
+    browser: &SessionOptions,
+    made: &MadeLast,
+) -> Value {
+    let Some((folder, flow)) = last_run(runs_in, file).zip(flow) else {
         return json!({ "message": "The flow has not run yet." });
     };
     let run = folder.file_name().unwrap_or_default().to_string_lossy();
-    let compared = FlowHistory::read_stages(folder.clone()).and_then(|run| run.compared(stage));
-    match compared {
-        Ok(mut found) => {
+    let again = Again::new(folder.clone(), flow, given, stage, browser).await;
+    let found = again.and_then(|again| Ok((again.compared()?, again)));
+    match found {
+        Ok((mut found, again)) => {
             found["run"] = run.into();
+            if again.is_made() {
+                found["made"] = made.keep(&found, again).into();
+            }
             found
         }
         Err(message) => {
@@ -216,16 +272,12 @@ pub fn after(runs_in: &Path, file: &Path, stage: &str) -> Value {
 /// Where a value in the run of a flow came from: in a row after `stage`, or without one, in a row
 /// that came to the end. `open` opens the run of a bot.
 pub fn origins(
-    run: &Path,
+    run: &FlowHistory,
     stage: Option<&str>,
     row: u64,
     field: &str,
     open: impl Fn(&str, u64, &str) -> Result<Value, Failure>,
 ) -> Result<Value, Failure> {
-    let run = match stage {
-        Some(_) => FlowHistory::read_stages(run.to_owned())?,
-        None => FlowHistory::read(run.to_owned())?,
-    };
     let origins = run.origins(stage, row, field)?;
     let origins = origins.into_iter().map(|origin| {
         let mut steps = Vec::new();

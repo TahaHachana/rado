@@ -71,7 +71,7 @@ impl Editor {
         let has_logins = browser.connect.is_some() || browser.profile.is_some();
         self.state.now().kept.has_logins = has_logins;
         let served = async {
-            let router = server::router(self.access, self.state.clone(), folder);
+            let router = server::router(self.access, self.state.clone(), folder, browser);
             let served = axum::serve(self.listener, router).await;
             served.map_err(|e| format!("the editor cannot be served: {e}"))
         };
