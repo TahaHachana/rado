@@ -240,9 +240,20 @@ fn flw_10_scripts_reach_no_network() {
         "{rows:?} {told:?}"
     );
     assert!(listener.accept().is_err(), "a script reached the server");
+    // A late answer to somebody else can come to a port that is used again, such as one of the DNS. What
+    // a call sends is a request of STUN, with its cookie.
+    let is_call = |udp: &std::net::UdpSocket| {
+        let mut data = [0; 64];
+        while let Ok(length) = udp.recv(&mut data) {
+            if length >= 20 && data[4..8] == [0x21, 0x12, 0xa4, 0x42] {
+                return true;
+            }
+        }
+        false
+    };
     let out = udp.iter().enumerate();
     let out: Vec<_> = out
-        .filter(|(_, udp)| udp.recv(&mut [0; 64]).is_ok())
+        .filter(|(_, udp)| is_call(udp))
         .map(|(n, _)| n)
         .collect();
     assert_eq!(out, [0; 0], "these reached the server by UDP");
