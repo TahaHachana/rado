@@ -29,6 +29,7 @@ pub(crate) fn warnings(bot: &Value, source: &str) -> Vec<Problem> {
     };
     if let Some(steps) = bot["steps"].as_array() {
         advice.steps(steps, "steps", false);
+        advice.output(&bot["output"], steps);
     }
     let (positions, _) = position::scan(source);
     for problem in &mut advice.found {
@@ -38,6 +39,22 @@ pub(crate) fn warnings(bot: &Value, source: &str) -> Vec<Problem> {
 }
 
 impl Advice {
+    /// Looks for fields of the output that no step fills. A bot that fills none is only begun.
+    fn output(&mut self, output: &Value, steps: &[Value]) {
+        let mut names = Vec::new();
+        all_filled(steps, &mut names);
+        if names.is_empty() {
+            return;
+        }
+        for (name, field) in output.as_object().into_iter().flatten() {
+            if !names.contains(name) && field.get("default").is_none() {
+                let message = format!("no step fills {name:?}, so it is null in every row");
+                let path = format!("output.{name}");
+                self.found.push(problem(path, message));
+            }
+        }
+    }
+
     /// Goes through steps that share a row. `is_output` says whether the row is output after them.
     fn steps(&mut self, steps: &[Value], path: &str, is_output: bool) {
         let mut lost: Vec<(usize, Lost)> = Vec::new();
@@ -182,6 +199,16 @@ fn emits(step: &Value) -> bool {
         return false;
     };
     step["do"] == "emit" || lists(step).iter().any(|(_, list)| list.iter().any(emits))
+}
+
+/// The fields that steps and those in them put in a row, whichever it is.
+fn all_filled(steps: &[Value], names: &mut Vec<String>) {
+    for step in steps.iter().filter_map(Value::as_object) {
+        names.extend(filled(step));
+        for (_, list) in lists(step) {
+            all_filled(list, names);
+        }
+    }
 }
 
 /// The fields that a step puts in the row itself.

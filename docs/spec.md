@@ -143,7 +143,7 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
   `input` and `run` in `settings`. Values a bot needs but does not output go in variables.
 - **VAL-3 (M1)** There is no expression language. Anything beyond substitution uses a `js` step.
 - **VAL-4 (M4)** A valid bot can still do something for nothing: put a value in the row when no `emit` outputs the row after that, and nothing reads
-  the value. So do `parallel` (RUN-7) on a loop without `visit`, and a variable set in such a loop and read after it. That is a warning, not an error. The bot runs as it is; `rado check` prints warnings (as `warnings` with `--json`), and so do the
+  the value. So do a field of the output that no step fills, unless it has a default or no step fills any, `parallel` (RUN-7) on a loop without `visit`, and a variable set in such a loop and read after it. That is a warning, not an error. The bot runs as it is; `rado check` prints warnings (as `warnings` with `--json`), and so do the
   MCP server's `check` and the editor, at the step that is to be moved.
 
 ### Rows

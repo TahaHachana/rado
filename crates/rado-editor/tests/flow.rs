@@ -127,7 +127,7 @@ async fn edt_19_a_flow_is_made_with_the_keyboard() {
     // The two do not call it the same.
     open.has(
         "#problems li:first-child button",
-        "merge: this gives no \"title\", unlike another source, so its rows will have null there",
+        "merge: \"a.json\" gives no \"title\", unlike another source, so its rows will have null there",
     )
     .await;
 

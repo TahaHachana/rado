@@ -259,6 +259,10 @@ impl Check<'_> {
         let id = json.get("id").and_then(Value::as_str).map(str::to_owned);
         // The stages inside have rows of their own, so they are left out here.
         let mut json = json.clone();
+        let names: Vec<_> = json
+            .get("sources")
+            .and_then(Value::as_array)
+            .map_or(vec![], |all| all.iter().map(source_name).collect());
         let sources = match (kind, json.get_mut("sources")) {
             ("merge", Some(sources)) => reader.key("sources", |r| {
                 let Value::Array(sources) = sources.take() else {
@@ -268,8 +272,16 @@ impl Check<'_> {
                     r.problem("there must be two sources or more");
                 }
                 let each = sources.iter().enumerate();
-                each.map(|(i, stages)| r.item(i, |r| self.stages(stages, r)))
-                    .collect()
+                each.map(|(i, stages)| {
+                    r.item(i, |r| {
+                        if stages.as_array().is_some_and(Vec::is_empty) {
+                            r.problem(format!("source {} has no stage yet", i + 1));
+                            return Row::unknown();
+                        }
+                        self.stages(stages, r)
+                    })
+                })
+                .collect()
             }),
             _ => Vec::new(),
         };
@@ -369,7 +381,7 @@ impl Check<'_> {
                 }
                 *row = grouped;
             }
-            Work::Merge(_) => *row = merge(&sources, reader),
+            Work::Merge(_) => *row = merge(&sources, &names, reader),
             Work::Join(join) => join_row(join, row, &other, reader),
             Work::Store(store) => store_row(store, row, reader),
         }
@@ -767,8 +779,18 @@ fn summarize(summary: &Summary, row: &Row, reader: &mut Reader) -> Option<Field>
     })
 }
 
+/// What a person knows a source of `merge` by: its bot or file, or else its first stage.
+fn source_name(stages: &Value) -> String {
+    let first = &stages[0];
+    let name = ["bot", "file", "id"]
+        .iter()
+        .find_map(|key| first[key].as_str());
+    name.map_or("this".to_owned(), |name| format!("{name:?}"))
+}
+
 /// What the rows of several sources have together.
-fn merge(sources: &[Row], reader: &mut Reader) -> Row {
+/// `names` say which is which.
+fn merge(sources: &[Row], names: &[String], reader: &mut Reader) -> Row {
     let mut merged = Row::default();
     for (i, source) in sources.iter().enumerate() {
         merged.more |= source.more;
@@ -777,8 +799,9 @@ fn merge(sources: &[Row], reader: &mut Reader) -> Row {
                 Some(known) if !is_same(known, field) => reader.key("sources", |r| {
                     r.item(i, |r| {
                         r.problem(format!(
-                            "the field {name:?} has another type here than in a source before; \
-                             give both the same with \"set\""
+                            "the field {name:?} has another type in {} than in a source before; \
+                             give both the same with \"set\"",
+                            names[i]
                         ))
                     })
                 }),
@@ -801,7 +824,8 @@ fn merge(sources: &[Row], reader: &mut Reader) -> Row {
             reader.key("sources", |r| {
                 r.item(i, |r| {
                     r.warn(format!(
-                        "this gives no {}, unlike another source, so its rows will have null there",
+                        "{} gives no {}, unlike another source, so its rows will have null there",
+                        names[i],
                         missing.join(", ")
                     ))
                 })
