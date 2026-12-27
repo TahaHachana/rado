@@ -644,3 +644,28 @@ async fn edt_24_a_bot_pauses_in_the_round_that_failed() {
         .await;
     open.end().await;
 }
+
+/// A value that is read alone, as on the page of one product, needs an `emit` that nobody asked for.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_5_a_lost_row_is_given_out_with_a_button() {
+    let read = |id: &str| json!({ "id": id, "do": "extract", "fields": { "name": { "at": "b" } } });
+    let goto = json!({ "id": "open", "do": "goto", "url": "http://127.0.0.1:9/" });
+    let bot = |steps: Value| {
+        let output = json!({ "name": { "type": "string" } });
+        json!({ "rado": 1, "name": "lost", "output": output, "steps": [goto, steps] })
+    };
+    // Alone, and on another page in a loop.
+    let visit = json!({ "id": "visit", "do": "visit", "at": "a", "steps": [read("read")] });
+    let each = json!({ "id": "each", "do": "each", "at": "li", "steps": [visit] });
+    let cases = [(read("read"), "/steps/2/do"), (each, "/steps/1/steps/1/do")];
+    for (steps, place) in cases {
+        let open = Open::new("lost", Some(bot(steps)), IDLE).await;
+        let mend = open.tab.locator("#problems .mend");
+        expect(&mend).to_have_text("Add emit").await.unwrap();
+        mend.click().await.unwrap();
+        expect(&mend).to_have_count(0).await.unwrap();
+        assert_eq!(open.saved().await.pointer(place), Some(&json!("emit")));
+        assert_eq!(open.chosen().await, "emit");
+        open.end().await;
+    }
+}

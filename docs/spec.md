@@ -617,6 +617,7 @@ The editor is two windows: a web page with the bot, in the person's own browser,
   in the element, with a name, type and the first values, to keep, rename or drop. What only some of the elements have becomes optional, what can be
   there several times a list, and prices and counts numbers (STP-10). What is the same in all, such as "Read more", is proposed as dropped. Header rows of tables name the fields, and are no rows.
   Inside another loop, a list goes into a field of its row instead (`into`).
+  - When a field is read but no `emit` gives out its row, the warning has a button that adds one: at the end of the loop that each row is of, or else of the bot.
 - **EDT-6 (M4)** Suggested selectors favour stable attributes and text over position, and are those of `look` (AGT-4). Several are offered, best first, for a new step
   or in place of that of the selected one. While the run is paused, a selector shows live, as it is typed, how many elements it matches from the current one, and outlines the first.
 - **EDT-7 (M4)** Everything in DBG-1 to DBG-4 has a control, and breakpoints are set in the list of steps. A finished run can be browsed as a timeline:
