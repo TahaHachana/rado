@@ -628,6 +628,9 @@ impl Open {
         self.clicks("[aria-label='Add to fields']").await;
         self.write_over("key").await;
         self.choose("[aria-label='Kind of value']", from).await;
+        // The form moves when new fields come, and nobody clicks as quickly as this.
+        let answered = self.tab.locator("#saved:not([aria-busy])");
+        expect(&answered).to_have_count(1).await.unwrap();
         for (n, word) in ["trim", "lower"].iter().enumerate() {
             let clean = self.tab.locator("[aria-label='Add clean']");
             match clean.is_visible().await.unwrap() {
@@ -834,6 +837,55 @@ async fn edt_21_new_fields_come_also_between_two_changes() {
     let saved = open.saved().await;
     assert_eq!(saved["stages"][1]["by"], json!({ "name": "title" }));
     assert_eq!(saved["stages"][1]["note"], "Titles");
+    open.end().await;
+}
+
+/// Tab leads from the name of a field to the list of its values. That is not open then, so it can get
+/// what becomes known a moment later.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_21_a_list_with_the_focus_gets_new_fields() {
+    let bot = |field: &str| {
+        let output = json!({ field: { "type": "string" } });
+        json!({ "rado": 1, "name": "shop", "output": output, "steps": [{ "id": "row", "do": "emit" }] })
+    };
+    let join =
+        json!({ "id": "join", "do": "join", "by": ["name"], "stages": [source("b", "b.json")] });
+    let stages = json!([source("a", "a.json"), join]);
+    let bots = [
+        ("a.json", bot("name")),
+        ("b.json", bot("name")),
+        ("c.json", bot("title")),
+    ];
+    let open = Open::flow("focus", Some(flow(&stages)), &bots).await;
+    open.select("b").await;
+    open.saved().await;
+    let there = "[aria-label='Name of name there']";
+    let changes = format!(
+        "(() => {{
+        const bot = document.getElementById('in:stages[1].stages[0].bot');
+        bot.value = 'c.json';
+        bot.dispatchEvent(new Event('change', {{ bubbles: true }}));
+        [...document.querySelectorAll('#tree .id')].find((e) => e.textContent === 'join').click();
+        document.querySelector(\"{there}\").focus();
+    }})()"
+    );
+    open.tab.evaluate::<Value>(&changes).await.unwrap();
+    let option = open.tab.locator(&format!("{there} option[value=title]"));
+    expect(&option).to_have_count(1).await.unwrap();
+    let focus = "document.activeElement.getAttribute('aria-label')";
+    let focus: String = open.tab.evaluate(focus).await.unwrap();
+    assert_eq!(focus, "Name of name there");
+
+    // An open one stays as it is.
+    let list = open.tab.locator(there);
+    let mark = format!("document.querySelector(\"{there}\").dataset.same = ''");
+    open.tab.evaluate::<Value>(&mark).await.unwrap();
+    list.click().await.unwrap();
+    let file = open.file.with_file_name("c.json");
+    std::fs::write(file, bot("label").to_string()).unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    let is_same = format!("document.querySelector(\"{there}\").dataset.same === ''");
+    assert!(open.tab.evaluate::<bool>(&is_same).await.unwrap());
     open.end().await;
 }
 

@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "08fa9269-494a-4f9c-8dea-a37727a86a44",
-    "saved_at": "2026-12-27T06:20:55.330019823Z",
+    "saved_at": "2026-12-27T07:19:24.179480619Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -52,29 +52,6 @@
         "status": "Done",
         "title": "Set up the workspace and CI",
         "updated_at": "2026-12-24T13:55:26.451285699Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 57,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-25T13:46:15.175385025Z",
-        "description": "Spec: DOC-2, DOC-4\nAfter: Take the pictures of the editor with a command\n\nInstalling rado and Chrome, and the first rows in five minutes. Then the guide to the editor, rewritten around the pictures and around what stopped the person in card 53.\n\nDone when: a test follows both guides and gets the rows that they show, and the user has read them.",
-        "due_date": null,
-        "id": "72d1e786-31d7-4dd6-8b36-a860ffd1bea4",
-        "labels": [
-          "M4c",
-          "docs"
-        ],
-        "points": null,
-        "position": 0,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Write \"First rows\" and the guide to the editor",
-        "updated_at": "2026-12-25T15:46:49.326609478Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -308,52 +285,6 @@
         "status": "Done",
         "title": "Add the extract step",
         "updated_at": "2026-12-24T14:37:41.316014930Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 83,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-26T12:31:11.786124306Z",
-        "description": "Spec: DOC-8, DOC-3, DOC-4\nAfter: Go from an error in a flow to the step of its bot; Draw a flow as a graph\n\nThe guide makes the flow over two shops in the editor, with pictures, and without JSON.\n\nDone when: tests follow the guide in the editor stage by stage and get the rows that it shows, and each stage has a reference page with an example.",
-        "due_date": null,
-        "id": "86d8b4b2-bfed-495c-809d-405b5beefa6e",
-        "labels": [
-          "M6b",
-          "docs"
-        ],
-        "points": null,
-        "position": 9,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Write the guide to flows",
-        "updated_at": "2026-12-26T16:16:01.843818686Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 94,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-26T16:16:01.828039245Z",
-        "description": "Spec: DOC-9, DOC-2, DOC-7\n\nNobody writes bots by hand: people use the editor, and agents have `steps`. `docs/guide/src/by-hand.md` goes, with its test and the links to it in the readme, the introduction, the summary and \"Many inputs and pages at once\". \"Saving files\" and \"Many inputs and pages at once\" ask the reader to write JSON too: they show the editor instead.\n\nDone when: the page is gone and nothing links to it; no guide asks the reader to write JSON; what selectors can do is still explained in the reference; and the tests that follow the guides pass.",
-        "due_date": null,
-        "id": "d08f291a-e096-4696-bbfd-540c68496a72",
-        "labels": [
-          "M6b",
-          "docs"
-        ],
-        "points": null,
-        "position": 9,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Remove the guide to writing a bot by hand",
-        "updated_at": "2026-12-26T16:16:01.828039245Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2228,6 +2159,75 @@
         "status": "Done",
         "title": "Go from an error in a flow to the step of its bot",
         "updated_at": "2026-12-27T06:20:55.329817295Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 57,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T06:44:14.338985142Z",
+        "created_at": "2026-12-25T13:46:15.175385025Z",
+        "description": "Spec: DOC-2, DOC-4\nAfter: Take the pictures of the editor with a command\n\nInstalling rado and Chrome, and the first rows in five minutes. Then the guide to the editor, rewritten around the pictures and around what stopped the person in card 53.\n\nDone when: a test follows both guides and gets the rows that they show, and the user has read them.\n\nNote (2026-12-27): the user had no time to read them and asked for a sub-agent to do it. It read both guides as a newcomer and mended what it found. What stopped the person in card 53 was not recorded. The guides are on the local branch guides-next-release until the next release.",
+        "due_date": null,
+        "id": "72d1e786-31d7-4dd6-8b36-a860ffd1bea4",
+        "labels": [
+          "M4c",
+          "docs"
+        ],
+        "points": null,
+        "position": 90,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Write \"First rows\" and the guide to the editor",
+        "updated_at": "2026-12-27T06:44:14.338985093Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 83,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T07:01:13.355616143Z",
+        "created_at": "2026-12-26T12:31:11.786124306Z",
+        "description": "Spec: DOC-8, DOC-3, DOC-4\nAfter: Go from an error in a flow to the step of its bot; Draw a flow as a graph\n\nThe guide makes the flow over two shops in the editor, with pictures, and without JSON.\n\nDone when: tests follow the guide in the editor stage by stage and get the rows that it shows, and each stage has a reference page with an example.",
+        "due_date": null,
+        "id": "86d8b4b2-bfed-495c-809d-405b5beefa6e",
+        "labels": [
+          "M6b",
+          "docs"
+        ],
+        "points": null,
+        "position": 91,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Write the guide to flows",
+        "updated_at": "2026-12-27T07:01:13.355616094Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 94,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T07:19:24.179287623Z",
+        "created_at": "2026-12-26T16:16:01.828039245Z",
+        "description": "Spec: DOC-9, DOC-2, DOC-7\n\nNobody writes bots by hand: people use the editor, and agents have `steps`. `docs/guide/src/by-hand.md` goes, with its test and the links to it in the readme, the introduction, the summary and \"Many inputs and pages at once\". \"Saving files\" and \"Many inputs and pages at once\" ask the reader to write JSON too: they show the editor instead.\n\nDone when: the page is gone and nothing links to it; no guide asks the reader to write JSON; what selectors can do is still explained in the reference; and the tests that follow the guides pass.",
+        "due_date": null,
+        "id": "d08f291a-e096-4696-bbfd-540c68496a72",
+        "labels": [
+          "M6b",
+          "docs"
+        ],
+        "points": null,
+        "position": 92,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Remove the guide to writing a bot by hand",
+        "updated_at": "2026-12-27T07:19:24.179287576Z"
       }
     ],
     "columns": [
