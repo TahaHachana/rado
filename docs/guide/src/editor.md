@@ -65,6 +65,9 @@ The price is on the page of the product. The bot has to open that page before it
 5. Click the first variant, “White”, and choose **Extract the list of 2 li**. A list inside a product goes into one field of its row, here
    `variants`. Choose **Extract these from all 2**.
 
+The bold names in the form of `extract` are those of the fields, and of the columns later. Write another there if one says little. The run under way still has the
+old name, so choose **Run again** afterwards.
+
 ## What only some have
 
 Choose **Continue**. The bot goes on with the chair and the clock, waits ten seconds, and stops with an error:
@@ -110,6 +113,11 @@ rado edit quotes.json
 4. Choose **Run again**, and then **Run**.
 
 Now there are five rows, from all three pages. Where a list has thousands of pages, set `max` of `paginate` to how many you want at most.
+
+This works for a bot that opens the page of each item too, like `shop` above. Make that first. Then click its loop `each`, choose **Run again** and
+**Run to selected**, and **Pick** the link “Next” there.
+
+On a site of somebody else, set `delay` under **Settings** to `1000` before the first long run. The bot then waits a second between pages.
 
 A list that grows as you scroll, or has a button for more, needs another step:
 [Common problems](problems.md#rows-are-missing) has both.
