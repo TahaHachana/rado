@@ -85,13 +85,7 @@ async fn edt_19_a_flow_is_made_with_the_keyboard() {
     open.has("#tree", "No stages").await;
     open.has("#saved", "Not saved: 1 problem").await;
     assert!(!open.file.exists());
-    for hidden in [
-        "#site",
-        "#as-graph",
-        "#open-window",
-        "#pick",
-        "[data-start=to]",
-    ] {
+    for hidden in ["#site", "#open-window", "#pick", "[data-start=to]"] {
         let hidden = open.tab.locator(hidden);
         expect(&hidden).to_be_hidden().await.unwrap();
     }

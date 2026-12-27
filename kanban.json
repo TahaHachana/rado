@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "08fa9269-494a-4f9c-8dea-a37727a86a44",
-    "saved_at": "2026-12-27T05:20:59.453717520Z",
+    "saved_at": "2026-12-27T06:08:15.871138432Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -261,29 +261,6 @@
         "status": "Done",
         "title": "Build the runner core",
         "updated_at": "2026-12-24T14:27:14.794650632Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 92,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-26T16:16:01.806163332Z",
-        "description": "Spec: EDT-19 (graph), EDT-13, EDT-14\nAfter: Run a flow in the editor\n\nDone when: a flow switches between list and graph; the sources of `merge` and `join` are lines of their own that come together; stages are added on a line and moved by dragging, and with the keyboard; and each line says how many rows went through it.",
-        "due_date": null,
-        "id": "aa99acb5-145e-4153-b0e9-2b937b9feea9",
-        "labels": [
-          "M6b",
-          "editor"
-        ],
-        "points": null,
-        "position": 7,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Draw a flow as a graph",
-        "updated_at": "2026-12-26T16:16:01.806163332Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2228,6 +2205,29 @@
         "status": "Done",
         "title": "Show what a changed stage does without running the bots again",
         "updated_at": "2026-12-27T05:20:59.453489176Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 92,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T06:08:15.870590483Z",
+        "created_at": "2026-12-26T16:16:01.806163332Z",
+        "description": "Spec: EDT-19 (graph), EDT-13, EDT-14\nAfter: Run a flow in the editor\n\nDone when: a flow switches between list and graph; the sources of `merge` and `join` are lines of their own that come together; stages are added on a line and moved by dragging, and with the keyboard; and each line says how many rows went through it.",
+        "due_date": null,
+        "id": "aa99acb5-145e-4153-b0e9-2b937b9feea9",
+        "labels": [
+          "M6b",
+          "editor"
+        ],
+        "points": null,
+        "position": 88,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Draw a flow as a graph",
+        "updated_at": "2026-12-27T06:08:15.870590367Z"
       }
     ],
     "columns": [

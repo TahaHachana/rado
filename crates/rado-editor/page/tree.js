@@ -175,6 +175,13 @@ export class Tree {
           ArrowLeft: () => (row.holds && !this.closed.has(row.key) ? this.fold(row) : go(row.holder)) }),
         ...keys,
       };
+      const isPlain = !event.altKey && !event.ctrlKey && !event.metaKey;
+      // Up folds, and down opens, as for steps.
+      const folds = row?.holds && (event.key === "ArrowUp" ? !this.closed.has(row.key) : event.key === "ArrowDown" && this.closed.has(row.key));
+      if (graph.isOn && isFlow() && isPlain && across[event.key] && !folds) {
+        event.preventDefault();
+        return go(graph.next(row, event.key));
+      }
       const key = (graph.isOn && across[event.key]) || event.key;
       const name = (event.altKey ? "Alt+" : "") + (event.ctrlKey || event.metaKey ? "Ctrl+" : "") + key;
       if (!moves[name]) return;
@@ -231,6 +238,7 @@ export class Tree {
       for (const name of ["ran", "failed", "absorbed"]) item.classList.toggle(name, Boolean(did?.[name]));
       item.classList.toggle("warned", warning !== undefined);
     });
+    this.graph.count(run.steps);
   }
 
   /** `wrong` are the keys of rows with problems, `warnings` texts by the key of a row, and `chosen` the keys of all selected rows. */

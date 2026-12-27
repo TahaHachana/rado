@@ -230,7 +230,8 @@ function dress() {
   document.body.classList.toggle("flow", isFlow);
   $("bot").classList.toggle("flow", isFlow);
   for (const [text, set] of worded) set(model.say(text));
-  showAsGraph(!isFlow && wantsGraph);
+  // The words in the menu are other ones too.
+  showAsGraph(wantsGraph);
 }
 
 /** Leaves the file that was open for another. What is not saved yet comes back with it. */
@@ -628,7 +629,7 @@ function chooseHere(change) {
   tree.focus();
 }
 
-const graph = new Graph({ add: (row, isAfter) => pick({ row, isAfter }), moved, move });
+const graph = new Graph({ add: (row, isAfter) => pick({ row, isAfter }), moved, move, select: (id) => select(id) });
 const drag = new ListDrag({ isOn: () => !graph.isOn, moved, move });
 const tree = new Tree($("tree"), {
   graph,
@@ -686,7 +687,7 @@ const menu = new Menu({
 /** Whether the run pauses before all of these steps. */
 const areBreaks = (chosen) => chosen.length > 0 && chosen.every(({ step }) => run.breakpoints.some(({ id }) => id === step.id));
 
-/** Whether the person chose the graph last. Flows have none yet. */
+/** Whether the person chose the graph last. */
 let wantsGraph = false;
 
 function showAsGraph(isOn) {

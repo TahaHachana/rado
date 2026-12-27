@@ -2,7 +2,7 @@
 // file knows nothing of it.
 
 import { make } from "./make.js";
-import { isInside, say } from "./model.js";
+import { isFlow, isInside, say } from "./model.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -10,6 +10,8 @@ const $ = (id) => document.getElementById(id);
 const [WIDTH, HEIGHT, LOW] = [212, 46, 28];
 /** Between steps, between branches, around steps in a box, and for the word above a branch. */
 const [GAP, APART, INSIDE, WORD] = [28, 12, 12, 18];
+/** Between the stages of a flow, where a line also says how many rows went through it, and from where lines meet to the stage. */
+const [LONG, MEET] = [64, 10];
 /** Around all of it. */
 const AROUND = 16;
 /** What is after the last step in a box, and from there to the place for another step. */
@@ -35,19 +37,46 @@ function listsIn(rows) {
 
 /**
  * Where everything goes: `places` by the key of the row, `boxes` around steps, `lines`, the words above branches with how
- * far they are up, `slots` where a step can go, and the size of it all.
+ * far they are up and to the left, `slots` where a step can go, `counts` for the rows after a stage, and the size of it all.
  */
 export function lay(rows) {
-  const [places, boxes, lines, words, slots] = [new Map(), [], [], new Map(), []];
+  const [places, boxes, lines, words, slots, counts] = [new Map(), [], [], new Map(), [], []];
+  const gap = isFlow() ? LONG : GAP;
   const listsOf = listsIn(rows);
 
   // Each part says how far it reaches above and below its middle, and how wide it is. `put` then puts its left end somewhere.
-  const layStep = (row) => {
+  /** A stage where the lines of its sources come together. If rows come in too, these have the line above the others. */
+  const layMeeting = (row, lists, comesIn) => {
+    const inner = lists.map(layList);
+    const half = HEIGHT / 2;
+    const high = inner.reduce((sum, { up, down }) => sum + WORD + up + down, APART * (inner.length - 1));
+    const long = Math.max(...inner.map((source) => source.width));
+    const [up, down] = comesIn ? [half, half + APART + high] : [Math.max(high / 2, half), Math.max(high / 2, half)];
+    return { up, down, width: long + gap + WIDTH, put(x, y) {
+      const at = x + long + gap;
+      places.set(row.key, { x: at, y: y - half, width: WIDTH, height: HEIGHT });
+      if (comesIn) lines.push(`M${x} ${y}H${at}`);
+      let from = comesIn ? y + half + APART : y - high / 2;
+      inner.forEach((source, i) => {
+        const line = from + WORD + source.up;
+        source.put(x, line);
+        lines.push(`M${x + source.width} ${line}H${at - MEET}V${y}H${at}`);
+        // At the start of the line, which is not where its first stage is if that is one like this.
+        const [first] = lists[i];
+        const place = places.get(first.key);
+        words.set(first.key, { word: first.word || "with", up: place.y - from, left: place.x - x });
+        from += WORD + source.up + source.down + APART;
+      });
+    } };
+  };
+
+  const layStep = (row, i) => {
     const height = heightOf(row);
     const half = height / 2;
     const node = { up: half, down: half, width: WIDTH, put: (x, y) => places.set(row.key, { x, y: y - half, width: WIDTH, height }) };
     const lists = listsOf(row);
     if (!row.step || !lists.length) return node;
+    if (isFlow()) return layMeeting(row, lists, i > 0 || row.step.do !== "merge");
     const inner = lists.map(layList);
     if (lists.length === 1 && !lists[0][0].word) {
       const [steps] = inner;
@@ -84,18 +113,20 @@ export function lay(rows) {
   const layList = (list) => {
     const steps = list.map(layStep);
     const most = (side) => Math.max(...steps.map((step) => step[side]));
-    const width = steps.reduce((sum, step) => sum + step.width, GAP * (steps.length - 1));
+    const width = steps.reduce((sum, step) => sum + step.width, gap * (steps.length - 1));
     // How far the box of the first step reaches above that step.
     const above = steps[0].isBox ? steps[0].up - heightOf(list[0]) / 2 : 0;
     return { up: most("up"), down: most("down"), width, above, put(x, y) {
       steps.forEach((step, i) => {
-        slots.push({ x: x + (i ? GAP / 2 : -NEAR), y, row: list[i], isAfter: false });
-        if (i) lines.push(`M${x} ${y}h${GAP}`);
-        if (i) x += GAP;
+        // Nothing can come before a `merge`, whose sources are there.
+        if (i || !isFlow() || list[0].step?.do !== "merge") slots.push({ x: x + (i ? gap / 2 : -NEAR), y, row: list[i], isAfter: false });
+        if (i) lines.push(`M${x} ${y}h${gap}`);
+        if (i) x += gap;
         step.put(x, y);
         x += step.width;
+        if (isFlow() && list[i].step) counts.push({ x, y, id: list[i].step.id });
       });
-      if (list[0].step) slots.push({ x: x + NEAR, y, row: list.at(-1), isAfter: true });
+      if (list[0].step) slots.push({ x: x + (isFlow() ? gap / 2 : NEAR), y, row: list.at(-1), isAfter: true });
     } };
   };
 
@@ -103,13 +134,18 @@ export function lay(rows) {
   // The place before the first step is left of it.
   const start = AROUND + NEAR;
   all.put(start, AROUND + all.up);
-  return { places, boxes, lines, words, slots, width: start + all.width + END + AROUND, height: all.up + all.down + 2 * AROUND };
+  // The rows that come out of a flow.
+  const isGiven = isFlow() && rows[0].step;
+  if (isGiven) lines.push(`M${start + all.width} ${AROUND + all.up}h${gap}`);
+  return { places, boxes, lines, words, slots, counts, width: start + all.width + (isGiven ? gap : END) + AROUND, height: all.up + all.down + 2 * AROUND };
 }
 
 export class Graph {
-  /** `add` is asked for a step in a place, `moved` says which rows go with one, and `move` moves those to a place. */
-  constructor({ add, moved, move }) {
+  /** `add` is asked for a step in a place, `moved` says which rows go with one, and `move` moves those to a place.
+   * `select` selects the stage whose rows a line has. */
+  constructor({ add, moved, move, select }) {
     this.isOn = false;
+    this.did = {};
     this.zoom = 1;
     const view = $("graph");
     view.addEventListener("wheel", (event) => {
@@ -142,6 +178,8 @@ export class Graph {
       const slot = this.slots[[...$("graph-slots").children].indexOf(target)];
       if (slot) add(slot.row, slot.isAfter);
     });
+    $("graph-counts").addEventListener("mousedown", (event) => event.preventDefault());
+    $("graph-counts").addEventListener("click", ({ target }) => target.dataset.of && select(target.dataset.of));
     $("zoom").addEventListener("click", ({ target }) => {
       const by = target.closest("button")?.dataset.zoom;
       if (by === "fit") this.fit();
@@ -260,13 +298,44 @@ export class Graph {
     this.shown = undefined;
   }
 
+  /** The row that an arrow leads to from another in a flow, along the lines and from one to the next. */
+  next(row, arrow) {
+    const lists = [...Map.groupBy(this.rows, (other) => other.keys.join("\n")).values()];
+    const own = lists.find((list) => list.includes(row));
+    const at = own.indexOf(row);
+    const sources = lists.filter(([first]) => first.holder === row);
+    if (arrow === "ArrowRight") return own[at + 1] ?? row.holder;
+    if (arrow === "ArrowLeft") return own[at - 1] ?? (row.step?.do === "merge" ? sources[0]?.at(-1) : undefined);
+    if (sources.length) return sources[0].at(-1);
+    if (!row.holder) return undefined;
+    // The stage of the source above or below that is nearest.
+    const beside = lists.filter(([first]) => first.holder === row.holder);
+    const to = beside[beside.indexOf(own) + (arrow === "ArrowDown" ? 1 : -1)];
+    const far = ({ key }) => Math.abs(this.places.get(key).x - this.places.get(row.key).x);
+    if (to) return to.reduce((best, other) => (far(other) < far(best) ? other : best));
+    return arrow === "ArrowUp" ? row.holder : undefined;
+  }
+
+  /** Says at each line how many rows went through it. `did` is what each stage did, by its id. */
+  count(did) {
+    this.did = did;
+    if (!this.isOn) return;
+    for (const label of $("graph-counts").children) {
+      const { state, went } = (Object.hasOwn(did, label.dataset.of) && did[label.dataset.of]) || {};
+      const text = state ? went.toLocaleString("en", went < 100000 ? {} : { notation: "compact", maximumFractionDigits: 1 }) : "";
+      if (label.textContent === text) continue;
+      label.textContent = text;
+      label.title = text && `${went.toLocaleString("en")} row${went === 1 ? "" : "s"} after ${label.dataset.of}`;
+    }
+  }
+
   /** Puts the element of each row in its place. */
   place(rows, items, selected) {
     if (!this.isOn) return;
     // What is dragged may be gone.
     this.drop();
-    const { places, boxes, lines, words, slots, width, height } = lay(rows);
-    Object.assign(this, { rows, slots });
+    const { places, boxes, lines, words, slots, counts, width, height } = lay(rows);
+    Object.assign(this, { rows, slots, places });
     this.size = { width, height };
     rows.forEach((row, i) => {
       const { style, children } = items[i];
@@ -275,10 +344,11 @@ export class Graph {
         const length = `${value}px`;
         if (style[name] !== length) style[name] = length;
       }
-      const { word, up } = words.get(row.key) ?? {};
+      const { word, up, left = 0 } = words.get(row.key) ?? {};
       if (!word) return;
       children[2].textContent = word;
       children[2].style.top = `${-up}px`;
+      children[2].style.left = left ? `${4 - left}px` : "";
     });
     Object.assign($("graph-plane").style, { width: `${width}px`, height: `${height}px` });
     const drawn = $("graph-lines");
@@ -300,6 +370,12 @@ export class Graph {
       if (style.left !== left) style.left = left;
       if (style.top !== top) style.top = top;
     });
+    $("graph-counts").replaceChildren(...counts.map(({ x, y, id }) => {
+      const label = make("button", { type: "button", tabindex: -1, "data-of": id });
+      Object.assign(label.style, { left: `${x}px`, top: `${y}px`, width: `${LONG}px` });
+      return label;
+    }));
+    this.count(this.did);
     if (this.shown === selected) return;
     this.shown = selected;
     items[rows.findIndex((row) => row.key === selected)]?.scrollIntoView({ block: "nearest", inline: "nearest" });
