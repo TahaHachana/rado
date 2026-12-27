@@ -288,7 +288,9 @@ async fn edt_4_steps_are_made_of_what_is_picked() {
         .to_have_text("Go through the pages with it")
         .await
         .unwrap();
-    site.act("paginate", "paginate").await;
+    site.click("[data-panel=picked] [data-step=paginate]").await;
+    let said = "Added paginate, and it worked. It has no steps yet: put those into it that are for every page";
+    site.open.has("#pick-said", said).await;
     expect(&site.page.locator("h1"))
         .to_have_text("Two")
         .await
@@ -336,6 +338,40 @@ async fn edt_4_steps_are_made_of_what_is_picked() {
         .await
         .unwrap();
     site.open.is("At the end").await;
+    site.end().await;
+}
+
+/// A list that was extracted gives the rows of all pages, without moving any step by hand.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_4_a_list_goes_into_the_pages() {
+    let two = SHOP
+        .replace("rel=next", "hidden")
+        .replace(">One<", ">Five<");
+    let pages = [("/", 200, SHOP), ("/two", 200, &two)];
+    let site = Site::at("pick-pages", &pages, "/", json!([])).await;
+    site.point(".book .title").await;
+    site.click("[data-list]").await;
+    site.click("#pick-build").await;
+    let said = "Added each, and it worked";
+    site.open.has("#pick-said", said).await;
+    site.pick("[rel=next]", "a[rel='next']").await;
+    site.click("[data-panel=picked] [data-step=paginate]").await;
+    let said =
+        "Put each into paginate, so that it runs on every page. Run the bot again to get all rows";
+    site.open.has("#pick-said", said).await;
+    let bot = site.open.saved().await;
+    assert_eq!(bot["steps"].as_array().unwrap().len(), 2, "{bot:#}");
+    assert_eq!(bot["steps"][1]["next"], "a[rel='next']");
+    assert_eq!(bot["steps"][1]["steps"][0]["id"], "each");
+
+    site.open.start("").await;
+    site.open.is("At the end, after paginate").await;
+    let rows = site.open.tab.locator("#rows tbody tr");
+    expect(&rows).to_have_count(8).await.unwrap();
+    // Both at once.
+    site.click("[data-act=undo]").await;
+    let bot = site.open.saved().await;
+    assert_eq!(bot["steps"][1]["id"], "each", "{bot:#}");
     site.end().await;
 }
 

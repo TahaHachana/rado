@@ -285,7 +285,7 @@ object! {
         js: Option<JavaScript> = None,
         /// Changes to the value, applied in order. Null is left as it is.
         clean: Vec<Clean> = Vec::new(),
-        /// The type to convert it to; that of the value when left out.
+        /// The type to convert it to. When left out, that of the value, or a text if `clean` changed it as one.
         r#type: Option<Type> = None,
         /// What a list holds.
         items: Option<Box<Field>> = None,

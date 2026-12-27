@@ -1,6 +1,7 @@
 // Says what `this`, an element that a person chose, is, with selectors for it that work from `root`: an element that
-// it is in, or without one the document. Those of an element outside of `root` start from the document.
-function(root) {
+// it is in, or without one the document. Those of an element outside of `root` start from the document. `isInLoop` says
+// whether they are for a loop, and so for other elements too.
+function(isInLoop, root) {
 /* SELECTORS */
 /* FIELDS */
   const MANY = 6;
@@ -22,10 +23,10 @@ function(root) {
     hosts.unshift(outer);
   }
   let prefix = '';
-  let context = { root: start, known: new Map() };
+  let context = { root: start, known: new Map(), isInLoop };
   for (const host of hosts) {
     prefix += select(host, context) + ' >> ';
-    context = { root: host.shadowRoot, known: new Map() };
+    context = { root: host.shadowRoot, known: new Map(), isInLoop };
   }
 
   const waysTo = (node, context) => {

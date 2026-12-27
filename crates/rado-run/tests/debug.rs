@@ -654,6 +654,14 @@ async fn dbg_8_steps_are_added_moved_and_removed() {
     run.go(Resume::Over);
     run.paused(Step, "more items[0]").await;
     assert_eq!(run.control.row().await.unwrap()["title"], "2");
+    // The row has it under its old name now.
+    let mut bot = run.bot.clone();
+    let renamed = steps.to_string().replace("\"title\"", "\"heading\"");
+    bot["steps"] = serde_json::from_str(&renamed).unwrap();
+    let field = bot["output"].as_object_mut().unwrap().remove("title");
+    bot["output"]["heading"] = field.unwrap();
+    let gone = r#"the field "title" is gone"#;
+    assert_eq!(run.replace_bot(&bot), start_again(gone));
     // The next iteration has the new steps from its start, and the same list of elements.
     run.go(Resume::Over);
     run.paused(Step, "save items[1]").await;

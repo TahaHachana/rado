@@ -496,6 +496,35 @@ fn flw_4_a_bot_is_in_the_folder_of_the_flow() {
     }
 }
 
+/// `store` would call each row changed, since 5 is not "5".
+#[test]
+fn flw_8_a_number_that_becomes_a_text_is_warned_of() {
+    let warnings = |set: Value| {
+        let stages = json!([
+            { "id": "a", "do": "bot", "bot": "product.json", "with": { "url": "https://a.example" } },
+            { "id": "s", "do": "set", "fields": { "price": set } },
+        ]);
+        let checked = parse(&flow(stages)).unwrap();
+        let warnings = checked.warnings.iter().map(Problem::to_string);
+        warnings.collect::<Vec<_>>()
+    };
+    let replace = json!([{ "replace": ["5", "6"] }]);
+    let found = warnings(json!({ "value": "${row.price}", "clean": replace }));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with("stages[1].fields.price: \"price\" was a number, and is a text"),
+        "{found:?}"
+    );
+    for set in [
+        json!({ "value": "${row.price}", "clean": replace, "type": "number" }),
+        json!({ "value": "${row.price}", "clean": replace, "type": "string" }),
+        json!({ "value": "${row.price}", "clean": [{ "round": 1 }] }),
+        json!("${row.price}"),
+    ] {
+        assert_eq!(warnings(set.clone()), [""; 0], "{set}");
+    }
+}
+
 #[test]
 fn flw_12_sources_fit_together() {
     let bot = |id: &str, bot: &str| json!([{ "id": id, "do": "bot", "bot": bot }]);

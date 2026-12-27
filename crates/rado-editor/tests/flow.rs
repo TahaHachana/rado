@@ -1198,5 +1198,11 @@ async fn edt_23_a_changed_stage_shows_its_rows_without_a_run() {
     open.run_is("Ended (1 row").await;
     open.has("#after-said", "3 rows came in, 3 went on.").await;
     open.has("#after-old", "").await;
+
+    // Once a stage is removed, those after the one that is selected then show.
+    open.act("remove").await;
+    open.has("[data-view=after]", "After product").await;
+    open.has("#after-said", "3 rows came in, 3 went on. Added: price.")
+        .await;
     open.end().await;
 }

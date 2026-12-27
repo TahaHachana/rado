@@ -543,7 +543,11 @@ async function addPicked({ step, output, trial = step, isEntered, input }, isRun
     if (step.do === "extract") extracts.add(selected);
   }
   const { id } = selectedRow().step;
+  // The rows of a list are wanted from every page, not only from the first.
+  const isListed = step.do === "paginate" && before?.do === "each" && model.allSteps([before]).some((inner) => inner.do === "emit");
+  if (isListed) model.moveIn(draft, [{ ...row, index: model.listAt(draft, row.keys).indexOf(before), step: before }], id);
   changed(undefined, true);
+  if (isListed) return { said: `Put ${before.id} into ${id}, so that it runs on every page. Run the bot again to get all rows`, isDone: true };
   // A run under way has no value for it.
   if (input) return { said: `Added ${id}. Give the path of ${input} under Values, and run the bot again` };
   if (!isRun) return { said: `Added ${id}${isAfter ? "" : ". This run goes on after it"}`, isDone: true };
@@ -557,7 +561,7 @@ async function addPicked({ step, output, trial = step, isEntered, input }, isRun
     const done = await ask("command", { name: "run", params: { step: trial } });
     if (!done.error && isAfter) await ask("command", { name: "passed", params: { id } });
     run.showHere();
-    return done.error ? { said: `Added ${id}, but it failed: ${done.error.message}` } : { said: `Added ${id}, and it worked`, isDone: true };
+    return done.error ? { said: `Added ${id}, but it failed: ${done.error.message}` } : { said: `Added ${id}, and it worked${step.do === "paginate" ? ". It has no steps yet: put those into it that are for every page" : ""}`, isDone: true };
   } catch (error) {
     return { said: `Added ${id}, but it could not run: ${error.message}` };
   }
@@ -882,7 +886,7 @@ function formOf(row) {
     const form = forms.object({ name: "Bot", keys }, draft, at);
     return model.isFlow() && row.key === "/output" ? [followed(), ...form] : form;
   }
-  if (!row.step) return [make("h2", {}, model.say("No steps")), make("p", {}, model.isFlow() ? "Say where the rows come from." : "Add the first with the + in the graph, or the + key."), ...(model.isFlow() ? [make("button", { type: "button", onclick: () => pick() }, "Add a stage")] : [])];
+  if (!row.step) return [make("h2", {}, model.say("No steps")), make("p", {}, model.isFlow() ? "Say where the rows come from." : "Drag steps here, or add one."), make("button", { type: "button", onclick: () => pick() }, model.say("Add a step"))];
   const def = model.definition(row.step);
   const isJson = $("as-json").checked;
   const title = make("h2", {}, icon(row.step.do), model.isFlow() ? titleOf(row.step.do) : make("code", {}, row.step.do));
@@ -1267,6 +1271,8 @@ function act(name) {
   if (JSON.stringify(draft) === before) return;
   part = "step";
   changed(undefined, true);
+  // Another stage is selected now, if this one was removed.
+  followStage();
   tree.focus();
 }
 

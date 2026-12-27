@@ -36,7 +36,8 @@ impl Run<'_> {
     pub(crate) async fn picked(&mut self, picked: rado_cdp::Picked) {
         // The page may be another by now, and then there is nothing to tell.
         if let Ok(Some((frame, element))) = picked.element(&self.page).await
-            && let Ok(mut about) = about(&self.scope.clone(), frame, element).await
+            && let Ok(mut about) =
+                about(&self.scope.clone(), !self.loops.is_empty(), frame, element).await
         {
             // One with a secret in it could not be written, and when masked it finds nothing.
             let secrets = &self.plan.secrets;
@@ -53,9 +54,10 @@ impl Run<'_> {
     }
 }
 
-/// What an element is, with selectors for it from `scope`.
+/// What an element is, with selectors for it from `scope`, which may be in a loop.
 async fn about(
     scope: &Scope,
+    is_in_loop: bool,
     frame: Frame,
     element: ElementHandle,
 ) -> Result<Value, rado_cdp::Error> {
@@ -66,13 +68,14 @@ async fn about(
         path.push((outer.clone(), inner.owner_element(&outer).await?));
         inner = outer;
     }
+    let args = [Value::from(is_in_loop)];
     let edges = edges(&path).await?;
     let from = path.iter().position(|(f, _)| f.id() == scope.frame.id());
     let mut from_scope = None;
     if let Some(at) = from {
         let (_, first) = &path[at];
         let root: Vec<_> = scope.element.iter().collect();
-        let about: Value = first.evaluate_with(&PICK, &[], &root).await?;
+        let about: Value = first.evaluate_with(&PICK, &args, &root).await?;
         if root.is_empty() || about["isInside"] == true {
             from_scope = Some((at, about));
         }
@@ -83,7 +86,7 @@ async fn about(
             let (_, first) = path.last().expect("it has the element");
             (
                 path.len() - 1,
-                first.evaluate(&PICK, &[]).await?,
+                first.evaluate(&PICK, &args).await?,
                 ":page ".to_owned(),
             )
         }
@@ -92,7 +95,7 @@ async fn about(
         prefix.push_str(about["selectors"][0].as_str().unwrap_or_default());
         prefix.push_str(" >> ");
         at -= 1;
-        about = path[at].1.evaluate(&PICK, &[]).await?;
+        about = path[at].1.evaluate(&PICK, &args).await?;
     }
     about["box"] = edges.into();
     let selectors = about["selectors"].as_array_mut().into_iter().flatten();

@@ -1043,6 +1043,9 @@ impl Running<'_> {
             self.dropped += 1;
         }
         tell.absorb(errors.into_iter().map(place));
+        if let Some(message) = self.work.warning() {
+            tell.warn(&message);
+        }
         self.went += out.len() as u64;
         self.ready.extend(out);
         Ok(())

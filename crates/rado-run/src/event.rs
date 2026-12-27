@@ -239,6 +239,10 @@ pub(crate) struct Row {
 }
 
 impl Row {
+    pub fn names(&self) -> impl Iterator<Item = &String> {
+        self.values.keys()
+    }
+
     /// Sets a field, from the step with number `step`.
     pub fn set(&mut self, name: &str, value: Value, step: usize) {
         self.from.insert(name.to_owned(), vec![step]);

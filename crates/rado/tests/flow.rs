@@ -790,6 +790,9 @@ fn flw_13_a_second_run_says_what_is_new() {
     let (code, rows, err) = stored(&folder, &first, all.clone(), &[]);
     let expected = json!([["a", "new"], ["b", "new"], ["a", "changed"], ["a", "same"]]);
     assert_eq!((code, rows), (0, expected), "{err}");
+    let warning = "keep: rows of this run have the same name, but are not the same otherwise";
+    // When it happens, and in the summary.
+    assert_eq!(err.matches(warning).count(), 2, "{err}");
     let text = folder.read("seen.jsonl");
     let kept: Vec<Value> = text
         .lines()
@@ -805,7 +808,8 @@ fn flw_13_a_second_run_says_what_is_new() {
     // Those that do not come stay: `b` is not new after a run without it.
     let only = json!({ "only": ["new", "changed"] });
     let next = [at("a", 2.0), at("c", 0.1 + 0.2)];
-    let (_, rows, _) = stored(&folder, &next, only.clone(), &[]);
+    let (_, rows, err) = stored(&folder, &next, only.clone(), &[]);
+    assert!(!err.contains("but are not the same"), "{err}");
     assert_eq!(rows, json!([["c", "new"]]));
     let (_, rows, _) = stored(&folder, &[at("b", 0.1), at("c", 0.1 + 0.2)], only, &[]);
     assert_eq!(rows, json!([]));
