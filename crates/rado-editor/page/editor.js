@@ -546,10 +546,12 @@ async function addPicked({ step, output, trial = step, isEntered, input }, isRun
   }
   const { id } = selectedRow().step;
   // The rows of a list are wanted from every page, not only from the first.
-  const isListed = step.do === "paginate" && before?.do === "each" && model.allSteps([before]).some((inner) => inner.do === "emit");
-  if (isListed) model.moveIn(draft, [{ ...row, index: model.listAt(draft, row.keys).indexOf(before), step: before }], id);
+  const isList = (one) => one?.do === "each" && model.allSteps([one]).some((inner) => inner.do === "emit");
+  // The run may be paused before the list too.
+  const listed = step.do === "paginate" ? [before, isAfter ? undefined : row.step].find(isList) : undefined;
+  if (listed) model.moveIn(draft, [{ ...row, index: model.listAt(draft, row.keys).indexOf(listed), step: listed }], id);
   changed(undefined, true);
-  if (isListed) return { said: `Put ${before.id} into ${id}, so that it runs on every page. Run the bot again to get all rows. "max" says of how many pages at most`, isDone: true };
+  if (listed) return { said: `Put ${listed.id} into ${id}, so that it runs on every page. Run the bot again to get all rows. "max" says of how many pages at most`, isDone: true };
   // A run under way has no value for it.
   if (input) return { said: `Added ${id}. Give the path of ${input} under Values, and run the bot again` };
   if (!isRun) return { said: `Added ${id}${isAfter ? "" : ". This run goes on after it"}`, isDone: true };

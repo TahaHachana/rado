@@ -374,6 +374,32 @@ async fn edt_4_a_list_goes_into_the_pages() {
     site.end().await;
 }
 
+/// A bot that opens the page of each item is made first, and its pages are added when it is back at the list.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_4_a_list_before_the_run_goes_into_the_pages() {
+    let inner = json!([
+        { "id": "read", "do": "extract", "fields": { "t": { "at": ".title" } } },
+        { "id": "emit", "do": "emit" },
+    ]);
+    let each = json!([{ "id": "each", "do": "each", "at": ".book", "steps": inner }]);
+    let mut site = Site::new("pick-pages-before", each).await;
+    site.open.select("each").await;
+    site.open.start("to").await;
+    site.open.is("Paused before each").await;
+    site.again().await;
+    site.start().await;
+    site.pick("[rel=next]", "a[rel='next']").await;
+    site.click("[data-panel=picked] [data-step=paginate]").await;
+    let said = "Put each into paginate, so that it runs on every page.";
+    let words = site.open.tab.locator("#pick-said");
+    expect(&words).to_contain_text(said).await.unwrap();
+    let bot = site.open.saved().await;
+    let steps = bot["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 2, "{bot:#}");
+    assert_eq!(steps[1]["steps"][0]["id"], "each", "{bot:#}");
+    site.end().await;
+}
+
 /// What fails after the person looked elsewhere is still said.
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_4_a_picked_step_that_fails_is_said_elsewhere_too() {
