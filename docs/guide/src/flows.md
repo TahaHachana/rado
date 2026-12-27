@@ -45,8 +45,7 @@ The price is on a page of its own for each product. A bot that is not the first 
 1. Choose **Add a stage**, and then **Run a bot**. Choose **New bot**, and call it `Product`. Its first page is **The address in link of each row** already. Choose **Create**.
 2. The bot opens with the lamp. At the top you can choose another row to try it with. Choose **Run**, then **Pick**, and click the price. Choose
    **Extract its number**.
-3. The bot has read the price, but does not give it out yet. Open the menu of the step `extract` with the right mouse button, choose
-   **Add a step after it**, and then **emit**.
+3. The bot has read the price, but does not give it out yet. The editor warns that no “emit” outputs the row. Choose **Add emit** beside the warning.
 4. Choose **← price-watch**, and then **Run**.
 
 The three products have a price now. The sign **✓ 3 → 3** at the second stage says that three rows came in and three went out. Select a stage to see the rows after it,
@@ -68,7 +67,7 @@ The second shop writes “LAMP” where the first one writes “Lamp”. To comp
 2. Select **No stages** below `join`, and add a bot as before: call it `Market`, with the address `http://localhost:8000/market.html`. **Run** it, **Pick** the name “CHAIR”,
    and choose **Extract the list of 3 tr** and **Extract these from all 3**. Go back to the flow.
 3. Add a bot for each of these rows: call it `Offer`. **Run** it, **Pick** the price “112,00 €”, and choose **Extract its number**. rado sees that this shop writes
-   a comma where the other has a point. Add the step `emit` after `extract` again, and go back.
+   a comma where the other has a point. Choose **Add emit** again, and go back.
 4. Add the stage **Set or change fields**. Under **Change a field**, choose `name`. Then choose **Add to clean**, and `lower`.
 
 Now say what belongs together. Select `join`:

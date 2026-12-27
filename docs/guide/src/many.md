@@ -22,7 +22,7 @@ rado edit product.json
 1. Leave it at a bot, call it `product`, give it the first page `http://localhost:8000/product-1.html`, and choose **Create**. Then choose **Run**.
 2. **Pick** the name “Lamp”, and choose **Extract its text**. **Pick** is still on, so click the price, and choose **Extract its number**.
 3. The first field is called `lamp`, after its text. Call it `name` in the form of the step.
-4. Open the menu of the step `extract` with the right mouse button, choose **Add a step after it**, and then **emit**. This gives the row out.
+4. The editor warns that no “emit” outputs the row. Choose **Add emit** beside the warning. This gives the row out.
 
 What is different each time is the page. Such a value is an **input**:
 

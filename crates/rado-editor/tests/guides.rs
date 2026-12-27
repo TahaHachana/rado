@@ -727,7 +727,7 @@ async fn doc_7_a_bot_gets_an_input_in_the_editor() {
     name.fill("name").await.unwrap();
     me.open.press(&["Tab"]).await;
     me.open.saved().await;
-    me.adds_after("extract", "emit").await;
+    me.emits().await;
 
     me.says("Choose **Inputs**");
     me.open.select("Inputs").await;
@@ -915,14 +915,11 @@ impl Reader {
     /// Lets the bot give out what it read.
     async fn emits(&self) {
         self.said("Added extract, and it worked").await;
-        self.open.select("extract").await;
-        self.says("**Add a step after it**");
-        self.open
-            .has("#step-menu [data-act=add] span", "Add a step after it")
-            .await;
-        self.open.act("add").await;
-        self.takes_type("emit").await;
+        self.says("no “emit” outputs the row");
+        self.chooses("Add emit").await;
         self.open.has("#form h2", "emit").await;
+        let mend = self.open.tab.locator("#problems .mend");
+        expect(&mend).to_have_count(0).await.unwrap();
     }
 
     async fn goes_back(&self) {
