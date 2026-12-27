@@ -39,6 +39,33 @@ async fn middle(page: &Page, element: &str) -> (f64, f64) {
     page.evaluate(&script).await.unwrap()
 }
 
+/// What `::before` draws, such as the arrow of a font of icons, is no element of the document.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_4_an_icon_is_picked_by_its_element() {
+    let icon = "<!doctype html><style>body { margin: 0 } i::before { content: '>'; font-size: 40px } i::after { content: ''; display: inline-block; width: 40px; height: 40px }</style>";
+    let inner = format!("{icon}<a href=/2><i id=inner></i></a>");
+    let html = format!(
+        "{icon}<div style='height: 900px'></div><a href=/2><i id=next></i></a><iframe id=in src=/inner style='border: 0; display: block; height: 80px'></iframe>"
+    );
+    let base = serve(&[("/", 200, &html), ("/inner", 200, &inner)]).await;
+    let page = common::page().await.unwrap();
+    page.goto(&base).await.unwrap();
+    page.evaluate::<()>("scrollTo(0, 500)").await.unwrap();
+    let mut picker = page.pick().await.unwrap();
+    let (x, y): (f64, f64) = page
+        .evaluate("(() => { const r = document.querySelector('a').getBoundingClientRect(); return [r.x, r.y + r.height / 2]; })()")
+        .await
+        .unwrap();
+    for x in [x + 8.0, x + 45.0] {
+        let (_, picked) = pick(&page, &mut picker, x, y).await;
+        assert_eq!(picked, "next", "{x}");
+    }
+    let (_, y) = middle(&page, "document.getElementById('in')").await;
+    let (frame, picked) = pick(&page, &mut picker, 8.0, y - 10.0).await;
+    assert_eq!((picked.as_str(), frame), ("inner", format!("{base}/inner")));
+    picker.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_4_elements_are_picked_without_the_page_noticing() {
     let inner = "<!doctype html><style>body { margin: 0 } button { width: 200px; height: 60px }</style><button id=inner onclick='this.textContent = 1'>I</button>";
