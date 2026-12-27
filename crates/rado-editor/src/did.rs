@@ -6,6 +6,9 @@ use rado_run::history::{Filter, History, fit};
 use rado_run::{Error, Event, Outcome, StageCount, StageState};
 use serde_json::{Value, json};
 
+/// How many errors of a stage are kept, beside the one that ended the flow. All are in the log.
+const ERRORS: usize = 20;
+
 #[derive(Debug, Default)]
 pub struct Did {
     steps: BTreeMap<String, Step>,
@@ -15,6 +18,10 @@ pub struct Did {
     failed: Vec<String>,
     /// What the stages did, if it is a flow, as tabs get it.
     stages: serde_json::Map<String, Value>,
+    /// The first errors of each stage that the flow went on after (EDT-24).
+    absorbed: BTreeMap<String, Vec<Value>>,
+    /// The error that ended the flow.
+    ended_by: Option<Value>,
     /// Whether tabs do not know all of it.
     pub is_new: bool,
 }
@@ -81,6 +88,16 @@ impl Did {
         self.is_new = true;
     }
 
+    /// Notes an error at a stage, which the flow went on after.
+    pub fn absorbed(&mut self, error: &Error) {
+        let Some(stage) = &error.step else { return };
+        let errors = self.absorbed.entry(stage.clone()).or_default();
+        if errors.len() < ERRORS {
+            errors.push(error.to_json());
+            self.is_new = true;
+        }
+    }
+
     /// Notes how many rows each stage of a flow had. `error` is what ended the flow, once it is
     /// over: a stage that was not done by then does nothing any more.
     pub fn count(&mut self, stages: &[StageCount], is_over: bool, error: Option<&Error>) {
@@ -104,13 +121,21 @@ impl Did {
             (count.stage.clone(), about)
         });
         let stages = about.collect();
+        self.ended_by = error.map(Error::to_json);
         self.is_new |= self.stages != stages;
         self.stages = stages;
     }
 
     pub fn to_json(&self) -> Value {
         if !self.stages.is_empty() {
-            return json!({ "steps": self.stages });
+            let mut stages = self.stages.clone();
+            for (id, about) in &mut stages {
+                let ended_by = self.ended_by.iter().filter(|error| error["step"] == **id);
+                let absorbed = self.absorbed.get(id).into_iter().flatten();
+                let errors: Vec<_> = ended_by.chain(absorbed).collect();
+                about["errors"] = json!(errors);
+            }
+            return json!({ "steps": stages });
         }
         let steps = self.steps.iter().map(|(id, step)| {
             let about = json!({

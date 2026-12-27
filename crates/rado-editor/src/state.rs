@@ -523,7 +523,8 @@ impl State {
     }
 
     /// Asks for the bot of a stage to be opened instead of the flow, once a run is over. `flow` is
-    /// what the person has of it, and `runs` the folder with runs.
+    /// what the person has of it, and `runs` the folder with runs. It is tried with what it got for
+    /// the `row`, or in `run`, the folder of one of its runs.
     pub fn open_bot(
         &self,
         runs: &Path,
@@ -531,6 +532,7 @@ impl State {
         id: &str,
         bot: &str,
         row: Option<u64>,
+        run: Option<&Path>,
     ) -> Result<(), String> {
         if !matches!(self.now().open, Some(Open::Flow(_))) {
             return Err("there is no flow whose bot could be opened".into());
@@ -544,10 +546,14 @@ impl State {
             let first = problems.first().map(ToString::to_string);
             return Err(cannot(first.unwrap_or_default()));
         }
-        let given = bots::given(runs, &file, flow, id);
+        let mut given = bots::given(runs, &file, flow, id);
         let is_it = |given: &Given| row.is_some() && given.row == row;
+        let row = match run {
+            Some(run) => Some(bots::take(&mut given, run)?),
+            None => given.iter().position(is_it),
+        };
         self.want(Wanted::Open(Target {
-            row: given.iter().position(is_it),
+            row,
             given,
             file: folder.join(bot),
             stage: id.to_owned(),
@@ -826,7 +832,11 @@ impl Now {
         let Some(back) = &self.back else {
             return Value::Null;
         };
-        let rows: Vec<_> = back.given.iter().map(|given| &given.text).collect();
+        let rows =
+            back.given.iter().zip(0..).map(
+                |(given, i)| json!({ "number": given.row.unwrap_or(i) + 1, "text": given.text }),
+            );
+        let rows: Vec<_> = rows.collect();
         json!({ "stage": back.stage, "rows": rows, "row": self.chosen.get(&back.stage) })
     }
 

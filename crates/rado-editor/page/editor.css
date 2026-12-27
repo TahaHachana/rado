@@ -106,8 +106,11 @@ code, .code { font-family: ui-monospace, monospace; font-size: 13px; }
 #tree { user-select: none; }
 #steps:not(.graph) .dragged { opacity: 0.5; }
 .graph #tree { margin: 0; }
-#steps:not(.graph) #graph-slots { display: none; }
-#graph-slots { position: absolute; inset: 0; pointer-events: none; }
+#steps:not(.graph) :is(#graph-slots, #graph-counts) { display: none; }
+#graph-slots, #graph-counts { position: absolute; inset: 0; pointer-events: none; }
+#graph-counts button { position: absolute; height: 16px; margin-top: -26px; padding: 0; border: 0; background: none; color: inherit; font-size: 12px; line-height: 16px; text-align: center; pointer-events: auto; cursor: pointer; }
+#graph-counts button:empty { display: none; }
+#graph-counts button:hover { text-decoration: underline; }
 #graph-slots button { position: absolute; width: 16px; height: 16px; margin: -8px; padding: 0; border: 1px solid var(--quiet); border-radius: 50%; background: var(--back); color: inherit; font-size: 12px; line-height: 1; pointer-events: auto; }
 #graph-slots button:is(:hover, .nearest) { background: Highlight; color: HighlightText; transform: scale(1.5); }
 .dragging, .dragging * { cursor: grabbing; user-select: none; }
@@ -165,6 +168,9 @@ code, .code { font-family: ui-monospace, monospace; font-size: 13px; }
 .tagged > div { padding-left: 12px; border-left: 2px solid var(--line); }
 
 #problems { list-style: none; margin: 0 0 12px; padding: 0; }
+#failed { margin: 0 0 12px; padding: 4px 10px; border: 1px solid var(--line); border-left: 4px solid var(--bad); }
+#failed :is(p, ul) { margin: 4px 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+#failed li { padding: 4px 0; }
 #problems button { width: 100%; text-align: left; border: 0; margin-bottom: 2px; color: var(--bad); background: var(--bad-back); }
 dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
 #type-filter { width: 100%; margin-bottom: 8px; }
@@ -316,7 +322,7 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 header { background: var(--ground); }
 
 /* A flow has no site and no run that is paused. */
-.flow :is(#site, #zoom, #as-graph, .break, #pick, #again, #saved-files, [data-act=here], [data-act=break], [data-start=to], [data-start=paused]) { display: none !important; }
+.flow :is(#site, .break, #pick, #again, #saved-files, [data-act=here], [data-act=break], [data-start=to], [data-start=paused]) { display: none !important; }
 body:not(.flow) [data-view=after] { display: none; }
 #after :is(.new, .changed) { background: color-mix(in srgb, var(--good) 14%, var(--back)); }
 #after del { color: var(--quiet); }

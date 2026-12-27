@@ -681,6 +681,9 @@ People make flows here, and agents over MCP (AGT-10). Nobody has to write or rea
 - **EDT-19 (M6b)** `rado edit flow.json` opens a flow in the same editor. For a file that does not exist, the editor asks which it is to be: a bot, for one site, or a flow, which connects bots. A new flow is written with the first change that makes it valid, since one without stages is not.
   - The stages take the place of the steps, with the same list, menu, keys, undo, dragging, copying, and JSON for one stage (EDT-3, EDT-17). What EDT-2, EDT-10, EDT-15 and EDT-16 say holds here too: each valid change is saved at once, and one made elsewhere shows within a second, also one in a bot of the flow. If the flow no longer fits a bot that was changed, its stages say so.
   - The stages show as a list or as a graph (EDT-13), made from the order of the file, which holds no positions. In the graph the sources of `merge` and the other source of `join` are lines of their own that come together there.
+    - The sources of `merge` are one below the other, left of it. The other source of `join` is below the line of the rows that come in. Folded, only the stage itself shows.
+    - Each line says how many rows went through it in the run, and a click on that selects the stage that they came out of (EDT-23).
+    - The arrows follow the lines: to the right from the end of a source is the stage where it comes together with the others, and up and down go from one source to the next.
   - A stage is added from a list that says what each does in plain words, "Put the rows of several bots together" and not `merge`. At the start of a line only those are offered that make rows.
 - **EDT-20 (M6b)** The bots of a flow are made and opened from it, in the same window.
   - A stage `bot` offers the bots in the flow's folder, with their fields, and "New bot": that asks for a name and a first address, writes the file beside the flow, and opens it. After the first stage, the address can come from a field of each row; the bot then has an input `url`, which the stage fills.
@@ -705,6 +708,10 @@ People make flows here, and agents over MCP (AGT-10). Nobody has to write or rea
     - What is worked out anew comes from the rows that the run kept, the first 1,000 after each stage, and it says if there were more. Scripts run as in FLW-10.
     - `store` compares with its file as it was before the last run, of which that run keeps a copy. The file itself is not changed.
 - **EDT-24 (M6b)** An error shows at its stage, with its row. "Open the bot there" opens the bot with the inputs of that run, and runs it to where it failed, so that it can be mended and the flow run again.
+  - The form of a stage has the errors of the last run above it: the first 20, and the one that ended the run. When a run ends with an error, its stage is selected. Rows are counted from 1 in the editor, as in its tables.
+  - The bot pauses at the step that failed, in the same round of its loops, also if the bot itself would go on after the error. If it does not fail this time, the run pauses after the step and says so.
+  - What is picked there can take the place of the selector that failed, also of the one of a field.
+  - A secret input is not taken from the run, as runs do not keep it (SAF-1). It is given under Values or by the environment, as for any run of the bot.
 
 ## 9. Safety
 

@@ -19,7 +19,7 @@ use crate::run::Plan;
 /// Where runs are kept, from the folder rado runs in.
 pub const RUNS: &str = ".rado/runs";
 /// The file with the inputs of a run, for `--inputs`.
-pub(crate) const INPUTS: &str = "inputs.json";
+pub const INPUTS: &str = "inputs.json";
 /// The file with rows after each stage of a flow.
 pub(crate) const PASSED: &str = "stages.jsonl";
 /// The file of the stages `store` as it was before the run.

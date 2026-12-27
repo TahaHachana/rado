@@ -85,13 +85,7 @@ async fn edt_19_a_flow_is_made_with_the_keyboard() {
     open.has("#tree", "No stages").await;
     open.has("#saved", "Not saved: 1 problem").await;
     assert!(!open.file.exists());
-    for hidden in [
-        "#site",
-        "#as-graph",
-        "#open-window",
-        "#pick",
-        "[data-start=to]",
-    ] {
+    for hidden in ["#site", "#open-window", "#pick", "[data-start=to]"] {
         let hidden = open.tab.locator(hidden);
         expect(&hidden).to_be_hidden().await.unwrap();
     }
@@ -580,9 +574,14 @@ async fn edt_22_a_failed_stage_says_so() {
     std::fs::write(&list, "name\na\n").unwrap();
     open.set("value:list", &list.to_string_lossy()).await;
     open.start("").await;
-    open.run_is("Failed at each in row 0: each.json: gone: ")
+    open.run_is("Failed at each in row 1: each.json: gone: ")
         .await;
     open.did("each", "✗ 1 → 0").await;
+    // The error is there without looking for its stage (EDT-24).
+    assert_eq!(open.chosen().await, "each");
+    let error = open.tab.locator("#failed li");
+    let said = "Row 1: each.json: gone: ";
+    expect(&error).to_contain_text(said).await.unwrap();
 
     // Without an output, it says why there is nothing to see.
     open.select("Output").await;

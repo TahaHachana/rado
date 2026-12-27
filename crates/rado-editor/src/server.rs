@@ -459,12 +459,15 @@ fn act(editor: &Editor, tab: &Tab<'_>, request: &Value) -> Result<Value, Failure
         "emptyStore" => state.empty_store(),
         "newBot" => Ok(state.create_bot(given("name"), given("url"), given("from"))?),
         "openBot" => {
+            let run = params["run"].as_str();
+            let run = run.map(|run| Past::folder_of(&editor.folder, run));
             state.open_bot(
                 &editor.folder,
                 &params["flow"],
                 given("stage"),
                 given("bot"),
                 params["row"].as_u64(),
+                run.transpose()?.as_deref(),
             )?;
             Ok(json!({}))
         }

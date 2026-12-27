@@ -493,3 +493,154 @@ async fn edt_12_picking_shows_the_page_of_the_run() {
     expect(&picked).to_be_hidden().await.unwrap();
     open.end().await;
 }
+
+/// The bots of a flow that lists products, and opens each with `steps` after its page.
+async fn products(name: &str, site: &str, output: Value, steps: &[Value]) -> Open {
+    let list = json!({
+        "rado": 1, "name": "list", "output": { "link": { "type": "url" } },
+        "steps": [
+            { "id": "open", "do": "goto", "url": site },
+            { "id": "all", "do": "each", "at": ".product", "steps": [
+                { "id": "link", "do": "extract", "fields": { "link": { "at": "a", "get": "attr:href" } } },
+                { "id": "give", "do": "emit" },
+            ] },
+        ],
+    });
+    let mut all = vec![json!({ "id": "page", "do": "goto", "url": "${input.url}" })];
+    all.extend_from_slice(steps);
+    let product = json!({
+        "rado": 1, "name": "product", "inputs": { "url": { "type": "url", "required": true } },
+        "output": output, "steps": all,
+    });
+    let flow = json!({
+        "rado": 1, "name": "watch", "output": output,
+        "stages": [
+            { "id": "list", "do": "bot", "bot": "list.json" },
+            { "id": "each", "do": "bot", "bot": "product.json", "with": { "url": "${row.link}" }, "onError": "skip" },
+        ],
+    });
+    Open::flow(
+        name,
+        Some(flow),
+        &[("list.json", list), ("product.json", product)],
+    )
+    .await
+}
+
+impl Open {
+    async fn failed(&self, text: &str) {
+        let error = self.tab.locator(FAILED);
+        expect(&error).to_contain_text(text).await.unwrap();
+    }
+}
+
+const FAILED: &str = "#failed li:nth-child(2)";
+
+/// A broken selector is found at its stage, mended in the bot with the row that failed, and the flow
+/// runs through, all in one window.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_24_a_broken_selector_is_mended_from_the_flow() {
+    let [one, two, three] = details();
+    let pages = [
+        ("/", 200, LIST),
+        ("/1", 200, &one),
+        ("/2", 200, &two),
+        ("/3", 200, &three),
+    ];
+    let site = serve(&pages).await;
+    let price = json!({ "at": "p.cost", "clean": [{ "number": "." }] });
+    let steps = [
+        json!({ "id": "read", "do": "extract", "timeout": 300, "fields": { "text": { "at": "p.description" }, "price": price } }),
+        json!({ "id": "give", "do": "emit" }),
+    ];
+    let output = json!({ "text": { "type": "string" }, "price": { "type": "number" } });
+    let open = products("mends", &site, output, &steps).await;
+    open.start("").await;
+    open.is("Ended (0 rows").await;
+    open.select("list").await;
+    let failed = open.tab.locator("#failed");
+    expect(&failed).to_be_hidden().await.unwrap();
+    open.select("each").await;
+    let errors = open.tab.locator("#failed li");
+    expect(&errors).to_have_count(3).await.unwrap();
+    open.failed("Row 2: product.json: read: ").await;
+
+    open.clicks_on(&format!("{FAILED} button")).await;
+    open.has("#name", "product").await;
+    open.is("Failed at read: ").await;
+    assert_eq!(open.chosen().await, "read");
+    let row = open.tab.locator("#from select");
+    expect(&row).to_have_value("1").await.unwrap();
+    open.has("#from option:checked", &format!("row 2: {site}/2"))
+        .await;
+
+    // Only the field that failed gets what is picked.
+    open.starts_to_pick().await;
+    open.pick((10.0, 15.0), "p.price").await;
+    open.clicks_on("#pick-use").await;
+    open.has("#pick-said", "It is the selector of price in read now")
+        .await;
+    open.saved_text().await;
+    open.clicks_on("[data-command=retry]").await;
+    open.is("Paused before give").await;
+    open.clicks_on("[data-command=continue]").await;
+    open.is("At the end").await;
+    open.has("#rows tbody td:last-child", "120.5").await;
+
+    open.clicks_on("#back").await;
+    open.has("#name", "watch").await;
+    // They are those of the last run until there is another.
+    open.select("each").await;
+    expect(&errors).to_have_count(3).await.unwrap();
+    open.start("").await;
+    open.is("Ended (3 rows").await;
+    expect(&failed).to_be_hidden().await.unwrap();
+    let bot = std::fs::read_to_string(open.file.with_file_name("product.json")).unwrap();
+    let bot: Value = serde_json::from_str(&bot).unwrap();
+    let fields = json!({ "text": { "at": "p.description" }, "price": { "at": "p.price", "clean": [{ "number": "." }] } });
+    assert_eq!(bot["steps"][1]["fields"], fields);
+    open.end().await;
+}
+
+/// The bot goes on after the error itself, so nothing but its place says where to pause.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_24_a_bot_pauses_in_the_round_that_failed() {
+    let detail = "<!doctype html><ul><li><b>1</b><li><b>2</b><li>3<li>4</ul>";
+    let pages = [
+        ("/", 200, LIST),
+        ("/1", 200, detail),
+        ("/2", 200, detail),
+        ("/3", 200, detail),
+    ];
+    let site = serve(&pages).await;
+    let read = json!({ "id": "read", "do": "extract", "timeout": 100, "onError": "continue", "fields": { "n": { "at": "b" } } });
+    let steps = [
+        json!({ "id": "all", "do": "each", "at": "li", "steps": [read, { "id": "give", "do": "emit" }] }),
+    ];
+    let output = json!({ "n": { "type": "string" } });
+    let open = products("rounds", &site, output, &steps).await;
+    open.start("").await;
+    open.is("Ended (12 rows").await;
+    open.select("each").await;
+    open.failed("Row 1: product.json: read in all[3]: ").await;
+    open.clicks_on(&format!("{FAILED} button")).await;
+    // Not at the third, which fails before it.
+    open.is("Failed at read in all[3]: ").await;
+    open.has("#from option:checked", &format!("row 1: {site}/1"))
+        .await;
+
+    // Somebody mended it meanwhile.
+    open.clicks_on("#back").await;
+    open.has("#name", "watch").await;
+    let file = open.file.with_file_name("product.json");
+    let bot = std::fs::read_to_string(&file).unwrap();
+    let mended = bot.replace(r#""b""#, r#"":self""#);
+    assert_ne!(mended, bot);
+    std::fs::write(&file, mended).unwrap();
+    open.select("each").await;
+    open.clicks_on(&format!("{FAILED} button")).await;
+    open.is("Paused before give in all[3]").await;
+    open.has("#problem", "read in all[3] did not fail this time")
+        .await;
+    open.end().await;
+}

@@ -12,8 +12,8 @@ use indexmap::IndexMap;
 use rado_bot::{Bot, Input, Type};
 use rado_run::history::{Filter, History, describe, fit};
 use rado_run::{
-    Breakpoint, CommandError, Control, Debugger, Error, Event, FlowEvent, Plan, Reason, Replaced,
-    Resume, StageCount,
+    Breakpoint, CommandError, Control, Debugger, Error, Event, FlowEvent, Pause, Plan, Reason,
+    Replaced, Resume, StageCount,
 };
 use serde_json::{Map, Value, json};
 
@@ -56,6 +56,20 @@ pub enum Start {
     Running,
     /// Running until this step is next.
     To(String),
+    /// Running to where this step failed in another run (EDT-24): in this round of its loops, if it
+    /// is in one.
+    Failed(String, Option<String>),
+}
+
+/// How far a run is that goes to where another one failed.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Seeking {
+    #[default]
+    Nothing,
+    /// It is before the step.
+    Step,
+    /// The step runs, and should fail.
+    Failure,
 }
 
 /// The run under way, or the last one.
@@ -90,6 +104,7 @@ pub struct Run {
     last: Option<String>,
     /// How many rows of each source it takes, if it is a trial of a flow.
     tried: Option<NonZeroU32>,
+    seeking: Seeking,
     /// What its steps did.
     pub did: Did,
 }
@@ -163,6 +178,53 @@ impl Run {
         self.files.iter().any(|file| file["path"] == path)
     }
 
+    /// Goes to where the step `id` failed `at` in another run. Returns whether it goes on from this
+    /// pause, or else what there is to say about it.
+    fn seek(
+        &mut self,
+        id: &str,
+        at: Option<&str>,
+        pause: &Pause<'_>,
+        kept: &Kept,
+    ) -> Result<(), Option<String>> {
+        let control = self.control.clone().ok_or(None)?;
+        let there = Breakpoint {
+            step: id.to_owned(),
+            at: at.map(str::to_owned),
+        };
+        let is_there = pause.step == id && pause.position == at.unwrap_or_default();
+        let place = at.map_or_else(|| id.to_owned(), |at| format!("{id} in {at}"));
+        let was = std::mem::take(&mut self.seeking);
+        let is_new = pause.reason == Reason::Start;
+        if is_new && !is_there {
+            // Without its step, the bot only runs.
+            let _ = control.add_breakpoint(there);
+            control.resume(Resume::Continue).map_err(|_| None)?;
+            self.seeking = Seeking::Step;
+            return Ok(());
+        }
+        if !kept.breakpoints.contains(&there) {
+            control.remove_breakpoint(&there);
+        }
+        if is_there && (is_new || (was == Seeking::Step && pause.reason == Reason::Breakpoint)) {
+            // Also at an error that the bot goes on after.
+            control.break_at_errors(true);
+            control.resume(Resume::Over).map_err(|_| None)?;
+            self.seeking = Seeking::Failure;
+            return Ok(());
+        }
+        control.break_at_errors(kept.at_errors);
+        Err(match (was, pause.reason) {
+            (Seeking::Step, Reason::End) => {
+                Some(format!("The run did not come to {place} this time"))
+            }
+            (Seeking::Failure, Reason::Step | Reason::End) => {
+                Some(format!("{place} did not fail this time"))
+            }
+            _ => None,
+        })
+    }
+
     fn add_row(&mut self, row: &Map<String, Value>, number: usize) {
         self.total = number;
         if self.rows.len() == ROWS {
@@ -222,6 +284,20 @@ impl Kept {
             })
         });
         inputs.collect()
+    }
+}
+
+/// An error of a flow, with its row counted from 1, as the tables of the editor do.
+fn said_of_row(error: &Error) -> String {
+    let number = error.position.strip_prefix("row ");
+    match (&error.step, number.and_then(|n| n.parse::<u64>().ok())) {
+        (Some(stage), Some(n)) => format!(
+            "{stage} in row {}: {} ({})",
+            n + 1,
+            error.message,
+            error.code
+        ),
+        _ => error.to_string(),
     }
 }
 
@@ -344,7 +420,10 @@ impl State {
             FlowEvent::Row { row, number, .. } => self.now().run.add_row(row, *number),
             FlowEvent::Progress(stages) => self.flow_is_at(stages, false, None),
             FlowEvent::Warning(message) => self.warn(message),
-            FlowEvent::Absorbed(error) => self.say(&error.to_string()),
+            FlowEvent::Absorbed(error) => {
+                self.now().run.did.absorbed(error);
+                self.say(&said_of_row(error));
+            }
             _ => {}
         }
     }
@@ -402,7 +481,18 @@ impl State {
                     Start::Paused => None,
                     Start::Running => Some(Resume::Continue),
                     Start::To(id) => Some(Resume::To(id.clone())),
+                    Start::Failed(..) => None,
                 };
+                if let Start::Failed(id, at) = start {
+                    let now = &mut *now;
+                    match now.run.seek(id, at.as_deref(), pause, &now.kept) {
+                        Ok(()) => return,
+                        Err(Some(said)) => {
+                            self.tell(None, notification("complaint", &said.into()));
+                        }
+                        Err(None) => {}
+                    }
+                }
                 if let (Reason::Start, Some(how), Some(control)) =
                     (pause.reason, how, &now.run.control)
                     && !control
@@ -481,6 +571,10 @@ impl State {
             return Ok(json!({}));
         }
         let start = match (params["to"].as_str(), params["paused"] == true) {
+            (Some(id), _) if params["failed"] == true => {
+                let at = params["at"].as_str().filter(|at| !at.is_empty());
+                Start::Failed(id.to_owned(), at.map(str::to_owned))
+            }
             (Some(id), _) => Start::To(id.to_owned()),
             (None, true) => Start::Paused,
             (None, false) => Start::Running,

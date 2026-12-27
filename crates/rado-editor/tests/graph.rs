@@ -35,6 +35,9 @@ const FAULTS: &str = "(() => {
     for (const word of document.querySelectorAll('#tree .word:not(:empty)')) {
         for (const item of items) if (!apart(at(word), at(item))) faults.push(`the word ${word.textContent} is over ${id(item)}`);
     }
+    for (const count of document.querySelectorAll('#graph-counts > :not(:empty)')) {
+        for (const other of [...items, ...slots, ...document.querySelectorAll('#tree .word:not(:empty), #tree .did:not(:empty)')]) if (!apart(at(count), at(other))) faults.push(`the count ${count.dataset.of} is over ${other.textContent}`);
+    }
     for (const box of boxes) {
         const inside = held(items.find((item) => id(item) === id(box)));
         for (const item of items) {
@@ -572,4 +575,265 @@ async fn edt_16_the_steps_get_as_much_room_as_wanted() {
     open.tab.evaluate::<Value>(plain).await.unwrap();
     is(0.4, 0.6).await;
     open.end().await;
+}
+
+/// Reads the file of an input.
+fn read(id: &str) -> Value {
+    json!({ "id": id, "do": "read", "file": "${input.list}", "fields": { "n": { "type": "integer" } } })
+}
+
+fn keep(id: &str, most: u32) -> Value {
+    json!({ "id": id, "do": "filter", "when": { "at_most": ["${row.n}", most] } })
+}
+
+fn meet(id: &str, sources: &[&[Value]]) -> Value {
+    json!({ "id": id, "do": "merge", "sources": sources })
+}
+
+fn join(id: &str, stages: &[Value]) -> Value {
+    json!({ "id": id, "do": "join", "by": ["n"], "into": id, "stages": stages })
+}
+
+fn flow(stages: &[Value]) -> Value {
+    json!({
+        "rado": 1, "name": "lines", "inputs": { "list": { "type": "file" } },
+        "output": { "n": { "type": "integer" } }, "stages": stages,
+    })
+}
+
+/// Two sources that come together, and another that is joined to them.
+fn lines() -> Value {
+    flow(&[
+        meet("all", &[&[read("a"), keep("few", 2)], &[read("b")]]),
+        join("more", &[read("c"), keep("one", 1)]),
+        keep("last", 1),
+    ])
+}
+
+/// The ids of stages, with those in them.
+fn stages_of(stages: &Value) -> String {
+    let stages = stages.as_array().unwrap().iter().map(|stage| {
+        let sources = stage["sources"].as_array().into_iter().flatten();
+        let inner = sources.chain(stage.get("stages"));
+        let inner: String = inner.map(|list| format!("({})", stages_of(list))).collect();
+        format!("{}{inner}", stage["id"].as_str().unwrap())
+    });
+    stages.collect::<Vec<_>>().join(" ")
+}
+
+/// Where a stage is, by its id, for scripts.
+const PLACE: &str = "const at = (id) => [...document.querySelectorAll('#tree [role=treeitem]')].find((e) => e.querySelector('.id').textContent === id).getBoundingClientRect();";
+
+impl Open {
+    async fn is_wide(&self) {
+        let size = rado_cdp::Viewport {
+            width: 2600,
+            height: 1000,
+        };
+        self.tab.set_viewport(size).await.unwrap();
+    }
+
+    async fn flow_is(&self, expected: &str) {
+        assert_eq!(stages_of(&self.saved().await["stages"]), expected);
+    }
+
+    /// Has a place for a new stage that is on the line to this one.
+    async fn slot_before(&self, id: &str) -> (f64, f64) {
+        let script = format!(
+            "(() => {{ {PLACE} const b = at('{id}'); const y = b.top + b.height / 2; const all = [...document.querySelectorAll('#graph-slots > button')].map((e) => e.getBoundingClientRect()).map((s) => [s.left + s.width / 2, s.top + s.height / 2]); return all.filter(([x, up]) => x < b.left && Math.abs(up - y) < 2).at(-1); }})()"
+        );
+        self.tab.evaluate(&script).await.unwrap()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_19_the_lines_of_a_flow_come_together() {
+    let nested = flow(&[
+        meet(
+            "outer",
+            &[
+                &[
+                    meet(
+                        "inner",
+                        &[&[read("a")], &[read("b"), keep("b2", 3)], &[read("c")]],
+                    ),
+                    join("aside", &[meet("deep", &[&[read("d")], &[read("e")]])]),
+                ],
+                &[read("f"), join("g", &[read("h"), join("i", &[read("j")])])],
+            ],
+        ),
+        join("k", &[read("l")]),
+        keep("end", 2),
+    ]);
+    let open = Open::flow("graph-nested", Some(nested), &[]).await;
+    open.is_wide().await;
+    let before = std::fs::read_to_string(&open.file).unwrap();
+    open.turns_to_graph().await;
+    open.has_no_faults("nested").await;
+    let shape = format!(
+        "(() => {{ {PLACE} const level = (a, b) => Math.abs(at(a).top - at(b).top) < 2; const under = (a, b) => at(a).bottom < at(b).top; return [
+            ['inner', 'f', 'g'].every((id) => at(id).right < at('outer').left), under('a', 'b') && under('b', 'c') && under('aside', 'f'),
+            level('inner', 'aside'), level('outer', 'k') && level('k', 'end'), under('k', 'l') && at('l').right < at('k').left && at('l').left > at('outer').right,
+            [...document.querySelectorAll('#tree .word:not(:empty)')].map((e) => e.textContent).join(' ')]; }})()"
+    );
+    let shape: Value = open.tab.evaluate(&shape).await.unwrap();
+    let words = "first first then then with first then then with with with";
+    assert_eq!(shape, json!([true, true, true, true, true, words]));
+    // Without the sources of what is folded.
+    for _ in 0..4 {
+        let folds = open.tab.locator("#tree [aria-expanded=true] > .fold");
+        folds.last().click().await.unwrap();
+        open.has_no_faults("folded").await;
+    }
+    assert_eq!(std::fs::read_to_string(&open.file).unwrap(), before);
+    // The view is the one that was used last.
+    open.tab.reload().await.unwrap();
+    let button = open.tab.locator("#as-graph");
+    let on = expect(&button);
+    on.to_have_attribute("aria-pressed", "true").await.unwrap();
+    button.click().await.unwrap();
+    let placed = "document.querySelectorAll('#tree > [style*=left]').length";
+    assert_eq!(open.tab.evaluate::<usize>(placed).await.unwrap(), 0);
+    let folder = open.file.parent().unwrap().to_owned();
+    open.end().await;
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_19_stages_are_added_and_moved_on_the_lines() {
+    let open = Open::flow("graph-stages", Some(lines()), &[]).await;
+    open.is_wide().await;
+    open.turns_to_graph().await;
+    open.has_no_faults("lines").await;
+    // All of it is in view then, and can be dragged to.
+    open.tab.locator("[data-zoom=fit]").click().await.unwrap();
+    let start = "all(a few)(b) more(c one) last";
+    open.flow_is(start).await;
+
+    // On the line of the second source, after its end.
+    let after = format!(
+        "(() => {{ {PLACE} const b = at('b'); const y = b.top + b.height / 2; const all = [...document.querySelectorAll('#graph-slots > button')].map((e) => e.getBoundingClientRect()).map((s) => [s.left + s.width / 2, s.top + s.height / 2]); return all.find(([x, up]) => x > b.right && Math.abs(up - y) < 2); }})()"
+    );
+    let (x, y): (f64, f64) = open.tab.evaluate(&after).await.unwrap();
+    let click = open.tab.mouse().click(x, y, Default::default());
+    click.await.unwrap();
+    open.write("only some rows").await;
+    open.press(&["Escape"]).await;
+    open.tab
+        .mouse()
+        .click(x, y, Default::default())
+        .await
+        .unwrap();
+    open.write("limit").await;
+    open.press(&["Enter"]).await;
+    open.flow_is("all(a few)(b limit) more(c one) last").await;
+    open.has_no_faults("added").await;
+    open.tab.locator("[data-act=undo]").click().await.unwrap();
+    open.flow_is(start).await;
+
+    // From one line to another, with one undo.
+    open.drags(open.step("few").await, open.slot_before("last").await)
+        .await;
+    open.tab.mouse().up(Default::default()).await.unwrap();
+    open.flow_is("all(a)(b) more(c one) few last").await;
+    open.has_no_faults("moved").await;
+    open.tab.locator("[data-act=undo]").click().await.unwrap();
+    open.flow_is(start).await;
+    open.drags(open.step("last").await, open.slot_before("one").await)
+        .await;
+    open.tab.mouse().up(Default::default()).await.unwrap();
+    open.flow_is("all(a few)(b) more(c last one)").await;
+    open.tab.locator("[data-act=undo]").click().await.unwrap();
+
+    // The arrows follow the lines, and with Alt they move a stage along them.
+    open.select("a").await;
+    for (key, id) in [
+        ("ArrowRight", "few"),
+        ("ArrowDown", "b"),
+        ("ArrowRight", "all"),
+        ("ArrowRight", "more"),
+        ("ArrowRight", "last"),
+        ("ArrowLeft", "more"),
+        ("ArrowLeft", "all"),
+        ("ArrowLeft", "few"),
+        ("ArrowLeft", "a"),
+        ("ArrowLeft", "a"),
+        ("ArrowUp", "all"),
+        ("ArrowDown", "few"),
+        ("End", "last"),
+        ("ArrowLeft", "more"),
+        ("ArrowDown", "one"),
+        ("ArrowUp", "more"),
+    ] {
+        open.press(&[key]).await;
+        let chosen = open.chosen().await;
+        assert_eq!(chosen, id, "{key}");
+    }
+    // Folded and opened again.
+    let closed = open.tab.locator("#tree [aria-expanded=false] .id");
+    open.press(&["ArrowUp"]).await;
+    expect(&closed).to_have_text("more").await.unwrap();
+    open.has_no_faults("folded").await;
+    open.press(&["ArrowDown"]).await;
+    expect(&closed).to_have_count(0).await.unwrap();
+    open.select("last").await;
+    open.press(&["Alt+ArrowLeft"]).await;
+    open.flow_is("all(a few)(b) last more(c one)").await;
+    open.press(&["Alt+ArrowDown"]).await;
+    open.flow_is("all(a few last)(b) more(c one)").await;
+    open.press(&["Alt+ArrowUp"]).await;
+    open.flow_is("all(a few)(b) last more(c one)").await;
+    let folder = open.file.parent().unwrap().to_owned();
+    open.end().await;
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_19_each_line_says_how_many_rows_went_through_it() {
+    let mut flow = lines();
+    let list = std::env::temp_dir().join(format!("rado-graph-rows-{}.csv", std::process::id()));
+    std::fs::write(&list, "n\n1\n2\n3\n").unwrap();
+    // By default, a file has no value, so the person gives it.
+    flow["name"] = "counted".into();
+    let open = Open::flow("graph-counts", Some(flow), &[]).await;
+    open.is_wide().await;
+    open.turns_to_graph().await;
+    let shown = "[...document.querySelectorAll('#graph-counts > :not(:empty)')].map((e) => `${e.dataset.of} ${e.textContent}`).sort().join()";
+    assert_eq!(open.tab.evaluate::<String>(shown).await.unwrap(), "");
+    open.tab
+        .locator("[data-view=values]")
+        .click()
+        .await
+        .unwrap();
+    let value = open.tab.locator("[data-panel=values] input[list]");
+    value.fill(list.to_str().unwrap()).await.unwrap();
+    value.press("Tab").await.unwrap();
+    open.start("").await;
+    let state = open.tab.locator("#run-state");
+    let state = expect(&state).with_timeout(Duration::from_secs(20));
+    state.to_contain_text("Ended (2 rows").await.unwrap();
+    let expected = "a 3,all 5,b 3,c 3,few 2,last 2,more 5,one 1";
+    let start = std::time::Instant::now();
+    let mut counts: String = open.tab.evaluate(shown).await.unwrap();
+    while counts != expected && start.elapsed().as_secs() < 10 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        counts = open.tab.evaluate(shown).await.unwrap();
+    }
+    assert_eq!(counts, expected);
+    open.has_no_faults("counted").await;
+    if let Some(folder) = std::env::var_os("RADO_SHOT") {
+        let shot = open.tab.screenshot(Default::default()).await.unwrap();
+        std::fs::write(std::path::Path::new(&folder).join("flow.png"), shot).unwrap();
+    }
+    // A line leads to its rows.
+    open.tab.locator("[data-view=rows]").click().await.unwrap();
+    let line = open.tab.locator("#graph-counts [data-of=few]");
+    line.click().await.unwrap();
+    assert_eq!(open.chosen().await, "few");
+    open.has("#after-said", "3 rows came in, 1 was dropped, 2 went on.")
+        .await;
+    let _ = std::fs::remove_file(list);
+    let folder = open.file.parent().unwrap().to_owned();
+    open.end().await;
+    let _ = std::fs::remove_dir_all(folder);
 }
