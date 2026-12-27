@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "08fa9269-494a-4f9c-8dea-a37727a86a44",
-    "saved_at": "2026-12-27T07:01:13.355968383Z",
+    "saved_at": "2026-12-27T07:19:24.179480619Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -285,29 +285,6 @@
         "status": "Done",
         "title": "Add the extract step",
         "updated_at": "2026-12-24T14:37:41.316014930Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 94,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-26T16:16:01.828039245Z",
-        "description": "Spec: DOC-9, DOC-2, DOC-7\n\nNobody writes bots by hand: people use the editor, and agents have `steps`. `docs/guide/src/by-hand.md` goes, with its test and the links to it in the readme, the introduction, the summary and \"Many inputs and pages at once\". \"Saving files\" and \"Many inputs and pages at once\" ask the reader to write JSON too: they show the editor instead.\n\nDone when: the page is gone and nothing links to it; no guide asks the reader to write JSON; what selectors can do is still explained in the reference; and the tests that follow the guides pass.",
-        "due_date": null,
-        "id": "d08f291a-e096-4696-bbfd-540c68496a72",
-        "labels": [
-          "M6b",
-          "docs"
-        ],
-        "points": null,
-        "position": 9,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Remove the guide to writing a bot by hand",
-        "updated_at": "2026-12-26T16:16:01.828039245Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2228,6 +2205,29 @@
         "status": "Done",
         "title": "Write the guide to flows",
         "updated_at": "2026-12-27T07:01:13.355616094Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 94,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T07:19:24.179287623Z",
+        "created_at": "2026-12-26T16:16:01.828039245Z",
+        "description": "Spec: DOC-9, DOC-2, DOC-7\n\nNobody writes bots by hand: people use the editor, and agents have `steps`. `docs/guide/src/by-hand.md` goes, with its test and the links to it in the readme, the introduction, the summary and \"Many inputs and pages at once\". \"Saving files\" and \"Many inputs and pages at once\" ask the reader to write JSON too: they show the editor instead.\n\nDone when: the page is gone and nothing links to it; no guide asks the reader to write JSON; what selectors can do is still explained in the reference; and the tests that follow the guides pass.",
+        "due_date": null,
+        "id": "d08f291a-e096-4696-bbfd-540c68496a72",
+        "labels": [
+          "M6b",
+          "docs"
+        ],
+        "points": null,
+        "position": 92,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Remove the guide to writing a bot by hand",
+        "updated_at": "2026-12-27T07:19:24.179287576Z"
       }
     ],
     "columns": [
