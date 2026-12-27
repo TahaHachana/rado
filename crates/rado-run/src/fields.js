@@ -50,7 +50,8 @@
   const NAMES = { h1: 'title', h2: 'title', h3: 'title', h4: 'title', h5: 'title', h6: 'title', time: 'date', cite: 'author', img: 'image', a: 'name', p: 'text' };
 
   const propose = (members) => {
-    const items = members.slice(0, 50);
+    // The last ones are often of another kind.
+    const items = members.length > 60 ? [...members.slice(0, 50), ...members.slice(-10)] : members;
     const fields = [];
     const covered = { text: new Set(), link: new Set(), image: new Set() };
     const find = (item, at) => (at === ':self' ? [item] : [...all(item, at)]);
@@ -176,5 +177,12 @@
       for (const child of node.children) visit(child, item);
     };
     for (const item of items) visit(item, item);
+    // What only some have can be anywhere among many.
+    const others = members.slice(0, 2000).filter((item) => !items.includes(item));
+    const lacks = ({ at, clean, type }, item) => {
+      const found = find(item, at)[0];
+      return !found || (clean || /^(integer|number)$/.test(type) ? !/\d/.test(readText(found)) : false);
+    };
+    for (const field of fields) if (!field.optional && !field.all && others.some((item) => lacks(field, item))) field.optional = true;
     return fields.map(({ everything, ...field }) => field);
   };

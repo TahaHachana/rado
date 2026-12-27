@@ -286,7 +286,15 @@ impl Check<'_> {
             _ => Vec::new(),
         };
         let other = match (kind, json.get("stages")) {
-            ("join", Some(stages)) => reader.key("stages", |r| self.stages(stages, r)),
+            ("join", Some(stages)) => reader.key("stages", |r| {
+                if stages.as_array().is_some_and(Vec::is_empty) {
+                    r.problem(
+                        "the other source has no stage yet, such as the bot that makes its rows",
+                    );
+                    return Row::unknown();
+                }
+                self.stages(stages, r)
+            }),
             _ => Row::unknown(),
         };
         for inside in ["sources", "stages"] {

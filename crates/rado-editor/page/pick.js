@@ -5,7 +5,7 @@ import { make } from "./make.js";
 /** A name for a field, from what a page calls an element. */
 export function nameOf(about, taken) {
   const words = [...about.names, about.text].map((name) => name.trim()).find((name) => /[a-z]/i.test(name) && name.length <= 40) ?? about.kind;
-  const parts = words.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, " ").trim().split(" ").slice(0, 4);
+  const parts = words.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, " ").trim().split(" ").slice(0, 4).map((part) => (/^[A-Z][A-Z0-9]+$/.test(part) ? part[0] + part.slice(1).toLowerCase() : part));
   const camel = parts.map((part, i) => (i ? part[0].toUpperCase() + part.slice(1) : part[0].toLowerCase() + part.slice(1))).join("");
   const base = /^[a-z]/.test(camel) ? camel : `field${camel}`;
   let name = base;
