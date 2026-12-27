@@ -78,22 +78,38 @@
     }
     return found.length === 1 && (one.next ? found[0].nextElementSibling : found[0]) === node;
   };
-  // The label in front of an element, as in `<li><b>Web</b>: <a>`: a selector for it from what holds both. The label has to be
-  // the first text there, and to end with a colon.
-  const labelled = (node, root) => {
+  // The label of an element, as in `<li><b>Web</b>: <a>` or in `<p><b>Size:</b> 5</p>`, where it is in the element
+  // itself. It has to be the first text there, and to end with a colon.
+  const isLabel = (text) => text.length <= 40 && isPlain(text) && /^[^:]*\p{L}[^:]*:$/u.test(text);
+  const labelOf = (node) => {
+    const inner = [...node.childNodes].find((child) => child.nodeType === 1);
+    if (inner && !/^(a|button|h[1-6])$/.test(node.localName)) {
+      const text = squeeze(node.textContent.slice(0, 500));
+      const label = text.slice(0, text.indexOf(':') + 1);
+      // It is marked as something of its own, or any title with a colon would do.
+      const first = squeeze(inner.textContent.slice(0, 500));
+      if (isLabel(label) && text.length > label.length && first && (first === label || first + ':' === label)) return { label, holder: node };
+    }
     const parent = node.parentElement;
-    if (!parent || parent === root || !root.contains(parent)) return null;
+    if (!parent) return null;
     let before = '';
     for (const other of parent.childNodes) {
       if (other === node) break;
       if (other.nodeType === 1 || other.nodeType === 3) before += other.textContent.slice(0, 500);
     }
-    const label = squeeze(before);
-    if (!/^[^:]*\p{L}[^:]*:$/u.test(label) || label.length > 40 || !isPlain(label)) return null;
-    const [holder, tag] = [CSS.escape(parent.localName), CSS.escape(node.localName)];
-    const holders = [...all(root, holder)].filter((other) => squeeze(other.textContent).toLowerCase().startsWith(label.toLowerCase()));
+    before = squeeze(before);
+    return isLabel(before) ? { label: before, holder: parent } : null;
+  };
+  // A selector by that label.
+  const labelled = (node, root) => {
+    const { label, holder } = labelOf(node) ?? {};
+    if (!label || holder === root || !root.contains(holder)) return null;
+    const [outer, tag] = [CSS.escape(holder.localName), CSS.escape(node.localName)];
+    const holders = [...all(root, outer)].filter((other) => squeeze(other.textContent).toLowerCase().startsWith(label.toLowerCase()));
+    const css = `${outer}:text_start('${label}')`;
+    if (holder === node) return holders.length === 1 ? css : null;
     const found = holders.flatMap((other) => [...other.children].filter((child) => child.localName === node.localName));
-    return found.length === 1 ? `${holder}:text_start('${label}') > ${tag}` : null;
+    return found.length === 1 ? `${css} > ${tag}` : null;
   };
   const write = (before, one) =>
     before + one.css + (one.text === undefined ? '' : `:text_is('${one.text}')`) + (one.next ? ':next' : '');

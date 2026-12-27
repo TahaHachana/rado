@@ -157,6 +157,7 @@ export function showPicked(panel, about, { taken, inputs, add, use, isInLoop, ou
       make("table", {}, make("thead", {}, make("tr", {}, make("th", { scope: "col" }, make("label", {}, all, " Keep")), ...head)), make("tbody", {}, ...lines.map(({ row }) => row))),
       make("button", { type: "button", id: "pick-build", onclick: build }, `Extract these from all ${list.count}`),
     );
+    panel.classList.add("lists");
     lines[0]?.input.focus();
     outline(list.selector);
   };
@@ -178,9 +179,12 @@ export function showPicked(panel, about, { taken, inputs, add, use, isInLoop, ou
   const buttons = stepsFor(about, selector, "", taken(), inputs()).map(({ title, step }, i) =>
     make("button", { type: "button", "data-step": step.do, onclick: () => act(i) }, title));
   const name = about.text || about.shown || about.names[0] || "";
+  panel.classList.remove("lists");
   panel.replaceChildren(
     make("p", {}, make("strong", {}, about.kind), name ? ` “${name.length > 120 ? `${name.slice(0, 120)}...` : name}”` : ""),
     make("fieldset", { id: "pick-selectors" }, make("legend", {}, "Selector"), ...offered),
+    // The next element may have more or fewer before it.
+    ...(isInLoop() && /:nth-of-type\(/.test(selector) ? [make("p", { class: "help", id: "pick-counts" }, "It is only found by counting, which may give something else for the next one. Check the rows.")] : []),
     ...(value ? [make("div", { class: "line" }, make("label", { for: "pick-value" }, about.options ? "Option" : "Value"), value)] : []),
     ...(lists.length ? [make("div", { class: "line" }, ...lists), table] : []),
     make("div", { class: "line" }, ...buttons, make("button", { type: "button", id: "pick-use", onclick: async () => (said.textContent = await use(selector)) }, "Put the selector in the selected step")),

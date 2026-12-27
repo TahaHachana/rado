@@ -613,7 +613,7 @@ The editor is two windows: a web page with the bot, in the person's own browser,
   step it is paused at, or after the last one at the end. It runs at once if the person wants, a loop only for its first 3 elements or 2 pages.
   "Go through the pages with it" takes a loop with `emit` that is right before into the new `paginate`, with one undo for both, and says to run the bot again. An empty one says that it has no steps yet.
   "Go to its page" adds a `visit` for a link, and runs the bot again until it is in there, so that what is on that page can be picked. A number in a text can be extracted as one (STP-10).
-  Iframes and open shadow roots work too. Outlines never change the document. Picking ends when the run goes on.
+  Iframes and open shadow roots work too, and an icon that `::before` draws stands for its element. Outlines never change the document. Picking ends when the run goes on.
 - **EDT-5 (M4)** "Extract table or list" builds the loop, `extract` and `emit` from one example element. It proposes a field for each text, link and image
   in the element, with a name, type and the first values, to keep, rename or drop. What only some of the elements have becomes optional, what can be
   there several times a list, and prices and counts numbers (STP-10). What is the same in all, such as "Read more", is proposed as dropped. Header rows of tables name the fields, and are no rows.
@@ -622,7 +622,8 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 - **EDT-6 (M4)** Suggested selectors favour stable attributes and text over position, and are those of `look` (AGT-4). Several are offered, best first, for a new step
   or in place of that of the selected one. While the run is paused, a selector shows live, as it is typed, how many elements it matches from the current one, and outlines the first.
   - In a loop, those that can fit every item come first. What only the picked one has, such as the title that a link shows, comes after them.
-  - A value with a label in front of it, such as `Web: ...`, is found by that label rather than by its place, since a line before it may be missing elsewhere.
+  - A value with a label in front of it, such as `Web: ...`, is found by that label rather than by its place, since a line before it may be missing elsewhere. The label names the field too.
+    It may stand beside the element or in it. In a loop, the editor says when a selector only counts places.
 - **EDT-7 (M4)** Everything in DBG-1 to DBG-4 has a control, and breakpoints are set in the list of steps. A finished run can be browsed as a timeline:
   each step with what it did, its error, and the page as it was (TRC-3): at errors, or after every step if that was asked for before the run. A run that
   failed opens at the error. The page's HTML is shown as text only.
@@ -699,6 +700,7 @@ People make flows here, and agents over MCP (AGT-10). Nobody has to write or rea
   - The inputs of a stage's bot are listed with their types. One with the name and type of a field gets it by itself, or else that of an input of the flow. The two sides of `join` are chosen from the fields of both.
   - Conditions, sorting and what `group` works out are put together from choices. A script is there for what is left, behind "More".
   - The output starts as all fields of the last stage, and follows them until the person changes it. It can be set back to them.
+  - A new `store` lets only what is `new` or `changed` through.
 - **EDT-22 (M6b)** The flow runs in the editor. Each stage says how many rows came in, went out and were dropped, and whether it works, waits, is done or failed. They change as it runs (EDT-14), and those of the last run stay.
   - "Try" runs it with the first few rows of each source, 5 unless the person says otherwise. "Run" runs all of it.
   - With a stage `store`, the editor offers a file beside the flow, named after it, and shows which one is used. "Try" compares with it but changes nothing in it, or what was tried would not be new any more. The person can empty it, after a question. A trial needs no such file, and one that another run uses can be compared with too.

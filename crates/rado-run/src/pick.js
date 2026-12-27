@@ -75,6 +75,6 @@ function(isInLoop, root) {
     isFile: this.localName === 'a' && this.hasAttribute('href') && (this.hasAttribute('download')
       || /\.(pdf|zip|gz|tgz|7z|rar|csv|tsv|xlsx?|docx?|pptx?|od[pst]|rtf|txt|json|xml|epub|jpe?g|png|gif|webp|svg|avif|mp3|wav|ogg|mp4|webm|mov|apk|exe|dmg|iso)$/i.test(this.pathname)),
     // What it may be called, best first.
-    names: [get('itemprop'), get('name'), label, get('aria-label'), get('placeholder'), ...classes(this).filter(isLasting), get('id')].filter(Boolean),
+    names: [get('itemprop'), get('name'), label, get('aria-label'), get('placeholder'), (labelOf(this)?.label ?? '').slice(0, -1), ...classes(this).filter(isLasting), get('id')].filter(Boolean),
   };
 }

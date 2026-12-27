@@ -356,8 +356,7 @@ async fn edt_4_a_list_goes_into_the_pages() {
     site.open.has("#pick-said", said).await;
     site.pick("[rel=next]", "a[rel='next']").await;
     site.click("[data-panel=picked] [data-step=paginate]").await;
-    let said =
-        "Put each into paginate, so that it runs on every page. Run the bot again to get all rows";
+    let said = "Put each into paginate, so that it runs on every page. Run the bot again to get all rows. \"max\" says of how many pages at most";
     site.open.has("#pick-said", said).await;
     let bot = site.open.saved().await;
     assert_eq!(bot["steps"].as_array().unwrap().len(), 2, "{bot:#}");
@@ -372,6 +371,24 @@ async fn edt_4_a_list_goes_into_the_pages() {
     site.click("[data-act=undo]").await;
     let bot = site.open.saved().await;
     assert_eq!(bot["steps"][1]["id"], "each", "{bot:#}");
+    site.end().await;
+}
+
+/// The row has the field under its old name, so nothing can be run until the bot starts again.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_4_after_a_field_was_renamed_the_run_starts_again() {
+    let site = Site::new("pick-renamed", json!([])).await;
+    site.pick("button", "button").await;
+    site.act("extract", "extract").await;
+    let name = "[id='name:steps[1].fields.search']";
+    let field = site.open.tab.locator(name);
+    field.fill("found").await.unwrap();
+    site.open.press(&["Enter"]).await;
+    site.open.is("since the field \"search\" is gone").await;
+    site.pick("[name=who]", "input[name='who']").await;
+    site.click("[data-panel=picked] [data-step=extract]").await;
+    let said = "Added extract. It was not run, since the field \"search\" is gone: run the bot again to get here";
+    site.open.has("#pick-said", said).await;
     site.end().await;
 }
 

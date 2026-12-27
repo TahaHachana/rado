@@ -291,7 +291,7 @@ export class Run {
     $("pick").setAttribute("aria-pressed", Boolean(now.picking));
     $("screen").classList.toggle("picking", Boolean(now.picking));
     const text = {
-      none: () => "Not run yet",
+      none: () => (isFlow() ? "Not run yet" : "Not run yet. Choose Run to open the site"),
       starting: () => "Starting",
       running: () => (now.tried ? `Trying the first ${now.tried} rows of each source` : "Running"),
       paused: () => {

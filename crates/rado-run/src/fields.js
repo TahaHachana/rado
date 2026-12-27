@@ -32,7 +32,8 @@
 
   // The number in a text that has only one, such as `Price: 49.00 EUR`.
   const numberIn = (text) => {
-    const found = text.match(/[+-]?\d(?:[\d.,']*\d)?/g) ?? [];
+    // Narrow spaces and those that do not break stand between thousands. A usual one may stand between two numbers.
+    const found = text.match(/[+-]?\d+(?:[\u00a0\u2009\u202f]\d{3}(?!\d))+(?:[.,]\d+)?|[+-]?\d(?:[\d.,']*\d)?/g) ?? [];
     const number = found.length === 1 && text.length < 80 ? numbers(found) : null;
     if (!number) return undefined;
     const isMoney = /\p{Sc}|\b[A-Z]{3}\b/u.test(text);

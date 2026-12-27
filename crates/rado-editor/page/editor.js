@@ -547,7 +547,7 @@ async function addPicked({ step, output, trial = step, isEntered, input }, isRun
   const isListed = step.do === "paginate" && before?.do === "each" && model.allSteps([before]).some((inner) => inner.do === "emit");
   if (isListed) model.moveIn(draft, [{ ...row, index: model.listAt(draft, row.keys).indexOf(before), step: before }], id);
   changed(undefined, true);
-  if (isListed) return { said: `Put ${before.id} into ${id}, so that it runs on every page. Run the bot again to get all rows`, isDone: true };
+  if (isListed) return { said: `Put ${before.id} into ${id}, so that it runs on every page. Run the bot again to get all rows. "max" says of how many pages at most`, isDone: true };
   // A run under way has no value for it.
   if (input) return { said: `Added ${id}. Give the path of ${input} under Values, and run the bot again` };
   if (!isRun) return { said: `Added ${id}${isAfter ? "" : ". This run goes on after it"}`, isDone: true };
@@ -563,7 +563,8 @@ async function addPicked({ step, output, trial = step, isEntered, input }, isRun
     run.showHere();
     return done.error ? { said: `Added ${id}, but it failed: ${done.error.message}` } : { said: `Added ${id}, and it worked${step.do === "paginate" ? ". It has no steps yet: put those into it that are for every page" : ""}`, isDone: true };
   } catch (error) {
-    return { said: `Added ${id}, but it could not run: ${error.message}` };
+    const { stale } = run.now;
+    return { said: stale ? `Added ${id}. It was not run, since ${stale}: run the bot again to get here` : `Added ${id}, but it could not run: ${error.message}` };
   }
 }
 
@@ -868,6 +869,12 @@ function showForm() {
   }
   mark();
 }
+
+// Where the form was shown anew under what is typed, the browser knows of no change at Enter.
+$("form").addEventListener("keydown", ({ key, target }) => {
+  if (key !== "Enter" || target.tagName !== "INPUT" || target.applied === undefined) return;
+  setTimeout(() => target.isConnected && target.value !== target.applied && target.dispatchEvent(new Event("change")));
+});
 
 function formOf(row) {
   const at = {

@@ -62,7 +62,9 @@ export class Beside {
     Object.assign($("picked-outline").style, { left: `${at.left}px`, top: `${at.top}px`, width: `${at.right - at.left}px`, height: `${at.bottom - at.top}px` });
     const [below, above] = [h - bottom - GAP, top - GAP];
     let [x, y, room] = [within(left, w - width), 0, h];
-    if (height <= below) y = bottom + GAP;
+    // A table of fields needs the room more than the element, which was seen already.
+    if (panel.querySelector(".lists") && height > Math.max(below, above)) y = within(h - height, h);
+    else if (height <= below) y = bottom + GAP;
     else if (height <= above) y = top - GAP - height;
     else if (width <= w - right - GAP) [x, y] = [right + GAP, within(top, h - height)];
     else if (width <= left - GAP) [x, y] = [left - GAP - width, within(top, h - height)];
