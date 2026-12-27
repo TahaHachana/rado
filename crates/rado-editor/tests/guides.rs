@@ -13,6 +13,8 @@ use common::expect;
 use open::Open;
 use rado_cdp::{BoundingBox, ScreenshotOptions, Viewport};
 use serde_json::Value;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
 
 const IDLE: Duration = Duration::from_secs(60);
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
@@ -47,7 +49,10 @@ impl Reader {
 
     /// The guide has to say so.
     fn says(&self, words: &str) {
-        assert!(self.guide.contains(words), "the guide has no {words:?}");
+        // A sentence can go on in the next line.
+        let flat = self.guide.split_whitespace().collect::<Vec<_>>().join(" ");
+        let is_there = self.guide.contains(words) || flat.contains(words);
+        assert!(is_there, "the guide has no {words:?}");
     }
 
     async fn is_sized(&self, width: u32, height: u32) {
@@ -77,10 +82,13 @@ impl Reader {
     async fn chooses(&self, name: &str) {
         self.says(&format!("**{name}**"));
         for _ in 0..200 {
-            if self.finds(name).await {
+            let is_there = self.finds(name).await;
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            // Not while a change is saved, as the form can be shown anew after that. No person is so quick.
+            let is_quiet = "!!document.querySelector('[data-found]') && !document.querySelector('#saved[aria-busy]')";
+            if is_there && self.open.tab.evaluate::<bool>(is_quiet).await.unwrap() {
                 return self.clicks_on("[data-found]").await;
             }
-            tokio::time::sleep(Duration::from_millis(100)).await;
         }
         panic!("there is no button {name:?}");
     }
@@ -200,6 +208,11 @@ impl Reader {
         // It says nothing of whoever takes it.
         let home = std::env::var("HOME").unwrap_or_else(|_| "/home/".into());
         let file = self.open.file.file_stem().unwrap().to_string_lossy();
+        // A flow has a folder of its own, which the first line covers.
+        let file = match &*file {
+            "flow" => "rado-editor-".into(),
+            _ => file,
+        };
         for private in [&*home, &*std::env::temp_dir().to_string_lossy(), &*file] {
             assert!(!text.contains(private), "{name}: {private} in {text}");
         }
@@ -553,4 +566,307 @@ async fn doc_7_saving_pictures_in_the_editor() {
     expect(&picture).to_be_visible().await.unwrap();
     assert_eq!(me.rows().lines().count(), 2);
     me.ends().await;
+}
+
+/// Serves the files of a folder as they are at that moment, as the server of the guide does.
+async fn serve_folder(folder: PathBuf) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let site = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut request = [0; 4096];
+            let read = socket.read(&mut request).await.unwrap_or_default();
+            let request = String::from_utf8_lossy(&request[..read]);
+            let path = request.split(' ').nth(1).unwrap_or("/").to_owned();
+            let page = std::fs::read(folder.join(path.trim_start_matches('/')));
+            let (status, page) =
+                page.map_or(("404 Not Found", Vec::new()), |page| ("200 OK", page));
+            let head = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                page.len()
+            );
+            let _ = socket.write_all(&[head.as_bytes(), &page].concat()).await;
+        }
+    });
+    site
+}
+
+/// What is only in the guide to flows.
+impl Reader {
+    /// Adds a stage or a step that people know by these words.
+    async fn adds(&self, words: &str) {
+        self.chooses("Add a stage").await;
+        self.takes_type(words).await;
+    }
+
+    async fn takes_type(&self, words: &str) {
+        self.says(&format!("**{words}**"));
+        let script = format!(
+            "(() => {{ const found = [...document.querySelectorAll('#type-list button')].find((e) => [...e.children].some((part) => part.textContent === {})); found?.click(); return Boolean(found); }})()",
+            Value::from(words)
+        );
+        let is_there = self.open.tab.evaluate::<bool>(&script).await.unwrap();
+        assert!(is_there, "nothing is called {words:?}");
+    }
+
+    /// Makes a bot for the stage that was just added, and runs it.
+    async fn makes_a_bot(&self, name: &str, address: Option<(&str, &str)>) {
+        self.says(&format!("all it `{name}`"));
+        self.chooses("New bot").await;
+        let field = |name: &str| self.open.tab.locator(&format!("#new-bot [name={name}]"));
+        field("name").fill(name).await.unwrap();
+        match address {
+            Some((said, address)) => {
+                self.says(&format!("the address `{said}`"));
+                field("url").fill(address).await.unwrap();
+            }
+            None => {
+                self.says("**The address in link of each row**");
+                expect(&field("from")).to_have_value("link").await.unwrap();
+            }
+        }
+        self.clicks_on("#new-bot button:not([type])").await;
+        self.open.has("#name", name).await;
+        self.chooses("Run").await;
+        self.is("At the end").await;
+    }
+
+    /// Lets the bot give out what it read.
+    async fn emits(&self) {
+        self.said("Added extract, and it worked").await;
+        self.open.select("extract").await;
+        self.says("**Add a step after it**");
+        self.open
+            .has("#step-menu [data-act=add] span", "Add a step after it")
+            .await;
+        self.open.act("add").await;
+        self.takes_type("emit").await;
+        self.open.has("#form h2", "emit").await;
+    }
+
+    async fn goes_back(&self) {
+        let written = self.open.tab.locator("#saved:not([aria-busy])");
+        expect(&written).to_have_text("Saved").await.unwrap();
+        self.chooses("← price-watch").await;
+        self.open.has("#name", "price-watch").await;
+        self.open.has("#forms [data-form=step]", "Stage").await;
+    }
+
+    /// Chooses in a list what the guide calls `word`.
+    async fn sets(&self, list: &str, word: &str, value: &str) {
+        self.says(&format!("`{word}`"));
+        self.open.choose(list, value).await;
+    }
+
+    /// Runs the flow from its start to its end.
+    async fn runs(&self, rows: usize) {
+        // The run before can look the same at its end.
+        let watch = "(() => { const state = document.querySelector('#run-state'); globalThis.starts = new Promise((go) => new MutationObserver(() => state.textContent === 'Starting' && go(true)).observe(state, { childList: true })); })()";
+        self.open.tab.evaluate::<Value>(watch).await.unwrap();
+        self.chooses("Run").await;
+        let starts = "Promise.race([starts, new Promise((go) => setTimeout(go, 20000, false))])";
+        let has_started: bool = self.open.tab.evaluate(starts).await.unwrap();
+        assert!(has_started, "the flow did not start");
+        let s = if rows == 1 { "" } else { "s" };
+        self.is(&format!("Ended ({rows} row{s} in")).await;
+    }
+
+    /// The table of rows, a line for each.
+    async fn table(&self) -> Vec<String> {
+        let script = "[...document.querySelectorAll('#rows tr')].map((row) => [...row.children].slice(1).map((e) => e.textContent).join(' | '))";
+        self.open.tab.evaluate(script).await.unwrap()
+    }
+
+    /// Shows the address of the example pages, and the files, as the guide has them.
+    async fn is_at(&self, site: &str) {
+        let file = self.open.file.with_extension("");
+        let script = format!(
+            "((site, file) => {{ const said = (text) => text.replaceAll(site, 'http://localhost:8000').replaceAll(file, 'price-watch').replace('flow.store', 'price-watch.store');
+                const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                while (texts.nextNode()) texts.currentNode.data = said(texts.currentNode.data);
+                document.getElementById('store-path').value = said(document.getElementById('store-path').value); }})({}, {})",
+            Value::from(site),
+            Value::from(file.to_string_lossy())
+        );
+        self.open.tab.evaluate::<Value>(&script).await.unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn doc_8_two_shops_are_compared_with_a_flow() {
+    let folder = std::env::temp_dir().join(format!("rado-shops-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for name in ["products", "market"] {
+        let names = [name.to_owned()];
+        let one = name.trim_end_matches('s');
+        for name in names
+            .into_iter()
+            .chain((1..4).map(|n| format!("{one}-{n}")))
+        {
+            let page = read(&format!("examples/pages/{name}.html"));
+            std::fs::write(folder.join(format!("{name}.html")), page).unwrap();
+        }
+    }
+    let site = serve_folder(folder.clone()).await;
+    let at = |page: &str| format!("{site}/{page}.html");
+    let open = Open::flow("flow-guide", None, &[]).await;
+    let guide = read("docs/guide/src/flows.md");
+    assert!(guide.contains("\nrado edit price-watch.json\n"));
+    let me = Reader {
+        guide,
+        file: "price-watch.json",
+        open,
+    };
+    me.is_sized(1200, 900).await;
+    me.says("**A flow, which connects bots and works on their rows**");
+    me.clicks_on("[name=kind][value=flow]").await;
+    let name = me.open.tab.locator("#create [name=name]");
+    me.says("call it `price-watch`");
+    name.fill("price-watch").await.unwrap();
+    me.chooses("Create").await;
+    me.open.has("#name", "price-watch").await;
+
+    // The products of the first shop.
+    me.adds("Run a bot").await;
+    let address = "http://localhost:8000/products.html";
+    let products = at("products");
+    me.makes_a_bot("Products", Some((address, &products))).await;
+    let list = "Extract the list of 3 div";
+    me.picks(&products, ".product h2", list).await;
+    me.chooses(list).await;
+    me.says("Only `title` and `link` are ticked");
+    let name = me.open.tab.locator("[aria-label='Keep name']");
+    expect(&name).not().to_be_checked().await.unwrap();
+    me.chooses("Extract these from all 3").await;
+    me.said("Added each, and it worked").await;
+    me.goes_back().await;
+
+    // The page of each product.
+    me.adds("Run a bot").await;
+    me.makes_a_bot("Product", None).await;
+    let number = "Extract its number";
+    me.picks(&at("product-1"), ".price", number).await;
+    me.chooses(number).await;
+    me.emits().await;
+    me.goes_back().await;
+    me.runs(3).await;
+    me.says("**✓ 3 → 3**");
+    me.open.has("#tree > :nth-child(2) > .did", "✓ 3 → 3").await;
+    let rows = me.table().await;
+    assert_eq!(rows[0], "title | link | price");
+
+    // One way to write the names.
+    me.open.select("bot-2").await;
+    me.adds("Set or change fields").await;
+    me.chooses("Add to fields").await;
+    let name = me.open.tab.locator("[id='name:stages[2].fields.new']");
+    me.says("`key`");
+    name.fill("key").await.unwrap();
+    me.open.press(&["Tab"]).await;
+    let kind = "[aria-label='Kind of value']";
+    me.sets(kind, "title", "${row.title}").await;
+    me.chooses("Add to clean").await;
+    me.sets("[aria-label='clean 1']", "lower", "lower").await;
+
+    // The second shop.
+    me.adds("Add what another source knows about each row")
+        .await;
+    me.says("**No stages**");
+    me.clicks_on("#tree > :last-child").await;
+    me.adds("Run a bot").await;
+    let address = "http://localhost:8000/market.html";
+    let market = at("market");
+    me.makes_a_bot("Market", Some((address, &market))).await;
+    let list = "Extract the list of 3 tr";
+    me.picks(&market, "a", list).await;
+    me.chooses(list).await;
+    me.chooses("Extract these from all 3").await;
+    me.said("Added each, and it worked").await;
+    me.goes_back().await;
+    me.adds("Run a bot").await;
+    me.makes_a_bot("Offer", None).await;
+    me.picks(&at("market-1"), "td + td", number).await;
+    me.chooses(number).await;
+    me.emits().await;
+    me.goes_back().await;
+    me.adds("Set or change fields").await;
+    me.says("**Change a field**");
+    me.sets("[aria-label='Change a field']", "name", "name")
+        .await;
+    me.chooses("Add to clean").await;
+    me.sets("[aria-label='clean 1']", "lower", "lower").await;
+
+    me.says("Select `join`");
+    me.open.select("join").await;
+    me.sets("[aria-label='Add to by']", "key", "key").await;
+    let there = "[aria-label='Name of key there']";
+    me.sets(there, "name", "name").await;
+    me.sets("[aria-label='Add to fields']", "td", "td").await;
+    me.says("`marketPrice`");
+    me.open.set("in:stages[3].fields[0]", "marketPrice").await;
+    me.open.saved().await;
+    me.is_sized(1200, 1500).await;
+    me.scrolls_up("#step").await;
+    me.takes("flow-join", &["#form"]).await;
+    me.is_sized(1200, 900).await;
+    me.runs(3).await;
+    let prices = |rows: &[String]| {
+        let rows = rows
+            .iter()
+            .skip(1)
+            .map(|row| row.rsplit(" | ").next().unwrap().to_owned());
+        rows.collect::<Vec<_>>()
+    };
+    me.says("`null`");
+    assert_eq!(prices(&me.table().await), ["54.9", "112", "null"]);
+
+    // Only what changed.
+    me.open.select("join").await;
+    me.adds("Find what is new since the last run").await;
+    me.sets("[aria-label='Add to by']", "link", "link").await;
+    for (n, word) in ["new", "changed"].iter().enumerate() {
+        me.chooses("Add to only").await;
+        me.sets(&format!("[aria-label='only {}']", n + 1), word, word)
+            .await;
+    }
+    me.says("In `to`, write `change`");
+    me.open.set("in:stages[4].to", "change").await;
+    me.says("Open **Output**, and remove `key`");
+    me.open.select("Output").await;
+    me.clicks_on("[aria-label='Remove key']").await;
+    me.open.saved().await;
+    me.runs(3).await;
+    assert_eq!(prices(&me.table().await), ["new", "new", "new"]);
+    me.open.select("join").await;
+    me.clicks_on("[data-view=rows]").await;
+    me.scrolls_up("#step").await;
+    me.is_at(&site).await;
+    me.takes("flow", &[]).await;
+    // The whole of it would be too small to read.
+    me.is_sized(2100, 560).await;
+    me.clicks_on("#as-graph").await;
+    let end = "document.getElementById('graph').scrollLeft = 9999";
+    me.open.tab.evaluate::<Value>(end).await.unwrap();
+    me.takes("flow-graph", &["#graph"]).await;
+    me.clicks_on("#as-graph").await;
+    me.is_sized(1200, 900).await;
+    me.runs(0).await;
+
+    // The shop lowers a price.
+    me.says("`examples/pages/product-1.html`");
+    me.says("change `49.00` to `45.00`");
+    let page = folder.join("product-1.html");
+    let lower = std::fs::read_to_string(&page).unwrap();
+    assert!(lower.contains("49.00"));
+    std::fs::write(&page, lower.replace("49.00", "45.00")).unwrap();
+    me.runs(1).await;
+    let rows = me.table().await.join(" |\n|---|---|---|---|---|\n| ");
+    let rows = rows.replace(&site, "http://localhost:8000");
+    me.says(&format!("\n| {rows} |\n"));
+
+    let beside = me.open.file.parent().unwrap().to_owned();
+    assert!(beside.join("flow.store.jsonl").exists());
+    me.ends().await;
+    std::fs::remove_dir_all(beside).unwrap();
+    std::fs::remove_dir_all(folder).unwrap();
 }

@@ -23,11 +23,12 @@ cargo install rado
 - [Writing a bot by hand](by-hand.md): what is in the file, and how to write one yourself
 - [Saving files](files.md): pictures, PDFs, and pages as they were
 - [Many inputs and pages at once](many.md): run a bot for a whole table, several at a time
+- [Comparing two shops with a flow](flows.md): connect bots, and hear only of what changed
 - [Mending a broken bot](debugging.md): find out why a bot fails, and change it on the page where it failed
 - [Common problems](problems.md): rows are missing, a banner is in the way, a site wants a login
 - [Connecting an agent](agents.md): let an AI agent build, run and mend bots
 
-The reference has all [steps](steps.md) that a bot can take, and all [commands](commands.md). `rado steps` and `rado help` list them too.
+The reference has all [steps](steps.md) that a bot can take, all [stages](stages.md) of flows, and all [commands](commands.md). `rado steps` and `rado help` list them too.
 
 The other guides use pages that come with rado's source code. To follow them, get that first, and run the commands in its folder:
 

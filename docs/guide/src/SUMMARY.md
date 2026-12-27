@@ -9,6 +9,7 @@
 - [Writing a bot by hand](by-hand.md)
 - [Saving files](files.md)
 - [Many inputs and pages at once](many.md)
+- [Comparing two shops with a flow](flows.md)
 - [Mending a broken bot](debugging.md)
 - [Common problems](problems.md)
 - [Connecting an agent](agents.md)

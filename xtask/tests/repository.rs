@@ -116,6 +116,7 @@ fn doc_2_the_guides_come_in_the_order_of_learning() {
         "by-hand.md",
         "files.md",
         "many.md",
+        "flows.md",
         "debugging.md",
         "problems.md",
         "agents.md",
