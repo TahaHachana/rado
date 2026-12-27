@@ -25,10 +25,10 @@ Leave that running. In another terminal, open the editor with a bot that is not 
 rado edit shop.json
 ```
 
-![The form for a new bot, with the name “shop” and the address of the first page.](pictures/create-light.png)
-![The form for a new bot, with the name “shop” and the address of the first page.](pictures/create-dark.png)
+![The form for a new file. “A bot” is chosen rather than “A flow”, with the name “shop” and the address of the first page.](pictures/create-light.png)
+![The form for a new file. “A bot” is chosen rather than “A flow”, with the name “shop” and the address of the first page.](pictures/create-dark.png)
 
-Call it `shop`, give it the first page `http://localhost:8000/products.html`, and choose **Create**.
+Leave it at a bot, call it `shop`, give it the first page `http://localhost:8000/products.html`, and choose **Create**.
 
 ## The list
 
@@ -85,6 +85,25 @@ Everything is saved already. `rado run shop.json` gives the same rows without th
 
 `rado run shop.json --out shop.csv` writes them as a table.
 
+## A list over many pages
+
+Many lists go on behind a link such as “Next”. The quotes of the example pages are on three pages. Start another bot:
+
+```
+rado edit quotes.json
+```
+
+1. Call it `quotes`, give it the first page `http://localhost:8000/quotes-1.html`, and choose **Create**. Then choose **Run**.
+2. **Pick** the text of the first quote, and choose **Extract the list of 2 blockquote**. Then choose **Extract these from all 2**. These are the rows of the
+   first page.
+3. **Pick** the link “Next”, and choose **Go through the pages with it**. This adds the step `paginate`, with no steps in it yet.
+4. What is in `paginate` is done on every page, so the loop has to go in there. Open the menu of the step `each` with the right button, and choose
+   **Move down**. Open it again, and choose **Move into the step before**.
+5. Choose **Run again**, and then **Run**.
+
+Now there are five rows, from all three pages. A list that grows as you scroll, or has a button for more, needs another step:
+[Common problems](problems.md#rows-are-missing) has both.
+
 ## Finding your way
 
 **The steps**
@@ -127,6 +146,7 @@ Drag the borders between the parts to give one of them more room. The button at 
 
 ## When something goes wrong
 
+- **Rows are missing:** the list may go on [on other pages](#a-list-over-many-pages), or [as you scroll](problems.md#the-list-grows-as-you-scroll).
 - **A row comes out empty or too early:** `emit` has to be the last step of the loop. Drag it there.
 - **The bot fails some days later:** open **Runs**. It has the last runs, step by step, and one that failed opens at the error, with a picture of the
   page as it was then. [Mending a broken bot](debugging.md) does the same without the editor.

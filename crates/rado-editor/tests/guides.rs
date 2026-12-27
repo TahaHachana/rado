@@ -96,6 +96,10 @@ impl Reader {
     }
 
     async fn creates(&self, name: &str, url: &str) {
+        // A bot is chosen already.
+        self.says("eave it at a bot");
+        let kind = self.open.tab.locator("#create [name=kind]:checked");
+        expect(&kind).to_have_value("bot").await.unwrap();
         let field = |name: &str| self.open.tab.locator(&format!("#create [name={name}]"));
         field("name").fill(name).await.unwrap();
         field("url").fill(url).await.unwrap();
@@ -336,6 +340,8 @@ async fn doc_4_first_rows() {
     me.said("Added each, and it worked").await;
     me.says("**Rows**");
     me.is_sized(1300, 720).await;
+    // The table follows the last row as long as more come.
+    me.open.has("[data-view=rows]", "Rows (20)").await;
     me.scrolls_up("#run").await;
     me.takes("first-rows", &["#run"]).await;
     me.open.saved().await;
@@ -456,6 +462,49 @@ async fn doc_4_making_a_bot_in_the_editor() {
     me.is("Ended (3 rows").await;
     let rows = me.rows();
     me.says(&format!("```json\n{rows}```"));
+    me.ends().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn doc_4_a_list_over_many_pages() {
+    let names = ["quotes-1", "quotes-2", "quotes-3"];
+    let files = names.map(|name| {
+        let page = read(&format!("examples/pages/{name}.html"));
+        (format!("/{name}.html"), page)
+    });
+    let pages = files.iter().map(|(at, page)| (&**at, 200, &**page));
+    let site = common::serve(&pages.collect::<Vec<_>>()).await;
+    let first = format!("{site}/quotes-1.html");
+    let me = Reader::new("editor.md", "quotes.json").await;
+    me.says("`http://localhost:8000/quotes-1.html`");
+    me.creates("quotes", &first).await;
+    me.chooses("Create").await;
+    me.chooses("Run").await;
+    me.is("At the end").await;
+    let list = "Extract the list of 2 blockquote";
+    me.picks(&first, "blockquote p", list).await;
+    me.chooses(list).await;
+    me.chooses("Extract these from all 2").await;
+    me.said("Added each, and it worked").await;
+    let pages = "Go through the pages with it";
+    me.picks(&first, "a[rel=next]", pages).await;
+    me.chooses(pages).await;
+    me.said("Added paginate, and it worked").await;
+    for (words, act) in [("Move down", "down"), ("Move into the step before", "in")] {
+        me.says(&format!("**{words}**"));
+        me.open.select("each").await;
+        let item = format!("#step-menu [data-act={act}] span");
+        me.open.has(&item, words).await;
+        me.open.act(act).await;
+    }
+    let bot = me.open.saved().await;
+    assert_eq!(bot["steps"][1]["do"], "paginate");
+    assert_eq!(bot["steps"][1]["steps"][0]["id"], "each");
+    me.chooses("Run again").await;
+    me.chooses("Run").await;
+    me.says("five rows");
+    me.open.has("[data-view=rows]", "Rows (5)").await;
+    me.is("At the end").await;
     me.ends().await;
 }
 

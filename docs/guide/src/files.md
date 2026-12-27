@@ -17,7 +17,7 @@ Open the editor with a bot that is not there yet:
 rado edit pictures.json
 ```
 
-1. Call it `pictures`, give it the first page `http://localhost:8000/catalogue.html`, and choose **Create**. Then choose **Run**.
+1. Leave it at a bot, call it `pictures`, give it the first page `http://localhost:8000/catalogue.html`, and choose **Create**. Then choose **Run**.
 2. Choose **Pick**, and click the picture of the lamp. Choose **Save the picture of each of the 2 li**.
 3. Choose **2 files** above the steps. Under **Files** are `lamp.svg` and `chair.svg`. Click one to see it, and where it is.
 

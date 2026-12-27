@@ -142,6 +142,7 @@ There are seven stories. Scroll to the end first:
 ### The rest is on other pages
 
 [`paginate`](steps/paginate.md) goes through them. In the editor, pick the link to the next page and choose **Go through the pages with it**.
+Then move the loop into it, as in [A list over many pages](editor.md#a-list-over-many-pages).
 
 ## A value is null
 
