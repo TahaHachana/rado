@@ -78,6 +78,23 @@
     }
     return found.length === 1 && (one.next ? found[0].nextElementSibling : found[0]) === node;
   };
+  // The label in front of an element, as in `<li><b>Web</b>: <a>`: a selector for it from what holds both. The label has to be
+  // the first text there, and to end with a colon.
+  const labelled = (node, root) => {
+    const parent = node.parentElement;
+    if (!parent || parent === root || !root.contains(parent)) return null;
+    let before = '';
+    for (const other of parent.childNodes) {
+      if (other === node) break;
+      if (other.nodeType === 1 || other.nodeType === 3) before += other.textContent.slice(0, 500);
+    }
+    const label = squeeze(before);
+    if (!/^[^:]*\p{L}[^:]*:$/u.test(label) || label.length > 40 || !isPlain(label)) return null;
+    const [holder, tag] = [CSS.escape(parent.localName), CSS.escape(node.localName)];
+    const holders = [...all(root, holder)].filter((other) => squeeze(other.textContent).toLowerCase().startsWith(label.toLowerCase()));
+    const found = holders.flatMap((other) => [...other.children].filter((child) => child.localName === node.localName));
+    return found.length === 1 ? `${holder}:text_start('${label}') > ${tag}` : null;
+  };
   const write = (before, one) =>
     before + one.css + (one.text === undefined ? '' : `:text_is('${one.text}')`) + (one.next ? ':next' : '');
 
@@ -94,9 +111,9 @@
     const { tag, lasting, texts, other } = describe(node);
     const only = (ones) => ones.filter((one) => isOnly(root, '', one, node)).map((one) => write('', one));
     yield* lazily(lasting, root, node);
-    // Those for alike elements in other places too have nothing of this one.
-    const isGeneral = context.isGeneral;
-    if (!isGeneral && /^(a|button|td|dd)$/.test(tag)) yield* only(texts);
+    // Those for alike elements in other places too have nothing of this one. In a loop, that comes later.
+    const { isGeneral, isInLoop } = context;
+    if (!isGeneral && !isInLoop && /^(a|button|td|dd)$/.test(tag)) yield* only(texts);
     const tries = [...lasting.slice(0, 5), { css: tag }];
     let above = node.parentElement;
     for (let i = 0; i < 8 && above && above !== root && above.localName !== 'body'; i++) {
@@ -111,9 +128,11 @@
       }
       above = above.parentElement;
     }
+    const byLabel = labelled(node, root);
+    if (byLabel) yield byLabel;
     if (!isGeneral) {
       yield* only(texts);
-      yield* only(other);
+      if (!isInLoop) yield* only(other);
     }
     // Where it is, as the last resort.
     const parent = node.parentElement;
@@ -121,6 +140,7 @@
     const place = alike.length > 1 ? `${tag}:nth-of-type(${alike.indexOf(node) + 1})` : tag;
     if (!parent) yield place + ':not(* > *)';
     else yield (parent === root ? '' : select(parent, context) + ' ') + '> ' + place;
+    if (!isGeneral && isInLoop) yield* only(other);
   }
   function* lazily(ones, root, node) {
     for (const one of ones) if (isOnly(root, '', one, node)) yield write('', one);

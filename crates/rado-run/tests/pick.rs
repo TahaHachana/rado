@@ -228,6 +228,40 @@ async fn edt_6_every_selector_that_is_offered_matches_what_was_picked() {
     assert_eq!(first(&told), ":page h1");
 }
 
+const JOBS: &str = "<!doctype html><title>Jobs</title>
+<ul><li class=book><h2><span class=name><a href=/1>Engineer</a> Ada Ltd</span> <span class=place><a href=/berlin>Berlin</a></span></h2>
+<ul><li>Contact: <a href=/ada>Ada</a><li><b>E-mail</b>: <a href=/mail>a@b.c</a><li><b>Web</b>: <a href=/web>ada.example</a></ul>
+<li class=book><h2><span class=name><a href=/2>Tester</a> Bob Ltd</span> <span class=place><a href=/paris>Paris</a></span></h2>
+<ul><li><b>E-mail</b>: <a href=/mail2>b@b.c</a><li><b>Web</b>: <a href=/web2>bob.example</a></ul></ul><iframe id=in src=/inner></iframe>";
+
+/// What was picked in one item is there in the others too, though they have other texts and lines.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_6_in_a_loop_selectors_fit_every_item_first() {
+    let mut shop = Shop::with(JOBS).await;
+    shop.control.pick(true).await.unwrap();
+    let link = "document.querySelector('.name a')";
+    // Outside of loops, its text says best which it is.
+    let told = shop.check(link).await;
+    assert_eq!(first(&told), "a:text_is('Engineer')");
+
+    shop.to("in").await;
+    shop.control.pick(true).await.unwrap();
+    let told = shop.check(link).await;
+    assert_eq!(first(&told), "span.name > a", "{told:#}");
+    let told = shop
+        .check("document.querySelector('[href=\"/web\"]')")
+        .await;
+    let web = first(&told).to_owned();
+    assert_eq!(web, "li:text_start('Web:') > a", "{told:#}");
+
+    // The second has no contact, so its lines have other places.
+    shop.to("in").await;
+    let found = shop.control.find(json!(web)).await.unwrap();
+    assert_eq!(found["matched"], 1, "{found:#}");
+    let html = found["elements"][0]["html"].as_str().unwrap();
+    assert!(html.contains("bob.example"), "{html}");
+}
+
 /// The mouse is that of a step that is run, and the page's again when picking ends.
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_4_steps_can_click_while_picking() {
