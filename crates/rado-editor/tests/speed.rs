@@ -196,11 +196,11 @@ async fn edt_14_a_long_run_does_not_slow_the_graph() {
         const state = document.getElementById('run-state');
         const sign = () => [...document.querySelectorAll('#tree > *')].find((e) => e.querySelector('.id').textContent === 'all').lastElementChild.textContent;
         const seen = new Set();
-        document.querySelector('[data-start=\"\"]').click();
+        document.querySelector('#starts [data-start=\"\"]').click();
         let worst = 0;
         let last = performance.now();
         const channel = new MessageChannel();
-        while (!state.textContent.startsWith('At the end')) {
+        while (!state.textContent.startsWith('All steps ran')) {
             await new Promise((done) => { channel.port1.onmessage = done; channel.port2.postMessage(0); });
             const now = performance.now();
             if (state.textContent === 'Running') { worst = Math.max(worst, now - last); seen.add(sign()); }

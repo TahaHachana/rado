@@ -48,7 +48,7 @@ export class Run {
       const name = `${event.shiftKey ? "Shift+" : ""}${event.key}`;
       const paused = this.now.state === "paused";
       const keys = {
-        F8: () => (paused ? this.go("continue") : this.canStart() && this.start("")),
+        F8: () => (paused && !this.isAtEnd() ? this.go("continue") : this.canStart() && this.start("")),
         F10: () => paused && this.go("over"),
         F11: () => paused && this.go("step"),
         F9: () => paused && $("pick").click(),
@@ -157,6 +157,12 @@ export class Run {
   canRunTo() {
     const { state, place } = this.now;
     return state === "paused" ? place.reason !== "end" : state !== "starting" && state !== "running";
+  }
+
+  /** Whether all steps ran, and the page is still there. */
+  isAtEnd() {
+    const { state, place, next } = this.now;
+    return state === "paused" && place.reason === "end" && !next;
   }
 
   // Asking.
@@ -277,7 +283,7 @@ export class Run {
   show(now) {
     const was = this.now;
     this.now = now;
-    const { state, place, stale, errors, summary } = now;
+    const { state, place, summary } = now;
     const isPaused = state === "paused";
     const isGoing = isPaused || state === "running";
     const failed = isPaused && place.reason === "error";
@@ -293,31 +299,7 @@ export class Run {
     for (const name of ["find", "run"]) document.querySelector(`[data-panel] button[data-command=${name}]`).disabled = !isPaused;
     $("pick").setAttribute("aria-pressed", Boolean(now.picking));
     $("screen").classList.toggle("picking", Boolean(now.picking));
-    const text = {
-      none: () => (isFlow() ? "Not run yet" : "Not run yet. Choose Run to open the site"),
-      starting: () => "Starting",
-      running: () => (now.tried ? `Trying the first ${now.tried} rows of each source` : "Running"),
-      paused: () => {
-        const where = `${place.step}${place.position ? ` in ${place.position}` : ""}`;
-        if (place.error) {
-          const { code, message, facts } = place.error;
-          const isSome = (code === "not_found" || code === "invalid_value") && facts?.field && place.position && this.typeOf(place.step) === "extract";
-          return `Failed at ${where}: ${message}${isSome ? `. If only some have ${facts.field}, tick optional for it and retry` : ""}`;
-        }
-        if (place.reason === "inside") return `Paused inside ${where}`;
-        return place.reason === "end" ? `At the end, after ${where}` : `Paused before ${where}`;
-      },
-      ended: () => {
-        const rows = `${summary.rows} row${summary.rows === 1 ? "" : "s"} in ${summary.seconds} s`;
-        const tried = summary.tried ? `Tried with ${summary.tried} rows of each source. ` : "";
-        const absorbed = summary.absorbed ? `, ${summary.absorbed} errors absorbed` : "";
-        if (summary.error) return `${tried}Failed at ${about(summary.error)} (${rows}${absorbed})`;
-        if (summary.interrupted) return `${tried}Ended early: ${summary.closed} (${rows}${absorbed})`;
-        return `${tried}Ended${summary.message ? `: ${summary.message}` : ""} (${rows}${absorbed})`;
-      },
-      failed: () => `Did not start: ${errors.map(about).join("; ")}`,
-    }[state]();
-    $("run-state").textContent = stale ? `${text}. This run has the bot as it was before, since ${stale}. Your changes are saved: run it again to use them` : text;
+    this.sayState();
     $("run-state").classList.toggle("bad", state === "failed" || Boolean(failed || summary?.error));
     if (state === "failed" && was.state !== "failed" && $("values").children.length) this.view("values");
     if (isFlow() && summary?.rows && !this.columns.length) {
@@ -348,6 +330,36 @@ export class Run {
       this.asked = undefined;
       for (const box of document.querySelectorAll("[data-panel=here] pre")) box.textContent = "";
     }
+  }
+
+  sayState() {
+    const { state, place, next, total, stale, errors, summary, tried: most } = this.now;
+    const text = {
+      none: () => (isFlow() ? "Not run yet" : "Not run yet. Choose Run to open the site"),
+      starting: () => "Starting",
+      running: () => (most ? `Trying the first ${most} rows of each source` : "Running"),
+      paused: () => {
+        const where = `${place.step}${place.position ? ` in ${place.position}` : ""}`;
+        if (place.error) {
+          const { code, message, facts } = place.error;
+          const isSome = (code === "not_found" || code === "invalid_value") && facts?.field && place.position && this.typeOf(place.step) === "extract";
+          return `Failed at ${where}: ${message}${isSome ? `. If only some have ${facts.field}, tick optional for it and retry` : ""}`;
+        }
+        if (place.reason === "inside") return `Paused inside ${where}`;
+        if (this.isAtEnd()) return `All steps ran: ${total.toLocaleString("en")} row${total === 1 ? "" : "s"}${stale ? "" : ". Pick can add more"}`;
+        return `Paused before ${next ?? where}`;
+      },
+      ended: () => {
+        const rows = `${summary.rows} row${summary.rows === 1 ? "" : "s"} in ${summary.seconds} s`;
+        const tried = summary.tried ? `Tried with ${summary.tried} rows of each source. ` : "";
+        const absorbed = summary.absorbed ? `, ${summary.absorbed} errors absorbed` : "";
+        if (summary.error) return `${tried}Failed at ${about(summary.error)} (${rows}${absorbed})`;
+        if (summary.interrupted) return `${tried}Ended early: ${summary.closed} (${rows}${absorbed})`;
+        return `${tried}Ended${summary.message ? `: ${summary.message}` : ""} (${rows}${absorbed})`;
+      },
+      failed: () => `Did not start: ${errors.map(about).join("; ")}`,
+    }[state]();
+    $("run-state").textContent = stale ? `${text}. This run has the bot as it was before, since ${stale}. Your changes are saved: run it again to use them` : text;
   }
 
   /** Says where the rows of a flow ended, if none came through. */
@@ -402,16 +414,18 @@ export class Run {
     const had = this.inBar ?? document.activeElement;
     this.inBar = undefined;
     const can = { stop: isGoing, pause: state === "running" && !isFlow(), retry: failed, skip: failed };
-    const isAtEnd = isPaused && place.reason === "end";
-    for (const name of ["step", "over", "out"]) can[name] = isPaused && !isAtEnd;
+    const isAtEnd = this.isAtEnd();
+    can.continue = isPaused && !isAtEnd;
+    for (const name of ["step", "over", "out"]) can[name] = isPaused && place.reason !== "end";
     $("run-bar").querySelector("[data-command=continue]").classList.toggle("main", !failed);
     for (const element of $("run-bar").querySelectorAll("[data-command], #pick")) {
       element.hidden = !(can[element.dataset.command] ?? isPaused);
       element.disabled = false;
     }
-    // While there is a run, the ways to start another are in a menu.
+    // While there is a run, the other ways to start one are in a menu.
     const starts = $("starts");
-    $("again").hidden = !isGoing;
+    $("rerun").hidden = $("again").hidden = !isGoing;
+    $("rerun").classList.toggle("main", isAtEnd);
     if (isGoing) starts.popover = "auto";
     else starts.removeAttribute("popover");
     // A flow has no such menu, as its run cannot be paused and looked at first.
@@ -465,8 +479,8 @@ export class Run {
 
   /** Downloads all rows of the run that is shown, also those that the table has no room for (EDT-9). */
   async saveRows(format) {
-    const { state, place } = this.now;
-    const isOver = this.rowsOf !== undefined || state === "ended" || (state === "paused" && place.reason === "end");
+    const { state } = this.now;
+    const isOver = this.rowsOf !== undefined || state === "ended" || this.isAtEnd();
     const name = `${$("file").textContent.split(/[\\/]/).at(-1).replace(/\.json$/i, "")}-rows.${format}`;
     try {
       const { total, text } = await this.ask("rowsFile", { run: this.rowsOf ?? this.now.id, format });
@@ -493,6 +507,9 @@ export class Run {
   newRows(rows) {
     // Not among those of another run.
     if (this.rowsOf === undefined) this.moreRows(rows);
+    // A step that was picked at the end can give some.
+    this.now.total = rows.total;
+    if (this.isAtEnd()) this.sayState();
   }
 
   moreRows({ total, rows }) {

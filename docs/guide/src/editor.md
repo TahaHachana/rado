@@ -57,7 +57,7 @@ with `nth-of-type(3)` counts, so it finds something else where a line is missing
 
 The price is on the page of the product. The bot has to open that page before it gives out the row, so go back to that moment:
 
-1. Click the step `emit`. Choose **Run again**, and then **Run to selected**. The bot starts again, and pauses in the first product.
+1. Click the step `emit`. Choose the **▾** beside **Run again**, and then **Run to selected**. The bot starts again, and pauses in the first product.
 2. **Pick** the link “Details” of the lamp, and choose **Go to its page**. This adds a `visit` step, and the bot is on the page of the lamp now.
 3. **Pick** the price, and choose **Extract its number**.
 4. **Pick** is still on, and stays on until the bot goes on. So only click the description, and choose **Extract its text**. Choosing **Pick**
@@ -113,11 +113,11 @@ rado edit quotes.json
    first page.
 3. **Pick** is still on, so click the link “Next”, and choose **Go through the pages with it**. This adds the step `paginate`, and puts
    the loop into it: what is in there is done on every page.
-4. Choose **Run again**, and then **Run**.
+4. Choose **Run again**.
 
 Now there are five rows, from all three pages. Where a list has thousands of pages, set `max` of `paginate` to how many you want at most.
 
-This works for a bot that opens the page of each item too, like `shop` above. Make that first. Then click its loop `each`, choose **Run again** and
+This works for a bot that opens the page of each item too, like `shop` above. Make that first. Then click its loop `each`, choose the **▾** beside **Run again** and
 **Run to selected**, and **Pick** the link “Next” there.
 
 On a site of somebody else, set `delay` under **Settings** to `1000` before the first long run. The bot then waits a second between pages.

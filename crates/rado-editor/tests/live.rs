@@ -249,7 +249,10 @@ async fn edt_11_the_page_of_the_bot_shows() {
     // The keys of the run are still its own.
     open.click_at(50.0, 300.0).await;
     open.press(&["F8"]).await;
-    expect(&state).to_contain_text("At the end").await.unwrap();
+    expect(&state)
+        .to_contain_text("All steps ran")
+        .await
+        .unwrap();
     open.shows_address(&format!("{site}/")).await;
     open.end().await;
 }
@@ -401,7 +404,7 @@ async fn edt_11_dialogs_of_steps_are_dismissed() {
     let state = open.tab.locator("#run-state");
     expect(&state)
         .with_timeout(Duration::from_secs(20))
-        .to_contain_text("At the end")
+        .to_contain_text("All steps ran")
         .await
         .unwrap();
     open.is_titled("confirmed false").await;
@@ -417,8 +420,12 @@ async fn edt_11_dialogs_of_steps_are_dismissed() {
         open.is_titled("confirmed false").await;
     }
     expect(&asked).to_be_visible().await.unwrap();
-    // The run goes on, so nobody is.
-    open.press(&["F8"]).await;
+    // The run ends, so nobody is.
+    open.tab
+        .locator("[data-command=stop]")
+        .click()
+        .await
+        .unwrap();
     expect(&asked).to_be_hidden().await.unwrap();
     expect(&state).to_contain_text("Ended").await.unwrap();
     open.is_titled("prompted null").await;

@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "8a1002dc-1606-4e72-880b-baa43bb358c0",
-    "saved_at": "2026-12-27T16:33:25.162603941Z",
+    "saved_at": "2026-12-27T16:44:16.192127495Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -169,28 +169,6 @@
         "status": "Done",
         "title": "Add rado fmt, rado schema and rado steps",
         "updated_at": "2026-12-24T14:11:11.588444097Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 112,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-27T15:54:53.796134621Z",
-        "description": "Spec: EDT-7, EDT-15\nFrom the review of the editor on 2026-12-27\n\nAfter every full run, the state says \"At the end, after products\" and the blue button is \"Continue\". There is nothing to continue: it only ends the run, and Pick goes away with it. What people want then is to pick more or to run again, and \"Run again\" hides \"Run\" in a menu.\n\nWanted: a state that says that all steps ran, with the number of rows, and that Pick can add more. \"Run again\" is the main button and runs at once, with \"Run to selected\" and \"Start paused\" in a menu beside it. Ending the run is left to Stop.\n\nF8 has to be decided too: at the end it is \"Continue\" today.\n\nDone when: the spec says it, the bar at the end offers no \"Continue\", the guides and their pictures fit, and tests have it.",
-        "due_date": null,
-        "id": "6673ac1f-2c20-494d-859b-5198a82f0541",
-        "labels": [
-          "editor"
-        ],
-        "points": null,
-        "position": 5,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Say what can be done when a run is at its end",
-        "updated_at": "2026-12-27T15:54:53.796134621Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2725,6 +2703,28 @@
         "status": "Done",
         "title": "Show a button to add a step to a bot",
         "updated_at": "2026-12-27T16:33:25.162363503Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 112,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T16:44:16.191698394Z",
+        "created_at": "2026-12-27T15:54:53.796134621Z",
+        "description": "Spec: EDT-7, EDT-15\nFrom the review of the editor on 2026-12-27\n\nAfter every full run, the state says \"At the end, after products\" and the blue button is \"Continue\". There is nothing to continue: it only ends the run, and Pick goes away with it. What people want then is to pick more or to run again, and \"Run again\" hides \"Run\" in a menu.\n\nWanted: a state that says that all steps ran, with the number of rows, and that Pick can add more. \"Run again\" is the main button and runs at once, with \"Run to selected\" and \"Start paused\" in a menu beside it. Ending the run is left to Stop.\n\nF8 has to be decided too: at the end it is \"Continue\" today.\n\nDone when: the spec says it, the bar at the end offers no \"Continue\", the guides and their pictures fit, and tests have it.",
+        "due_date": null,
+        "id": "6673ac1f-2c20-494d-859b-5198a82f0541",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 111,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Say what can be done when a run is at its end",
+        "updated_at": "2026-12-27T16:44:16.191698353Z"
       }
     ],
     "columns": [

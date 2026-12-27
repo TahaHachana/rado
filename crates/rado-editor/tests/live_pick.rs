@@ -127,7 +127,7 @@ impl Open {
         field("url").fill(url).await.unwrap();
         self.clicks_on("#create button").await;
         self.start("").await;
-        self.is("At the end").await;
+        self.is("All steps ran").await;
         let [list, detail] = inner;
 
         self.starts_to_pick().await;
@@ -183,8 +183,8 @@ impl Open {
         self.clicks_on("[data-command=stop]").await;
         self.is("Ended").await;
         self.start("").await;
-        self.is("At the end").await;
-        self.clicks_on("[data-command=continue]").await;
+        self.is("All steps ran").await;
+        self.clicks_on("[data-command=stop]").await;
         self.is("Ended (3 rows").await;
         self.saved().await;
         let runs = std::fs::read_dir(self.folder.join(".rado/runs")).unwrap();
@@ -299,7 +299,7 @@ async fn edt_20_bots_are_made_and_opened_from_their_flow() {
     // Now everything is as for any bot.
     open.has("#forms [data-form=step]", "Step").await;
     open.start("").await;
-    open.is("At the end").await;
+    open.is("All steps ran").await;
     open.starts_to_pick().await;
     open.pick((10.0, 12.0), "h2:text_is('Lamp')").await;
     open.clicks_on("#picked [data-list]").await;
@@ -308,8 +308,8 @@ async fn edt_20_bots_are_made_and_opened_from_their_flow() {
     open.clicks_on("[data-command=stop]").await;
     open.is("Ended").await;
     open.start("").await;
-    open.is("At the end").await;
-    open.clicks_on("[data-command=continue]").await;
+    open.is("All steps ran").await;
+    open.clicks_on("[data-command=stop]").await;
     open.is("Ended (3 rows").await;
 
     // Back in the flow, which nobody wrote before, since it had no bot.
@@ -344,7 +344,7 @@ async fn edt_20_bots_are_made_and_opened_from_their_flow() {
     let rows = open.tab.locator("#from option");
     expect(&rows).to_have_count(3).await.unwrap();
     open.start("").await;
-    open.is("At the end").await;
+    open.is("All steps ran").await;
     open.starts_to_pick().await;
     open.pick((10.0, 15.0), "p.price").await;
     open.clicks_on("#picked [data-step=extract]:nth-of-type(2)")
@@ -363,7 +363,7 @@ async fn edt_20_bots_are_made_and_opened_from_their_flow() {
     let row = open.tab.locator("#from select");
     row.select_option(&["1"]).await.unwrap();
     open.start("").await;
-    open.is("At the end").await;
+    open.is("All steps ran").await;
     open.has("#rows tbody td:last-child", "120.5").await;
 
     // A run that is paused ends with going back.
@@ -458,7 +458,7 @@ async fn edt_12_picking_shows_the_page_of_the_run() {
     let open = Open::new("live-pick-tab", Some(bot), IDLE).await;
     open.has("#window", "Chrome is open").await;
     open.start("").await;
-    open.is("At the end").await;
+    open.is("All steps ran").await;
     // The person looks at something else.
     let shown = "document.getElementById('site-tabs').selectedOptions[0]?.text";
     let shows = async |title: &str| {
@@ -496,7 +496,7 @@ async fn edt_12_picking_shows_the_page_of_the_run() {
     expect(&outline).to_be_hidden().await.unwrap();
     expect(&picked).to_be_visible().await.unwrap();
     // It ends with the run.
-    open.press(&["F8"]).await;
+    open.clicks_on("[data-command=stop]").await;
     open.is("Ended").await;
     expect(&picked).to_be_hidden().await.unwrap();
     open.end().await;
@@ -592,7 +592,7 @@ async fn edt_24_a_broken_selector_is_mended_from_the_flow() {
     open.clicks_on("[data-command=retry]").await;
     open.is("Paused before give").await;
     open.clicks_on("[data-command=continue]").await;
-    open.is("At the end").await;
+    open.is("All steps ran").await;
     open.has("#rows tbody td:last-child", "120.5").await;
 
     open.clicks_on("#back").await;

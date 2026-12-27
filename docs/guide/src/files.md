@@ -85,7 +85,7 @@ rado edit sheets.json
 
 1. Call the bot `sheets`, give it the first page `http://localhost:8000/products.html`, choose **Create**, and then **Run**.
 2. **Pick** the name “Lamp”, and choose **Extract the list of 3 div** and **Extract these from all 3**.
-3. Click the step `emit`. Choose **Run again**, and then **Run to selected**. **Pick** the link “Details” of the lamp, and choose **Go to its page**.
+3. Click the step `emit`. Choose the **▾** beside **Run again**, and then **Run to selected**. **Pick** the link “Details” of the lamp, and choose **Go to its page**.
 4. The step `visit` has no steps yet. Click **No steps** below it, press the key **+**, and choose **pdf**.
 5. In the form, write `${row.title}` in `name`, and `row.sheet` in `to`. The path of the file then goes to the field `sheet` of the row.
 6. Choose **Continue**. Then choose **3 files**. They are `Lamp.pdf`, `Chair.pdf` and `Clock.pdf`.

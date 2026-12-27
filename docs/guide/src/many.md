@@ -29,7 +29,7 @@ What is different each time is the page. Such a value is an **input**:
 1. Choose **Inputs**, and then **Add to inputs**. Call it `page`, and choose the type `url`.
 2. Choose **Add default**, and write `http://localhost:8000/product-1.html`. The bot takes this if you say nothing else.
 3. Select the step `open`, and write `${input.page}` in `url`, in place of the address. That stands for the input.
-4. Choose **Run again**, and then **Run**. It works as before.
+4. Choose **Run again**. It works as before.
 
 Now the bot can get any product. In another terminal, in the same folder:
 

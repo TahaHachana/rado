@@ -177,9 +177,15 @@ impl Open {
             // The run before looks the same as this one at its end, and the buttons move in between.
             let watch = "(() => { const state = document.querySelector('#run-state'); globalThis.starts = new Promise((go) => new MutationObserver(() => state.textContent === 'Starting' && go(true)).observe(state, { childList: true })); })()";
             self.tab.evaluate::<Value>(watch).await.unwrap();
-            again.click().await.unwrap();
+            if !how.is_empty() {
+                again.click().await.unwrap();
+            }
         }
-        let start = self.tab.locator(&format!("[data-start='{how}']"));
+        let start = match is_again && how.is_empty() {
+            true => "#rerun".to_owned(),
+            false => format!("#starts [data-start='{how}']"),
+        };
+        let start = self.tab.locator(&start);
         start.click().await.unwrap();
         if is_again {
             let starts =

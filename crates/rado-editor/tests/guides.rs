@@ -93,6 +93,12 @@ impl Reader {
         panic!("there is no button {name:?}");
     }
 
+    /// Runs the bot again, and waits until that started, as the last run may look the same at its end.
+    async fn runs_again(&self) {
+        self.says("**Run again**");
+        self.open.start("").await;
+    }
+
     async fn is(&self, text: &str) {
         let state = self.open.tab.locator("#run-state");
         let state = expect(&state).with_timeout(Duration::from_secs(30));
@@ -354,7 +360,7 @@ async fn doc_4_first_rows() {
     me.creates("books", &site).await;
     me.chooses("Create").await;
     me.chooses("Run").await;
-    me.is("At the end").await;
+    me.is("All steps ran").await;
 
     me.is_sized(1300, 1600).await;
     let list = "Extract the list of 20 li";
@@ -427,7 +433,7 @@ async fn doc_4_making_a_bot_in_the_editor() {
 
     // The list.
     me.chooses("Run").await;
-    me.is("At the end").await;
+    me.is("All steps ran").await;
     let list = "Extract the list of 3 div";
     me.picks(&products, ".product h2", list).await;
     me.takes("pick", &["#site"]).await;
@@ -444,7 +450,8 @@ async fn doc_4_making_a_bot_in_the_editor() {
     // The page of each product.
     me.says("`emit`");
     me.open.select("emit").await;
-    me.chooses("Run again").await;
+    me.says("the **▾** beside **Run again**");
+    me.clicks_on("#again").await;
     me.chooses("Run to selected").await;
     me.is("Paused before emit in each[0]").await;
     me.picks(&products, ".product a", "Go to its page").await;
@@ -489,7 +496,7 @@ async fn doc_4_making_a_bot_in_the_editor() {
     me.says("`timeout` to `1000`");
     me.open.set(&format!("{each}.timeout"), "1000").await;
     me.chooses("Continue").await;
-    me.is("At the end").await;
+    me.is("All steps ran").await;
     me.scrolls_up("#step").await;
     me.takes("editor", &[]).await;
 
@@ -498,8 +505,8 @@ async fn doc_4_making_a_bot_in_the_editor() {
     me.clicks_on("[data-command=stop]").await;
     me.is("Ended (3 rows").await;
     me.open.start("").await;
-    me.is("At the end").await;
-    me.clicks_on("[data-command=continue]").await;
+    me.is("All steps ran").await;
+    me.clicks_on("[data-command=stop]").await;
     me.is("Ended (3 rows").await;
     let rows = me.rows().await;
     me.says(&format!("```json\n{rows}```"));
@@ -521,7 +528,7 @@ async fn doc_4_a_list_over_many_pages() {
     me.creates("quotes", &first).await;
     me.chooses("Create").await;
     me.chooses("Run").await;
-    me.is("At the end").await;
+    me.is("All steps ran").await;
     let list = "Extract the list of 2 blockquote";
     me.picks(&first, "blockquote p", list).await;
     me.chooses(list).await;
@@ -536,11 +543,10 @@ async fn doc_4_a_list_over_many_pages() {
     let bot = me.open.saved().await;
     assert_eq!(bot["steps"][1]["do"], "paginate");
     assert_eq!(bot["steps"][1]["steps"][0]["id"], "each");
-    me.chooses("Run again").await;
-    me.chooses("Run").await;
+    me.runs_again().await;
     me.says("five rows");
     me.open.has("[data-view=rows]", "Rows (5)").await;
-    me.is("At the end").await;
+    me.is("All steps ran").await;
     me.ends().await;
 }
 
@@ -554,7 +560,7 @@ impl Reader {
         me.creates(name, &format!("{site}/{page}")).await;
         me.chooses("Create").await;
         me.chooses("Run").await;
-        me.is("At the end").await;
+        me.is("All steps ran").await;
         me
     }
 
@@ -683,7 +689,8 @@ async fn doc_7_a_page_as_it_was() {
     me.chooses("Extract these from all 3").await;
     me.said("Added each, and it worked").await;
     me.open.select("emit").await;
-    me.chooses("Run again").await;
+    me.says("the **▾** beside **Run again**");
+    me.clicks_on("#again").await;
     me.chooses("Run to selected").await;
     me.is("Paused before emit").await;
     let visit = "Go to its page";
@@ -743,10 +750,9 @@ async fn doc_7_a_bot_gets_an_input_in_the_editor() {
     me.open.select("open").await;
     me.writes("url", "steps[0]", "${input.page}").await;
     assert_eq!(me.made(&site).await, bot_of_guide("product.json"));
-    me.chooses("Run again").await;
-    me.chooses("Run").await;
+    me.runs_again().await;
     me.open.has("[data-view=rows]", "Rows (1)").await;
-    me.is("At the end").await;
+    me.is("All steps ran").await;
     assert_eq!(me.rows().await.trim(), r#"{"name":"Lamp","price":49.0}"#);
 
     // Going easy on the site.
@@ -781,7 +787,7 @@ async fn doc_7_the_pages_of_a_list_open_at_the_same_time() {
     me.open.set("in:steps[1].parallel", "3").await;
     assert_eq!(me.open.saved().await["steps"][1]["parallel"], 3);
     me.chooses("Run").await;
-    me.is("At the end").await;
+    me.is("All steps ran").await;
     me.open.has("[data-view=rows]", "Rows (3)").await;
     let rows = me.table().await;
     assert_eq!(rows[1..], ["Lamp | 49", "Chair | 120.5", "Clock | 18"]);
@@ -837,7 +843,7 @@ async fn doc_9_a_broken_bot_is_mended_in_the_editor() {
     me.chooses("Retry").await;
     me.is("Paused before has-variants in products[0]").await;
     me.chooses("Continue").await;
-    me.is("At the end").await;
+    me.is("All steps ran").await;
     me.says("all three rows");
     assert_eq!(me.rows().await.lines().count(), 3);
     assert!(me.open.saved().await.to_string().contains("p.price"));
@@ -909,7 +915,7 @@ impl Reader {
         self.clicks_on("#new-bot button:not([type])").await;
         self.open.has("#name", name).await;
         self.chooses("Run").await;
-        self.is("At the end").await;
+        self.is("All steps ran").await;
     }
 
     /// Lets the bot give out what it read.

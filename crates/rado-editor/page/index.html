@@ -75,7 +75,8 @@
         <button type="button" class="tool" data-command="pause" title="Pause before the next step" aria-label="Pause"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.500 3.500v9M10.500 3.500v9"/></svg></button>
         <button type="button" class="tool" data-command="stop" title="Stop: end the run" aria-label="Stop"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4h8v8H4z"/></svg></button>
         <button type="button" id="pick" aria-pressed="false" title="Choose an element of the site (F9)">Pick</button>
-        <button type="button" id="again" popovertarget="starts" title="End this run, and start another">Run again ▾</button>
+        <button type="button" id="rerun" data-start="" title="End this run, and run the bot from the start. F8 does this once all steps ran.">Run again</button>
+        <button type="button" id="again" popovertarget="starts" title="Other ways to run again" aria-label="Other ways to run again">▾</button>
         <button type="button" id="saved-files" title="Show the files that the run saved" hidden></button>
         <button type="button" id="session-file" popovertarget="session" title="The file that keeps the bot's logins from one run to the next" hidden></button>
         <button type="button" id="store-file" popovertarget="store" title="The file that keeps the rows of the stages store from one run to the next" hidden></button>

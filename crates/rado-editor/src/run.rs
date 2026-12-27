@@ -155,7 +155,20 @@ impl Run {
             "errors": self.errors,
             "summary": self.summary,
             "total": self.total,
+            "next": self.next(),
         })
+    }
+
+    /// The step that was added after the last one, if the run is at its end and has not run it.
+    fn next(&self) -> Option<&str> {
+        if self.state != Status::Paused || self.place["reason"] != Reason::End.name() {
+            return None;
+        }
+        let steps = &self.has.as_ref()?.steps;
+        let last = steps
+            .iter()
+            .position(|s| self.place["step"] == *s.common.id.0)?;
+        steps.get(last + 1).map(|step| &*step.common.id.0)
     }
 
     /// Whether steps run, rather than wait for a person.

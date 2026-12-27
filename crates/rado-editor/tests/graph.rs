@@ -488,7 +488,7 @@ async fn edt_14_a_run_is_followed_in_the_graph() {
         .await;
     open.saved().await;
     open.start("").await;
-    open.runs_until("At the end").await;
+    open.runs_until("All steps ran").await;
     open.click("[data-command=stop]").await;
     open.runs_until("Ended (3 rows").await;
     let fine = "open: ✓, books: ↻ 3, either: ✓ 3, first: ✓ 3 ! 3, second: ✓ 3, maybe: ✓ 3 ! 3, read: ✓ 3, out: ✓ 3";

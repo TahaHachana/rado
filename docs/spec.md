@@ -683,7 +683,9 @@ Editor 2, from what the first person who used the editor said:
 - **EDT-15 (M4b)** A form shows first what the step needs and what is set, and the rest folded away under "More". The run bar shows only what can be done now. Step types have icons and
   colours, which are never the only sign of something. There is a light and a dark look, and both have enough contrast (WCAG AA).
   - A few keys that people often want show too, though they are not set. "More" names what is in it, and opens by itself for a problem or for what is being typed.
-  - While there is a run, the ways to start another are in a menu. The bar does not flicker while a person steps.
+  - While there is a run, "Run again" starts it anew at once, and the other ways to start one are in a menu beside it. The bar does not flicker while a person steps.
+  - Once all steps ran, the editor says so, with how many rows there are and that picking can add more. There is nothing to continue then, so "Run again" is the main button, and "Stop" ends the run. If a step was added after the last one and did not run yet, the run is paused before it, and can be continued.
+  - F8 does what the main button of the run does: run, continue, or run again.
   - The look is that of the computer until the person chooses one, which is kept for next time.
 
 ### Flows in the editor

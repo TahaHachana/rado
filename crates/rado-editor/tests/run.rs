@@ -95,9 +95,9 @@ async fn edt_7_a_broken_bot_is_mended_and_goes_on() {
     open.command("retry").await;
     open.is("Paused before out in books[0]").await;
     open.command("continue").await;
-    open.is("At the end").await;
+    open.is("All steps ran").await;
     open.count(4).await;
-    open.command("continue").await;
+    open.command("stop").await;
     open.is("Ended (4 rows").await;
     // The same run did it all.
     assert_eq!(std::fs::read_dir(&runs).unwrap().count(), 1);
@@ -118,6 +118,55 @@ async fn edt_7_a_broken_bot_is_mended_and_goes_on() {
     open.select("open").await;
     open.click("#origin button").await;
     open.has("#tree [aria-selected=true] .id", "read").await;
+    open.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_15_the_end_of_a_run_says_what_can_be_done() {
+    let open = Open::new("at-end", Some(bot(&shop().await, "b")), IDLE).await;
+    let buttons = "[...document.querySelectorAll('#run-bar button')].filter((b) => b.checkVisibility()).map((b) => `${b.ariaLabel ?? b.textContent}${b.classList.contains('main') ? '*' : ''}`).join(', ')";
+    let at_end = "Stop, Pick, Run again*, Other ways to run again";
+    open.start("").await;
+    open.has("#run-state", "All steps ran: 4 rows. Pick can add more")
+        .await;
+    let shown: String = open.tab.evaluate(buttons).await.unwrap();
+    assert_eq!(shown, at_end);
+
+    // What was added after the last step can still be run.
+    let mut more = open.saved().await;
+    let steps = more["steps"].as_array_mut().unwrap();
+    steps.push(json!({ "id": "last", "do": "emit" }));
+    std::fs::write(&open.file, more.to_string()).unwrap();
+    open.has("#run-state", "Paused before last").await;
+    let shown: String = open.tab.evaluate(buttons).await.unwrap();
+    assert_eq!(
+        shown,
+        "Continue*, Stop, Pick, Run again, Other ways to run again"
+    );
+    open.press(&["F8"]).await;
+    open.has("#run-state", "All steps ran: 5 rows. Pick can add more")
+        .await;
+
+    // It only starts anew then, from the start.
+    let runs = open.folder.join(".rado/runs");
+    let count = || std::fs::read_dir(&runs).unwrap().count();
+    assert_eq!(count(), 1);
+    open.press(&["F8"]).await;
+    for _ in 0..200 {
+        if count() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(count(), 2);
+    open.has("#run-state", "All steps ran: 5 rows. Pick can add more")
+        .await;
+    open.click("#again").await;
+    let shown: String = open.tab.evaluate("[...document.querySelectorAll('#starts button')].filter((b) => b.checkVisibility()).map((b) => b.textContent).join(', ')").await.unwrap();
+    assert_eq!(shown, "Run to selected, Start paused");
+    open.press(&["Escape"]).await;
+    open.command("stop").await;
+    open.is("Ended (5 rows").await;
     open.end().await;
 }
 
@@ -188,7 +237,7 @@ async fn edt_7_every_command_has_a_control() {
     open.act("here").await;
     open.is("Paused before read in books[3]").await;
     open.press(&["Shift+F11"]).await;
-    open.is("At the end").await;
+    open.is("All steps ran").await;
     open.command("stop").await;
     open.is("Ended (4 rows").await;
     open.view("rows").await;
@@ -237,7 +286,7 @@ async fn edt_7_a_paused_run_gets_what_is_changed() {
     open.has("#tree [aria-selected=true] .summary", "li:first-child")
         .await;
     open.command("continue").await;
-    open.is("At the end").await;
+    open.is("All steps ran").await;
     open.count(1).await;
     open.select("Inputs").await;
     let mut now: Value = open.saved().await;
@@ -298,7 +347,7 @@ async fn edt_8_a_secret_is_found_nowhere() {
         .await;
     open.view("try").await;
     open.command("continue").await;
-    open.is("At the end").await;
+    open.is("All steps ran").await;
     open.tab.locator("#find").fill("body").await.unwrap();
     open.click("[data-command=find]").await;
     open.contains("#tried", "Book 0").await;
@@ -368,7 +417,7 @@ async fn edt_9_the_last_1000_rows_are_shown() {
     ] });
     let open = Open::new("rows", Some(bot), IDLE).await;
     open.start("").await;
-    open.is("At the end").await;
+    open.is("All steps ran").await;
     open.has("[data-view=rows]", "Rows (1500)").await;
     open.count(1000).await;
     // Text of a site stays text.
@@ -504,7 +553,7 @@ async fn edt_7_a_failed_run_shows_its_cause() {
     open.set("in:steps[1].steps[0].fields.title.at", "b, i")
         .await;
     open.start("").await;
-    open.is("At the end").await;
+    open.is("All steps ran").await;
     open.command("stop").await;
     open.is("Ended (4 rows").await;
     expect(&open.tab.locator("#past-run option"))
@@ -548,7 +597,7 @@ async fn edt_7_a_run_with_10000_steps_opens_within_a_second() {
     // Only how soon it opens is timed. Shared computers can take long to run it.
     let state = open.tab.locator("#run-state");
     let state = expect(&state).with_timeout(Duration::from_secs(90));
-    state.to_contain_text("At the end").await.unwrap();
+    state.to_contain_text("All steps ran").await.unwrap();
     open.command("stop").await;
     open.is("Ended (5000 rows").await;
     let timed = "(async () => {

@@ -121,8 +121,12 @@ impl Site {
             field("url").fill(&format!("{base}{path}")).await.unwrap();
             open.tab.locator("#create button").click().await.unwrap();
         }
-        open.tab.locator("[data-start='']").click().await.unwrap();
-        open.is("At the end").await;
+        open.tab
+            .locator("#starts [data-start='']")
+            .click()
+            .await
+            .unwrap();
+        open.is("All steps ran").await;
         let (browser, page) = join(&address, &base).await;
         let site = Self {
             open,
@@ -318,13 +322,14 @@ async fn edt_4_steps_are_made_of_what_is_picked() {
     );
     let types = json!({ "search": { "type": "string" }, "more": { "type": "url" }, "title": { "type": "string" } });
     assert_eq!(bot["output"], types);
-    // They are not run again when it goes on, but they are when it starts.
+    // This run has nothing left to run, but the next one runs them.
     let calls = "performance.getEntriesByType('navigation').length + document.querySelectorAll('h1').length";
     assert_eq!(site.page.evaluate::<usize>(calls).await.unwrap(), 2);
+    site.open.is("All steps ran").await;
     let since = std::time::Instant::now();
     site.open
         .tab
-        .locator("[data-command=continue]")
+        .locator("[data-command=stop]")
         .click()
         .await
         .unwrap();
@@ -333,11 +338,11 @@ async fn edt_4_steps_are_made_of_what_is_picked() {
     // The bot runs from the start.
     site.open
         .tab
-        .locator("[data-start='']")
+        .locator("#starts [data-start='']")
         .click()
         .await
         .unwrap();
-    site.open.is("At the end").await;
+    site.open.is("All steps ran").await;
     site.end().await;
 }
 
@@ -364,7 +369,7 @@ async fn edt_4_a_list_goes_into_the_pages() {
     assert_eq!(bot["steps"][1]["steps"][0]["id"], "each");
 
     site.open.start("").await;
-    site.open.is("At the end, after paginate").await;
+    site.open.is("All steps ran").await;
     let rows = site.open.tab.locator("#rows tbody tr");
     expect(&rows).to_have_count(8).await.unwrap();
     // Both at once.
@@ -499,7 +504,7 @@ async fn edt_6_a_selector_shows_what_it_matches_as_it_is_typed() {
         .await
         .unwrap();
     open.press(&["F8"]).await;
-    open.is("At the end").await;
+    open.is("All steps ran").await;
     expect(&pick)
         .to_have_attribute("aria-pressed", "false")
         .await
@@ -695,14 +700,14 @@ async fn edt_3_the_list_detail_bot_is_made_without_json() {
     site.open.set(&format!("{each}.timeout"), "200").await;
     site.open.set(&format!("{each}.onError"), "continue").await;
     site.click("[data-command=continue]").await;
-    site.open.is("At the end").await;
+    site.open.is("All steps ran").await;
 
     // The whole bot, from the start.
     site.click("[data-command=stop]").await;
     site.open.is("Ended (3 rows").await;
     site.open.start("").await;
-    site.open.is("At the end").await;
-    site.click("[data-command=continue]").await;
+    site.open.is("All steps ran").await;
+    site.click("[data-command=stop]").await;
     site.open.is("Ended (3 rows").await;
     site.open.saved().await;
     let runs = std::fs::read_dir(site.open.folder.join(".rado/runs")).unwrap();
@@ -783,7 +788,7 @@ async fn edt_18_the_picture_of_each_product_is_saved() {
     );
 
     open.start("").await;
-    open.is("At the end").await;
+    open.is("All steps ran").await;
     open.has("[data-view=rows]", "Rows (3)").await;
     open.has("#saved-files", "3 files").await;
     site.click("#saved-files").await;
@@ -862,7 +867,7 @@ async fn edt_18_more_steps_fit_what_is_picked() {
     std::fs::write(&photo, "x").unwrap();
     site.open.set("value:photo", photo.to_str().unwrap()).await;
     site.open.start("").await;
-    site.open.is("At the end").await;
+    site.open.is("All steps ran").await;
     let _ = std::fs::remove_file(photo);
     site.end().await;
 }
@@ -900,7 +905,7 @@ async fn edt_18_a_session_file_is_chosen_for_the_run() {
     choose(&file).await;
     open.has("#session-file", "Session: shop.session ▾").await;
     open.start("").await;
-    open.is("At the end").await;
+    open.is("All steps ran").await;
     let kept = std::fs::read_to_string(&file).unwrap();
     assert!(kept.contains("ada"), "{kept}");
     open.stop.notify_one();

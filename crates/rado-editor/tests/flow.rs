@@ -565,7 +565,7 @@ async fn edt_22_a_flow_is_tried_and_run() {
     // What came to the end until then is known.
     let kept = std::fs::read_to_string(&store).unwrap().lines().count() - 1;
     assert!((1..7).contains(&kept), "{kept}");
-    let start = open.tab.locator("[data-start='']");
+    let start = open.tab.locator("#starts [data-start='']");
     expect(&start).to_be_visible().await.unwrap();
     open.end().await;
 }
