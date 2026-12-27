@@ -82,8 +82,9 @@
   // itself. It has to be the first text there, and to end with a colon.
   const isLabel = (text) => text.length <= 40 && isPlain(text) && /^[^:]*\p{L}[^:]*:$/u.test(text);
   const labelOf = (node) => {
-    const inner = [...node.childNodes].find((child) => child.nodeType === 1);
-    if (inner && !/^(a|button|h[1-6])$/.test(node.localName)) {
+    const inner = node.firstElementChild;
+    // One with much in it is no value.
+    if (inner && node.children.length < 5 && !/^(a|button|h[1-6])$/.test(node.localName)) {
       const text = squeeze(node.textContent.slice(0, 500));
       const label = text.slice(0, text.indexOf(':') + 1);
       // It is marked as something of its own, or any title with a colon would do.
@@ -92,20 +93,29 @@
     }
     const parent = node.parentElement;
     if (!parent) return null;
+    // Most have no label, which is soon seen at the end of what is just before them.
+    let last = node.previousSibling;
+    while (last && !last.textContent.trim()) last = last.previousSibling;
+    if (!last?.textContent.trimEnd().endsWith(':')) return null;
     let before = '';
-    for (const other of parent.childNodes) {
-      if (other === node) break;
-      if (other.nodeType === 1 || other.nodeType === 3) before += other.textContent.slice(0, 500);
+    for (let other = parent.firstChild; other !== node; other = other.nextSibling) {
+      if (other.nodeType === 1 || other.nodeType === 3) before = squeeze(before + other.textContent.slice(0, 500) + '.').slice(0, -1);
+      // There can be thousands before it.
+      if (before.length > 40) return null;
     }
     before = squeeze(before);
     return isLabel(before) ? { label: before, holder: parent } : null;
   };
   // A selector by that label.
-  const labelled = (node, root) => {
+  const labelled = (node, context) => {
+    const { root } = context;
     const { label, holder } = labelOf(node) ?? {};
     if (!label || holder === root || !root.contains(holder)) return null;
     const [outer, tag] = [CSS.escape(holder.localName), CSS.escape(node.localName)];
-    const holders = [...all(root, outer)].filter((other) => squeeze(other.textContent).toLowerCase().startsWith(label.toLowerCase()));
+    // How all of a kind start is only read once.
+    const starts = (context.starts ??= new Map());
+    if (!starts.has(outer)) starts.set(outer, [...all(root, outer)].map((other) => [other, squeeze(other.textContent.slice(0, 500)).toLowerCase()]));
+    const holders = starts.get(outer).filter(([, start]) => start.startsWith(label.toLowerCase())).map(([other]) => other);
     const css = `${outer}:text_start('${label}')`;
     if (holder === node) return holders.length === 1 ? css : null;
     const found = holders.flatMap((other) => [...other.children].filter((child) => child.localName === node.localName));
@@ -144,7 +154,7 @@
       }
       above = above.parentElement;
     }
-    const byLabel = labelled(node, root);
+    const byLabel = labelled(node, context);
     if (byLabel) yield byLabel;
     if (!isGeneral) {
       yield* only(texts);
