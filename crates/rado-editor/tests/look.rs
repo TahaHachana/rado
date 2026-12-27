@@ -317,3 +317,33 @@ async fn edt_17_a_step_has_a_menu_and_the_bot_has_tabs() {
     expect(&chosen).to_have_text("Step").await.unwrap();
     open.end().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_17_a_button_adds_a_step() {
+    let page = "<ul><li><b>1</b></li><li><i>2</i></li></ul>";
+    let url = serve(&[("/", 200, page)]).await;
+    let open = Open::new("add", Some(bot(&url)), IDLE).await;
+    // It takes no line of its own in the bar. In a narrow graph, only the lines have a + for it.
+    let bar = "(() => { const [bar, tools, add] = ['bar', 'toolbar', 'add-step'].map((id) => document.getElementById(id)); return [bar.scrollWidth <= bar.clientWidth && tools.scrollWidth <= tools.clientWidth && bar.offsetHeight < 60, add.checkVisibility()]; })()";
+    for (width, in_graph) in [(1024, false), (1600, true)] {
+        let size = rado_cdp::Viewport { width, height: 768 };
+        open.tab.set_viewport(size).await.unwrap();
+        for shows in [true, in_graph] {
+            let fits: (bool, bool) = open.tab.evaluate(bar).await.unwrap();
+            assert_eq!(fits, (true, shows), "{width}");
+            open.click("#as-graph").await;
+        }
+    }
+
+    // The step goes after the selected one, as with the menu.
+    open.select("click").await;
+    open.has("#add-step", "Add a step").await;
+    open.click("#add-step").await;
+    open.write("emit").await;
+    open.press(&["Enter"]).await;
+    open.has("#tree [aria-selected=true] .id", "emit").await;
+    open.saved().await;
+    let after = "(() => { const ids = [...document.querySelectorAll('#tree .id')].map((e) => e.textContent); return ids[ids.indexOf('click') + 1]; })()";
+    assert_eq!(open.tab.evaluate::<String>(after).await.unwrap(), "emit");
+    open.end().await;
+}

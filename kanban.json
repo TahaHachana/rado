@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "8a1002dc-1606-4e72-880b-baa43bb358c0",
-    "saved_at": "2026-12-27T16:21:16.836077075Z",
+    "saved_at": "2026-12-27T16:33:25.162603941Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -145,28 +145,6 @@
         "status": "Done",
         "title": "Validate bots: rado check",
         "updated_at": "2026-12-24T14:04:27.190069912Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 111,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-27T15:54:53.785708554Z",
-        "description": "Spec: EDT-3, EDT-17\nFrom the review of the editor on 2026-12-27\n\nA flow has \"Add a stage\" over its stages. For a bot, that button is hidden (`body:not(.flow) #add-stage`), so in the list a step can only be added with the menu of another step or the key +. Neither shows. Only the graph has a + to click. Steps that picking does not offer, such as `scroll`, `wait` or `set`, are hard to find so.\n\nDone when: a bot has \"Add a step\" at the same place, it does what the menu does, the bar still fits at 1024 pixels, and a test adds a step with it.",
-        "due_date": null,
-        "id": "997e43f3-b735-4053-a8cb-b91f58313995",
-        "labels": [
-          "editor"
-        ],
-        "points": null,
-        "position": 4,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Show a button to add a step to a bot",
-        "updated_at": "2026-12-27T15:54:53.785708554Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2725,6 +2703,28 @@
         "status": "Done",
         "title": "Save the rows from the editor",
         "updated_at": "2026-12-27T16:21:16.835417909Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 111,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T16:33:25.162363537Z",
+        "created_at": "2026-12-27T15:54:53.785708554Z",
+        "description": "Spec: EDT-3, EDT-17\nFrom the review of the editor on 2026-12-27\n\nA flow has \"Add a stage\" over its stages. For a bot, that button is hidden (`body:not(.flow) #add-stage`), so in the list a step can only be added with the menu of another step or the key +. Neither shows. Only the graph has a + to click. Steps that picking does not offer, such as `scroll`, `wait` or `set`, are hard to find so.\n\nDone when: a bot has \"Add a step\" at the same place, it does what the menu does, the bar still fits at 1024 pixels, and a test adds a step with it.",
+        "due_date": null,
+        "id": "997e43f3-b735-4053-a8cb-b91f58313995",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 110,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Show a button to add a step to a bot",
+        "updated_at": "2026-12-27T16:33:25.162363503Z"
       }
     ],
     "columns": [

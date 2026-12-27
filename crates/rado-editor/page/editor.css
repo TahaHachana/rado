@@ -73,6 +73,11 @@ code, .code { font-family: ui-monospace, monospace; font-size: 13px; }
 /* Over the steps: what plays them at the left, and at the right what is for all of them. */
 #bar { position: sticky; top: -8px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin: -8px -16px 8px; padding: 6px 16px; border-bottom: 1px solid var(--line); background: var(--back); z-index: 1; }
 #toolbar, #zoom { display: flex; align-items: center; gap: 2px; }
+#toolbar { flex: 1; }
+#add-step { margin-right: auto; white-space: nowrap; }
+/* With the zoom beside it, it would take a line of its own. The lines of the graph have a + too. */
+#bar { container-type: inline-size; }
+@container (max-width: 620px) { body:not(.flow) .graph #add-step { display: none; } }
 #zoom { margin: 0 6px; padding: 0 6px; border: 1px solid var(--line); border-width: 0 1px; }
 .tool { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; background: none; }
 .tool svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -347,9 +352,6 @@ body:not(.flow) [data-view=after] { display: none; }
 body:not(.flow) #try-flow { display: none; }
 #try-flow { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; }
 #try-rows { width: 4em; }
-body:not(.flow) #add-stage { display: none; }
-.flow #toolbar { flex: 1; }
-#add-stage { margin-right: auto; }
 .flow #type-list button { grid-template-columns: 26px 1fr auto; }
 .flow #type-list b { grid-area: 1 / 2; }
 .flow #type-list span:not(.icon, .kind) { grid-area: 2 / 2 / 3 / 4; }

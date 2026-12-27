@@ -150,7 +150,7 @@ async fn edt_19_a_flow_is_made_with_the_keyboard() {
 
     // A join has a source of its own.
     open.select("unique").await;
-    open.tab.locator("#add-stage").click().await.unwrap();
+    open.tab.locator("#add-step").click().await.unwrap();
     open.write("another source").await;
     open.press(&["Enter"]).await;
     let place = open.tab.locator("#tree > :last-child");
@@ -728,7 +728,7 @@ async fn edt_21_the_price_watch_is_made_by_choosing() {
 
     // What has the same name and type is given by itself.
     let bot = "#form [aria-label=bot] select, #form select[aria-label=bot]";
-    open.clicks("#add-stage").await;
+    open.clicks("#add-step").await;
     open.write("run a bot").await;
     open.press(&["Enter"]).await;
     open.set("in:stages[0].id", "products").await;

@@ -281,7 +281,7 @@ async fn edt_20_bots_are_made_and_opened_from_their_flow() {
     let new = |name: &str| open.tab.locator(&format!("#new-bot [name={name}]"));
 
     // The first bot has one address.
-    open.clicks_on("#add-stage").await;
+    open.clicks_on("#add-step").await;
     open.press(&["Enter"]).await;
     open.has("#form h2", "Run a bot").await;
     open.clicks_on("[data-path$='.bot'] .line button:last-child")
@@ -331,7 +331,7 @@ async fn edt_20_bots_are_made_and_opened_from_their_flow() {
     assert_eq!(saved["stages"], json!([list]));
 
     // The second one gets its address from each row, and can be tried with those of the first.
-    open.clicks_on("#add-stage").await;
+    open.clicks_on("#add-step").await;
     open.write("run a bot").await;
     open.press(&["Enter"]).await;
     open.clicks_on("[data-path$='.bot'] .line button:last-child")
