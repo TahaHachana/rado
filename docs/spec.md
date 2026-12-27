@@ -539,7 +539,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 
 - **DBG-8 (M4)** A paused run can be given a whole new version of its bot, in which steps were added, moved or removed. It stays paused at
   the step with the same id, and goes on with what follows that in the new version. Loops around it keep their
-  elements and position. If the step is gone or is in other steps now, or the bot's inputs or settings changed, the run goes on
+  elements and position. If the step is gone or is in other steps now, an output field that the row has was renamed or removed, or the bot's inputs or settings changed, the run goes on
   unchanged and says that it must start again. Starting again keeps the browser window, with its cookies. A run can also be told
   to pause after its last step, so that more can be added there; one that was tried there with `run` need not run again. It then pauses inside a step
   without steps too, such as a new `visit`, when it is stepped into. The trace keeps the bot that the run started with.
@@ -611,6 +611,7 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 - **EDT-4 (M4)** While the run is paused, picking can be turned on: moving over the page in Chrome outlines elements, and clicking one does nothing on the site. The editor
   shows it, and offers fitting actions: extract, click, fill, loop over similar elements, paginate. The new step goes where the run is: before the
   step it is paused at, or after the last one at the end. It runs at once if the person wants, a loop only for its first 3 elements or 2 pages.
+  "Go through the pages with it" takes a loop with `emit` that is right before into the new `paginate`, with one undo for both, and says to run the bot again. An empty one says that it has no steps yet.
   "Go to its page" adds a `visit` for a link, and runs the bot again until it is in there, so that what is on that page can be picked. A number in a text can be extracted as one (STP-10).
   Iframes and open shadow roots work too. Outlines never change the document. Picking ends when the run goes on.
 - **EDT-5 (M4)** "Extract table or list" builds the loop, `extract` and `emit` from one example element. It proposes a field for each text, link and image
@@ -620,6 +621,8 @@ The editor is two windows: a web page with the bot, in the person's own browser,
   - When a field is read but no `emit` gives out its row, the warning has a button that adds one: at the end of the loop that each row is of, or else of the bot.
 - **EDT-6 (M4)** Suggested selectors favour stable attributes and text over position, and are those of `look` (AGT-4). Several are offered, best first, for a new step
   or in place of that of the selected one. While the run is paused, a selector shows live, as it is typed, how many elements it matches from the current one, and outlines the first.
+  - In a loop, those that can fit every item come first. What only the picked one has, such as the title that a link shows, comes after them.
+  - A value with a label in front of it, such as `Web: ...`, is found by that label rather than by its place, since a line before it may be missing elsewhere.
 - **EDT-7 (M4)** Everything in DBG-1 to DBG-4 has a control, and breakpoints are set in the list of steps. A finished run can be browsed as a timeline:
   each step with what it did, its error, and the page as it was (TRC-3): at errors, or after every step if that was asked for before the run. A run that
   failed opens at the error. The page's HTML is shown as text only.
@@ -836,6 +839,7 @@ same commands. A **stage** takes rows and gives rows, as a step of a bot takes a
   missing is an error before the flow starts; one that is not declared is ignored. Values convert as inputs do: an empty cell of CSV is null, and lists and objects in cells are JSON. JSON holds a list of objects.
 - **FLW-8 (M6)** A field of `set` is a value, `"${row.name} (${row.size})"`, or an object: `{ "value": ..., "clean": [...] }` with `clean` as in STP-4 and STP-10, or `{ "js": code, "type": type }`.
   All fields are worked out from the row as it came in. An object can also say the `type` to convert to; a list, an object or null needs it, since what a row has must be known (FLW-3).
+  Without `type`, what `clean` makes of a value is a text, unless it reads a number or a date. If the field was a number before, `rado check` warns of that (VAL-4), since `store` would find it changed in every row.
 - **FLW-9 (M6)** `when` takes the conditions of STP-5 that need no page: `equals`, `matches`, `js`, `all`, `any` and `not`. Two are for flows: `{ "at_most": [a, b] }` and `{ "at_least": [a, b] }` compare
   numbers, dates or, if neither is one, texts. Both are false for null.
 - **FLW-10 (M6)** `js` sees `row` and `input` as in STP-6, but for secret inputs, since those only go to bots (SAF-8). It runs in an empty page of its own, without network, so it reaches no site by itself. Chrome starts for it only if there is such a script.
@@ -856,6 +860,7 @@ same commands. A **stage** takes rows and gives rows, as a step of a bot takes a
   - Its first line says that `store` wrote it. Each other line has the `stage`, when the row was `seen` last, and the `row`, in which secrets are masked.
   - It is replaced at once when the flow ends, also after a failure or Ctrl-C, with the rows that went through until then: all of the flow, not only `store`. A row that a later stage failed at, or did not get to, comes again in the next run. One that a later stage dropped is through. Two runs with one file at the same time are an error for the second.
   - Several `store` stages share the file, each with rows of its own, by its `id`.
+  - If rows of one run have the same `by` but are not the same, the run warns that `by` does not tell them apart: they would count as `changed` in each run.
   - Rows that did not come this time stay in it. A flow that failed half-way must not make the other half look gone.
 
 ### Running a flow
