@@ -1,8 +1,8 @@
 {
   "version": 18,
   "metadata": {
-    "instance_id": "08fa9269-494a-4f9c-8dea-a37727a86a44",
-    "saved_at": "2026-12-27T10:02:02.590206213Z",
+    "instance_id": "408db425-143e-4c28-b180-456be5bef5f6",
+    "saved_at": "2026-12-27T13:14:28.428457610Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -75,6 +75,29 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 95,
+        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
+        "completed_at": null,
+        "created_at": "2026-12-26T16:16:01.837026075Z",
+        "description": "Spec: section 10, M6b \"Done when\"\nAfter: all other M6b cards but the guide to flows\n\nA person makes a flow over two sites they choose, with a bot for each, and gets only what changed in a second run, in one window, without JSON, help or the guide. What stopped them is mended. Extend the test that every requirement is named by a test to M6b.\n\nDone when: they have the right rows, and every M6b requirement ID is named by a test.\n\nTrials on 2026-12-27, all done by sub-agents and not by persons:\n1. quotes/books.toscrape.com: it worked, but unchanged rows came out as changed twice (cards 97 to 101)\n2. djangoproject.com and python.org: right rows, 47, 0, 10, 1 and 0 in five runs, just the differences that were made (card 103)\n3. worldometers.info and countrycode.org, joined: right rows, 216 and then 0, and just the one row that was changed (card 106)\n\nLeft: the test for the M6b IDs is only on the local branch guides-next-release, and reaches main with the next release.",
+        "due_date": null,
+        "id": "093525d1-6a3d-4d99-b878-7a508fb2a197",
+        "labels": [
+          "M6b",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 1,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "InProgress",
+        "title": "Accept the flow editor with a person",
+        "updated_at": "2026-12-27T13:06:38.040175351Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -169,29 +192,6 @@
         "status": "Done",
         "title": "Add rado fmt, rado schema and rado steps",
         "updated_at": "2026-12-24T14:11:11.588444097Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 59,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-25T13:46:15.191229204Z",
-        "description": "Spec: section 10, M4c \"Done when\"\nAfter: all other M4c cards\n\nSomebody who has not used rado installs it and gets rows from a site they choose, with the documentation alone. What stopped them is mended. Extend the test that every requirement is named by a test to M4c.\n\nDone when: they have the right rows, the site is published, and every M4c requirement ID is named by a test.",
-        "due_date": null,
-        "id": "1f51ee02-e406-410a-b07e-d36c3ccfa520",
-        "labels": [
-          "M4c",
-          "acceptance"
-        ],
-        "points": null,
-        "position": 5,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Accept the documentation with a person",
-        "updated_at": "2026-12-25T13:46:15.191229204Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -308,29 +308,6 @@
         "status": "Done",
         "title": "Add page action steps and wait",
         "updated_at": "2026-12-24T14:59:05.135535014Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 95,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-26T16:16:01.837026075Z",
-        "description": "Spec: section 10, M6b \"Done when\"\nAfter: all other M6b cards but the guide to flows\n\nA person makes a flow over two sites they choose, with a bot for each, and gets only what changed in a second run, in one window, without JSON, help or the guide. What stopped them is mended. Extend the test that every requirement is named by a test to M6b.\n\nDone when: they have the right rows, and every M6b requirement ID is named by a test.",
-        "due_date": null,
-        "id": "093525d1-6a3d-4d99-b878-7a508fb2a197",
-        "labels": [
-          "M6b",
-          "acceptance"
-        ],
-        "points": null,
-        "position": 10,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Accept the flow editor with a person",
-        "updated_at": "2026-12-26T16:16:01.837026075Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2251,6 +2228,260 @@
         "status": "Done",
         "title": "Add a missing emit with a button",
         "updated_at": "2026-12-27T10:02:02.589658099Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 97,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T11:51:54.659918388Z",
+        "created_at": "2026-12-27T11:33:56.988107136Z",
+        "description": "Spec: EDT-6\nFrom the trial of card 59 (done by a sub-agent on python.org/jobs, not by a person)\n\nIn a loop, the first selector offered for a link is its own text, which fits only the item that was picked: the bot fails at the second. A value beside a label, such as \"Web: <a>\" in a list, is only offered by its position, which is another value where a line before it is missing.\n\nDone when: in a loop, selectors with the text or address of the one item come after those that can fit all, and a value is offered by the label in front of it. Tests have both.",
+        "due_date": null,
+        "id": "ec8196c9-090b-4c85-915a-1fe01bb78ecb",
+        "labels": [
+          "M6b",
+          "editor"
+        ],
+        "points": null,
+        "position": 94,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Offer selectors that fit every item of a loop",
+        "updated_at": "2026-12-27T11:51:54.659918350Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 98,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T11:51:54.676008776Z",
+        "created_at": "2026-12-27T11:33:56.998327558Z",
+        "description": "Spec: DBG-8\nFrom the trial of card 59 (done by a sub-agent, not by a person)\n\nA field that is renamed while the run is paused stays in the row under its old name. The run then fails at emit with \"not a declared field\", and Retry gives the same error.\n\nDone when: the run says that it must start again, since the field is gone, and a test has it.",
+        "due_date": null,
+        "id": "1ac02012-8c65-49d3-9ff0-edf4bf010b97",
+        "labels": [
+          "M6b",
+          "editor"
+        ],
+        "points": null,
+        "position": 95,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Say that a paused run must start again when a field was renamed",
+        "updated_at": "2026-12-27T11:51:54.676008737Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 99,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T11:51:54.687157111Z",
+        "created_at": "2026-12-27T11:36:14.720669189Z",
+        "description": "Spec: FLW-8, FLW-13\nFrom the trial of card 95 (done by a sub-agent on two sites, not by a person)\n\n1. With a `by` that several rows share, such as the page of an author, the first run looks right and the second calls 15 of 70 unchanged rows \"changed\". Nothing says why.\n2. `set` with `clean` makes a number a text when no `type` is given, so all 40 prices were \"changed\" after one was. The help says that the type stays.\n\nDone when: the run warns that `by` does not tell its rows apart; the check warns that a number becomes a text, and how to keep it; the help is right. Tests have each.",
+        "due_date": null,
+        "id": "404668ad-c49d-44a7-83c0-6a0055fec582",
+        "labels": [
+          "M6b",
+          "flows"
+        ],
+        "points": null,
+        "position": 96,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Warn when unchanged rows would count as changed",
+        "updated_at": "2026-12-27T11:51:54.687157074Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 100,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T11:51:54.696334445Z",
+        "created_at": "2026-12-27T11:37:55.849623683Z",
+        "description": "Spec: EDT-4\nFrom the trial of card 95 (done by a sub-agent, not by a person)\n\nAfter a list was extracted, \"Go through the pages with it\" adds an empty paginate after the list and says \"Added paginate, and it worked\", but the bot still gives the rows of one page. Both bots of the trial had this.\n\nDone when: a loop with `emit` that is right before goes into the new paginate, with one undo for both, and what is said tells to run the bot again. A paginate that stays empty says that it has no steps yet. The guide on guides-next-release says the same. Tests have both.",
+        "due_date": null,
+        "id": "0dbb11f6-07b6-4e7f-8902-8cdeb5700bec",
+        "labels": [
+          "M6b",
+          "editor"
+        ],
+        "points": null,
+        "position": 97,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Put a list into the pages that are gone through",
+        "updated_at": "2026-12-27T11:51:54.696334397Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 101,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T12:04:18.078861750Z",
+        "created_at": "2026-12-27T11:54:34.314992309Z",
+        "description": "Spec: EDT-5, EDT-7, EDT-22\nFrom the trials of cards 59 and 95 (done by sub-agents, not by persons)\n\n- All fields proposed for a list can be unticked at once\n- When extract finds nothing for a field, the state of the run says that `optional` is for what only some have\n- \"Add to only\" adds a word that is not there yet, and goes when all are\n- A flow that ends without rows says at which stage they ended, and for store that nothing is new\n- A bot stage without a bot says to choose one, rather than that \"\" is no path\n- The help of store does not send people of the editor to `--store`\n- unique and store are easier to tell apart in the list of stages\n\nDone when: each is so, and tests have them.",
+        "due_date": null,
+        "id": "db46d481-669d-4300-9375-7b04443ad6fc",
+        "labels": [
+          "M6b",
+          "editor"
+        ],
+        "points": null,
+        "position": 98,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Mend the small things that the first trials ran into",
+        "updated_at": "2026-12-27T12:04:18.078861677Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 102,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T12:18:20.894322437Z",
+        "created_at": "2026-12-27T12:05:42.775563061Z",
+        "description": "Spec: EDT-4, EDT-6, EDT-12\nFrom the second trial of card 59 (done by a sub-agent on packagist.org, not by a person)\n\n- A text with its label in the same element, such as `<p><span>Dependents:</span> 551</p>`, was only offered by its place, which broke at the third item\n- The field was called \"p\", though the label was beside it\n- A selector that counts places does not say that this is risky in a loop\n- After a field was renamed, picking said \"could not run: unknown output field\" rather than to run the bot again\n- \"Extract its number\" was not offered for 12 999 with a thin space\n- Nothing said how to stop a list of 32,718 pages early\n- The table of proposed fields shows one to three of its lines (both trials)\n- Typing a name while the form is shown anew, and then Enter, did not apply it (likely what CI failed at once in edt_21_the_price_watch_is_made_by_choosing)\n\nDone when: each is mended, and tests have them. The guides on guides-next-release tell of `max`.",
+        "due_date": null,
+        "id": "e42974e3-7065-4129-9f5a-c59b01e8efda",
+        "labels": [
+          "M6b",
+          "editor"
+        ],
+        "points": null,
+        "position": 99,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Find a labelled text, and mend what the second trial ran into",
+        "updated_at": "2026-12-27T12:18:20.894322396Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 103,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T12:18:20.904667413Z",
+        "created_at": "2026-12-27T12:05:56.083919133Z",
+        "description": "Spec: EDT-4, EDT-20, EDT-21, EDT-23\nFrom the second trial of card 95 (done by a sub-agent on djangoproject.com and python.org, not by a person)\n\n- Clicking on an arrow that `::before` draws picked nothing and said nothing\n- A bot that was just made shows an empty page until \"Run\" is found\n- A new stage \"Find what is new since the last run\" lets all rows through until `only` is set\n- The row that a value came from is counted from 0 there, and from 1 in the tables\n\nDone when: each is mended, and tests have them.",
+        "due_date": null,
+        "id": "6bf81f66-2a67-4483-b998-79d95097ab46",
+        "labels": [
+          "M6b",
+          "editor"
+        ],
+        "points": null,
+        "position": 100,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Pick icons, and mend what the second trial of flows ran into",
+        "updated_at": "2026-12-27T12:18:20.904667307Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 104,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T12:50:03.974709795Z",
+        "created_at": "2026-12-27T12:36:21.143405701Z",
+        "description": "Spec: EDT-4, EDT-20, EDT-21, EDT-22\nFrom the trials of cards 59 and 95 (done by sub-agents, not by persons)\n\n- Removing a field from an extract step leaves it in Output, and nothing points there\n- The warnings of merge do not say which bot is meant\n- The two boxes of `replace` have no labels\n- A new flow says \"there must be a stage\" more than once\n\nLeft out, since it needs a change of the format: loose text beside a link, such as the name of a company, cannot be picked alone.\n\nDone when: each is mended, and tests have them.",
+        "due_date": null,
+        "id": "32be5bda-84ce-4407-a792-e4137e4f1498",
+        "labels": [
+          "M6b",
+          "editor"
+        ],
+        "points": null,
+        "position": 101,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Mend what is left from the first two rounds of trials",
+        "updated_at": "2026-12-27T12:50:03.974709724Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 106,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T13:06:26.627398634Z",
+        "created_at": "2026-12-27T12:51:23.870553904Z",
+        "description": "Spec: EDT-4, EDT-7, EDT-20, EDT-23, FLW-12\nFrom the third trial of card 95 (done by a sub-agent on worldometers.info and countrycode.org, not by a person)\n\n- A list that was added stopped at row 238 of 239 and nothing said that it had failed, once the pick window was closed\n- \"there is no number\" names no field, and does not say to tick optional\n- A field that the last rows lack is proposed without optional\n- \"Try\" with 5 rows gives none for a join, and does not say that the first rows of each source may just not meet\n- An empty join says \"there must be a stage\" and not where\n- The tab says \"After join\" with the rows of store\n- Names from capitals are \"cOUNTRY\"\n\nDone when: each is mended or has a reason here, and tests have them.",
+        "due_date": null,
+        "id": "b94f67bf-b0cb-4c01-814c-e2e19a152cbd",
+        "labels": [
+          "M6b",
+          "editor"
+        ],
+        "points": null,
+        "position": 102,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Mend what the third trial of flows ran into",
+        "updated_at": "2026-12-27T13:06:26.627398583Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 105,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T13:14:28.417447405Z",
+        "created_at": "2026-12-27T12:50:03.986032153Z",
+        "description": "Spec: EDT-4, EDT-6\nFrom the third trial of card 59 (done by a sub-agent on wordpress.org, not by a person)\n\n- A label without a colon, such as `<li>PHP version <strong>7.4</strong></li>`, was not offered\n- So the field was named after the value of the first item (\"field74OrHigher\")\n- The border between the form and the results could not be dragged\n- After a field was renamed, \"It has not the latest bot\" does not say that nothing is lost\n- \"each[13]\" is the 14th item, while the rows count from 1 (look only; the format counts from 0 all over)\n- Guides: item pages and several list pages in one bot, `delay` and `max` before the first long run, where a field is renamed\n\nDone when: each is mended or has a reason here, and tests have them.",
+        "due_date": null,
+        "id": "007bf26f-3328-4124-b78e-eb32a1cbdf99",
+        "labels": [
+          "M4c",
+          "M6b",
+          "editor"
+        ],
+        "points": null,
+        "position": 103,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Mend what the third trial of the documentation ran into",
+        "updated_at": "2026-12-27T13:14:28.417447341Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 59,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T13:14:28.428202202Z",
+        "created_at": "2026-12-25T13:46:15.191229204Z",
+        "description": "Spec: section 10, M4c \"Done when\"\nAfter: all other M4c cards\n\nSomebody who has not used rado installs it and gets rows from a site they choose, with the documentation alone. What stopped them is mended. Extend the test that every requirement is named by a test to M4c.\n\nDone when: they have the right rows, the site is published, and every M4c requirement ID is named by a test.\n\nTrials on 2026-12-27, all done by sub-agents and not by persons:\n1. python.org/jobs, with the published 0.5.1 and its documentation, installed with cargo (Rust and Chrome were there already): 17 right rows, but it needed a selector written by hand (cards 97, 98, 100, 101)\n2. packagist.org, with the next version: 30 right rows, one selector written by hand (card 102)\n3. wordpress.org/plugins, with the next version: 40 right rows from two pages of the list and the page of each, no selector written by hand (card 105)\n\nThe site is published for 0.5.1. The guides that trials 2 and 3 had come with the next release.",
+        "due_date": null,
+        "id": "1f51ee02-e406-410a-b07e-d36c3ccfa520",
+        "labels": [
+          "M4c",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 104,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Accept the documentation with a person",
+        "updated_at": "2026-12-27T13:14:28.428202161Z"
       }
     ],
     "columns": [
@@ -2299,7 +2530,7 @@
     "labels": [],
     "prefixes": [
       {
-        "card_counter": 96,
+        "card_counter": 106,
         "name": "task",
         "sprint_counter": 0
       }
