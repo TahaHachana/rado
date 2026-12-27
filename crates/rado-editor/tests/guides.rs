@@ -525,8 +525,7 @@ async fn doc_4_a_list_over_many_pages() {
     let pages = "Go through the pages with it";
     me.picks(&first, "a[rel=next]", pages).await;
     me.chooses(pages).await;
-    let said =
-        "Put each into paginate, so that it runs on every page. Run the bot again to get all rows";
+    let said = "Put each into paginate, so that it runs on every page. Run the bot again to get all rows. \"max\" says of how many pages at most";
     me.said(said).await;
     let bot = me.open.saved().await;
     assert_eq!(bot["steps"][1]["do"], "paginate");
@@ -1097,10 +1096,13 @@ async fn doc_8_two_shops_are_compared_with_a_flow() {
     me.open.select("join").await;
     me.adds("Find what is new since the last run").await;
     me.sets("[aria-label='Add to by']", "link", "link").await;
+    me.says("It has `new` and `changed`");
     for (n, word) in ["new", "changed"].iter().enumerate() {
-        me.chooses("Add to only").await;
-        me.sets(&format!("[aria-label='only {}']", n + 1), word, word)
-            .await;
+        let one = me
+            .open
+            .tab
+            .locator(&format!("[aria-label='only {}']", n + 1));
+        expect(&one).to_have_value(word).await.unwrap();
     }
     me.says("In `to`, write `change`");
     me.open.set("in:stages[4].to", "change").await;

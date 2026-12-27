@@ -109,7 +109,9 @@ rado edit quotes.json
    the loop into it: what is in there is done on every page.
 4. Choose **Run again**, and then **Run**.
 
-Now there are five rows, from all three pages. A list that grows as you scroll, or has a button for more, needs another step:
+Now there are five rows, from all three pages. Where a list has thousands of pages, set `max` of `paginate` to how many you want at most.
+
+A list that grows as you scroll, or has a button for more, needs another step:
 [Common problems](problems.md#rows-are-missing) has both.
 
 ## Finding your way

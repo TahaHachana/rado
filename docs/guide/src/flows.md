@@ -85,7 +85,7 @@ Choose **Run**. The lamp and the chair have the price of both shops. The market 
 1. Select `join`, choose **Add a stage**, and then **Find what is new since the last run**.
 2. Under `by`, choose `link`. It tells which product a row is about, in this run and the next. No two rows
    may share it: choose a second field too if they do.
-3. Under `only`, choose **Add to only** twice, and set the two lists to `new` and `changed`.
+3. Leave `only` as it is. It has `new` and `changed`, so all other rows stop here.
 4. In `to`, write `change`. This field says which of the two it is.
 5. The names in small letters were only for comparing. Open **Output**, and remove `key` with the ✕ beside it.
 
