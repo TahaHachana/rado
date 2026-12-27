@@ -95,6 +95,15 @@ impl Reader {
         self.open.has("#pick-said", text).await;
     }
 
+    /// The guide says that nobody has to turn it on again.
+    async fn still_picks(&self) {
+        self.says("**Pick** is still on");
+        let pick = self.open.tab.locator("#pick");
+        let pick = expect(&pick);
+        let is_on = pick.to_have_attribute("aria-pressed", "true");
+        is_on.await.unwrap();
+    }
+
     async fn creates(&self, name: &str, url: &str) {
         // A bot is chosen already.
         self.says("eave it at a bot");
@@ -414,10 +423,12 @@ async fn doc_4_making_a_bot_in_the_editor() {
     me.picks(&lamp, ".price", "Extract its number").await;
     me.chooses("Extract its number").await;
     me.said("Added extract-2, and it worked").await;
+    me.still_picks().await;
     me.picks(&lamp, ".description", "Extract its text").await;
     me.chooses("Extract its text").await;
     me.said("Added extract-2, and it worked").await;
     let list = "Extract the list of 2 li";
+    me.still_picks().await;
     me.picks(&lamp, ".variants li", list).await;
     me.chooses(list).await;
     me.says("`variants`");
@@ -486,6 +497,7 @@ async fn doc_4_a_list_over_many_pages() {
     me.chooses(list).await;
     me.chooses("Extract these from all 2").await;
     me.said("Added each, and it worked").await;
+    me.still_picks().await;
     let pages = "Go through the pages with it";
     me.picks(&first, "a[rel=next]", pages).await;
     me.chooses(pages).await;

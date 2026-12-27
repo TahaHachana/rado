@@ -6,8 +6,8 @@ In a few minutes you will have a table of books, with their names and prices. Th
 ## Install rado
 
 1. You need Chrome or Chromium. If you use one of them already, that will do.
-2. Install [Rust](https://rustup.rs), which builds rado.
-3. In a terminal, run:
+2. Install [Rust](https://rustup.rs), which builds rado. On Linux it needs a C compiler too, such as the package `build-essential` of Ubuntu.
+3. In a new terminal, run:
 
 ```
 cargo install rado

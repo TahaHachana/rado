@@ -11,7 +11,8 @@ what the run gave.
 
 ## Start
 
-The products are on small example pages that come with rado's source code. Get it, and serve the pages on your computer:
+The products are on small example pages that come with rado's source code. Get it, and serve the pages on your computer. This needs
+[Git](https://git-scm.com) and [Python](https://www.python.org). On Windows, write `python` rather than `python3`:
 
 ```
 git clone https://github.com/TahaHachana/rado
@@ -55,8 +56,9 @@ The price is on the page of the product. The bot has to open that page before it
 1. Click the step `emit`. Choose **Run again**, and then **Run to selected**. The bot starts again, and pauses in the first product.
 2. **Pick** the link “Details” of the lamp, and choose **Go to its page**. This adds a `visit` step, and the bot is on the page of the lamp now.
 3. **Pick** the price, and choose **Extract its number**.
-4. **Pick** the description, and choose **Extract its text**.
-5. **Pick** the first variant, “White”, and choose **Extract the list of 2 li**. A list inside a product goes into one field of its row, here
+4. **Pick** is still on, and stays on until the bot goes on. So only click the description, and choose **Extract its text**. Choosing **Pick**
+   again would turn it off, and a click would then go to the site.
+5. Click the first variant, “White”, and choose **Extract the list of 2 li**. A list inside a product goes into one field of its row, here
    `variants`. Choose **Extract these from all 2**.
 
 ## What only some have
@@ -75,7 +77,8 @@ The clock has no description. The page is still there to look at, and the run ca
 
 ## Use the bot
 
-Everything is saved already. `rado run shop.json` gives the same rows without the editor:
+Everything is saved already. `rado run shop.json` gives the same rows without the editor, and says that it went on without the
+variants of the clock:
 
 ```json
 {"name":"Lamp","price":49.0,"description":"A lamp for the desk.","variants":[{"text":"White"},{"text":"Black"}]}
@@ -84,6 +87,8 @@ Everything is saved already. `rado run shop.json` gives the same rows without th
 ```
 
 `rado run shop.json --out shop.csv` writes them as a table.
+
+To get the terminal of the editor back, close the editor's tab. The editor ends a minute later.
 
 ## A list over many pages
 
@@ -96,8 +101,8 @@ rado edit quotes.json
 1. Call it `quotes`, give it the first page `http://localhost:8000/quotes-1.html`, and choose **Create**. Then choose **Run**.
 2. **Pick** the text of the first quote, and choose **Extract the list of 2 blockquote**. Then choose **Extract these from all 2**. These are the rows of the
    first page.
-3. **Pick** the link “Next”, and choose **Go through the pages with it**. This adds the step `paginate`, with no steps in it yet.
-4. What is in `paginate` is done on every page, so the loop has to go in there. Open the menu of the step `each` with the right button, and choose
+3. **Pick** is still on, so click the link “Next”, and choose **Go through the pages with it**. This adds the step `paginate`, with no steps in it yet.
+4. What is in `paginate` is done on every page, so the loop has to go in there. Open the menu of the step `each` with the right mouse button, and choose
    **Move down**. Open it again, and choose **Move into the step before**.
 5. Choose **Run again**, and then **Run**.
 
@@ -122,6 +127,7 @@ Now there are five rows, from all three pages. A list that grows as you scroll, 
 | **↻ 3** | The loop went round three times |
 | **! 1** | It had an error, and the run went on |
 | **✗** | It failed |
+| **⚠** | There is a warning |
 | **▶** or **Ⅱ** | The run is here |
 
 Point at a sign to read more, such as why a step failed.
@@ -131,14 +137,14 @@ Point at a sign to read more, such as why a step failed.
 The last button above the steps shows them as a graph. The wheel scrolls it, and with Ctrl it zooms. A **+** on a line adds a step there. The
 editor remembers which view you used last.
 
-![The steps as a graph: boxes from left to right, joined by lines with a plus on each. The run is paused at the step “each-2”.](pictures/graph-light.png)
-![The steps as a graph: boxes from left to right, joined by lines with a plus on each. The run is paused at the step “each-2”.](pictures/graph-dark.png)
+![The steps as a graph: boxes from left to right, joined by lines with a plus on each. The run is paused in the step “visit”, and “each-2” is selected.](pictures/graph-light.png)
+![The steps as a graph: boxes from left to right, joined by lines with a plus on each. The run is paused in the step “visit”, and “each-2” is selected.](pictures/graph-dark.png)
 
 **The site**
 
 - It is the page that the bot works in. Use it as in any browser: click, scroll, type and log in. F6 takes the keyboard back to the steps.
 - If something does not work there, such as a login with a passkey, choose **Window** above it. The site moves to a Chrome window of its own, and
-  **Show the site here** brings it back. Logins stay.
+  **Show the site here** brings it back. Both end the run, but logins stay.
 
 **The look**
 
