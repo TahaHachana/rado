@@ -617,7 +617,7 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 - **EDT-5 (M4)** "Extract table or list" builds the loop, `extract` and `emit` from one example element. It proposes a field for each text, link and image
   in the element, with a name, type and the first values, to keep, rename or drop. What only some of the elements have becomes optional, what can be
   there several times a list, and prices and counts numbers (STP-10). What is the same in all, such as "Read more", is proposed as dropped. Header rows of tables name the fields, and are no rows.
-  Inside another loop, a list goes into a field of its row instead (`into`).
+  Inside another loop, a list goes into a field of its row instead (`into`). All fields can be kept or dropped at once.
   - When a field is read but no `emit` gives out its row, the warning has a button that adds one: at the end of the loop that each row is of, or else of the bot.
 - **EDT-6 (M4)** Suggested selectors favour stable attributes and text over position, and are those of `look` (AGT-4). Several are offered, best first, for a new step
   or in place of that of the selected one. While the run is paused, a selector shows live, as it is typed, how many elements it matches from the current one, and outlines the first.
@@ -705,6 +705,7 @@ People make flows here, and agents over MCP (AGT-10). Nobody has to write or rea
   - A file for an input is chosen from those in the flow's folder, or named by its path. Bots, flows, stores and logins are not offered.
   - The run is ended by the person, by starting another, or by opening a bot. After going back from a bot, the counts and rows are there again.
   - A flow is not paused. What a debugger is for is done in its bots.
+  - If no row came to the end, the editor says at which stage they ended, and after `store` that nothing is new.
 - **EDT-23 (M6b)** The rows after any stage show as a table: select the stage, or its line in the graph. They are the first 1,000 (AGT-10), and can be compared with those that came in: which were dropped, and what was changed or added. Those that were dropped are shown where they would have been, and what was changed has the old value beside it. A row of a group is compared with the first row of the group. While the flow runs, or if it ended early, only what is sure counts as dropped.
   - Selecting a value shows where it came from, back through the stages to the step and selector in a bot, and opens that (FLW-18). The bot is then tried with the row that the value is of. This holds for the rows that came to the end too.
   - A change to a stage that needs no site shows on the rows of the last run at once, without opening a page. The same holds for the stages after it, up to the next bot. It says so when these rows are of an older version of what comes before.

@@ -475,7 +475,6 @@ fn flw_4_a_bot_is_in_the_folder_of_the_flow() {
         "../product.json",
         "/product.json",
         "a/../product.json",
-        "",
         "a//b",
         "./a",
         "a\\b",
@@ -494,6 +493,9 @@ fn flw_4_a_bot_is_in_the_folder_of_the_flow() {
         );
         assert!(!asked, "{path} was read");
     }
+    // As the editor makes one.
+    let problems = parse(&flow(json!([{ "id": "a", "do": "bot", "bot": "" }]))).unwrap_err();
+    assert_eq!(problems[0].message, "choose a bot, or make a new one");
 }
 
 /// `store` would call each row changed, since 5 is not "5".

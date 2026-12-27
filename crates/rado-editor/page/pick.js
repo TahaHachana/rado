@@ -142,10 +142,19 @@ export function showPicked(panel, about, { taken, inputs, add, use, isInLoop, ou
       said.textContent = now.checked ? "Running it" : "";
       said.textContent = await add({ step, trial, output: isInto ? { [name]: { type: "list", items: { type: "object", fields: output } } } : output }, now.checked);
     };
-    const head = ["Keep", "Name", "Type", "First values", "From"].map((text) => make("th", { scope: "col" }, text));
+    const all = make("input", { type: "checkbox", "aria-label": "Keep all" });
+    const count = () => {
+      const kept = lines.filter(({ kept }) => kept.checked).length;
+      all.checked = kept === lines.length;
+      all.indeterminate = kept > 0 && !all.checked;
+    };
+    all.addEventListener("change", () => lines.forEach(({ kept }) => (kept.checked = all.checked)));
+    lines.forEach(({ kept }) => kept.addEventListener("change", count));
+    count();
+    const head = ["Name", "Type", "First values", "From"].map((text) => make("th", { scope: "col" }, text));
     table.replaceChildren(
       ...(isInto ? [make("div", { class: "line" }, make("label", { for: "pick-into" }, "A list in each row, named"), into)] : []),
-      make("table", {}, make("thead", {}, make("tr", {}, ...head)), make("tbody", {}, ...lines.map(({ row }) => row))),
+      make("table", {}, make("thead", {}, make("tr", {}, make("th", { scope: "col" }, make("label", {}, all, " Keep")), ...head)), make("tbody", {}, ...lines.map(({ row }) => row))),
       make("button", { type: "button", id: "pick-build", onclick: build }, `Extract these from all ${list.count}`),
     );
     lines[0]?.input.focus();

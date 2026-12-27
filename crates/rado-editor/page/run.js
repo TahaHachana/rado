@@ -23,10 +23,10 @@ export const placeIn = ({ position }) => (isFlow() ? position.replace(/^row (\d+
 export class Run {
   /**
    * `ask` asks rado; `ready` is awaited before it is asked to run anything, so that it has the latest bot; `selected`
-   * is the selected step, if one is; `wrong` says why a flow cannot run, if so; `select` selects one by its id; `past` shows runs that are over; `openStep` opens the bot of a stage at a step.
+   * is the selected step, if one is; `wrong` says why a flow cannot run, if so; `select` selects one by its id, and `typeOf` says of which type it is; `past` shows runs that are over; `openStep` opens the bot of a stage at a step.
    */
-  constructor({ ask, complain, ready, wrong, selected, select, tree, past, openStep }) {
-    Object.assign(this, { ask, complain, ready, wrong, selected, select, tree, past, openStep });
+  constructor({ ask, complain, ready, wrong, selected, select, typeOf, tree, past, openStep }) {
+    Object.assign(this, { ask, complain, ready, wrong, selected, select, typeOf, tree, past, openStep });
     this.after = new After({ ask, openStep });
     this.now = { state: "none" };
     this.breakpoints = [];
@@ -296,7 +296,11 @@ export class Run {
       running: () => (now.tried ? `Trying the first ${now.tried} rows of each source` : "Running"),
       paused: () => {
         const where = `${place.step}${place.position ? ` in ${place.position}` : ""}`;
-        if (place.error) return `Failed at ${where}: ${place.error.message}`;
+        if (place.error) {
+          const { code, message, facts } = place.error;
+          const isSome = code === "not_found" && facts?.field && place.position;
+          return `Failed at ${where}: ${message}${isSome ? `. If only some have ${facts.field}, tick optional for it and retry` : ""}`;
+        }
         if (place.reason === "inside") return `Paused inside ${where}`;
         return place.reason === "end" ? `At the end, after ${where}` : `Paused before ${where}`;
       },
@@ -316,6 +320,7 @@ export class Run {
     if (isFlow() && summary?.rows && !this.columns.length) {
       $("origin").textContent = "The rows are empty, since the flow has no fields under Output.";
     }
+    this.sayNone();
     if (state === "starting") $("log").replaceChildren();
     // The steps show what it does from now on.
     if (isGoing || state === "starting") this.older = undefined;
@@ -342,9 +347,21 @@ export class Run {
     }
   }
 
+  /** Says where the rows of a flow ended, if none came through. */
+  sayNone() {
+    const { state, summary } = this.now;
+    if (!isFlow() || state !== "ended" || summary.rows || summary.error || summary.interrupted) return;
+    const last = Object.entries(this.last?.steps ?? {}).find(([, { came, went }]) => came > 0 && went === 0);
+    if (!last) return;
+    const [id, { came }] = last;
+    const rows = came === 1 ? "The row that came" : `All ${came.toLocaleString("en")} rows that came`;
+    $("origin").textContent = `${rows} to ${id} ended there${this.typeOf(id) === "store" ? ": nothing is new since the last run" : ""}.`;
+  }
+
   /** What the steps of the run did by now. */
   setDid(did) {
     this.last = did;
+    this.sayNone();
     this.follow();
     if (isFlow()) this.after.soon();
   }

@@ -773,6 +773,8 @@ async fn edt_21_the_price_watch_is_made_by_choosing() {
     open.choose("[aria-label='Add to by']", "key").await;
     for (n, word) in ["new", "changed"].iter().enumerate() {
         open.clicks("[aria-label='Add to only']").await;
+        let added = open.tab.locator(&format!("[aria-label='only {}']", n + 1));
+        expect(&added).to_have_value(word).await.unwrap();
         open.choose(&format!("[aria-label='only {}']", n + 1), word)
             .await;
     }
@@ -798,6 +800,10 @@ async fn edt_21_the_price_watch_is_made_by_choosing() {
     assert_eq!(names(&saved), "name url price marketPrice change");
     open.start("").await;
     open.run_is("Ended (3 rows").await;
+    open.start("").await;
+    open.run_is("Ended (0 rows").await;
+    let said = "All 3 rows that came to changes ended there: nothing is new since the last run.";
+    open.has("#origin", said).await;
     open.select("Output").await;
     open.clicks("#follows button").await;
     let saved = open.saved().await;

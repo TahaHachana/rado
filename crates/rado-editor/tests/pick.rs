@@ -569,7 +569,14 @@ async fn edt_3_the_list_detail_bot_is_made_without_json() {
         .first();
     expect(&name).to_have_value("title").await.unwrap();
     name.fill("name").await.unwrap();
-    site.click("[aria-label='Keep link']").await;
+    let all = site.open.tab.locator("[aria-label='Keep all']");
+    all.click().await.unwrap();
+    let kept = "document.querySelectorAll('#pick-fields td [type=checkbox]:checked').length";
+    if all.is_checked().await.unwrap() {
+        all.click().await.unwrap();
+    }
+    assert_eq!(site.open.tab.evaluate::<usize>(kept).await.unwrap(), 0);
+    site.click("[aria-label='Keep title']").await;
     site.click("#pick-build").await;
     site.open
         .has("#pick-said", "Added each, and it worked")
@@ -617,6 +624,9 @@ async fn edt_3_the_list_detail_bot_is_made_without_json() {
     // It goes on where it is, until a product lacks something. That is mended on the spot.
     site.click("[data-command=continue]").await;
     site.open.is("Failed at extract-2 in each[2]").await;
+    site.open
+        .is("If only some have description, tick optional for it and retry")
+        .await;
     site.click("[id$='fields.description.optional']").await;
     site.click("[data-command=retry]").await;
     site.open.is("Paused before each-2 in each[2]").await;

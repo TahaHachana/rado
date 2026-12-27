@@ -351,8 +351,11 @@ function list(shape, value, at, key) {
     return make("div", { class: "items" }, ...shown, adder(`Add to ${name}`, names, taken, (name) => (items.push(name), at.set(items, true))));
   }
   const text = ofSteps ? (isFlow() ? "Add a source" : "Add an alternative") : `Add to ${name}`;
+  // One of a few words is there once at most.
+  const left = shape.of.is === "words" ? shape.of.words.filter((word) => !items.includes(word.name)) : undefined;
+  if (left?.length === 0) return make("div", { class: "items" }, ...shown);
   const more = button(text, text, () => {
-    items.push(blank(shape.of));
+    items.push(left ? left[0].name : blank(shape.of));
     at.set(items, true);
     at.focus(pathTo(at.path, items.length - 1));
   });

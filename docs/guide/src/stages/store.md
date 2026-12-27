@@ -2,7 +2,7 @@
 
 <!-- Made by `cargo xtask docs`. Changes here are lost. -->
 
-Keep rows from one run to the next, in the file given with `--store`, and say what is new.
+Keep rows from one run to the next, and say what is new. The editor has a file for them, and `rado run` takes one with `--store`.
 
 ## Example
 

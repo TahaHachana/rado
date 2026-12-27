@@ -745,6 +745,7 @@ const run = new Run({
   tree,
   openStep,
   selected: () => selectedRow()?.step,
+  typeOf: (id) => rows().find(({ step }) => step?.id === id)?.step.do,
   wrong: () => problems.length && "Something is wrong with the flow, so it cannot run yet. See the problems of its stages.",
   select: (id) => rows().some((row) => row.key === id) && select(id),
 });
