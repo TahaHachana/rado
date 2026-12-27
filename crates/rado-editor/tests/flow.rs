@@ -625,12 +625,11 @@ impl Open {
 
     /// Sets the field `key` to a field of the row, in small letters and without spaces around it.
     async fn add_key(&self, from: &str) {
+        self.answered().await;
         self.clicks("[aria-label='Add to fields']").await;
         self.write_over("key").await;
         self.choose("[aria-label='Kind of value']", from).await;
-        // The form moves when new fields come, and nobody clicks as quickly as this.
-        let answered = self.tab.locator("#saved:not([aria-busy])");
-        expect(&answered).to_have_count(1).await.unwrap();
+        self.answered().await;
         for (n, word) in ["trim", "lower"].iter().enumerate() {
             let clean = self.tab.locator("[aria-label='Add clean']");
             match clean.is_visible().await.unwrap() {
@@ -643,6 +642,14 @@ impl Open {
             let list = format!("[aria-label='clean {}']", n + 1);
             self.choose(&list, word).await;
         }
+    }
+
+    /// Waits for what comes back of a change. The form moves when new fields come, and nobody clicks as
+    /// quickly after it as a test.
+    async fn answered(&self) {
+        let answered = self.tab.locator("#saved:not([aria-busy])");
+        let answered = expect(&answered).with_timeout(std::time::Duration::from_secs(20));
+        answered.to_have_count(1).await.unwrap();
     }
 
     async fn write_over(&self, text: &str) {
@@ -774,6 +781,7 @@ async fn edt_21_the_price_watch_is_made_by_choosing() {
     // Only what is new goes on from the start. A word that is there is not added again.
     let second = open.tab.locator("[aria-label='only 2']");
     expect(&second).to_have_value("changed").await.unwrap();
+    open.answered().await;
     open.clicks("[aria-label='Remove only 2']").await;
     open.clicks("[aria-label='Add to only']").await;
     expect(&second).to_have_value("changed").await.unwrap();
