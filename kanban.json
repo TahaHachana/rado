@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "408db425-143e-4c28-b180-456be5bef5f6",
-    "saved_at": "2026-12-27T13:14:28.428457610Z",
+    "saved_at": "2026-12-27T13:26:27.798184648Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -75,29 +75,6 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 95,
-        "column_id": "2bb0f1db-c84f-4a46-ab9e-13fd9f7311b0",
-        "completed_at": null,
-        "created_at": "2026-12-26T16:16:01.837026075Z",
-        "description": "Spec: section 10, M6b \"Done when\"\nAfter: all other M6b cards but the guide to flows\n\nA person makes a flow over two sites they choose, with a bot for each, and gets only what changed in a second run, in one window, without JSON, help or the guide. What stopped them is mended. Extend the test that every requirement is named by a test to M6b.\n\nDone when: they have the right rows, and every M6b requirement ID is named by a test.\n\nTrials on 2026-12-27, all done by sub-agents and not by persons:\n1. quotes/books.toscrape.com: it worked, but unchanged rows came out as changed twice (cards 97 to 101)\n2. djangoproject.com and python.org: right rows, 47, 0, 10, 1 and 0 in five runs, just the differences that were made (card 103)\n3. worldometers.info and countrycode.org, joined: right rows, 216 and then 0, and just the one row that was changed (card 106)\n\nLeft: the test for the M6b IDs is only on the local branch guides-next-release, and reaches main with the next release.",
-        "due_date": null,
-        "id": "093525d1-6a3d-4d99-b878-7a508fb2a197",
-        "labels": [
-          "M6b",
-          "acceptance"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "InProgress",
-        "title": "Accept the flow editor with a person",
-        "updated_at": "2026-12-27T13:06:38.040175351Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2482,6 +2459,29 @@
         "status": "Done",
         "title": "Accept the documentation with a person",
         "updated_at": "2026-12-27T13:14:28.428202161Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 95,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T13:26:27.797857280Z",
+        "created_at": "2026-12-26T16:16:01.837026075Z",
+        "description": "Spec: section 10, M6b \"Done when\"\nAfter: all other M6b cards but the guide to flows\n\nA person makes a flow over two sites they choose, with a bot for each, and gets only what changed in a second run, in one window, without JSON, help or the guide. What stopped them is mended. Extend the test that every requirement is named by a test to M6b.\n\nDone when: they have the right rows, and every M6b requirement ID is named by a test.\n\nTrials on 2026-12-27, all done by sub-agents and not by persons:\n1. quotes/books.toscrape.com: it worked, but unchanged rows came out as changed twice (cards 97 to 101)\n2. djangoproject.com and python.org: right rows, 47, 0, 10, 1 and 0 in five runs, just the differences that were made (card 103)\n3. worldometers.info and countrycode.org, joined: right rows, 216 and then 0, and just the one row that was changed (card 106)\n\nThe test for the M6b IDs is on main with the commit \"Release 0.6.0\".",
+        "due_date": null,
+        "id": "093525d1-6a3d-4d99-b878-7a508fb2a197",
+        "labels": [
+          "M6b",
+          "acceptance"
+        ],
+        "points": null,
+        "position": 105,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Accept the flow editor with a person",
+        "updated_at": "2026-12-27T13:26:27.797857244Z"
       }
     ],
     "columns": [
