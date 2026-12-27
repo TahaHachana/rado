@@ -84,7 +84,10 @@ The clock has no description. The page is still there to look at, and the run ca
 
 ## Use the bot
 
-Everything is saved already. `rado run shop.json` gives the same rows without the editor, and says that it went on without the
+**Save as CSV** above the rows downloads them as a table, and beside it they can be had as JSON. That takes all rows of the run, also where the
+table shows only the last 1,000.
+
+The bot is saved already. `rado run shop.json` gives the same rows without the editor, and says that it went on without the
 variants of the clock:
 
 ```json

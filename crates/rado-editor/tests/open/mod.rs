@@ -159,6 +159,16 @@ impl Open {
         }
     }
 
+    /// Saves the rows, and returns the name of the file and what is in it.
+    pub async fn saves(&self, format: &str) -> (String, String) {
+        let download = self.tab.wait_for_download(None);
+        let button = format!("#save-rows [data-format={format}]");
+        self.tab.locator(&button).click().await.unwrap();
+        let download = download.await.unwrap();
+        let text = std::fs::read_to_string(download.path().await.unwrap()).unwrap();
+        (download.suggested_filename().to_owned(), text)
+    }
+
     /// Starts a run, from the menu if there is one already: `""`, `to` or `paused`.
     pub async fn start(&self, how: &str) {
         let again = self.tab.locator("#again");

@@ -378,6 +378,9 @@ async fn doc_4_first_rows() {
     me.scrolls_up("#run").await;
     me.takes("first-rows", &["#run"]).await;
     me.open.saved().await;
+    me.says("**Save as CSV**");
+    let (name, saved) = me.open.saves("csv").await;
+    me.says(&format!("`{name}`"));
 
     // As in the file, which starts as the guide says.
     let mut table = "name,price\n".to_owned();
@@ -388,6 +391,9 @@ async fn doc_4_first_rows() {
         table += &format!("{},{}\n", row["name"].as_str().unwrap(), row["price"]);
     }
     me.says(&format!("```\n{table}```"));
+    let saved = saved.replace("\r\n", "\n");
+    assert!(saved.starts_with(&table), "{saved}");
+    assert_eq!(saved.lines().count(), 21);
     assert_eq!(rows.lines().count(), 20);
     me.ends().await;
 }

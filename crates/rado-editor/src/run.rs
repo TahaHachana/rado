@@ -650,6 +650,15 @@ impl State {
         Ok(json!({}))
     }
 
+    /// How many rows the run `id` gave so far, if it is the one that tabs show.
+    pub fn rows_of(&self, id: &str) -> usize {
+        let now = self.now();
+        match now.run.id == id {
+            true => now.run.total,
+            false => 0,
+        }
+    }
+
     /// A picture that the run saved, or only where another file is (EDT-18).
     pub fn saved(&self, folder: &Path, path: &str) -> Result<Value, Failure> {
         if !self.now().run.has_saved(path) {

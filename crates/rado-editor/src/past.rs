@@ -2,10 +2,12 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
-use rado_run::history::{History, describe, fit, runs};
+use rado_run::RowsFormat;
+use rado_run::history::{History, describe, fit, rows_of, runs};
 use serde_json::{Value, json};
 
 use crate::did::Did;
@@ -97,6 +99,35 @@ impl Past {
         });
         Ok(history)
     }
+}
+
+/// How long to wait for rows that are on their way to the trace, which is written now and then.
+const PATIENCE: Duration = Duration::from_secs(5);
+
+/// All rows of a run as a file (EDT-9), of which there are `least` by now.
+pub fn rows_file(folder: &Path, id: &str, extension: &str, least: usize) -> Result<Value, Failure> {
+    let folder = Past::folder_of(folder, id)?;
+    let Some(format) = RowsFormat::of(extension) else {
+        return Err(Failure::Other(format!("there are no {extension:?} files")));
+    };
+    let started = Instant::now();
+    let rows = loop {
+        let rows = rows_of(&folder, 1);
+        if rows.len() >= least {
+            break rows;
+        }
+        if started.elapsed() > PATIENCE {
+            let message = format!("only {} of {least} rows were kept", rows.len());
+            return Err(Failure::Other(message));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let rows = rows.into_iter().filter_map(|row| match row {
+        Value::Object(row) => Some(row),
+        _ => None,
+    });
+    let rows: Vec<_> = rows.collect();
+    Ok(json!({ "total": rows.len(), "text": format.text(&rows) }))
 }
 
 /// The runs of the bot in `file`, newest first.

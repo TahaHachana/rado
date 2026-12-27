@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "8a1002dc-1606-4e72-880b-baa43bb358c0",
-    "saved_at": "2026-12-27T16:08:53.550493384Z",
+    "saved_at": "2026-12-27T16:21:16.836077075Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -121,28 +121,6 @@
         "status": "Done",
         "title": "Define the bot format and step definitions",
         "updated_at": "2026-12-24T14:00:25.064088302Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 110,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-27T15:54:53.777523814Z",
-        "description": "Spec: needs a new line in EDT-9 first (RUN-2 has the formats)\nFrom the review of the editor on 2026-12-27\n\nThe rows are what people come for, and the editor cannot give them out. They have to close it and run `rado run bot.json --out rows.csv`, which goes through the site again. A flow needs a second run too.\n\nWanted: a button at the Rows tab that saves them as CSV, JSON or JSON Lines, written as `rado run --out` does. It takes all rows of the run, from its trace, and not only the last 1,000 that the table shows. It works for the rows of an older run (Runs > \"Show its rows\") and for flows too.\n\nTo decide in the spec: a download of the browser, or a file beside the bot. And what it says for a run that is not over.\n\nDone when: the spec has it; a file from the editor equals that of `rado run --out` for the same rows, also with more than 1,000; and \"First rows\" ends with it.",
-        "due_date": null,
-        "id": "acf9a620-5f5b-4f34-b1bc-45ca528031cc",
-        "labels": [
-          "editor"
-        ],
-        "points": null,
-        "position": 3,
-        "prefix": "task",
-        "priority": "High",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Save the rows from the editor",
-        "updated_at": "2026-12-27T15:54:53.777523814Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2725,6 +2703,28 @@
         "status": "Done",
         "title": "Mend typing JSON values in forms",
         "updated_at": "2026-12-27T16:08:53.550209843Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 110,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T16:21:16.835418012Z",
+        "created_at": "2026-12-27T15:54:53.777523814Z",
+        "description": "Spec: needs a new line in EDT-9 first (RUN-2 has the formats)\nFrom the review of the editor on 2026-12-27\n\nThe rows are what people come for, and the editor cannot give them out. They have to close it and run `rado run bot.json --out rows.csv`, which goes through the site again. A flow needs a second run too.\n\nWanted: a button at the Rows tab that saves them as CSV, JSON or JSON Lines, written as `rado run --out` does. It takes all rows of the run, from its trace, and not only the last 1,000 that the table shows. It works for the rows of an older run (Runs > \"Show its rows\") and for flows too.\n\nTo decide in the spec: a download of the browser, or a file beside the bot. And what it says for a run that is not over.\n\nDone when: the spec has it; a file from the editor equals that of `rado run --out` for the same rows, also with more than 1,000; and \"First rows\" ends with it.",
+        "due_date": null,
+        "id": "acf9a620-5f5b-4f34-b1bc-45ca528031cc",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 109,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Save the rows from the editor",
+        "updated_at": "2026-12-27T16:21:16.835417909Z"
       }
     ],
     "columns": [

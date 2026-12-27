@@ -133,7 +133,14 @@
       <button type="button" role="tab" data-view="past">Runs</button>
     </div>
     <div data-panel="rows" role="tabpanel" aria-label="Rows">
-      <p id="origin" role="status"></p>
+      <div class="line">
+        <p id="origin" role="status"></p>
+        <span id="save-rows" role="group" aria-label="Save the rows" hidden>
+          <button type="button" data-format="csv" title="Download all rows of the run as a table for spreadsheet programs">Save as CSV</button>
+          <button type="button" data-format="json" title="Download all rows of the run as one JSON list" aria-label="Save as JSON">JSON</button>
+          <button type="button" data-format="jsonl" title="Download all rows of the run, each as JSON in a line" aria-label="Save as JSON Lines">JSON Lines</button>
+        </span>
+      </div>
       <div id="rows-box"><table id="rows" aria-label="Rows"><thead></thead><tbody></tbody></table></div>
     </div>
     <div data-panel="after" id="after-panel" role="tabpanel" aria-label="Rows after the stage">

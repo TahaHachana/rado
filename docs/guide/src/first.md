@@ -43,16 +43,20 @@ The bot reads all 20 books, and they appear under **Rows**:
 ![The rows that the bot gave: a numbered table with the name and the price of each book.](pictures/first-rows-light.png)
 ![The rows that the bot gave: a numbered table with the name and the price of each book.](pictures/first-rows-dark.png)
 
+## Take the rows with you
+
+Choose **Save as CSV** above the rows. Your browser saves them as `books-rows.csv`, which opens in any spreadsheet program.
+
 ## Use the bot
 
-Everything is saved already, so you can close the editor's tab. The editor ends a minute later, and then the terminal is free again. Now the bot
+The bot is saved already, so you can close the editor's tab. The editor ends a minute later, and then the terminal is free again. Now the bot
 works without it:
 
 ```
 rado run books.json --out books.csv
 ```
 
-`books.csv` opens in any spreadsheet program. It starts like this:
+`books.csv` is such a file too. It starts like this:
 
 ```
 name,price

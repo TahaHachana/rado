@@ -506,6 +506,12 @@ async fn edt_22_a_flow_is_tried_and_run() {
     open.did("names", "✓ 7").await;
     open.did("each", "✓ 7 → 7").await;
     open.did("known", "✓ 7 → 7").await;
+    // Its rows are saved like those of a bot, all of them and in the format of `--out`.
+    let runs = std::fs::read_dir(open.folder.join(".rado/runs")).unwrap();
+    let kept = runs.map(|run| run.unwrap().path());
+    let kept = kept.filter(|run| run.join("flow.json").exists()).max();
+    let kept = std::fs::read_to_string(kept.unwrap().join("rows.jsonl")).unwrap();
+    assert_eq!(open.saves("jsonl").await, ("flow-rows.jsonl".into(), kept));
     let seen: Vec<String> = open.tab.evaluate("seen").await.unwrap();
     let working = seen.iter().filter(|text| text.starts_with('▶'));
     assert!(working.count() >= 3, "{seen:?}");

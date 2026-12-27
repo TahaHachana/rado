@@ -235,6 +235,8 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 :is(#rows, #after) td[aria-selected=true] { background: var(--chosen); }
 :is(#origin, #after-origin, #after-old) { margin: 0; overflow-wrap: anywhere; }
 #after-old { font-weight: 600; }
+#origin { flex: 1; min-width: 120px; }
+#save-rows { display: flex; gap: 4px; margin-left: auto; }
 #log { margin: 0; padding-left: 40px; }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0; }
 .line > .code { flex: 1; min-width: 160px; }

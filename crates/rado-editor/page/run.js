@@ -122,6 +122,7 @@ export class Run {
     });
 
     walkCells($("rows"), (cell) => this.choose(cell));
+    $("save-rows").addEventListener("click", ({ target }) => target.dataset.format && this.saveRows(target.dataset.format));
   }
 
   view(name) {
@@ -459,6 +460,26 @@ export class Run {
   count(total) {
     const tab = $("views").querySelector("[data-view=rows]");
     tab.textContent = total ? `Rows (${total})` : "Rows";
+    $("save-rows").hidden = !total;
+  }
+
+  /** Downloads all rows of the run that is shown, also those that the table has no room for (EDT-9). */
+  async saveRows(format) {
+    const { state, place } = this.now;
+    const isOver = this.rowsOf !== undefined || state === "ended" || (state === "paused" && place.reason === "end");
+    const name = `${$("file").textContent.split(/[\\/]/).at(-1).replace(/\.json$/i, "")}-rows.${format}`;
+    try {
+      const { total, text } = await this.ask("rowsFile", { run: this.rowsOf ?? this.now.id, format });
+      const url = URL.createObjectURL(new Blob([text]));
+      make("a", { href: url, download: name }).click();
+      // The browser takes it a moment later.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      this.complain("");
+      this.chosen = undefined;
+      $("origin").textContent = `Your browser saves ${total.toLocaleString("en")} row${total === 1 ? "" : "s"} as ${name}.${isOver ? "" : " The run is not over, so there may be more."}`;
+    } catch (error) {
+      this.complain(error.message);
+    }
   }
 
   /** Shows the rows of a run that is over. */

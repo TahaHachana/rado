@@ -18,7 +18,7 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::ask::MOST;
 use crate::bots;
-use crate::past::Past;
+use crate::past::{self, Past};
 use crate::run::Wanted;
 use crate::state::{Failure, State, Tab};
 
@@ -349,6 +349,7 @@ fn is_about_runs(request: &Value) -> bool {
         "steps",
         "event",
         "rows",
+        "rowsFile",
         "origin",
         "did",
         "saved",
@@ -368,6 +369,12 @@ fn look_back(editor: &Editor, request: &Value) -> Result<Value, Failure> {
         let row = params["row"].as_u64().unwrap_or_default();
         let field = params["field"].as_str().unwrap_or_default();
         return editor.state.origin(&history, row, field);
+    }
+    if method == "rowsFile" {
+        let given = |name: &str| params[name].as_str().unwrap_or_default();
+        let id = given("run");
+        let least = editor.state.rows_of(id);
+        return past::rows_file(&editor.folder, id, given("format"), least);
     }
     if method == "saved" {
         let path = params["path"].as_str().unwrap_or_default();

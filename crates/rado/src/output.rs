@@ -4,6 +4,7 @@ use std::fs::File;
 use std::io::{self, Seek, SeekFrom, Write};
 use std::path::Path;
 
+use rado_run::{RowsFormat, csv_head, csv_row};
 use serde_json::{Map, Value};
 
 /// Prints to standard output. It is fine if nobody reads it any more, as in `rado schema | head`,
@@ -41,23 +42,22 @@ impl Output {
 
     /// Whether the format of a file is known, by its name.
     pub fn is_known(path: &Path) -> bool {
-        matches!(extension(path).as_str(), "jsonl" | "json" | "csv")
+        RowsFormat::of(&extension(path)).is_some()
     }
 
     /// Creates the file, or empties it. CSV files start with the names of `fields`.
     pub fn create(path: &Path, fields: &[&str]) -> io::Result<Self> {
         let mut file = File::create(path)?;
-        Ok(match extension(path).as_str() {
-            "csv" => {
-                let names: Vec<_> = fields.iter().map(|field| csv(field)).collect();
-                file.write_all(format!("{}\r\n", names.join(",")).as_bytes())?;
+        Ok(match RowsFormat::of(&extension(path)) {
+            Some(RowsFormat::Csv) => {
+                file.write_all(csv_head(fields.iter().copied()).as_bytes())?;
                 Self::Csv(file)
             }
-            "json" => {
+            Some(RowsFormat::Json) => {
                 file.write_all(b"[]\n")?;
                 Self::Json { file, rows: 0 }
             }
-            _ => Self::Lines(Box::new(file)),
+            Some(RowsFormat::Lines) | None => Self::Lines(Box::new(file)),
         })
     }
 
@@ -80,10 +80,7 @@ impl Output {
                 *rows += 1;
                 file.write_all(format!("{start}{row}{JSON_END}").as_bytes())
             }
-            Self::Csv(file) => {
-                let cells: Vec<_> = row.values().map(cell).collect();
-                file.write_all(format!("{}\r\n", cells.join(",")).as_bytes())
-            }
+            Self::Csv(file) => file.write_all(csv_row(row.values()).as_bytes()),
         }
     }
 }
@@ -91,24 +88,6 @@ impl Output {
 fn extension(path: &Path) -> String {
     let extension = path.extension().unwrap_or_default();
     extension.to_string_lossy().to_ascii_lowercase()
-}
-
-fn cell(value: &Value) -> String {
-    match value {
-        Value::Null => String::new(),
-        Value::String(text) => csv(text),
-        other => csv(&other.to_string()),
-    }
-}
-
-/// A CSV cell, quoted if it has to be (RFC 4180).
-fn csv(text: &str) -> String {
-    let plain = !text.contains(['"', ',', '\n', '\r']) && text.trim() == text;
-    if plain {
-        text.to_owned()
-    } else {
-        format!("\"{}\"", text.replace('"', "\"\""))
-    }
 }
 
 #[cfg(test)]
@@ -148,6 +127,26 @@ mod tests {
             written("a.jsonl", &rows).last().unwrap(),
             "{\"a\":1,\"b\":null}\n{\"a\":2,\"b\":[\"é\"]}\n"
         );
+    }
+
+    /// The editor gives out the same files.
+    #[test]
+    fn edt_9_all_rows_at_once_are_the_same_file() {
+        let rows = [
+            json!({ "a": 49.0, "b": null }),
+            json!({ "a": "x, \"y\"\nz", "b": [1, { "c": "é" }] }),
+        ];
+        for rows in [&rows[..], &rows[..1]] {
+            let all: Vec<_> = rows
+                .iter()
+                .map(|row| row.as_object().unwrap().clone())
+                .collect();
+            for name in ["jsonl", "json", "csv"] {
+                let text = RowsFormat::of(name).unwrap().text(&all);
+                let file = written(&format!("same.{name}"), rows);
+                assert_eq!(&text, file.last().unwrap());
+            }
+        }
     }
 
     #[test]

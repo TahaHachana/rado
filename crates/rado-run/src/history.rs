@@ -131,7 +131,7 @@ pub(crate) fn lines_of(file: &Path) -> Result<Vec<Value>, String> {
 }
 
 /// The rows of the run in `folder` from number `from`, counting from 1.
-pub(crate) fn rows_of(folder: &Path, from: usize) -> Vec<Value> {
+pub fn rows_of(folder: &Path, from: usize) -> Vec<Value> {
     let rows = std::fs::read_to_string(folder.join("rows.jsonl")).unwrap_or_default();
     let lines = rows.lines().skip(from.saturating_sub(1));
     lines

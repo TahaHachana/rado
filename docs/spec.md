@@ -634,6 +634,8 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 - **EDT-8 (M4)** Inputs, output fields and settings have forms too. Values for a run are typed in the editor; a secret one is kept in
   memory only, and is never shown again nor written anywhere (SAF-1).
 - **EDT-9 (M4)** The rows show as a table while the bot runs, up to the last 1,000. Selecting a value shows the step and selector that it came from (TRC-4).
+  - All rows of the run, also more than those, are saved as CSV, JSON or JSON Lines, as a download of the browser. The file is as `rado run --out` writes it (RUN-2), and named after the bot, such as `shop-rows.csv`. The site is not opened again.
+  - This holds for the rows of an older run that are shown, and for those of a flow. Of a run that is not over, it is the rows so far, and the editor says so.
 - **EDT-10 (M4)** The editor is part of the `rado` command: plain HTML, CSS and JavaScript, with no build step, no outside
   requests and no framework. All of it can be used with the keyboard. It is quick with a bot of 300 steps: a change shows within 100 ms.
 

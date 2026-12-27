@@ -374,6 +374,58 @@ async fn edt_9_the_last_1000_rows_are_shown() {
     // Text of a site stays text.
     open.has("#rows tbody tr:last-child td", "<b>1499").await;
     open.has("#rows tbody tr:first-child td", "<b>500").await;
+
+    // The file has all of them.
+    let (name, text) = open.saves("csv").await;
+    assert!(name.ends_with("-rows.csv"), "{name}");
+    let all: String = (0..1500).map(|i| format!("<b>{i}\r\n")).collect();
+    assert_eq!(text, format!("text\r\n{all}"));
+    open.has(
+        "#origin",
+        &format!("Your browser saves 1,500 rows as {name}."),
+    )
+    .await;
+    let (_, text) = open.saves("json").await;
+    let list: Vec<Value> = serde_json::from_str(&text).unwrap();
+    assert_eq!(list.len(), 1500);
+    let (_, text) = open.saves("jsonl").await;
+    assert_eq!(text.lines().next(), Some(r#"{"text":"<b>0"}"#));
+    open.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_9_rows_of_other_runs_are_saved() {
+    let page = "<li><b>One</b><i>1</i></li><li><b>Two, too</b><i>2</i></li><li><i>3</i></li>";
+    let url = serve(&[("/", 200, page)]).await;
+    let open = Open::new("some-rows", Some(bot(&url, "b")), IDLE).await;
+    let save = open.tab.locator("#save-rows");
+    expect(&save).to_be_hidden().await.unwrap();
+
+    // One that is not over has rows already.
+    open.start("").await;
+    open.is("Failed at read in books[2]").await;
+    open.count(2).await;
+    let two = "title,price\r\nOne,1\r\n\"Two, too\",2\r\n";
+    assert_eq!(open.saves("csv").await.1, two);
+    open.contains("#origin", "The run is not over, so there may be more.")
+        .await;
+
+    // The one before is still there after another without rows.
+    open.start("paused").await;
+    open.is("Paused before open").await;
+    expect(&save).to_be_hidden().await.unwrap();
+    open.view("past").await;
+    let before = "(() => { const runs = document.querySelector('#past-run'); if (runs.options.length < 2) return false; runs.selectedIndex = 1; runs.dispatchEvent(new Event('change')); return true; })()";
+    while !open.tab.evaluate::<bool>(before).await.unwrap() {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    open.click("#past-rows").await;
+    open.count(2).await;
+    assert_eq!(open.saves("csv").await.1, two);
+    open.contains("#origin", "Your browser saves 2 rows").await;
+    let shown = open.tab.locator("#origin");
+    let shown = shown.text_content().await.unwrap().unwrap();
+    assert!(!shown.contains("not over"), "{shown}");
     open.end().await;
 }
 
