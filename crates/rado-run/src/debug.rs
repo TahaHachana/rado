@@ -186,6 +186,8 @@ struct State {
     tried: Option<String>,
     redo: Option<Redo>,
     asked: VecDeque<(Ask, oneshot::Sender<Answer>)>,
+    /// The fields that the row has, unless it is one of a list in the output.
+    filled: BTreeSet<String>,
     draft: Draft,
     /// The ids of all steps, and of the loops among them.
     steps: BTreeSet<String>,
@@ -248,6 +250,7 @@ impl Debugger {
             is_over: false,
             inside: None,
             tried: None,
+            filled: BTreeSet::new(),
             redo: None,
             asked: VecDeque::new(),
             draft: Draft::new(bot, file),
@@ -535,6 +538,10 @@ impl Control {
                 return Ok(Replaced::StartAgain(why));
             }
         }
+        let mut filled = state.filled.iter();
+        if let Some(name) = filled.find(|name| state.draft.loses(name, bot)) {
+            return Ok(Replaced::StartAgain(format!("the field {name:?} is gone")));
+        }
         let (id, around) = &state.place;
         let around = around.iter().map(|(id, name, list)| (&**id, *name, *list));
         let is_there =
@@ -713,6 +720,7 @@ impl<'r> Run<'r> {
             // The place is the step that it is in then.
             state.inside = (reason == Reason::Inside).then(|| around.pop()).flatten();
             state.tried = None;
+            state.filled = self.filled();
             state.place = (step.common.id.0.clone(), around);
         }
         let url = self.plan.secrets.mask(&self.page.url());
@@ -756,6 +764,7 @@ impl<'r> Run<'r> {
                     }
                     ask => self.answer(ask, step, reason, error).await,
                 };
+                shared.state().filled = self.filled();
                 if let Ok(said) = &mut said {
                     self.plan.secrets.mask_value(said);
                 }
@@ -796,6 +805,13 @@ impl<'r> Run<'r> {
             return false;
         }
         goes_on
+    }
+
+    fn filled(&self) -> BTreeSet<String> {
+        match self.lists.is_empty() {
+            true => self.row.names().cloned().collect(),
+            false => BTreeSet::new(),
+        }
     }
 
     async fn answer(

@@ -78,6 +78,11 @@ impl Draft {
         bot.to_json().get(key) == self.json.get(key)
     }
 
+    /// Whether the output field `name` is not in `bot` any more.
+    pub fn loses(&self, name: &str, bot: &Bot) -> bool {
+        self.json["output"].get(name).is_some() && !bot.output.contains_key(name)
+    }
+
     /// Replaces the step `id`, and returns the new bot if it is valid.
     pub fn edit(&mut self, id: &str, step: &Value) -> Result<Bot, Error> {
         let mut step = object(step)?;
