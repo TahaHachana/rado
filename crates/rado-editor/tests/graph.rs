@@ -564,6 +564,24 @@ async fn edt_16_the_steps_get_as_much_room_as_wanted() {
         .await
         .unwrap();
 
+    // The form has a border of its own, above the results.
+    let share = "document.getElementById('step').getBoundingClientRect().height / document.getElementById('bot').getBoundingClientRect().height";
+    let form = async || -> f64 { open.tab.evaluate(share).await.unwrap() };
+    open.tab.locator("#split-down").focus().await.unwrap();
+    open.press(&["ArrowDown"; 15]).await;
+    is(0.7, 0.4).await;
+    let (x, y) = open.middle("document.getElementById('split-form')").await;
+    open.drags((x, y), (x, y + height * 0.15)).await;
+    open.tab.mouse().up(Default::default()).await.unwrap();
+    assert!((form().await - 0.55).abs() < 0.02, "{}", form().await);
+    open.press(&["ArrowUp"]).await;
+    assert!((form().await - 0.53).abs() < 0.02, "{}", form().await);
+    open.tab.locator("#split-form").dblclick().await.unwrap();
+    assert!((form().await - 0.4).abs() < 0.02, "{}", form().await);
+    open.tab.locator("#split-down").focus().await.unwrap();
+    open.press(&["ArrowUp"; 15]).await;
+    is(0.7, 0.7).await;
+
     // The same next time.
     open.tab.reload().await.unwrap();
     expect(&live).to_have_count(1).await.unwrap();

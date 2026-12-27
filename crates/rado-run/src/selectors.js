@@ -81,6 +81,21 @@
   // The label of an element, as in `<li><b>Web</b>: <a>` or in `<p><b>Size:</b> 5</p>`, where it is in the element
   // itself. It has to be the first text there, and to end with a colon.
   const isLabel = (text) => text.length <= 40 && isPlain(text) && /^[^:]*\p{L}[^:]*:$/u.test(text);
+  // The text in front of an element is a label without a colon too if there are more such lines beside it, as in
+  // `<li>Size <b>5</b></li><li>Color <b>red</b></li>`. On its own it is more likely a value itself.
+  const isLine = (node) => {
+    const [first, value] = [...node.childNodes].filter((child) => child.nodeType === 1 || (child.nodeType === 3 && child.data.trim()));
+    if (first?.nodeType !== 3 || value?.nodeType !== 1 || value !== node.lastElementChild || first.data.length > 200) return false;
+    const text = squeeze(first.data);
+    return text.length <= 40 && isPlain(text) && /^\p{L}\D*$/u.test(text) && !squeeze([...node.childNodes].slice([...node.childNodes].indexOf(value) + 1).map((child) => child.textContent).join(''));
+  };
+  const linedUp = (node) => {
+    const line = node.parentElement;
+    return (
+      node === line.firstElementChild && /^(li|p|div|dd|td)$/.test(line.localName) && isLine(line) &&
+      [line.previousElementSibling, line.nextElementSibling].some((other) => other?.localName === line.localName && isLine(other))
+    );
+  };
   const labelOf = (node) => {
     const inner = node.firstElementChild;
     // One with much in it is no value.
@@ -96,7 +111,7 @@
     // Most have no label, which is soon seen at the end of what is just before them.
     let last = node.previousSibling;
     while (last && !last.textContent.trim()) last = last.previousSibling;
-    if (!last?.textContent.trimEnd().endsWith(':')) return null;
+    if (!last?.textContent.trimEnd().endsWith(':')) return linedUp(node) ? { label: squeeze(last.textContent), holder: parent, isPlain: true } : null;
     let before = '';
     for (let other = parent.firstChild; other !== node; other = other.nextSibling) {
       if (other.nodeType === 1 || other.nodeType === 3) before = squeeze(before + other.textContent.slice(0, 500) + '.').slice(0, -1);

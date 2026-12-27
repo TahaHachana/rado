@@ -195,7 +195,9 @@ function control(shape, value, at, key) {
           value[i] = given;
           at.set(value, anew);
         });
-        return make("div", { class: "item", "data-path": here.path }, control(of, value[i], here, { name: `${name} ${i + 1}` }));
+        // Only "replace" has two of them.
+        const label = make("span", { class: "help" }, i ? "Put this there" : "Find this");
+        return make("div", { class: "item", "data-path": here.path }, label, control(of, value[i], here, { name: `${name} ${i + 1}` }));
       }));
     case "map": return map(shape, value, at, key);
     case "object": {

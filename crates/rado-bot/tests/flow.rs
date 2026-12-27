@@ -552,13 +552,18 @@ fn flw_12_sources_fit_together() {
     assert_eq!(
         warnings,
         [
-            "stages[0].sources[0]: this gives no \"saved\", \"found\", unlike another source, so its \
+            "stages[0].sources[0]: \"product-list.json\" gives no \"saved\", \"found\", unlike another source, so its \
              rows will have null there",
-            "stages[0].sources[1]: this gives no \"url\", unlike another source, so its rows will \
+            "stages[0].sources[1]: \"login.json\" gives no \"url\", unlike another source, so its rows will \
              have null there",
         ]
     );
     assert!(checked.warnings[1].position > checked.warnings[0].position);
+    let empty = merge(json!([[], bot("b", "login.json")])).unwrap_err();
+    assert_eq!(
+        empty[0].to_string(),
+        "stages[0].sources[0]: source 1 has no stage yet"
+    );
 
     let join = |by: Value, more: Value| {
         let mut stage = json!({ "id": "j", "do": "join", "by": by,

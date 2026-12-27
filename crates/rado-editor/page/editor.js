@@ -484,6 +484,8 @@ function showPick(about) {
       const { said, isDone } = await addPicked(...added);
       // Unless something else was picked meanwhile.
       if (isDone && panel.contains(shown)) site.beside.done();
+      // What was picked may be closed by now, and nothing else would tell.
+      else if (!isDone && (!panel.contains(shown) || panel.closest("[hidden]"))) complain(said);
       return said;
     },
     isInLoop: () => placeOf().isInLoop,
@@ -789,6 +791,7 @@ function rowOf(path) {
 }
 
 function showTree() {
+  if (model.isFlow()) run.follows(selectedRow()?.step?.id, false);
   // Finding the row takes a while, so once for each.
   const all = [...problems, ...warnings.map((warning) => ({ ...warning, kind: "warning" }))].map((problem) => ({ ...problem, row: rowOf(problem.path) }));
   const wrong = new Set();

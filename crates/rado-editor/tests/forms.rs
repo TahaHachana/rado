@@ -778,3 +778,29 @@ async fn edt_17_several_steps_are_changed_at_once() {
     open.stop.notify_one();
     open.ended().await;
 }
+
+/// What is left in the output after its step lost it is said, and a click leads there.
+#[tokio::test(flavor = "multi_thread")]
+async fn val_4_an_output_that_no_step_fills_is_shown() {
+    let bot = json!({ "rado": 1, "name": "left", "output": { "t": { "type": "string" }, "u": { "type": "string" } }, "steps": [
+        { "id": "read", "do": "extract", "fields": { "t": { "clean": [{ "replace": ["a", "b"] }] } } },
+        { "id": "out", "do": "emit" },
+    ] });
+    let open = Open::new("left", Some(bot), IDLE).await;
+    let warning = "Output: no step fills \"u\", so it is null in every row";
+    open.has("#problems .warning", warning).await;
+    let button = open.tab.locator("#problems .warning");
+    button.click().await.unwrap();
+    open.has("#forms [aria-selected=true]", "Output").await;
+
+    // What is replaced, and with what, is told apart.
+    open.select("read").await;
+    let words = "[...document.querySelectorAll('#form .item > .help')].map((e) => e.textContent)";
+    let words: Vec<String> = open.tab.evaluate(words).await.unwrap();
+    assert!(
+        words.ends_with(&["Find this".into(), "Put this there".into()]),
+        "{words:?}"
+    );
+    open.stop.notify_one();
+    open.ended().await;
+}

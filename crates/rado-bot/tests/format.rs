@@ -580,7 +580,8 @@ fn saf_1_a_secret_has_no_default() {
     assert_eq!(problems[0].path, "inputs.key.default");
 }
 
-/// The warnings for steps that work with the fields a, b and list, as `path: message`.
+/// The warnings for steps that work with the fields a, b and list, as `path: message`, but for those
+/// of the output, since the steps here do not fill all three.
 fn warnings(steps: serde_json::Value) -> Vec<String> {
     let item = json!({ "type": "object", "fields": { "a": { "type": "string" } } });
     let output = json!({ "a": { "type": "string" }, "b": { "type": "string" }, "list": { "type": "list", "items": item } });
@@ -589,7 +590,32 @@ fn warnings(steps: serde_json::Value) -> Vec<String> {
     let bot = Bot::parse(&source).unwrap();
     let warnings = bot.warnings(&source);
     assert!(warnings.iter().all(|warning| warning.position.is_some()));
-    warnings.iter().map(ToString::to_string).collect()
+    let warnings = warnings.iter().map(ToString::to_string);
+    warnings.filter(|w| !w.starts_with("output.")).collect()
+}
+
+#[test]
+fn val_4_an_output_that_no_step_fills_is_warned_of() {
+    let source = |steps: serde_json::Value| {
+        let mut bot = bot(steps);
+        bot["output"] = json!({ "a": { "type": "string" }, "b": { "type": "string" }, "c": { "type": "string" } });
+        bot.to_string()
+    };
+    let warnings = |steps: serde_json::Value| {
+        let source = source(steps);
+        let warnings = Bot::parse(&source).unwrap().warnings(&source);
+        warnings.iter().map(ToString::to_string).collect::<Vec<_>>()
+    };
+    let deep = json!({ "id": "each", "do": "each", "at": "li", "steps": [
+        { "id": "b", "do": "extract", "fields": { "b": {} } }, { "id": "emit", "do": "emit" } ] });
+    let set = json!({ "id": "a", "do": "set", "fields": { "a": "x" } });
+    assert_eq!(
+        warnings(json!([set, deep])),
+        ["output.c: no step fills \"c\", so it is null in every row"]
+    );
+    // It is only begun.
+    let open = json!({ "id": "open", "do": "goto", "url": "https://example.com/" });
+    assert_eq!(warnings(json!([open])), [""; 0]);
 }
 
 #[test]

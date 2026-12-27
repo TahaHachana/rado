@@ -107,7 +107,10 @@ impl Run<'_> {
             facts.insert(name.clone(), fact.into());
             match value {
                 Ok(value) => row.push((name, value)),
-                Err(e) => {
+                Err(mut e) => {
+                    if e.code == Code::InvalidValue {
+                        e = e.map(|message| format!("{name}: {message}"), |_| ());
+                    }
                     result = Err(e.fact("field", name.as_str()));
                     break;
                 }

@@ -374,6 +374,24 @@ async fn edt_4_a_list_goes_into_the_pages() {
     site.end().await;
 }
 
+/// What fails after the person looked elsewhere is still said.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_4_a_picked_step_that_fails_is_said_elsewhere_too() {
+    let site = Site::new("pick-fails", json!([])).await;
+    site.pick("button", "button").await;
+    let gone = "document.querySelector('button').remove()";
+    site.page.evaluate::<()>(gone).await.unwrap();
+    site.click("[data-panel=picked] [data-step=extract]").await;
+    site.click("#views [data-view=rows]").await;
+    let problem = site.open.tab.locator("#problem");
+    expect(&problem)
+        .with_timeout(Duration::from_secs(20))
+        .to_contain_text("Added extract, but it failed: ")
+        .await
+        .unwrap();
+    site.end().await;
+}
+
 /// The row has the field under its old name, so nothing can be run until the bot starts again.
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_4_after_a_field_was_renamed_the_run_starts_again() {

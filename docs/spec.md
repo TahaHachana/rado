@@ -143,7 +143,7 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
   `input` and `run` in `settings`. Values a bot needs but does not output go in variables.
 - **VAL-3 (M1)** There is no expression language. Anything beyond substitution uses a `js` step.
 - **VAL-4 (M4)** A valid bot can still do something for nothing: put a value in the row when no `emit` outputs the row after that, and nothing reads
-  the value. So do `parallel` (RUN-7) on a loop without `visit`, and a variable set in such a loop and read after it. That is a warning, not an error. The bot runs as it is; `rado check` prints warnings (as `warnings` with `--json`), and so do the
+  the value. So do a field of the output that no step fills, unless it has a default or no step fills any, `parallel` (RUN-7) on a loop without `visit`, and a variable set in such a loop and read after it. That is a warning, not an error. The bot runs as it is; `rado check` prints warnings (as `warnings` with `--json`), and so do the
   MCP server's `check` and the editor, at the step that is to be moved.
 
 ### Rows
@@ -613,7 +613,7 @@ The editor is two windows: a web page with the bot, in the person's own browser,
   step it is paused at, or after the last one at the end. It runs at once if the person wants, a loop only for its first 3 elements or 2 pages.
   "Go through the pages with it" takes a loop with `emit` that is right before into the new `paginate`, with one undo for both, and says to run the bot again. An empty one says that it has no steps yet.
   "Go to its page" adds a `visit` for a link, and runs the bot again until it is in there, so that what is on that page can be picked. A number in a text can be extracted as one (STP-10).
-  Iframes and open shadow roots work too, and an icon that `::before` draws stands for its element. Outlines never change the document. Picking ends when the run goes on.
+  Iframes and open shadow roots work too, and an icon that `::before` draws stands for its element. If the step that was added fails, the editor says so, also when the person looks elsewhere by then. Outlines never change the document. Picking ends when the run goes on.
 - **EDT-5 (M4)** "Extract table or list" builds the loop, `extract` and `emit` from one example element. It proposes a field for each text, link and image
   in the element, with a name, type and the first values, to keep, rename or drop. What only some of the elements have becomes optional, what can be
   there several times a list, and prices and counts numbers (STP-10). What is the same in all, such as "Read more", is proposed as dropped. Header rows of tables name the fields, and are no rows.
@@ -623,7 +623,7 @@ The editor is two windows: a web page with the bot, in the person's own browser,
   or in place of that of the selected one. While the run is paused, a selector shows live, as it is typed, how many elements it matches from the current one, and outlines the first.
   - In a loop, those that can fit every item come first. What only the picked one has, such as the title that a link shows, comes after them.
   - A value with a label in front of it, such as `Web: ...`, is found by that label rather than by its place, since a line before it may be missing elsewhere. The label names the field too.
-    It may stand beside the element or in it. In a loop, the editor says when a selector only counts places.
+    It may stand beside the element or in it, and needs no colon where several such lines follow each other. In a loop, the editor says when a selector only counts places.
 - **EDT-7 (M4)** Everything in DBG-1 to DBG-4 has a control, and breakpoints are set in the list of steps. A finished run can be browsed as a timeline:
   each step with what it did, its error, and the page as it was (TRC-3): at errors, or after every step if that was asked for before the run. A run that
   failed opens at the error. The page's HTML is shown as text only.
@@ -663,7 +663,7 @@ Editor 2, from what the first person who used the editor said:
   - Each step has a sign for this, with the words for it as its tooltip and for screen readers. The list has them too. An error that the run went on after looks different from one that ended it.
   - The run under way or the last one shows. Opening another one under "Runs" shows that on the steps, says so, and can be cleared. The steps go back to the live run when one starts.
   - The signs change about ten times a second, however fast and long the run is.
-- **EDT-16 (M4b)** The borders between the steps and the parts around them can be dragged, and moved with the arrow keys. A double click puts them back. The sizes are kept for next time, apart for when the site is shown.
+- **EDT-16 (M4b)** The borders between the steps, the form and the parts around them can be dragged, and moved with the arrow keys. A double click puts them back. The sizes are kept for next time, apart for when the site is shown.
 - **EDT-17 (M4b)** The bar over the steps plays them, and has what is for all of them: undoing, zooming, and list or graph. What can be done to one step is in its menu.
   - The menu opens with a right click, the ⋯ on the step, or the menu key, and says the keys for each action. It can also run the bot to that step, and set a breakpoint.
   - Several steps can be selected: with Ctrl and a click one more or less, with Shift and a click or the arrows all in between, and with Ctrl+A all. They are cut, copied, duplicated, moved, dragged, deleted and given breakpoints together, with one undo. The form is that of the last one, and says so.
@@ -715,6 +715,7 @@ People make flows here, and agents over MCP (AGT-10). Nobody has to write or rea
     - "A change" is also another value of an input that the stage uses, a changed bot, and a stage before it that was moved or removed. The rows of a bot stay those of the last run until the flow runs again.
     - What is worked out anew comes from the rows that the run kept, the first 1,000 after each stage, and it says if there were more. Scripts run as in FLW-10.
     - `store` compares with its file as it was before the last run, of which that run keeps a copy. The file itself is not changed.
+  - Where a trial gives no rows since those of a `join` did not meet, the editor says that the first rows of the two sources may not be about the same things.
 - **EDT-24 (M6b)** An error shows at its stage, with its row. "Open the bot there" opens the bot with the inputs of that run, and runs it to where it failed, so that it can be mended and the flow run again.
   - The form of a stage has the errors of the last run above it: the first 20, and the one that ended the run. When a run ends with an error, its stage is selected. Rows are counted from 1 in the editor, as in its tables.
   - The bot pauses at the step that failed, in the same round of its loops, also if the bot itself would go on after the error. If it does not fail this time, the run pauses after the step and says so.

@@ -274,6 +274,46 @@ async fn edt_6_in_a_loop_selectors_fit_every_item_first() {
     assert_eq!(found["matched"], 1, "{found:#}");
 }
 
+/// The last lines of a long list are often of another kind.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_5_what_only_the_last_lack_is_optional() {
+    let row = |n| format!("<tr><td><a class=name href=/{n}>Land {n}</a></td><td>{n}</td></tr>");
+    let rows: String = (1..90).map(row).collect();
+    let html = format!(
+        "<!doctype html><title>L</title><table><tr><th>Country<th>People</tr>{rows}<tr><td>Isle</td><td>–</td></tr>{}</table><iframe id=in src=/inner></iframe>",
+        (90..120).map(row).collect::<String>()
+    );
+    let mut shop = Shop::with(&html).await;
+    shop.control.pick(true).await.unwrap();
+    let told = shop.pick("document.querySelector('td:nth-child(2)')").await;
+    let fields = told["lists"][0]["fields"].as_array().unwrap();
+    let people = fields.iter().find(|f| f["names"][0] == "People").unwrap();
+    assert_eq!(
+        (&people["type"], &people["optional"]),
+        (&json!("integer"), &json!(true)),
+        "{people:#}"
+    );
+    let link = fields.iter().find(|f| f["type"] == "url").unwrap();
+    assert_eq!(link["optional"], true, "{link:#}");
+}
+
+/// A label needs no colon where there are several lines of that kind.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_6_lines_with_a_label_need_no_colon() {
+    let html = "<!doctype html><title>Plugin</title><ul class=book><li>\n Version <strong>4.4.4</strong> </li><li>Tested up to <strong>7.2</strong></li>
+<li>PHP version <strong>7.4 or higher</strong></li></ul><p>By <b>Ada</b></p><div><p>Engineer <span>Berlin</span></p></div><iframe id=in src=/inner></iframe>";
+    let mut shop = Shop::with(html).await;
+    shop.control.pick(true).await.unwrap();
+    let told = shop
+        .check("document.querySelector('li:nth-child(3) strong')")
+        .await;
+    assert_eq!(first(&told), "li:text_start('PHP version') > strong");
+    assert_eq!(told["names"], json!(["PHP version"]));
+    // A single one is as likely a value.
+    let told = shop.check("document.querySelector('div span')").await;
+    assert!(!told.to_string().contains("text_start"), "{told:#}");
+}
+
 /// The mouse is that of a step that is run, and the page's again when picking ends.
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_4_steps_can_click_while_picking() {

@@ -134,6 +134,8 @@ export class Run {
 
   /** Another stage of a flow is selected. Its rows show, unless the person looks at something else. */
   follows(id, hasRun) {
+    if (!hasRun && this.followed === id) return;
+    this.followed = id;
     $("views").querySelector("[data-view=after]").textContent = id ? `After ${id}` : "After the stage";
     if (!$("after-panel").hidden) this.after.show(id);
     else if (id && hasRun && !document.querySelector("[data-panel=rows]").hidden) this.view("after");
@@ -298,7 +300,7 @@ export class Run {
         const where = `${place.step}${place.position ? ` in ${place.position}` : ""}`;
         if (place.error) {
           const { code, message, facts } = place.error;
-          const isSome = code === "not_found" && facts?.field && place.position;
+          const isSome = (code === "not_found" || code === "invalid_value") && facts?.field && place.position && this.typeOf(place.step) === "extract";
           return `Failed at ${where}: ${message}${isSome ? `. If only some have ${facts.field}, tick optional for it and retry` : ""}`;
         }
         if (place.reason === "inside") return `Paused inside ${where}`;
@@ -314,7 +316,7 @@ export class Run {
       },
       failed: () => `Did not start: ${errors.map(about).join("; ")}`,
     }[state]();
-    $("run-state").textContent = stale ? `${text}. It has not the latest bot, since ${stale}: run it again` : text;
+    $("run-state").textContent = stale ? `${text}. This run has the bot as it was before, since ${stale}. Your changes are saved: run it again to use them` : text;
     $("run-state").classList.toggle("bad", state === "failed" || Boolean(failed || summary?.error));
     if (state === "failed" && was.state !== "failed" && $("values").children.length) this.view("values");
     if (isFlow() && summary?.rows && !this.columns.length) {
@@ -354,8 +356,9 @@ export class Run {
     const last = Object.entries(this.last?.steps ?? {}).find(([, { came, went }]) => came > 0 && went === 0);
     if (!last) return;
     const [id, { came }] = last;
+    const isTooFew = summary.tried && this.typeOf(id) === "join";
     const rows = came === 1 ? "The row that came" : `All ${came.toLocaleString("en")} rows that came`;
-    $("origin").textContent = `${rows} to ${id} ended there${this.typeOf(id) === "store" ? ": nothing is new since the last run" : ""}.`;
+    $("origin").textContent = `${rows} to ${id} ended there${this.typeOf(id) === "store" ? ": nothing is new since the last run" : ""}.${isTooFew ? " The first rows of the two sources may not be about the same things. Try with more, or choose Run." : ""}`;
   }
 
   /** What the steps of the run did by now. */

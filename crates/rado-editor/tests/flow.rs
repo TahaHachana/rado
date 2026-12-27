@@ -127,7 +127,7 @@ async fn edt_19_a_flow_is_made_with_the_keyboard() {
     // The two do not call it the same.
     open.has(
         "#problems li:first-child button",
-        "merge: this gives no \"title\", unlike another source, so its rows will have null there",
+        "merge: \"a.json\" gives no \"title\", unlike another source, so its rows will have null there",
     )
     .await;
 
@@ -1032,6 +1032,40 @@ async fn edt_21_only_fields_that_fit_are_offered() {
     open.clicks("[data-path$='.file'] button").await;
     let file = open.tab.locator("[id='in:stages[5].stages[0].file']");
     expect(&file).to_have_value("${input.file}").await.unwrap();
+    open.end().await;
+}
+
+/// The first rows of two sources need not be about the same things. That is no fault of the join.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_23_a_trial_whose_rows_do_not_meet_says_why() {
+    let bot = |names: [&str; 2]| {
+        let steps = names.iter().enumerate().flat_map(|(i, name)| {
+            [
+                json!({ "id": format!("set-{i}"), "do": "set", "fields": { "name": name } }),
+                json!({ "id": format!("emit-{i}"), "do": "emit" }),
+            ]
+        });
+        json!({ "rado": 1, "name": "x", "output": { "name": { "type": "string" } }, "steps": steps.collect::<Vec<_>>() })
+    };
+    let join = json!({ "id": "join", "do": "join", "by": ["name"], "only": "matched", "stages": [source("b", "b.json")] });
+    let stages = json!([source("a", "a.json"), join]);
+    let bots = [
+        ("a.json", bot(["Peru", "Chad"])),
+        ("b.json", bot(["Chad", "Peru"])),
+    ];
+    let open = Open::flow("meet", Some(flow(&stages)), &bots).await;
+    let count = open.tab.locator("#try-rows");
+    count.fill("1").await.unwrap();
+    open.start("try").await;
+    open.run_is("Ended (0 rows").await;
+    let said = "The row that came to join ended there. The first rows of the two sources may not be about the same things. Try with more, or choose Run.";
+    open.has("#origin", said).await;
+    open.start("").await;
+    open.run_is("Ended (2 rows").await;
+    // The tab says whose rows it has, for a stage that was just added too.
+    open.select("join").await;
+    open.add("what is new").await;
+    open.has("[data-view=after]", "After store").await;
     open.end().await;
 }
 

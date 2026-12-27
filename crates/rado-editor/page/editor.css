@@ -58,7 +58,7 @@ code, .code { font-family: ui-monospace, monospace; font-size: 13px; }
 #create fieldset label { display: flex; align-items: baseline; gap: 6px; }
 #create legend { margin-bottom: 8px; color: var(--quiet); }
 
-#bot { flex: 1; min-height: 0; display: grid; position: relative; --left: 40%; --left-live: 60%; --steps: 60%; --steps-live: 40%; grid-template-columns: var(--left) minmax(0, 1fr); }
+#bot { flex: 1; min-height: 0; display: grid; position: relative; --left: 40%; --left-live: 60%; --steps: 60%; --steps-live: 40%; --form-live: 40%; grid-template-columns: var(--left) minmax(0, 1fr); }
 #bot > section { overflow: auto; padding: 8px 16px 32px; background: var(--back); }
 #bot > section + section { border-left: 1px solid var(--line); }
 /* What is scrolled to is not under what stays at the top. */
@@ -290,7 +290,7 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 #picked.done { left: 8px; bottom: 8px; pointer-events: none; }
 #picked.done :is(#picked-close, #picked-panel > :not(#pick-said)) { display: none; }
 #bot.live [data-view=picked] { display: none; }
-#bot.live { grid-template-columns: var(--left-live) minmax(0, 1fr); grid-template-rows: min(40%, 100% - var(--steps-live)) minmax(0, 1fr) var(--steps-live); }
+#bot.live { grid-template-columns: var(--left-live) minmax(0, 1fr); grid-template-rows: min(var(--form-live), 100% - var(--steps-live)) minmax(0, 1fr) var(--steps-live); }
 #bot.live > #site { grid-area: 1 / 1 / 3; padding: 8px 16px; overflow: hidden; }
 #bot.live > #steps { grid-area: 3 / 1; border-left: 0; border-top: 1px solid var(--line); }
 #bot.live > #step { grid-area: 1 / 2; }
@@ -307,6 +307,8 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 #split-down { left: 0; right: 0; top: calc(var(--steps) - 3px); height: 7px; cursor: row-resize; }
 #split-across { left: calc(var(--left) - 3px); top: 0; height: var(--steps); width: 7px; cursor: col-resize; }
 #bot.live > #split-down { right: auto; width: var(--left-live); top: calc(100% - var(--steps-live) - 3px); }
+#split-form { left: var(--left-live); right: 0; top: calc(min(var(--form-live), 100% - var(--steps-live)) - 3px); height: 7px; cursor: row-resize; }
+#bot:not(.live) > #split-form { display: none; }
 #bot.live > #split-across { left: calc(var(--left-live) - 3px); height: 100%; }
 @media (max-width: 700px) { #bot > [role=separator] { display: none; } }
 

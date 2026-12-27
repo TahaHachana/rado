@@ -243,8 +243,7 @@ async fn edt_7_a_paused_run_gets_what_is_changed() {
     let mut now: Value = open.saved().await;
     now["inputs"] = json!({ "word": { "type": "string", "default": "x" } });
     std::fs::write(&open.file, now.to_string()).unwrap();
-    open.is("since the bot's inputs changed: run it again")
-        .await;
+    open.is("since the bot's inputs changed").await;
     open.start("paused").await;
     open.is("Paused before open").await;
     let state = open.tab.locator("#run-state").text_content().await.unwrap();
