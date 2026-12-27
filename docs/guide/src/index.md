@@ -10,7 +10,7 @@ change from one to the other at any time.
 
 ## Installing
 
-You need Chrome or Chromium, and [Rust](https://rustup.rs). Then:
+You need Chrome or Chromium, and [Rust](https://rustup.rs). On Linux, Rust needs a C compiler too, such as the package `build-essential` of Ubuntu. Then:
 
 ```
 cargo install rado

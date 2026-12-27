@@ -52,7 +52,7 @@ fn every_requirement_of_the_finished_milestones_has_a_test() {
         .split("**")
         .filter_map(|bold| {
             let mut finished = [
-                " (M1)", " (M2)", " (M3)", " (M4)", " (M4b)", " (M4c)", " (M5)", " (M6)",
+                " (M1)", " (M2)", " (M3)", " (M4)", " (M4b)", " (M4c)", " (M5)", " (M6)", " (M6b)",
             ]
             .iter();
             finished.find_map(|milestone| bold.strip_suffix(milestone))

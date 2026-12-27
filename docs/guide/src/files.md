@@ -9,6 +9,8 @@ cd rado
 python3 -m http.server -d examples/pages
 ```
 
+Leave that running, and use another terminal for the rest.
+
 If you have not made a bot in the editor yet, start with [Making a bot in the editor](editor.md).
 
 ## Only the pictures

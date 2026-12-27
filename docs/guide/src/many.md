@@ -9,6 +9,8 @@ cd rado
 python3 -m http.server -d examples/pages
 ```
 
+Leave that running, and use another terminal for the rest.
+
 ## A bot for one
 
 Start with a bot for one product:
