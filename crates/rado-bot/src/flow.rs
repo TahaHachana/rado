@@ -312,6 +312,20 @@ impl Check<'_> {
                     let set = |r: &mut Reader| self.setting(&setting.0, &came, r);
                     match reader.key("fields", |r| r.key(name, set)) {
                         Some(field) => {
+                            let before = came.fields.get(name).map(|field| field.r#type);
+                            let is_number = matches!(before, Some(Type::Number | Type::Integer));
+                            let is_changed =
+                                setting.0.r#type.is_none() && !setting.0.clean.is_empty();
+                            if is_number && is_changed && field.r#type == Type::String {
+                                reader.key("fields", |r| {
+                                    r.key(name, |r| {
+                                        r.warn(format!(
+                                            "{name:?} was a number, and is a text after `clean`; set `type` to \
+                                             \"number\" to keep it one, or to \"string\" if it is to be a text"
+                                        ))
+                                    })
+                                });
+                            }
                             row.fields.insert(name.clone(), field);
                         }
                         // It is there, but nobody knows as what.

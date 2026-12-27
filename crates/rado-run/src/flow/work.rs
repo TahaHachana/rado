@@ -284,6 +284,14 @@ impl<'f> Work<'f> {
         Ok(())
     }
 
+    /// What the person should know of the rows until now.
+    pub fn warning(&self) -> Option<String> {
+        match self {
+            Self::Store(store) => store.warning(),
+            _ => None,
+        }
+    }
+
     /// Keeps a row of the other source of `join`.
     pub fn keep(&mut self, row: Row) {
         if let Self::Join(matches) = self {

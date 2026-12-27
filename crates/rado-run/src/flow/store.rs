@@ -251,6 +251,8 @@ pub struct Storing<'f> {
     store: &'f Store,
     /// Without one, all rows are new.
     file: Option<Arc<StoreFile>>,
+    /// Whether rows of this run have the same key, but are not the same.
+    is_mixed: AtomicBool,
 }
 
 impl<'f> Storing<'f> {
@@ -263,7 +265,24 @@ impl<'f> Storing<'f> {
                 .map(|(place, kept)| (key_of(&kept.row, &store.by), place))
                 .collect();
         }
-        Self { id, store, file }
+        Self {
+            id,
+            store,
+            file,
+            is_mixed: AtomicBool::new(false),
+        }
+    }
+
+    /// What the person should know of the rows until now.
+    pub fn warning(&self) -> Option<String> {
+        self.is_mixed.swap(false, Ordering::Relaxed).then(|| {
+            format!(
+                "{}: rows of this run have the same {}, but are not the same otherwise, so they may \
+                 count as changed in every run; add a field to `by` that tells them apart",
+                self.id,
+                self.store.by.join(" and ")
+            )
+        })
     }
 
     /// Keeps the row, and gives it back if it goes on.
@@ -303,6 +322,9 @@ impl<'f> Storing<'f> {
             Some(last) if self.is_same(&fields, last) => Change::Same,
             Some(_) => Change::Changed,
         };
+        if change == Change::Changed && rows.latest.contains_key(&key) {
+            self.is_mixed.store(true, Ordering::Relaxed);
+        }
         let is_through = Arc::new(AtomicBool::new(false));
         rows.latest.insert(key.clone(), rows.came.len());
         rows.came.push((key, fields, is_through.clone()));

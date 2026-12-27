@@ -74,7 +74,7 @@ How to work out a field.
 | `value` | any JSON value; its strings may contain `${...}` | Optional. The value. |
 | `js` | JavaScript | Optional. JavaScript that gives the value: an expression, or a function body with `return`. It needs `type`. |
 | `clean` | list of [Clean](values.md#clean) | Default: `[]`. Changes to the value, applied in order. Null is left as it is. |
-| `type` | "string" or "integer" or "number" or "boolean" or "datetime" or "url" or "file" or "list" or "object" | Optional. The type to convert it to; that of the value when left out.<br>`"string"`: Text.<br>`"integer"`: A whole number.<br>`"number"`: A number.<br>`"boolean"`: true or false.<br>`"datetime"`: A date and time.<br>`"url"`: An absolute URL.<br>`"file"`: A file.<br>`"list"`: A list. `items` says of what.<br>`"object"`: An object. `fields` says with which fields. |
+| `type` | "string" or "integer" or "number" or "boolean" or "datetime" or "url" or "file" or "list" or "object" | Optional. The type to convert it to. When left out, that of the value, or a text if `clean` changed it as one.<br>`"string"`: Text.<br>`"integer"`: A whole number.<br>`"number"`: A number.<br>`"boolean"`: true or false.<br>`"datetime"`: A date and time.<br>`"url"`: An absolute URL.<br>`"file"`: A file.<br>`"list"`: A list. `items` says of what.<br>`"object"`: An object. `fields` says with which fields. |
 | `items` | [Field](values.md#field) | Optional. What a list holds. |
 | `fields` | object with, by name, [Field](values.md#field) | Default: `{}`. The fields of an object, by name. |
 
