@@ -241,12 +241,13 @@ export function moveBy(bot, moved, by) {
   if (step) moveTo(bot, moved, { keys, index, step }, by > 0);
 }
 
-/** Moves steps into the one before them. */
-export function moveIn(bot, moved) {
+/** Moves steps into the one before them, or into that with the id `into` beside them. */
+export function moveIn(bot, moved, into) {
   const [{ keys, index }] = moved;
-  const before = listAt(bot, keys)[index - 1];
-  const list = before && listsOf(before)[0];
-  if (list) moveTo(bot, moved, { keys: [...keys, index - 1, ...list.keys] });
+  const at = into === undefined ? index - 1 : listAt(bot, keys).findIndex((step) => step.id === into);
+  const holder = listAt(bot, keys)[at];
+  const list = holder && listsOf(holder)[0];
+  if (list) moveTo(bot, moved, { keys: [...keys, at, ...list.keys] });
 }
 
 /** Moves steps out of the one that holds them, to after that. */
