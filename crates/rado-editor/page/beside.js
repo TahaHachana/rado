@@ -20,7 +20,8 @@ export class Beside {
     // The page moves, and nobody says where to.
     $("picture").addEventListener("wheel", () => ($("picked-outline").hidden = true), { passive: true });
     const resized = new ResizeObserver(() => this.place());
-    for (const id of ["screen", "picked"]) resized.observe($(id));
+    // What is in it can grow while it has all the room that it was given.
+    for (const id of ["screen", "picked", "picked-panel"]) resized.observe($(id));
   }
 
   /** Shows it for an element with this box in the page. Returns where its contents go. */
