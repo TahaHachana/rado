@@ -42,6 +42,15 @@ rado waits ten seconds before it says so, in case the element comes late. The en
 
 If it worked before, the site has changed. Pick the element again in the editor, or look at the page that the trace kept.
 
+### It works for the first of a list, but not for the next
+
+The selector fits only the element that you picked. It may have a text of that one in it, such as `a:text_is('Lamp')`, or count to a place, such as
+`li:nth-of-type(3)`, where another has a line less. The run is paused at the one that failed, so choose **Pick**, click the element there, and choose
+another under **Selector**: best one without the text of this one, or with the label in front of a value, such as `li:text_start('Web:') > a`.
+**Put the selector in the selected step** writes it into the step that failed. Then choose **Retry**.
+
+If only some have the element at all, tick **optional** instead.
+
 ### The element is there, but in a frame
 
 A page can show another page inside it, in an `<iframe>`. Many payment forms, maps and videos are like that. A selector does not look in there by itself:
@@ -143,7 +152,7 @@ There are seven stories. Scroll to the end first:
 ### The rest is on other pages
 
 [`paginate`](steps/paginate.md) goes through them. In the editor, pick the link to the next page and choose **Go through the pages with it**.
-Then move the loop into it, as in [A list over many pages](editor.md#a-list-over-many-pages).
+It takes the loop before it along, as in [A list over many pages](editor.md#a-list-over-many-pages).
 
 ## A value is null
 

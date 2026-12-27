@@ -49,6 +49,10 @@ Leave it at a bot, call it `shop`, give it the first page `http://localhost:8000
 4. Choose **Extract these from all 3**. Three steps are added and run, and three rows appear under **Rows**. `each` goes through the
    products, `extract` reads the name of one, and `emit` gives out its row.
 
+Under **Selector**, the editor offers several ways to find what you picked again, the best first. Choose another if the first does not fit all
+products. `div.product > a` is any link in a product. One with a text of this product in it, such as `text_is('Lamp')`, finds only this one, and one
+with `nth-of-type(3)` counts, so it finds something else where a line is missing.
+
 ## The page of each product
 
 The price is on the page of the product. The bot has to open that page before it gives out the row, so go back to that moment:
@@ -101,10 +105,9 @@ rado edit quotes.json
 1. Call it `quotes`, give it the first page `http://localhost:8000/quotes-1.html`, and choose **Create**. Then choose **Run**.
 2. **Pick** the text of the first quote, and choose **Extract the list of 2 blockquote**. Then choose **Extract these from all 2**. These are the rows of the
    first page.
-3. **Pick** is still on, so click the link “Next”, and choose **Go through the pages with it**. This adds the step `paginate`, with no steps in it yet.
-4. What is in `paginate` is done on every page, so the loop has to go in there. Open the menu of the step `each` with the right mouse button, and choose
-   **Move down**. Open it again, and choose **Move into the step before**.
-5. Choose **Run again**, and then **Run**.
+3. **Pick** is still on, so click the link “Next”, and choose **Go through the pages with it**. This adds the step `paginate`, and puts
+   the loop into it: what is in there is done on every page.
+4. Choose **Run again**, and then **Run**.
 
 Now there are five rows, from all three pages. A list that grows as you scroll, or has a button for more, needs another step:
 [Common problems](problems.md#rows-are-missing) has both.

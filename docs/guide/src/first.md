@@ -67,3 +67,4 @@ Run it again tomorrow, and you get the prices of tomorrow.
 
 - [Making a bot in the editor](editor.md) goes on from here: opening the page of each product, and what to do when something is missing.
 - To try your own site, do the same with its address. Look at its terms first: not every site allows this.
+  Under **Settings**, `delay` lets the bot wait between pages, so that it is no burden. `1000` is a second.

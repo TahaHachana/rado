@@ -525,14 +525,9 @@ async fn doc_4_a_list_over_many_pages() {
     let pages = "Go through the pages with it";
     me.picks(&first, "a[rel=next]", pages).await;
     me.chooses(pages).await;
-    me.said("Added paginate, and it worked").await;
-    for (words, act) in [("Move down", "down"), ("Move into the step before", "in")] {
-        me.says(&format!("**{words}**"));
-        me.open.select("each").await;
-        let item = format!("#step-menu [data-act={act}] span");
-        me.open.has(&item, words).await;
-        me.open.act(act).await;
-    }
+    let said =
+        "Put each into paginate, so that it runs on every page. Run the bot again to get all rows";
+    me.said(said).await;
     let bot = me.open.saved().await;
     assert_eq!(bot["steps"][1]["do"], "paginate");
     assert_eq!(bot["steps"][1]["steps"][0]["id"], "each");
