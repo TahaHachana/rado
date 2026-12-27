@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "08fa9269-494a-4f9c-8dea-a37727a86a44",
-    "saved_at": "2026-12-27T07:19:24.179480619Z",
+    "saved_at": "2026-12-27T10:02:02.590206213Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -2228,6 +2228,29 @@
         "status": "Done",
         "title": "Remove the guide to writing a bot by hand",
         "updated_at": "2026-12-27T07:19:24.179287576Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 96,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T10:02:02.589658563Z",
+        "created_at": "2026-12-27T10:02:01.063180120Z",
+        "description": "Spec: EDT-5\n\nWhoever reads the values of one page gets a warning that no `emit` outputs the row, and has to find out how to add one. An \"Add emit\" button beside the warning adds it: at the end of the loop that each row is of, or else of the bot.\n\nDone when: the button adds the step in the right place, alone and on another page in a loop, and the warning goes.",
+        "due_date": null,
+        "id": "1cd1284a-baa2-490e-8970-8f40a2cc98ef",
+        "labels": [
+          "M6b",
+          "editor"
+        ],
+        "points": null,
+        "position": 93,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Add a missing emit with a button",
+        "updated_at": "2026-12-27T10:02:02.589658099Z"
       }
     ],
     "columns": [
@@ -2276,7 +2299,7 @@
     "labels": [],
     "prefixes": [
       {
-        "card_counter": 95,
+        "card_counter": 96,
         "name": "task",
         "sprint_counter": 0
       }

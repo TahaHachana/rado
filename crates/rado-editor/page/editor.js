@@ -809,8 +809,24 @@ function showTree() {
       else if (row) select(row.key);
       focusPath(path);
     };
-    return make("li", {}, make("button", { type: "button", class: kind, onclick: go }, `${row?.step?.id ?? row?.section ?? model.say("bot")}: ${text}`));
+    const isLost = kind === "warning" && row?.step && message.endsWith('no "emit" outputs the row after that');
+    return make("li", {},
+      make("button", { type: "button", class: kind, onclick: go }, `${row?.step?.id ?? row?.section ?? model.say("bot")}: ${text}`),
+      isLost ? make("button", { type: "button", class: "mend", onclick: () => addEmit(row) }, "Add emit") : undefined);
   }));
+}
+
+/** Gives out the row that a step fills: at the end of the loop that each row is of, or else of the bot. */
+function addEmit(row) {
+  let last = row;
+  // The items of `into` are part of a row, and not one.
+  const isRound = ({ step }) => step.do === "paginate" || (["each", "while", "each_option"].includes(step.do) && step.into === undefined);
+  while (last.holder && !isRound(last.holder)) last = last.holder;
+  const beside = rows().filter(({ step, keys }) => step && String(keys) === String(last.keys));
+  part = "step";
+  choose(model.insertAt(draft, beside.at(-1), model.newStep(draft, "emit"), true));
+  changed(undefined, true);
+  tree.focus();
 }
 
 /** Whether controls are being replaced. One that loses the focus by that has nothing to apply. */
