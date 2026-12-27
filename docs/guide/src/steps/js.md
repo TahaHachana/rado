@@ -17,7 +17,7 @@ Close a banner with JavaScript.
 | Key | Takes | What it means |
 |---|---|---|
 | `code` | JavaScript | **Required.** The body of a function. It can read `input`, `row`, `vars` and, with `at`, `el`. It can return a promise, which is awaited. |
-| `at` | selector, or a list to try in order; may contain `${...}` | Optional. The element to give the code as `el`. |
+| `at` | [selector](../values.md#selector), or a list to try in order; may contain `${...}` | Optional. The element to give the code as `el`. |
 | `to` | row.NAME or var.NAME | Optional. Where the returned value goes. |
 
 It also has the [keys of every step](../steps.md#keys-of-every-step).

@@ -1,7 +1,8 @@
 # Common problems
 
-Find what you see, and then why. Each has the steps that go wrong, what rado says, and the steps that work. You can try them on the example pages:
-[Making a bot in the editor](editor.md#start) says how to get and serve those.
+Find what you see, and then why. Each has the steps that go wrong, what rado says, and the steps that work. They are shown as they are in the
+file of a bot. You need not write that: the form of a step in the editor has the same keys, such as `at` for the selector, and **Edit as JSON** there
+shows the step as it is here. The examples use the example pages: [Making a bot in the editor](editor.md#start) says how to get and serve those.
 
 `rado trace --failed` shows where the last run went wrong, and the editor shows the same under **Runs**, with a picture of the page as it was.
 [Mending a broken bot](debugging.md) goes through that.
@@ -210,13 +211,14 @@ For “1.136,75 €” it is `{ "number": "," }`.
 
 ## The site is slow
 
-Steps wait ten seconds for what they need, and thirty for a page to open. A bot can have more, in milliseconds:
+Steps wait ten seconds for what they need, and thirty for a page to open. A bot can have more, in milliseconds. In the editor, `timeout` and
+`navigationTimeout` are under **Settings**. In the file, it is:
 
 ```json
 "settings": { "timeout": 30000, "navigationTimeout": 60000 }
 ```
 
-A single step can have a `timeout` of its own. A bot that is itself slow may load much that it does not need. This leaves out pictures and fonts:
+A single step can have a `timeout` of its own. A bot that is itself slow may load much that it does not need. This leaves out pictures and fonts. In the editor, `block` is under **Settings** and **More**:
 
 ```json
 "settings": { "block": { "types": ["image", "font"] } }
@@ -267,7 +269,8 @@ A page for members often sends everybody else to the login, and then nothing the
 error: read: welcome: nothing matched #welcome within 10000 ms (not_found)
 ```
 
-The bot can sign in as you do. Its file is not a place for a password, so declare that as a secret input:
+The bot can sign in as you do. Its file is not a place for a password, so declare that as a secret input. In the editor,
+choose **Inputs** and **Add to inputs**, call it `password`, and tick `required` and `secret` under **More**. That makes:
 
 ```json
 "inputs": { "password": { "type": "string", "required": true, "secret": true } }
@@ -335,7 +338,7 @@ error: open: https://example.com/ answered with status 403 (http_error)
 
 - Look at its terms, and at its `robots.txt`. If it does not allow this, stop here.
 - Look for an official way to the data, such as an API or a download. It is quicker, and does not break.
-- Go slowly. This waits two seconds between pages:
+- Go slowly. This waits two seconds between pages. In the editor, `delay` is under **Settings**:
 
 ```json
 "settings": { "delay": 2000 }
@@ -354,7 +357,7 @@ warning: the robots.txt of https://example.com asks bots not to open https://exa
 Many sites have a file, `robots.txt`, that says which pages bots should leave alone. The bot opened one of those. That is only a warning, and the
 run goes on, but the owners have asked for it, so look for another way to the data first. The warning comes once for each site.
 
-With this, the bot does not open such pages, and fails where it would:
+With this, the bot does not open such pages, and fails where it would. In the editor, `robots` is under **Settings** and **More**:
 
 ```json
 "settings": { "robots": "obey" }

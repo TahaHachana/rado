@@ -1,67 +1,48 @@
 # Mending a broken bot
 
-Sites change, and then selectors stop matching. This breaks a bot on purpose, finds out why it fails, and mends it.
+Sites change, and then selectors stop matching. This takes a bot that looks for the price in the wrong place, as if the site had changed, finds out why it
+fails, and mends it.
 
-The [editor](editor.md) shows the same with buttons. Here it is in the terminal, which also works where there is no screen.
-
-Get and serve the [example pages](editor.md#start), and make a copy of a bot that looks for the price in the wrong place:
+Get and serve the [example pages](editor.md#start). Then make the broken bot, and run it:
 
 ```
-python3 -m http.server -d examples/pages
 sed 's/"\.price"/".cost"/' examples/list-detail.json > shop.json
 rado run shop.json
 ```
 
-It fails after 10 seconds, since the price might have come late:
+On Windows, `sed` comes with Git: use the terminal “Git Bash”. The bot fails after 10 seconds, since the price might have come late:
 
 ```
 error: facts in products[0]: price: nothing matched .cost within 10000 ms (not_found)
 ```
 
+That is the step `facts`, in the first round of the loop `products`. It looked for the field `price` with the selector `.cost`, and found nothing.
+
 ## What happened
 
-Every run leaves a trace. `rado trace --failed` shows the steps that failed, in the steps around them:
+Every run is kept for a while, also those without the editor. Open the bot there:
 
 ```
-products (each) #2
-  [0]
-    detail (visit) #4
-      facts (extract) #5
+rado edit shop.json
 ```
 
-`rado trace --event 5` shows all about the last one, and the files with the page as it was: a picture, the HTML, and its
-requests. The HTML has the price, in another class:
+Choose **Runs** at the bottom. The last run opens at the step that failed, with a picture of the page as it was then, and its HTML. The price is there, so the
+page is the right one. Only the selector is wrong.
 
-```
-<p class="price">Price: 49.00 EUR</p>
-```
+If the picture shows something else, such as a login, a banner or an empty page, then the reason is another one: see [Common problems](problems.md).
 
 ## Mending it
 
-`rado debug shop.json` opens a browser window and pauses before the first step. `continue` runs to the error, and the page stays
-as it was then. Lines with `>` are what you type:
+1. Choose **Run**. The bot fails at the same place, but the page stays open now.
+2. Choose **Pick**, and click the price. Choose **Put the selector in the selected step**. The editor knows which field failed, and says “It is the selector
+   of price in facts now”.
+3. Choose **Retry**. The step runs again, on the same page, and works.
+4. Choose **Continue**. The bot goes on where it was, and gives all three rows.
 
-```
-> continue
-failed at facts (extract) in products[0]  http://localhost:8000/product-1.html
-price: nothing matched .cost within 10000 ms
-> find .price
-.price matched 1
-  <p class="price">Price: 49.00 EUR</p>
-> edit facts { "do": "extract", "fields": { "price": { "at": ".price", "clean": [{ "replace": ["[^0-9.]", ""] }] }, "description": { "at": ".description", "optional": true } } }
-it applies the next time the step runs; `save` keeps it
-> retry
-at has-variants (if) in products[0]  http://localhost:8000/product-1.html
-> row
-  name = "Lamp"
-  price = "49.00"
-> save
-saved
-> continue
-row 1: {"name":"Lamp","price":49.0,
-row 2: {"name":"Chair","price":120.5,
-row 3: {"name":"Clock","price":18.0,
-```
+Everything is saved already, so `rado run shop.json` works again too.
 
-`edit facts` without more shows the step, to copy and change. `help` lists all commands. [Common problems](problems.md) has other reasons why a
-bot fails. An agent does the same through [`rado mcp`](agents.md).
+## Without a screen
+
+On a computer without a screen, `rado trace --failed` shows the steps that failed in the last run, and `rado trace --event 5` all about the step with that number, with the files that
+have the page as it was. [`rado trace`](commands/trace.md) has more, and [`rado debug`](commands/debug.md) goes through a bot in the terminal. An agent does the
+same through [`rado mcp`](agents.md).

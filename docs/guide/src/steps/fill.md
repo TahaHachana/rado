@@ -16,7 +16,7 @@ Write an input of the bot into a search field.
 
 | Key | Takes | What it means |
 |---|---|---|
-| `at` | selector, or a list to try in order; may contain `${...}` | **Required.** The field. |
+| `at` | [selector](../values.md#selector), or a list to try in order; may contain `${...}` | **Required.** The field. |
 | `value` | text; may contain `${...}` | **Required.** The new text, replacing what is there. |
 
 It also has the [keys of every step](../steps.md#keys-of-every-step).

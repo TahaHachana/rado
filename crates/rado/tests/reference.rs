@@ -49,3 +49,24 @@ fn doc_3_a_change_of_a_definition_is_noticed() {
     let stale = docs::stale(&root(), &pages);
     assert_eq!(stale, ["commands/run.md", "steps/emit.md"]);
 }
+
+#[test]
+fn doc_9_the_reference_explains_what_selectors_can_do() {
+    use rado_bot::selector::{EXTENSIONS, Query};
+
+    let page = std::fs::read_to_string(root().join("docs/guide/src/values.md")).unwrap();
+    let part = page.split("\n## Selector\n").nth(1).unwrap();
+    let part = part.split("\n## ").next().unwrap();
+    for name in EXTENSIONS {
+        assert!(part.contains(&format!(":{name}")), ":{name}");
+    }
+    let mut count = 0;
+    for row in part.lines().filter(|line| line.starts_with("| `")) {
+        let examples = row.split(" | ").next().unwrap();
+        for example in examples.split('`').skip(1).step_by(2) {
+            Query::parse(example).unwrap_or_else(|problem| panic!("{example}: {problem}"));
+            count += 1;
+        }
+    }
+    assert!(count > 15, "{count}");
+}

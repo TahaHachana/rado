@@ -17,6 +17,6 @@ Open a menu that shows only under the mouse, and click in it.
 
 | Key | Takes | What it means |
 |---|---|---|
-| `at` | selector, or a list to try in order; may contain `${...}` | **Required.** The element. |
+| `at` | [selector](../values.md#selector), or a list to try in order; may contain `${...}` | **Required.** The element. |
 
 It also has the [keys of every step](../steps.md#keys-of-every-step).

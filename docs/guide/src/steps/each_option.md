@@ -29,7 +29,7 @@ Read the price of each size.
 
 | Key | Takes | What it means |
 |---|---|---|
-| `at` | selector, or a list to try in order; may contain `${...}` | **Required.** The `<select>`. Options that are disabled or have an empty value are left out. |
+| `at` | [selector](../values.md#selector), or a list to try in order; may contain `${...}` | **Required.** The `<select>`. Options that are disabled or have an empty value are left out. |
 | `skip` | whole number, 0 or more; or one `${...}` reference | Default: `0`. How many options to leave out at the start. |
 | `max` | whole number, 1 or more; or one `${...}` reference | Optional. The most options to take. |
 | `into` | text | Optional. Add an object per option to this list field, instead of changing the row. |

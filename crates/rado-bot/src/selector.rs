@@ -75,7 +75,7 @@ pub enum TextTest {
 }
 
 /// The pseudo-classes that CSS does not have.
-const EXTENSIONS: [&str; 16] = [
+pub const EXTENSIONS: [&str; 16] = [
     "self",
     "parent",
     "next",

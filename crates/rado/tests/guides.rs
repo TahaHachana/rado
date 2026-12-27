@@ -104,70 +104,32 @@ impl Drop for Folder {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn doc_4_writing_a_bot_by_hand() {
-    let folder = Folder::new("by-hand", &serve_pages().await);
-    let guide = guide("by-hand.md");
-    let mut blocks = blocks(&guide).into_iter();
-    let (mut bot, mut runs) = ("", 0);
-    tokio::task::block_in_place(|| {
-        while let Some((language, block)) = blocks.next() {
-            if language == "json" {
-                bot = block;
-                folder.write("shop.json", bot);
-                assert_eq!(folder.rado(&["fmt", "--check", "shop.json"]), "", "{bot}");
-                continue;
-            }
-            let Some(args) = block.strip_prefix("rado ") else {
-                continue;
-            };
-            let args: Vec<_> = args.split_whitespace().collect();
-            if args[0] == "check" {
-                assert!(guide.contains("With `feilds` in place of `fields`"));
-                let first = guide.split("```json\n").nth(1).unwrap();
-                let first = first.split("```").next().unwrap();
-                // The positions are those of the guide's own bot.
-                let wrong = first.replace("\"fields\"", "\"feilds\"");
-                std::fs::write(folder.path.join("shop.json"), wrong).unwrap();
-            }
-            let shown = blocks.next().unwrap().1;
-            assert_eq!(folder.rado(&args), shown, "{args:?} with {bot}");
-            runs += 1;
-        }
-    });
-    assert_eq!(runs, 4);
-}
-
 /// The ids of runs as the same one, since each run has another.
 fn without_ids(text: &str) -> String {
     let id = Regex::new(r"\d{8}-\d{6}-[0-9a-f]{4}").unwrap();
     id.replace_all(text, "RUN").into_owned()
 }
 
-/// Follows a guide: writes the bots and tables in it, runs what it says, and compares what that gives.
+/// Follows a guide: writes the tables in it, runs what it says, and compares what that gives. The bots
+/// are those that its readers make in the editor, as the tests of the editor check.
 /// Returns how many commands there were.
-fn follow(guide: &str, folder: &Folder) -> usize {
-    let blocks = blocks(guide);
-    let mut blocks = blocks.into_iter().peekable();
+fn follow(name: &str, bot: &str, folder: &Folder) -> usize {
+    let guide = guide(name);
+    let made = std::fs::read_to_string(format!("{ROOT}/crates/rado/tests/bots/{bot}")).unwrap();
+    assert!(guide.contains(&format!("\nrado edit {bot}\n")));
+    folder.write(bot, &made);
+    let blocks = blocks(&guide);
+    let mut blocks = blocks.into_iter();
     let mut runs = 0;
     while let Some((language, block)) = blocks.next() {
-        match language {
-            "json" if block.starts_with("\"settings\"") => {
-                let bot = format!(r#"{{ "rado": 1, "name": "part", {block}, "steps": [] }}"#);
-                rado_bot::Bot::parse(&bot).unwrap();
-            }
-            "json" => {
-                let bot: Value = serde_json::from_str(block).unwrap();
-                let file = format!("{}.json", bot["name"].as_str().unwrap());
-                folder.write(&file, block);
-                assert_eq!(folder.rado(&["fmt", "--check", &file]), "", "{block}");
-            }
-            "csv" => folder.write("products.csv", block),
-            _ => {}
+        assert_ne!(language, "json", "nobody writes that (DOC-9)");
+        if language == "csv" {
+            folder.write("products.csv", block);
         }
         let Some(args) = block.strip_prefix("rado run ") else {
             continue;
         };
+        let args = args.replace(SITE, &folder.site);
         let args: Vec<_> = ["run"].into_iter().chain(args.split_whitespace()).collect();
         let (_, shown) = blocks.next().unwrap();
         let mut said = folder.rado(&args);
@@ -192,8 +154,8 @@ fn follow(guide: &str, folder: &Folder) -> usize {
 async fn doc_7_files_are_saved_as_the_guide_shows() {
     let folder = Folder::new("files", &serve_pages().await);
     let guide = guide("files.md");
-    let runs = tokio::task::block_in_place(|| follow(&guide, &folder));
-    assert_eq!(runs, 3);
+    let runs = tokio::task::block_in_place(|| follow("files.md", "catalogue.json", &folder));
+    assert_eq!(runs, 1);
     // The files of the rows are there, and nothing else is.
     let mut saved = Vec::new();
     for run in std::fs::read_dir(folder.path.join("files")).unwrap() {
@@ -211,14 +173,14 @@ async fn doc_7_files_are_saved_as_the_guide_shows() {
         .collect();
     shown.sort();
     assert_eq!(saved, shown);
-    assert_eq!(saved.len(), 8);
+    assert_eq!(saved.len(), 4);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn doc_7_a_bot_runs_for_many_as_the_guide_shows() {
     let folder = Folder::new("many", &serve_pages().await);
-    let runs = tokio::task::block_in_place(|| follow(&guide("many.md"), &folder));
-    assert_eq!(runs, 5);
+    let runs = tokio::task::block_in_place(|| follow("many.md", "product.json", &folder));
+    assert_eq!(runs, 4);
 }
 
 /// The fields that steps read, as the output of a bot.

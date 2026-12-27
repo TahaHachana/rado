@@ -6,7 +6,6 @@
 
 - [First rows](first.md)
 - [Making a bot in the editor](editor.md)
-- [Writing a bot by hand](by-hand.md)
 - [Saving files](files.md)
 - [Many inputs and pages at once](many.md)
 - [Comparing two shops with a flow](flows.md)
@@ -65,7 +64,7 @@
   - [merge](stages/merge.md)
   - [join](stages/join.md)
   - [store](stages/store.md)
-- [Reading, cleaning and conditions](values.md)
+- [Selectors, values and conditions](values.md)
 - [Commands](commands.md)
   - [run](commands/run.md)
   - [debug](commands/debug.md)

@@ -17,7 +17,7 @@ Tick one checkbox, and untick another.
 
 | Key | Takes | What it means |
 |---|---|---|
-| `at` | selector, or a list to try in order; may contain `${...}` | **Required.** The checkbox or radio button. |
+| `at` | [selector](../values.md#selector), or a list to try in order; may contain `${...}` | **Required.** The checkbox or radio button. |
 | `checked` | true or false; or one `${...}` reference | Default: `true`. Whether it should be ticked. |
 
 It also has the [keys of every step](../steps.md#keys-of-every-step).

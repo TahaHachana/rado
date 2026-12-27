@@ -1,0 +1,23 @@
+{
+  "rado": 1,
+  "name": "catalogue",
+  "output": {
+    "picture": { "type": "file" },
+    "title": { "type": "string" },
+    "manual": { "type": "file" }
+  },
+  "steps": [
+    { "id": "open", "do": "goto", "url": "http://localhost:8000/catalogue.html" },
+    {
+      "id": "each",
+      "do": "each",
+      "at": "li.item",
+      "steps": [
+        { "id": "extract", "do": "extract", "fields": { "title": { "at": "h2" } } },
+        { "id": "download", "do": "download", "at": "img", "to": "row.picture" },
+        { "id": "download-2", "do": "download", "at": "a", "to": "row.manual" },
+        { "id": "emit", "do": "emit" }
+      ]
+    }
+  ]
+}

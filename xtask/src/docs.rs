@@ -67,7 +67,7 @@ pub fn pages(
     let docs = names().map(step_docs);
     let docs = docs.chain(stage_names().map(stage_docs));
     pages.insert("values.md".into(), values_page(docs.flatten())?);
-    reference.push_str("- [Reading, cleaning and conditions](values.md)\n");
+    reference.push_str("- [Selectors, values and conditions](values.md)\n");
 
     reference.push_str("- [Commands](commands.md)\n");
     let help = rado(&["--help"])?;
@@ -311,7 +311,7 @@ fn stages_page(list: &str, common: &Value) -> String {
 /// The objects and choices that the keys of steps and stages mention.
 fn values_page(all: impl Iterator<Item = Value>) -> Result<String, String> {
     let mut page = format!(
-        "# Reading, cleaning and conditions\n\n{NOTE}Some keys of [steps](steps.md) and of the [stages of flows](stages.md) take one of these.\n"
+        "# Selectors, values and conditions\n\n{NOTE}Some keys of [steps](steps.md) and of the [stages of flows](stages.md) take one of these.\n{SELECTORS}"
     );
     let mut seen = Vec::new();
     for docs in all {
@@ -362,8 +362,41 @@ fn keys_table(keys: &Value, up: &str, page: &mut String) {
     }
 }
 
+/// What selectors can do. A test compares it with the parser.
+const SELECTORS: &str = r#"
+## Selector
+
+Which element a step is about. **Pick** in the editor writes these. They are CSS selectors, as in style sheets, and there is more that CSS does not have.
+
+| Selector | Matches |
+|---|---|
+| `h2` | Every `<h2>` |
+| `.price` | What has the class `price` |
+| `#top` | What has the id `top` |
+| `ul li` | Every `<li>` in a `<ul>` |
+| `ul > li` | Those directly in it |
+| `a[rel=next]` | Links with that attribute |
+| `h1, h2` | What either of the two matches |
+| `li:first`, `li:eq(2)`, `li:last` | The first, the third and the last `<li>` |
+| `li:visible` | Those that can be seen |
+| `td:text(Price)` | What has this in its text. `:text_contains(Price)` is the same |
+| `td:text_is(Price)` | What has just this text |
+| `td:text_start(Price)`, `td:text_end(EUR)` | What has this at the start or the end of its text |
+| `td:text_matches(^\d+$)` | What has a text that matches a regular expression |
+| `td:text_is(Price):next`, `h2:prev` | The element after it, and the one before it |
+| `h2:parent`, `h2:closest(.product)` | What it is in: directly, or the nearest that matches |
+| `iframe#pay >> input` | An `<input>` in that frame. `>>` leads into shadow roots too |
+| `xpath=//h2` | An XPath |
+
+- Upper and lower case are the same in texts. A text can be in quotes, as in `td:text("Price (EUR)")`.
+- In a loop such as [`each`](steps/each.md), selectors look only within the current element. `:self` is that element, and `:page h1` looks in the whole page.
+- If a selector matches several elements, the step takes the first, unless it is about all of them, as `each` is.
+- In a list of selectors, the next one is tried when the ones before match nothing.
+"#;
+
 /// The types with a part of their own in `values.md`, and the steps.
-const KINDS: [(&str, &str); 9] = [
+const KINDS: [(&str, &str); 10] = [
+    ("selector", "values.md#selector"),
     ("Read", "values.md#read"),
     ("Clean", "values.md#clean"),
     ("Condition", "values.md#condition"),
@@ -382,9 +415,12 @@ fn link(name: &str) -> Option<&'static str> {
 /// What a key takes, with links to the types in it.
 fn type_text(kind: &str, up: &str) -> String {
     let kind = kind.replace("${...}", "`${...}`");
-    let words = kind.split(' ').map(|word| match link(word) {
-        Some(to) => format!("[{word}]({up}{to})"),
-        None => word.to_owned(),
+    let words = kind.split(' ').map(|word| {
+        let name = word.trim_end_matches(',');
+        match link(name) {
+            Some(to) => word.replacen(name, &format!("[{name}]({up}{to})"), 1),
+            None => word.to_owned(),
+        }
     });
     words.collect::<Vec<_>>().join(" ").replace('|', "\\|")
 }

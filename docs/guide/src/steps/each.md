@@ -32,7 +32,7 @@ Read the rows of a table, without its first.
 
 | Key | Takes | What it means |
 |---|---|---|
-| `at` | selector, or a list to try in order; may contain `${...}` | **Required.** The elements. |
+| `at` | [selector](../values.md#selector), or a list to try in order; may contain `${...}` | **Required.** The elements. |
 | `skip` | whole number, 0 or more; or one `${...}` reference | Default: `0`. How many to leave out at the start. |
 | `skipLast` | whole number, 0 or more; or one `${...}` reference | Default: `0`. How many to leave out at the end. |
 | `every` | whole number, 1 or more; or one `${...}` reference | Default: `1`. Take every nth element. |

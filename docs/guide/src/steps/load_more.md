@@ -16,7 +16,7 @@ Click “Show more” until it is gone.
 
 | Key | Takes | What it means |
 |---|---|---|
-| `at` | selector, or a list to try in order; may contain `${...}` | **Required.** The button. |
+| `at` | [selector](../values.md#selector), or a list to try in order; may contain `${...}` | **Required.** The button. |
 | `max` | whole number, 1 or more; or one `${...}` reference | Optional. The most clicks. |
 | `pause` | whole number, 0 or more; or one `${...}` reference | Default: `0`. Milliseconds to wait after each click. |
 

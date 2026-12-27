@@ -37,7 +37,7 @@ Read a detail page for each book, four at a time. The list stays open in its own
 | Key | Takes | What it means |
 |---|---|---|
 | `url` | text; may contain `${...}` | Optional. The URL to open. |
-| `at` | selector, or a list to try in order; may contain `${...}` | Optional. The link to open. |
+| `at` | [selector](../values.md#selector), or a list to try in order; may contain `${...}` | Optional. The link to open. |
 | `steps` | list of [step](../steps.md) | **Required.** What to do in the new tab. |
 
 It needs exactly one of `url` and `at`.

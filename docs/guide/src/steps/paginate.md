@@ -32,7 +32,7 @@ Read the list on each page of results, but on no more than ten.
 
 | Key | Takes | What it means |
 |---|---|---|
-| `next` | selector, or a list to try in order; may contain `${...}` | **Required.** The link or button to the next page. |
+| `next` | [selector](../values.md#selector), or a list to try in order; may contain `${...}` | **Required.** The link or button to the next page. |
 | `max` | whole number, 1 or more; or one `${...}` reference | Optional. The most pages to take. |
 | `steps` | list of [step](../steps.md) | **Required.** What to do on each page. |
 

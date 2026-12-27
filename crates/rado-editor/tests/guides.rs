@@ -12,7 +12,7 @@ use std::time::Duration;
 use common::expect;
 use open::Open;
 use rado_cdp::{BoundingBox, ScreenshotOptions, Viewport};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -177,10 +177,21 @@ impl Reader {
     }
 
     /// The rows of the last run, as `rado run` prints them.
-    fn rows(&self) -> String {
+    async fn rows(&self) -> String {
+        let shown = "document.querySelectorAll('#rows tbody tr').length";
+        let shown: usize = self.open.tab.evaluate(shown).await.unwrap();
         let runs = std::fs::read_dir(self.open.folder.join(".rado/runs")).unwrap();
         let runs = runs.map(|run| run.unwrap().path());
-        std::fs::read_to_string(runs.max().unwrap().join("rows.jsonl")).unwrap()
+        let file = runs.max().unwrap().join("rows.jsonl");
+        // They are written a moment after they show.
+        for _ in 0..100 {
+            let rows = std::fs::read_to_string(&file).unwrap();
+            if rows.lines().count() >= shown {
+                return rows;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("{} has not the {shown} rows", file.display());
     }
 
     /// Shows a part of the editor from its start.
@@ -370,7 +381,7 @@ async fn doc_4_first_rows() {
 
     // As in the file, which starts as the guide says.
     let mut table = "name,price\n".to_owned();
-    let rows = me.rows();
+    let rows = me.rows().await;
     for row in rows.lines().take(3) {
         let row: Value = serde_json::from_str(row).unwrap();
         assert_eq!(row.as_object().unwrap().len(), 2, "{row}");
@@ -484,7 +495,7 @@ async fn doc_4_making_a_bot_in_the_editor() {
     me.is("At the end").await;
     me.clicks_on("[data-command=continue]").await;
     me.is("Ended (3 rows").await;
-    let rows = me.rows();
+    let rows = me.rows().await;
     me.says(&format!("```json\n{rows}```"));
     me.ends().await;
 }
@@ -533,38 +544,303 @@ async fn doc_4_a_list_over_many_pages() {
     me.ends().await;
 }
 
+/// What is only in the guides to files, to many inputs and to a broken bot.
+impl Reader {
+    /// Starts another bot of the same guide, and runs it.
+    async fn starts(guide: &str, file: &'static str, name: &str, site: &str, page: &str) -> Self {
+        let me = Self::new(guide, file).await;
+        me.says(&format!("`{name}`"));
+        me.says(&format!("`http://localhost:8000/{page}`"));
+        me.creates(name, &format!("{site}/{page}")).await;
+        me.chooses("Create").await;
+        me.chooses("Run").await;
+        me.is("At the end").await;
+        me
+    }
+
+    /// Chooses a type of step in the list that the menu of a step opens.
+    async fn adds_after(&self, step: &str, kind: &str) {
+        self.open.select(step).await;
+        self.says(&format!("the menu of the step `{step}`"));
+        self.open
+            .has("#step-menu [data-act=add] span", "Add a step after it")
+            .await;
+        self.says("**Add a step after it**");
+        self.open.act("add").await;
+        self.takes_type(kind).await;
+        self.open.has("#form h2", kind).await;
+    }
+
+    /// The files of the run, which the guide names.
+    async fn has_files(&self, files: &[&str]) {
+        let script = "[...document.querySelectorAll('#files button')].map((b) => b.textContent)";
+        let shown: Vec<String> = self.open.tab.evaluate(script).await.unwrap();
+        assert_eq!(shown, files);
+        for name in files {
+            self.says(&format!("`{name}`"));
+        }
+    }
+
+    /// Scrolls the form to a control, as a person does.
+    async fn scrolls_to(&self, path: &str) {
+        let script =
+            format!("document.getElementById('in:{path}').scrollIntoView({{ block: 'center' }})");
+        self.open.tab.evaluate::<Value>(&script).await.unwrap();
+    }
+
+    /// Writes in a key of the form.
+    async fn writes(&self, key: &str, path: &str, value: &str) {
+        self.says(&format!("`{value}` in `{key}`"));
+        self.open.set(&format!("in:{path}.{key}"), value).await;
+    }
+
+    /// The bot in the file, as one for the pages of the guide.
+    async fn made(&self, site: &str) -> Value {
+        let bot = self.open.saved().await.to_string();
+        serde_json::from_str(&bot.replace(site, "http://localhost:8000")).unwrap()
+    }
+}
+
+/// A bot that the tests of `rado run` follow the same guide with.
+fn bot_of_guide(file: &str) -> Value {
+    serde_json::from_str(&read(&format!("crates/rado/tests/bots/{file}"))).unwrap()
+}
+
+async fn example_pages() -> String {
+    serve_folder(PathBuf::from(format!("{ROOT}/examples/pages"))).await
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn doc_7_saving_pictures_in_the_editor() {
-    let names = ["catalogue.html", "lamp.svg", "chair.svg"];
-    let files = names.map(|name| (format!("/{name}"), read(&format!("examples/pages/{name}"))));
-    let pages: Vec<_> = files
-        .iter()
-        .map(|(at, page)| (&**at, 200, &**page))
-        .collect();
-    let site = common::serve(&pages).await;
-    let catalogue = format!("{site}/catalogue.html");
-    let me = Reader::new("files.md", "pictures.json").await;
-    me.says("`http://localhost:8000/catalogue.html`");
-    me.creates("pictures", &catalogue).await;
-    me.chooses("Create").await;
-    me.chooses("Run").await;
-    me.is("At the end").await;
+    let site = example_pages().await;
+    let page = "catalogue.html";
+    let catalogue = format!("{site}/{page}");
+    let me = Reader::starts("files.md", "pictures.json", "pictures", &site, page).await;
     let each = "Save the picture of each of the 2 li";
     me.picks(&catalogue, ".item img", each).await;
     me.chooses(each).await;
     me.said("Added each, and it worked").await;
     me.chooses("2 files").await;
     me.says("**Files**");
-    let shown = "[...document.querySelectorAll('#files button')].map((b) => b.textContent)";
-    let shown: Vec<String> = me.open.tab.evaluate(shown).await.unwrap();
-    assert_eq!(shown, ["lamp.svg", "chair.svg"]);
-    for name in shown {
-        me.says(&format!("`{name}`"));
-    }
+    me.has_files(&["lamp.svg", "chair.svg"]).await;
     me.clicks_on("#files button").await;
     let picture = me.open.tab.locator("#file-shown img");
     expect(&picture).to_be_visible().await.unwrap();
-    assert_eq!(me.rows().lines().count(), 2);
+    assert_eq!(me.rows().await.lines().count(), 2);
+    me.ends().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn doc_7_files_that_belong_to_a_row() {
+    let site = example_pages().await;
+    let page = "catalogue.html";
+    let me = Reader::starts("files.md", "catalogue.json", "catalogue", &site, page).await;
+    let list = "Extract the list of 2 li";
+    me.picks(&format!("{site}/{page}"), ".item h2", list).await;
+    me.chooses(list).await;
+    me.says("proposes `image`, `title` and `link`");
+    me.says("Change the type of both from `url` to `file`");
+    for (nth, from, to) in [(0, "image", "picture"), (3, "link", "manual")] {
+        let kind = format!("#pick-fields [aria-label='Type of {from}']");
+        me.open.choose(&kind, "file").await;
+        me.renames(nth, from, to).await;
+    }
+    me.chooses("Extract these from all 2").await;
+    me.said("Added each, and it worked").await;
+    assert_eq!(me.made(&site).await, bot_of_guide("catalogue.json"));
+    me.ends().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn doc_7_a_button_that_makes_a_file() {
+    let site = example_pages().await;
+    let page = "catalogue.html";
+    let me = Reader::starts("files.md", "export.json", "export", &site, page).await;
+    me.adds_after("open", "download").await;
+    let put = "Put the selector in the selected step";
+    me.picks(&format!("{site}/{page}"), "#export", put).await;
+    me.chooses(put).await;
+    me.said("It is the selector of download now").await;
+    me.says("Open **More** in the form of the step, and tick `click`");
+    me.open.unfold().await;
+    me.scrolls_to("steps[1].click").await;
+    me.clicks_on("[id='in:steps[1].click']").await;
+    me.chooses("Continue").await;
+    me.chooses("1 file").await;
+    me.has_files(&["catalogue.csv"]).await;
+    me.ends().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn doc_7_a_page_as_it_was() {
+    let site = example_pages().await;
+    let page = "products.html";
+    let me = Reader::starts("files.md", "sheets.json", "sheets", &site, page).await;
+    let products = format!("{site}/{page}");
+    let list = "Extract the list of 3 div";
+    me.picks(&products, ".product h2", list).await;
+    me.chooses(list).await;
+    me.chooses("Extract these from all 3").await;
+    me.said("Added each, and it worked").await;
+    me.open.select("emit").await;
+    me.chooses("Run again").await;
+    me.chooses("Run to selected").await;
+    me.is("Paused before emit").await;
+    let visit = "Go to its page";
+    me.picks(&products, ".product a", visit).await;
+    me.chooses(visit).await;
+    me.is("Paused inside visit").await;
+    me.says("Click **No steps** below it, press the key **+**");
+    let empty = "[...document.querySelectorAll('#tree > *')].find((e) => e.textContent.includes('No steps')).click()";
+    me.open.tab.evaluate::<Value>(empty).await.unwrap();
+    me.open.press(&["+"]).await;
+    me.takes_type("pdf").await;
+    me.open.has("#form h2", "pdf").await;
+    let step = "steps[1].steps[1].steps[0]";
+    me.writes("name", step, "${row.title}").await;
+    me.writes("to", step, "row.sheet").await;
+    me.chooses("Continue").await;
+    me.chooses("3 files").await;
+    me.has_files(&["Lamp.pdf", "Chair.pdf", "Clock.pdf"]).await;
+    let sheets = me.rows().await;
+    assert_eq!(sheets.matches("\"sheet\":\"").count(), 3, "{sheets}");
+    me.ends().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn doc_7_a_bot_gets_an_input_in_the_editor() {
+    let site = example_pages().await;
+    let page = "product-1.html";
+    let me = Reader::starts("many.md", "product.json", "product", &site, page).await;
+    let lamp = format!("{site}/{page}");
+    me.picks(&lamp, "h1", "Extract its text").await;
+    me.chooses("Extract its text").await;
+    me.said("Added extract, and it worked").await;
+    me.still_picks().await;
+    me.picks(&lamp, ".price", "Extract its number").await;
+    me.chooses("Extract its number").await;
+    let step = me.open.tab.locator("#tree > :nth-child(2)");
+    expect(&step).to_contain_text("lamp, price").await.unwrap();
+    me.says("The first field is called `lamp`");
+    me.says("Call it `name`");
+    let name = me.open.tab.locator("[aria-label='Name of lamp']");
+    name.fill("name").await.unwrap();
+    me.open.press(&["Tab"]).await;
+    me.open.saved().await;
+    me.adds_after("extract", "emit").await;
+
+    me.says("Choose **Inputs**");
+    me.open.select("Inputs").await;
+    me.chooses("Add to inputs").await;
+    me.says("Call it `page`");
+    me.open.write("page").await;
+    me.open.press(&["Tab"]).await;
+    me.says("the type `url`");
+    me.open.choose("#form [aria-label=type]", "url").await;
+    me.chooses("Add default").await;
+    me.says("write `http://localhost:8000/product-1.html`");
+    me.open.set("in:inputs.page.default", &lamp).await;
+    me.open.select("open").await;
+    me.writes("url", "steps[0]", "${input.page}").await;
+    assert_eq!(me.made(&site).await, bot_of_guide("product.json"));
+    me.chooses("Run again").await;
+    me.chooses("Run").await;
+    me.open.has("[data-view=rows]", "Rows (1)").await;
+    me.is("At the end").await;
+    assert_eq!(me.rows().await.trim(), r#"{"name":"Lamp","price":49.0}"#);
+
+    // Going easy on the site.
+    me.says("Choose **Settings** in the editor");
+    me.open.select("Settings").await;
+    me.says("write `1000` in `delay`");
+    me.open.set("in:settings.delay", "1000").await;
+    assert_eq!(me.open.saved().await["settings"]["delay"], 1000);
+    me.ends().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn doc_7_the_pages_of_a_list_open_at_the_same_time() {
+    let site = example_pages().await;
+    let bot = json!({ "rado": 1, "name": "shop", "output": { "name": { "type": "string" }, "price": { "type": "number" } }, "steps": [
+        { "id": "open", "do": "goto", "url": format!("{site}/products.html") },
+        { "id": "each", "do": "each", "at": "div.product", "steps": [
+            { "id": "extract", "do": "extract", "fields": { "name": { "at": "h2" } } },
+            { "id": "visit", "do": "visit", "at": "a", "steps": [
+                { "id": "extract-2", "do": "extract", "fields": { "price": { "at": "p.price", "clean": [{ "number": "." }] } } },
+            ] },
+            { "id": "emit", "do": "emit" },
+        ] },
+    ] });
+    let open = Open::new("parallel-guide", Some(bot), IDLE).await;
+    let guide = read("docs/guide/src/many.md");
+    let file = "shop.json";
+    let me = Reader { guide, file, open };
+    me.says("`rado edit shop.json`, select the loop `each`, open **More** in its form, and write `3` in `parallel`");
+    me.open.select("each").await;
+    me.open.unfold().await;
+    me.open.set("in:steps[1].parallel", "3").await;
+    assert_eq!(me.open.saved().await["steps"][1]["parallel"], 3);
+    me.chooses("Run").await;
+    me.is("At the end").await;
+    me.open.has("[data-view=rows]", "Rows (3)").await;
+    let rows = me.table().await;
+    assert_eq!(rows[1..], ["Lamp | 49", "Chair | 120.5", "Clock | 18"]);
+    me.ends().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn doc_9_a_broken_bot_is_mended_in_the_editor() {
+    let site = example_pages().await;
+    let whole = read("examples/list-detail.json").replace("http://localhost:8000", &site);
+    // Nothing on these pages comes late.
+    let whole = whole.replacen(
+        "\"steps\"",
+        "\"settings\": { \"timeout\": 1000 }, \"steps\"",
+        1,
+    );
+    let broken = whole.replace("\".price\"", "\".cost\"");
+    let open = Open::new(
+        "broken-guide",
+        Some(serde_json::from_str(&broken).unwrap()),
+        IDLE,
+    )
+    .await;
+    let guide = read("docs/guide/src/debugging.md");
+    let file = "shop.json";
+    let me = Reader { guide, file, open };
+    me.is_sized(1100, 900).await;
+    me.says("\nrado edit shop.json\n");
+    me.chooses("Run").await;
+    me.is("Failed at facts in products[0]: price: nothing matched .cost")
+        .await;
+
+    // The guide has a run without the editor here, which looks the same once it has ended.
+    me.clicks_on("[data-command=stop]").await;
+    me.is("Failed at facts").await;
+    me.chooses("Runs").await;
+    let step = me.open.tab.locator("#past-tree [aria-selected=true] .id");
+    expect(&step).to_contain_text("facts").await.unwrap();
+    expect(&me.open.tab.locator("#past-step img"))
+        .to_be_visible()
+        .await
+        .unwrap();
+
+    me.chooses("Run").await;
+    me.is("Failed at facts in products[0]: price: nothing matched .cost")
+        .await;
+    let put = "Put the selector in the selected step";
+    me.picks(&format!("{site}/product-1.html"), ".price", put)
+        .await;
+    me.chooses(put).await;
+    me.says("“It is the selector of price in facts now”");
+    me.said("It is the selector of price in facts now").await;
+    me.chooses("Retry").await;
+    me.is("Paused before has-variants in products[0]").await;
+    me.chooses("Continue").await;
+    me.is("At the end").await;
+    me.says("all three rows");
+    assert_eq!(me.rows().await.lines().count(), 3);
+    assert!(me.open.saved().await.to_string().contains("p.price"));
     me.ends().await;
 }
 
@@ -581,8 +857,13 @@ async fn serve_folder(folder: PathBuf) -> String {
             let page = std::fs::read(folder.join(path.trim_start_matches('/')));
             let (status, page) =
                 page.map_or(("404 Not Found", Vec::new()), |page| ("200 OK", page));
+            let kind = if path.ends_with(".svg") {
+                "image/svg+xml"
+            } else {
+                "text/html"
+            };
             let head = format!(
-                "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 page.len()
             );
             let _ = socket.write_all(&[head.as_bytes(), &page].concat()).await;

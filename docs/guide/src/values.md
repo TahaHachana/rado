@@ -1,8 +1,37 @@
-# Reading, cleaning and conditions
+# Selectors, values and conditions
 
 <!-- Made by `cargo xtask docs`. Changes here are lost. -->
 
 Some keys of [steps](steps.md) and of the [stages of flows](stages.md) take one of these.
+
+## Selector
+
+Which element a step is about. **Pick** in the editor writes these. They are CSS selectors, as in style sheets, and there is more that CSS does not have.
+
+| Selector | Matches |
+|---|---|
+| `h2` | Every `<h2>` |
+| `.price` | What has the class `price` |
+| `#top` | What has the id `top` |
+| `ul li` | Every `<li>` in a `<ul>` |
+| `ul > li` | Those directly in it |
+| `a[rel=next]` | Links with that attribute |
+| `h1, h2` | What either of the two matches |
+| `li:first`, `li:eq(2)`, `li:last` | The first, the third and the last `<li>` |
+| `li:visible` | Those that can be seen |
+| `td:text(Price)` | What has this in its text. `:text_contains(Price)` is the same |
+| `td:text_is(Price)` | What has just this text |
+| `td:text_start(Price)`, `td:text_end(EUR)` | What has this at the start or the end of its text |
+| `td:text_matches(^\d+$)` | What has a text that matches a regular expression |
+| `td:text_is(Price):next`, `h2:prev` | The element after it, and the one before it |
+| `h2:parent`, `h2:closest(.product)` | What it is in: directly, or the nearest that matches |
+| `iframe#pay >> input` | An `<input>` in that frame. `>>` leads into shadow roots too |
+| `xpath=//h2` | An XPath |
+
+- Upper and lower case are the same in texts. A text can be in quotes, as in `td:text("Price (EUR)")`.
+- In a loop such as [`each`](steps/each.md), selectors look only within the current element. `:self` is that element, and `:page h1` looks in the whole page.
+- If a selector matches several elements, the step takes the first, unless it is about all of them, as `each` is.
+- In a list of selectors, the next one is tried when the ones before match nothing.
 
 ## Read
 
@@ -10,9 +39,9 @@ How to read a field from the page.
 
 | Key | Takes | What it means |
 |---|---|---|
-| `at` | selector, or a list to try in order; may contain `${...}` | Optional. The element; the current one when left out. |
+| `at` | [selector](values.md#selector), or a list to try in order; may contain `${...}` | Optional. The element; the current one when left out. |
 | `get` | text, html, value, count, exists, text_nodes, range, attr:NAME or css:NAME | Default: `"text"`. What to read: `text`, `html`, `value`, `count`, `exists`, `attr:NAME` or `css:NAME`; `text_nodes` for a list of the texts that stand directly in the element, not in others inside it; or `range` for the text from the element up to the one that `until` names. |
-| `until` | selector, or a list to try in order; may contain `${...}` | Optional. With `range`, the element to stop before: the first match after `at`. |
+| `until` | [selector](values.md#selector), or a list to try in order; may contain `${...}` | Optional. With `range`, the element to stop before: the first match after `at`. |
 | `all` | true or false | Default: `false`. Read every matching element, into a list. |
 | `clean` | list of [Clean](values.md#clean) | Default: `[]`. Changes to the value, applied in order. Null is left as it is. |
 | `optional` | true or false | Default: `false`. Give null when there is no such element, instead of failing. |
@@ -45,8 +74,8 @@ One of these:
 
 | Form | Takes | What it means |
 |---|---|---|
-| `{ "exists": … }` | selector, or a list to try in order; may contain `${...}` | An element matches. |
-| `{ "missing": … }` | selector, or a list to try in order; may contain `${...}` | No element matches. |
+| `{ "exists": … }` | [selector](values.md#selector), or a list to try in order; may contain `${...}` | An element matches. |
+| `{ "missing": … }` | [selector](values.md#selector), or a list to try in order; may contain `${...}` | No element matches. |
 | `{ "equals": … }` | [any JSON value; its strings may contain `${...}`, any JSON value; its strings may contain `${...}`] | Two values are equal. |
 | `{ "matches": … }` | [text; may contain `${...}`, regular expression] | A text matches a regular expression. |
 | `{ "js": … }` | JavaScript | JavaScript gives something true: an expression, or a function body with `return`. |

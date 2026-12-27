@@ -16,7 +16,7 @@ Choose the option that is most like a text.
 
 | Key | Takes | What it means |
 |---|---|---|
-| `at` | selector, or a list to try in order; may contain `${...}` | **Required.** The `<select>`. |
+| `at` | [selector](../values.md#selector), or a list to try in order; may contain `${...}` | **Required.** The `<select>`. |
 | `option` | text; may contain `${...}` | **Required.** The option's value or label. |
 | `closest` | true or false | Default: `false`. Choose the most similar option when none is equal. |
 

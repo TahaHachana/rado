@@ -9,7 +9,9 @@ cd rado
 python3 -m http.server -d examples/pages
 ```
 
-## In the editor
+If you have not made a bot in the editor yet, start with [Making a bot in the editor](editor.md).
+
+## Only the pictures
 
 Open the editor with a bot that is not there yet:
 
@@ -21,58 +23,34 @@ rado edit pictures.json
 2. Choose **Pick**, and click the picture of the lamp. Choose **Save the picture of each of the 2 li**.
 3. Choose **2 files** above the steps. Under **Files** are `lamp.svg` and `chair.svg`. Click one to see it, and where it is.
 
-**Pick** offers **Save the file** for a link to a file too. For more than the picture, extract the list as in
-[Making a bot in the editor](editor.md#the-list), and give the picture the type `file`.
+**Pick** offers **Save the file** for a link to a file too.
 
-## By hand
+## Files that belong to a row
 
-[`download`](steps/download.md) saves what a link leads to, or what a picture shows. Save this bot as `catalogue.json`:
+Mostly you want to know which file belongs to which product. This gets the name, the picture and the manual of each:
 
-```json
-{
-  "rado": 1,
-  "name": "catalogue",
-  "output": {
-    "name": { "type": "string" },
-    "picture": { "type": "file" },
-    "manual": { "type": "file" }
-  },
-  "steps": [
-    { "id": "open", "do": "goto", "url": "http://localhost:8000/catalogue.html" },
-    {
-      "id": "items",
-      "do": "each",
-      "at": ".item",
-      "steps": [
-        { "id": "read", "do": "extract", "fields": { "name": { "at": "h2" } } },
-        {
-          "id": "picture",
-          "do": "download",
-          "at": "img",
-          "name": "${row.name}",
-          "to": "row.picture"
-        },
-        { "id": "manual", "do": "download", "at": "a", "to": "row.manual" },
-        { "id": "save", "do": "emit" }
-      ]
-    }
-  ]
-}
 ```
+rado edit catalogue.json
+```
+
+1. Leave it at a bot again, call it `catalogue`, give it the same first page, and choose **Create**. Then choose **Run**.
+2. **Pick** the name “Lamp”, and choose **Extract the list of 2 li**. The editor proposes `image`, `title` and `link`.
+3. Rename `image` to `picture`, and `link` to `manual`. Change the type of both from `url` to `file`. As a `url`, you would get only the address.
+4. Choose **Extract these from all 2**.
+
+Each file has a step `download`, and its field in the row says where the file is. The bot does the same without the editor:
 
 ```
 rado run catalogue.json
 ```
 
 ```
-{"name":"Lamp","picture":"20261226-101500-3f2a/Lamp.svg","manual":"20261226-101500-3f2a/lamp.pdf"}
-{"name":"Chair","picture":"20261226-101500-3f2a/Chair.svg","manual":"20261226-101500-3f2a/chair.pdf"}
+{"picture":"20261226-101500-3f2a/lamp.svg","title":"Lamp","manual":"20261226-101500-3f2a/lamp.pdf"}
+{"picture":"20261226-101500-3f2a/chair.svg","title":"Chair","manual":"20261226-101500-3f2a/chair.pdf"}
 ```
 
-- `at` is the link or the picture, within the current item.
-- `name` is what to call the file. The picture is named after the product, and rado adds the ending. Without a `name`, as for the manual, the
-  file keeps the one that it has on the site.
-- `to` puts the path of the file in the row, so you know which file belongs to which product. Such a field has the type `file`.
+The files keep the names that they have on the site. To call them something else, select the step `download`, and write for example `${row.title}` in `name`.
+That stands for the title in the current row, and rado adds the ending.
 
 ## Where the files are
 
@@ -83,77 +61,38 @@ files of another. A second file with the same name gets a number, such as `Lamp-
 
 ## A button that makes a file
 
-Some pages make the file only when you click a button, so there is no address to take it from. `"click": true` clicks, and saves what the page
-then offers:
-
-```json
-{
-  "rado": 1,
-  "name": "export",
-  "output": { "list": { "type": "file" } },
-  "steps": [
-    { "id": "open", "do": "goto", "url": "http://localhost:8000/catalogue.html" },
-    { "id": "export", "do": "download", "at": "#export", "click": true, "to": "row.list" },
-    { "id": "save", "do": "emit" }
-  ]
-}
-```
+Some pages make the file only when you click a button, so there is no address to take it from. The button “Export the list” is one of these:
 
 ```
-rado run export.json
+rado edit export.json
 ```
 
-```
-{"list":"20261226-101502-81c4/catalogue.csv"}
-```
+1. Call the bot `export`, give it the same first page, choose **Create**, and then **Run**.
+2. Open the menu of the step `open` with the right mouse button, choose **Add a step after it**, and then **download**.
+3. **Pick** the button, and choose **Put the selector in the selected step**.
+4. Open **More** in the form of the step, and tick `click`. Now the step clicks, and saves what the page then offers.
+5. Choose **Continue**, and then **1 file** above the steps. It is `catalogue.csv`.
 
 ## A page as it was
 
-[`pdf`](steps/pdf.md) prints the page, and [`screenshot`](steps/screenshot.md) takes a picture of it. This bot keeps the page of each product:
-
-```json
-{
-  "rado": 1,
-  "name": "sheets",
-  "output": { "name": { "type": "string" }, "sheet": { "type": "file" } },
-  "steps": [
-    { "id": "open", "do": "goto", "url": "http://localhost:8000/products.html" },
-    {
-      "id": "products",
-      "do": "each",
-      "at": ".product",
-      "steps": [
-        { "id": "card", "do": "extract", "fields": { "name": { "at": "h2" } } },
-        {
-          "id": "detail",
-          "do": "visit",
-          "at": "a",
-          "steps": [
-            { "id": "print", "do": "pdf", "name": "${row.name}", "to": "row.sheet" }
-          ]
-        },
-        { "id": "save", "do": "emit" }
-      ]
-    }
-  ]
-}
-```
+The step [`pdf`](steps/pdf.md) prints the page. This bot keeps the page of each product:
 
 ```
-rado run sheets.json
+rado edit sheets.json
 ```
 
-```
-{"name":"Lamp","sheet":"20261226-101504-c07e/Lamp.pdf"}
-{"name":"Chair","sheet":"20261226-101504-c07e/Chair.pdf"}
-{"name":"Clock","sheet":"20261226-101504-c07e/Clock.pdf"}
-```
+1. Call the bot `sheets`, give it the first page `http://localhost:8000/products.html`, choose **Create**, and then **Run**.
+2. **Pick** the name “Lamp”, and choose **Extract the list of 3 div** and **Extract these from all 3**.
+3. Click the step `emit`. Choose **Run again**, and then **Run to selected**. **Pick** the link “Details” of the lamp, and choose **Go to its page**.
+4. The step `visit` has no steps yet. Click **No steps** below it, press the key **+**, and choose **pdf**.
+5. In the form, write `${row.title}` in `name`, and `row.sheet` in `to`. The path of the file then goes to the field `sheet` of the row.
+6. Choose **Continue**. Then choose **3 files**. They are `Lamp.pdf`, `Chair.pdf` and `Clock.pdf`.
 
-`screenshot` takes what the window shows, the whole page with `"full": true`, or one element with `at`.
+[`screenshot`](steps/screenshot.md) takes a picture instead: of what the window shows, of the whole page if you tick `full`, or of one element with `at`.
 
 ## When a file does not come
 
-The run fails, as with any step. If some products have no picture, give the step `"onError": "continue"`: the field is `null` then, and the
-bot goes on. A file of more than 100 MB is not saved either, unless `max` allows more megabytes.
+The run fails, as with any step. If some products have no picture, select the step, open **More**, and set `onError` to `continue`: the field is `null` then,
+and the bot goes on. A file of more than 100 MB is not saved either, unless `max` allows more megabytes.
 
 To give a file to a site instead, there is [`upload`](steps/upload.md).

@@ -155,4 +155,4 @@ Drag the borders between the parts to give one of them more room. The button at 
 - **Rows are missing:** the list may go on [on other pages](#a-list-over-many-pages), or [as you scroll](problems.md#the-list-grows-as-you-scroll).
 - **A row comes out empty or too early:** `emit` has to be the last step of the loop. Drag it there.
 - **The bot fails some days later:** open **Runs**. It has the last runs, step by step, and one that failed opens at the error, with a picture of the
-  page as it was then. [Mending a broken bot](debugging.md) does the same without the editor.
+  page as it was then. [Mending a broken bot](debugging.md) goes through that.

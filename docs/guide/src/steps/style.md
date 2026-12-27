@@ -16,7 +16,7 @@ Show all the answers that a page keeps folded.
 
 | Key | Takes | What it means |
 |---|---|---|
-| `at` | selector, or a list to try in order; may contain `${...}` | **Required.** The elements: all that match. |
+| `at` | [selector](../values.md#selector), or a list to try in order; may contain `${...}` | **Required.** The elements: all that match. |
 | `set` | object with, by name, text; may contain `${...}` | **Required.** Values, by the name of the property, such as `display`. |
 | `optional` | true or false | Default: `false`. Go on when there is no such element, without waiting for one. |
 

@@ -113,7 +113,6 @@ fn doc_2_the_guides_come_in_the_order_of_learning() {
     let order = [
         "first.md",
         "editor.md",
-        "by-hand.md",
         "files.md",
         "many.md",
         "flows.md",

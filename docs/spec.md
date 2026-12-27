@@ -912,17 +912,16 @@ This specification is for building rado. The documentation is for people who use
   - It describes the last release, since that is what `cargo install rado` gives, so it is published with each release. CI builds it for every change.
   - It works on a phone, and has search and a light and a dark look, all of which mdBook brings.
   - `cargo test` finds links and pictures that lead nowhere. It needs no mdBook for that.
-- **DOC-2 (M4c)** It teaches in this order: first rows in five minutes, making a bot in the editor, writing one by hand, finding out what went wrong, common problems, and connecting an agent.
+- **DOC-2 (M4c)** It teaches in this order: first rows in five minutes, making a bot in the editor, finding out what went wrong, common problems, and connecting an agent.
   The pages that need a site use the example pages or `books.toscrape.com`, so that readers get the same rows. The guides that are in `examples` move there.
-  - "Writing a bot by hand" explains selectors, inputs, output fields, values and loops by building one bot step by step.
   - "Common problems" starts from what people see: missing rows, a selector that matches nothing, slow pages, logins, blocked requests and cookie banners.
 - **DOC-3 (M4c)** Each step type and command has a reference page, generated from what `rado steps` and `--help` print (ARC-2). `cargo xtask docs` writes them, with an example for each from `docs/guide/examples.json`. A test fails when they are not up to date.
 - **DOC-4 (M4c)** Every bot in the documentation is valid, and those for the example pages give the rows that the text shows. Tests run them, and follow the guides to the editor button by button.
 - **DOC-5 (M4c)** The pictures of the editor are taken by a command, `cargo xtask pictures`, from the example pages, in both looks. So they are renewed when the editor changes, and show nothing private. Each has a text for people who cannot see it. The site shows the one that fits the reader's look.
 - **DOC-6 (M4c)** The readme stays short: what rado is ("A web scraping tool for humans and AI agents", which the site, crates.io, GitHub and `rado --help` say too), one picture, how to install it, and where the documentation is.
-- **DOC-7 (M5)** Two more guides: saving files, and running a bot for many inputs and pages at once. "Common problems" tells how to keep a login with `session`, and what a warning about `robots.txt` means. The two come after writing by hand (DOC-2). Tests follow them, and get the rows and files that they show.
+- **DOC-7 (M5)** Two more guides: saving files, and running a bot for many inputs and pages at once. "Common problems" tells how to keep a login with `session`, and what a warning about `robots.txt` means. The two come after making a bot in the editor (DOC-2). Tests follow them, and get the rows and files that they show.
 - **DOC-8 (M6b)** A guide to flows, after the one to many inputs, builds the flow of milestone 6 in the editor, stage by stage. Each stage has a reference page with an example, as steps have (DOC-3).
-- **DOC-9 (M6b)** The guides are for people who use the editor or an agent. What a bot looks like as a file is for those who are curious or write programs: "Writing a bot by hand" moves from the guides to the reference, and no guide needs it.
+- **DOC-9 (M6b)** The guides are for people who use the editor or an agent. None asks the reader to write JSON, since nobody writes bots by hand: people have the editor, and agents have `steps`. "Common problems" shows steps as they are in the file, with the same keys as the forms. The reference has all that a bot can hold, and what selectors can do.
 
 ## Appendix A. dexi steps in rado
 

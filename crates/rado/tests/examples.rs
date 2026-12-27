@@ -155,8 +155,41 @@ async fn the_examples_give_the_right_rows() {
     }
 }
 
+/// What `rado trace --failed` says of the broken bot.
+#[cfg(feature = "integration")]
+const FAILED: &str = "\
+products (each) #2
+  [0]
+    detail (visit) #4
+      facts (extract) #5
+";
+
+/// How the bot is mended in `rado debug`. Lines with `>` are typed.
+#[cfg(feature = "integration")]
+const SESSION: &str = r#"> continue
+failed at facts (extract) in products[0]  http://localhost:8000/product-1.html
+price: nothing matched .cost within 10000 ms
+> find .price
+.price matched 1
+  <p class="price">Price: 49.00 EUR</p>
+> edit facts { "do": "extract", "fields": { "price": { "at": ".price", "clean": [{ "replace": ["[^0-9.]", ""] }] }, "description": { "at": ".description", "optional": true } } }
+it applies the next time the step runs; `save` keeps it
+> retry
+at has-variants (if) in products[0]  http://localhost:8000/product-1.html
+> row
+  name = "Lamp"
+  price = "49.00"
+> save
+saved
+> continue
+row 1: {"name":"Lamp","price":49.0,
+row 2: {"name":"Chair","price":120.5,
+row 3: {"name":"Clock","price":18.0,
+"#;
+
 /// Milestone 2 is done when a broken bot is understood from its trace alone, and mended in a debug
-/// session without a restart: `docs/guide/src/debugging.md`, word for word.
+/// session without a restart. The bot is that of `docs/guide/src/debugging.md`, which mends it in the
+/// editor.
 #[cfg(feature = "integration")]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_guide_mends_a_broken_bot() {
@@ -167,11 +200,11 @@ async fn the_guide_mends_a_broken_bot() {
     let guide = std::fs::read_to_string(examples().join("../docs/guide/src/debugging.md")).unwrap();
     // Nothing on these pages comes late.
     let guide = guide.replace("\r\n", "\n").replace("10000 ms", "1000 ms");
-    let guide = guide.replace("http://localhost:8000", &site);
-    let blocks: Vec<_> = guide.split("```\n").skip(1).step_by(2).collect();
-    let [commands, error, tree, html, session] = blocks[..] else {
-        panic!("{} blocks", blocks.len());
-    };
+    let mut blocks = guide.split("```\n").skip(1).step_by(2);
+    let (commands, error) = (blocks.next().unwrap(), blocks.next().unwrap());
+    let session = SESSION
+        .replace("10000 ms", "1000 ms")
+        .replace("http://localhost:8000", &site);
 
     let folder = std::env::temp_dir().join(format!("rado-guide-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
@@ -210,13 +243,16 @@ async fn the_guide_mends_a_broken_bot() {
 
         // The trace alone says which step it was, and has the page with the right class.
         let (_, out, _) = rado(&["trace", "--failed"]);
-        for line in tree.lines() {
+        for line in FAILED.lines() {
             assert!(out.contains(line), "no {line:?} in {out}");
         }
         let (_, out, _) = rado(&["trace", "--event", "5"]);
         let file = out.lines().find(|line| line.ends_with(".html")).unwrap();
         let page = std::fs::read_to_string(folder.join(file.trim())).unwrap();
-        assert!(page.contains(html.trim()), "{page}");
+        assert!(
+            page.contains(r#"<p class="price">Price: 49.00 EUR</p>"#),
+            "{page}"
+        );
 
         let mut debug = start(&["debug", "shop.json", "--headless"]);
         let typed = session.lines().filter_map(|line| line.strip_prefix("> "));

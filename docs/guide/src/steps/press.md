@@ -17,6 +17,6 @@ Send a search with the Enter key.
 | Key | Takes | What it means |
 |---|---|---|
 | `key` | text; may contain `${...}` | **Required.** The key, such as `Enter` or `Control+A`. |
-| `at` | selector, or a list to try in order; may contain `${...}` | Optional. The element to focus first. |
+| `at` | [selector](../values.md#selector), or a list to try in order; may contain `${...}` | Optional. The element to focus first. |
 
 It also has the [keys of every step](../steps.md#keys-of-every-step).
