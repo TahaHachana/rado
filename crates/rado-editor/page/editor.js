@@ -434,15 +434,20 @@ let isStale = false;
 /** Whether a button of the mouse is down in it. What is clicked must be there until it is up. */
 let isPressed = false;
 
-/** Shows the form with what is known now, but not under a list that may be open, or while something is typed or clicked. */
+/** Whether a list is open. Where the browser does not tell, one with the focus may be. */
+const isOpen = (list) => !CSS.supports("selector(:open)") || list.matches(":open");
+
+/** Shows the form with what is known now, but not under a list that is open, or while something is typed or clicked. */
 function refreshForm() {
   const typing = document.activeElement;
-  const isBusy = typing?.tagName === "SELECT" || (typing?.applied !== undefined && typing.value !== typing.applied);
+  const isBusy = (typing?.tagName === "SELECT" && isOpen(typing)) || (typing?.applied !== undefined && typing.value !== typing.applied);
   isStale = isPressed || (isBusy && $("form").contains(typing));
   if (draft && !isStale) showForm();
 }
 
 const refreshSoon = () => setTimeout(() => isStale && refreshForm());
+// Escape closes a list.
+$("form").addEventListener("keyup", refreshSoon);
 $("form").addEventListener("pointerdown", () => (isPressed = true));
 for (const name of ["pointerup", "pointercancel"]) {
   addEventListener(name, () => {
@@ -819,6 +824,10 @@ let [wasSelected, wasPart] = [null, "step"];
 function showForm() {
   const { id = "", value, applied: before, selectionStart, selectionEnd } = document.activeElement ?? {};
   const row = shownRow();
+  // Not every list has an id.
+  const alike = () => [...$("form").querySelectorAll("select")].filter((list) => list.getAttribute("aria-label") === label);
+  const label = document.activeElement?.getAttribute("aria-label");
+  const place = id ? -1 : alike().indexOf(document.activeElement);
   // Steps before it may be new or gone.
   const now = id.replace(`:${shownPath}`, () => `:${row.path}`);
   shownPath = row.path;
@@ -828,7 +837,7 @@ function showForm() {
   isShowing = true;
   $("form").replaceChildren(...formOf(row));
   isShowing = false;
-  const again = now && $("form").contains($(now)) && $(now);
+  const again = place < 0 ? now && $("form").contains($(now)) && $(now) : alike()[place];
   if (again) {
     unfold(again);
     again.focus();
