@@ -349,6 +349,8 @@ async function save(replace = false) {
   // What it says is not so yet.
   $("saved").setAttribute("aria-busy", true);
   let isRefused = false;
+  // Of all answers, as only the last one is shown.
+  let isNew = false;
   try {
     while (isChanged && !isChoosing) {
       isChanged = false;
@@ -356,7 +358,7 @@ async function save(replace = false) {
       const said = await ask("change", { bot: draft, version, replace });
       // It is about a file that is not open any more.
       if (shownFile !== sentFile) continue;
-      const isNew = said.gives && !same(said.gives, gives);
+      isNew ||= Boolean(said.gives) && !same(said.gives, gives);
       if (said.gives) ({ gives } = said);
       // Something newer may have come from elsewhere meanwhile, which counts on from this.
       if (version === sentVersion) {
@@ -375,6 +377,7 @@ async function save(replace = false) {
         }
         if (giveLate() || follow()) isChanged = true;
         if (isNew) refreshForm();
+        isNew = false;
         showTree();
         mark();
         if (model.isFlow()) run.after.again();
