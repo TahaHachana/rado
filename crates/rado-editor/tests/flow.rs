@@ -1301,3 +1301,34 @@ async fn edt_23_a_changed_stage_shows_its_rows_without_a_run() {
         .await;
     open.end().await;
 }
+
+/// Choosing JSON took the value away, so the flow was not valid any more.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_3_a_value_of_a_stage_becomes_json() {
+    let flow = json!({ "rado": 1, "name": "f",
+        "inputs": { "rows": { "type": "file" } },
+        "stages": [
+            { "id": "read", "do": "read", "file": "${input.rows}", "fields": { "a": { "type": "string" } } },
+            { "id": "set", "do": "set", "fields": { "b": "${row.a}" } } ] });
+    let open = Open::flow("json-stage", Some(flow), &[]).await;
+    open.has("#saved", "Saved").await;
+    open.select("set").await;
+    let field = "[id='in:stages[1].fields.b.value']";
+    let value = async |json: serde_json::Value| {
+        assert_eq!(open.saved().await["stages"][1]["fields"]["b"], json);
+    };
+    open.choose(field, "json").await;
+    value(json!("${row.a}")).await;
+    open.set("in:stages[1].fields.b.value", "[1").await;
+    open.has("#saved", "Not saved: 1 problem").await;
+    open.set("in:stages[1].fields.b.value", "5").await;
+    value(json!(5)).await;
+    let kind = "[aria-label='Kind of value']";
+    open.choose(kind, "text").await;
+    value(json!("5")).await;
+    open.choose(kind, "json").await;
+    value(json!(5)).await;
+    open.choose(kind, "${row.a}").await;
+    value(json!("${row.a}")).await;
+    open.end().await;
+}

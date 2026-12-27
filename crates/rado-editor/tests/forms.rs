@@ -368,10 +368,11 @@ async fn edt_2_nothing_is_written_until_the_bot_is_valid() {
     open.tab.locator("#as-json").click().await.unwrap();
     open.tab.locator("#json").fill("{ \"id\": ").await.unwrap();
     open.tab.locator("text=Apply").click().await.unwrap();
-    expect(&open.tab.locator("#problem"))
+    expect(&open.tab.locator("#form .wrong-here"))
         .to_contain_text("That is not a step")
         .await
         .unwrap();
+    open.has("#saved", "Not saved: 1 problem").await;
     open.tab
         .locator("#json")
         .fill(r#"{ "id": "new", "do": "reload" }"#)
@@ -803,4 +804,189 @@ async fn val_4_an_output_that_no_step_fills_is_shown() {
     );
     open.stop.notify_one();
     open.ended().await;
+}
+
+impl Open {
+    /// Whether the browser would ask before the tab is left.
+    async fn asks(&self) -> bool {
+        let script = "!dispatchEvent(new Event('beforeunload', { cancelable: true }))";
+        self.tab.evaluate(script).await.unwrap()
+    }
+
+    async fn value(&self, selector: &str) -> String {
+        let script = format!("document.querySelector({}).value", Value::from(selector));
+        self.tab.evaluate(&script).await.unwrap()
+    }
+
+    async fn clicks(&self, selector: &str) {
+        self.tab.locator(selector).click().await.unwrap();
+    }
+
+    async fn end(self) {
+        self.stop.notify_one();
+        self.ended().await;
+    }
+}
+
+/// The keys took back a change of the bot while something else was typed.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_2_undoing_in_a_text_field_leaves_the_bot_alone() {
+    let bot = json!({ "rado": 1, "name": "a", "steps": [goto(), { "id": "go", "do": "click", "at": "a" }] });
+    let open = Open::new("undo-typed", Some(bot), IDLE).await;
+    open.has("#saved", "Saved").await;
+    let off = open
+        .tab
+        .locator("#toolbar :is([data-act=undo], [data-act=redo]):disabled");
+    expect(&off).to_have_count(2).await.unwrap();
+    open.select("go").await;
+    open.set("in:steps[1].at", "b").await;
+    let changed = open.saved().await;
+    expect(&off).to_have_count(1).await.unwrap();
+
+    // Try has nothing to do with the bot.
+    open.clicks("[data-view=try]").await;
+    open.clicks("#find").await;
+    open.press(&["h", "2", "Control+z"]).await;
+    assert_ne!(open.value("#find").await, "h2");
+    open.press(&["Control+z", "Control+z", "Control+Shift+z"])
+        .await;
+    assert_eq!(open.saved().await, changed);
+
+    // Nor has the JSON of a step, until it is applied.
+    open.clicks("#as-json").await;
+    open.clicks("#json").await;
+    let before = open.value("#json").await;
+    open.press(&["Control+Home"]).await;
+    open.write("typed").await;
+    open.press(&["Control+z"]).await;
+    assert_eq!(open.value("#json").await, before);
+    open.press(&["Control+z"]).await;
+    assert_eq!(open.saved().await, changed);
+
+    // Elsewhere they still do.
+    open.clicks("#tree [aria-selected=true]").await;
+    open.press(&["Control+z"]).await;
+    assert_eq!(open.saved().await["steps"][1]["at"], "a");
+    open.clicks("[data-act=redo]").await;
+    assert_eq!(open.saved().await, changed);
+    open.end().await;
+}
+
+/// JSON was gone when another step was selected, and all that was not saved when the tab was loaded again.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_2_what_is_not_saved_is_not_lost() {
+    let bot = json!({ "rado": 1, "name": "a", "steps": [
+        goto(), { "id": "go", "do": "click", "at": "a" }, { "id": "end", "do": "click", "at": "b" }] });
+    let open = Open::new("unsaved", Some(bot), IDLE).await;
+    open.has("#saved", "Saved").await;
+    assert!(!open.asks().await);
+
+    // JSON is applied when it is left, as other fields are.
+    open.select("go").await;
+    open.clicks("#as-json").await;
+    let json = open.tab.locator("#json");
+    open.clicks("#json").await;
+    open.press(&["Control+a"]).await;
+    open.write(r#"{ "id": "go", "do": "click", "at": "c" }"#)
+        .await;
+    assert!(open.asks().await);
+    open.clicks("#tree > :last-child").await;
+    open.has("#tree [aria-selected=true] .id", "end").await;
+    assert_eq!(open.saved().await["steps"][1]["at"], "c");
+    assert!(!open.asks().await);
+
+    // What cannot be is kept, and nothing else is shown in its place.
+    open.clicks("#json").await;
+    open.press(&["Control+a"]).await;
+    open.write("{ \"id\": ").await;
+    open.clicks("#tree > :first-child").await;
+    open.has("#tree [aria-selected=true] .id", "open").await;
+    expect(&json)
+        .to_have_value(&serde_json::to_string_pretty(&goto()).unwrap())
+        .await
+        .unwrap();
+    open.has("#saved", "Not saved: 1 problem").await;
+    assert!(open.asks().await);
+    open.clicks("#as-json").await;
+    open.clicks("#problems button").await;
+    open.has("#tree [aria-selected=true] .id", "end").await;
+    expect(&json).to_have_value("{ \"id\": ").await.unwrap();
+    expect(&open.tab.locator("#form .wrong-here"))
+        .to_contain_text("That is not a step")
+        .await
+        .unwrap();
+    open.clicks("#json").await;
+    open.press(&["Control+a"]).await;
+    open.write(r#"{ "id": "last", "do": "reload" }"#).await;
+    open.press(&["Control+Enter"]).await;
+    open.has("#tree [aria-selected=true] .id", "last").await;
+    assert_eq!(
+        open.saved().await["steps"][2],
+        json!({ "id": "last", "do": "reload" })
+    );
+    assert!(!open.asks().await);
+
+    // A change that leaves the bot invalid.
+    open.clicks("#as-json").await;
+    open.select("go").await;
+    open.set("in:steps[1].at", "a[").await;
+    open.has("#saved", "Not saved: 1 problem").await;
+    assert!(open.asks().await);
+    open.set("in:steps[1].at", "a").await;
+    open.saved().await;
+    assert!(!open.asks().await);
+    open.end().await;
+}
+
+/// Choosing JSON deleted the default of an input, and what was wrong with it was said for a moment only.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_3_a_text_becomes_json_and_back() {
+    let bot = json!({ "rado": 1, "name": "a", "steps": [goto()],
+        "inputs": { "pages": { "type": "integer", "default": 3 }, "tags": { "type": "list", "items": { "type": "string" } }, "site": { "type": "string", "default": "one" } } });
+    let open = Open::new("json-value", Some(bot), IDLE).await;
+    open.has("#saved", "Saved").await;
+    open.select("Inputs").await;
+    let wrong = open.tab.locator("#form .wrong-here");
+
+    // Invalid JSON stays in its field, also when the form is shown anew.
+    open.set("in:inputs.pages.default", "{bad").await;
+    open.has("#saved", "Not saved: 1 problem").await;
+    open.set("in:inputs.site.default", "two").await;
+    open.select("open").await;
+    open.select("Inputs").await;
+    assert_eq!(open.value("[id='in:inputs.pages.default']").await, "{bad");
+    expect(&wrong)
+        .to_have_text("This is not valid JSON, so it was not applied")
+        .await
+        .unwrap();
+    open.set("in:inputs.pages.default", "5").await;
+    let saved = open.saved().await;
+    assert_eq!(saved["inputs"]["pages"]["default"], 5);
+    assert_eq!(saved["inputs"]["site"]["default"], "two");
+    expect(&wrong).to_have_count(0).await.unwrap();
+
+    // A text that is JSON already is taken as that.
+    let kind = |name: &str| format!("[data-path='inputs.{name}.default'] select");
+    open.choose(&kind("pages"), "text").await;
+    open.has("#saved", "Not saved: 1 problem").await;
+    open.choose(&kind("pages"), "json").await;
+    assert_eq!(open.saved().await["inputs"]["pages"]["default"], 5);
+
+    // Another waits for it.
+    open.choose(&kind("site"), "json").await;
+    assert_eq!(open.value("[id='in:inputs.site.default']").await, "\"two\"");
+    assert_eq!(open.saved().await["inputs"]["site"]["default"], "two");
+    open.choose(&kind("site"), "text").await;
+    assert_eq!(open.saved().await["inputs"]["site"]["default"], "two");
+
+    // Nor does a new one go away.
+    let add = "[data-path='inputs.tags'] [aria-label='Add default']";
+    open.clicks(add).await;
+    open.choose(&kind("tags"), "json").await;
+    open.set("in:inputs.tags.default", "[\"a\", \"b\"]").await;
+    assert_eq!(
+        open.saved().await["inputs"]["tags"]["default"],
+        json!(["a", "b"])
+    );
+    open.end().await;
 }

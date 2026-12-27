@@ -35,6 +35,11 @@ let part = "step";
 let problems = [];
 /** What the bot does for nothing, though it is valid. */
 let warnings = [];
+/**
+ * What was typed and cannot be read, so that it is not in the draft: the `text`, a `message`, the key of its `row`, the
+ * path in that (`rest`, empty for the step as JSON), and what `was` there as JSON.
+ */
+let unread = [];
 
 /** The fields of rows after each stage of a flow, by its id, and the bots that it can have. */
 let gives = {};
@@ -241,12 +246,12 @@ function dress() {
 
 /** Leaves the file that was open for another. What is not saved yet comes back with it. */
 function turnTo(file) {
-  if (draft) left.set(shownFile, { draft, base, applied, done, undone, selected, part, atEnd });
+  if (draft) left.set(shownFile, { draft, base, applied, done, undone, selected, part, atEnd, unread });
   shownFile = file;
-  const fresh = { draft: null, base: null, applied: "", done: [], undone: [], selected: null, part: "step", atEnd: {} };
+  const fresh = { draft: null, base: null, applied: "", done: [], undone: [], selected: null, part: "step", atEnd: {}, unread: [] };
   samples = {};
   toGive = null;
-  ({ draft, base, applied, done, undone, part, selected, atEnd } = left.get(file) ?? fresh);
+  ({ draft, base, applied, done, undone, part, selected, atEnd, unread } = left.get(file) ?? fresh);
   choose(selected);
   [problems, warnings] = [[], []];
   extracts.clear();
@@ -336,6 +341,56 @@ function goBack(from, to, isUndo) {
   show();
   save();
 }
+
+/** The buttons for that are off when they would do nothing. */
+function showHistory() {
+  const buttons = [["undo", done], ["redo", undone]].map(([name, changes]) => {
+    const button = $("toolbar").querySelector(`[data-act=${name}]`);
+    const hadFocus = button === document.activeElement;
+    button.disabled = !changes.length;
+    return { button, hadFocus };
+  });
+  // Whoever uses the keyboard goes on at the other.
+  if (buttons.some(({ button, hadFocus }) => hadFocus && button.disabled)) buttons.find(({ button }) => !button.disabled)?.button.focus();
+}
+
+// What was typed and cannot be read (EDT-2).
+
+const restOf = (row, path) => (row.step ? path.slice(row.path.length) : path);
+const unreadAt = (row, rest) => unread.find((one) => one.row === row.key && one.rest === rest);
+
+/** Those that are for something that is there, as problems. */
+function unreadNow() {
+  if (!unread.length) return [];
+  const all = [...sections, ...rows()];
+  const found = unread.map((one) => ({ one, row: all.find(({ key }) => key === one.row) }));
+  // A value that is another by now needs it no more. That of a deleted step may come back with it.
+  const isGone = ({ one, row }) => row && one.rest && JSON.stringify(model.valueAt(draft, pathOf(one, row))) !== one.was;
+  unread = found.filter((each) => !isGone(each)).map(({ one }) => one);
+  return found.filter((each) => each.row && !isGone(each)).map(({ one, row }) => ({ path: pathOf(one, row), message: one.message, isStep: !one.rest }));
+}
+
+const pathOf = ({ rest }, row) => (row.step ? row.path + rest : rest);
+
+/** Keeps what was typed at a place, or forgets it without a `message`. */
+function setUnread(row, rest, text, message) {
+  const old = unreadAt(row, rest);
+  if (!old && !message) return;
+  unread = unread.filter((one) => one !== old);
+  if (message) unread.push({ row: row.key, rest, text, message, was: JSON.stringify(rest ? model.valueAt(draft, pathOf({ rest }, row)) : row.step) });
+  showTree();
+  mark();
+}
+
+/** Whether something would be lost with the tab. */
+function isUnsaved() {
+  const typing = document.activeElement;
+  if (typing?.applied !== undefined && typing.value !== typing.applied) return true;
+  const isOpen = draft !== null && (!same(draft, base) || unreadNow().length > 0);
+  return isOpen || [...left].some(([file, one]) => file !== shownFile && one.draft && (!same(one.draft, one.base) || one.unread.length > 0));
+}
+
+window.addEventListener("beforeunload", (event) => isUnsaved() && event.preventDefault());
 
 // Saving. One change is sent at a time, and always the latest.
 
@@ -795,7 +850,9 @@ function rowOf(path) {
 function showTree() {
   if (model.isFlow()) run.follows(selectedRow()?.step?.id, false);
   // Finding the row takes a while, so once for each.
-  const all = [...problems, ...warnings.map((warning) => ({ ...warning, kind: "warning" }))].map((problem) => ({ ...problem, row: rowOf(problem.path) }));
+  showHistory();
+  const typed = unreadNow();
+  const all = [...problems, ...typed, ...warnings.map((warning) => ({ ...warning, kind: "warning" }))].map((problem) => ({ ...problem, row: rowOf(problem.path) }));
   const wrong = new Set();
   const warned = new Map();
   for (const { row, kind, message } of all) {
@@ -811,13 +868,18 @@ function showTree() {
   chooseTab($("forms"), (tab) => tab.dataset.form === part);
   for (const tab of $("forms").children) tab.classList.toggle("wrong", wrong.has(tab.dataset.form));
   // A flow in its file can stop fitting its bots.
-  const isWritten = model.isFlow() && model.stepsOf(draft).length > 0 && same(draft, base);
-  $("saved").textContent = problems.length ? `${isWritten ? "" : "Not saved: "}${problems.length} problem${problems.length === 1 ? "" : "s"}` : "Saved";
-  $("problems").replaceChildren(...all.map(({ path, message, suggestion, kind, row }) => {
+  const isWritten = model.isFlow() && model.stepsOf(draft).length > 0 && same(draft, base) && !typed.length;
+  const count = problems.length + typed.length;
+  $("saved").textContent = count ? `${isWritten ? "" : "Not saved: "}${count} problem${count === 1 ? "" : "s"}` : "Saved";
+  $("problems").replaceChildren(...all.map(({ path, message, suggestion, kind, row, isStep }) => {
     const text = `${message}${suggestion ? `; did you mean ${suggestion}?` : ""}`;
     const go = () => {
       if (row?.section) showPart(row.key);
       else if (row) select(row.key);
+      if (isStep && !$("as-json").checked) {
+        $("as-json").checked = true;
+        showForm();
+      }
       focusPath(path);
     };
     const isLost = kind === "warning" && row?.step && message.endsWith('no "emit" outputs the row after that');
@@ -845,6 +907,8 @@ let isShowing = false;
 
 /** Where the step whose form is shown was then. */
 let shownPath = "";
+/** The key of what the form is of. */
+let shownKey = null;
 /** What was selected when the form was shown, to go back to when a change is undone. */
 let [wasSelected, wasPart] = [null, "step"];
 
@@ -858,6 +922,9 @@ function showForm() {
   // Steps before it may be new or gone.
   const now = id.replace(`:${shownPath}`, () => `:${row.path}`);
   shownPath = row.path;
+  // All steps have the same field for their JSON.
+  const isOther = id === "json" && shownKey !== row.key;
+  shownKey = row.key;
   isStale = false;
   [wasSelected, wasPart] = [selected, part];
   $("json-switch").hidden = !row.step;
@@ -869,7 +936,7 @@ function showForm() {
     unfold(again);
     again.focus();
     // What was typed and not applied yet stays.
-    if (before !== undefined && value !== before) again.value = value;
+    if (before !== undefined && value !== before && !isOther) again.value = value;
     if (typeof selectionStart === "number" && typeof again.selectionStart === "number") again.setSelectionRange(selectionStart, selectionEnd);
   }
   mark();
@@ -887,6 +954,11 @@ function formOf(row) {
     // Its place in the step, which stays the same when steps before it come or go.
     within: (path) => `${row.key} ${row.step ? path.slice(row.path.length) : path}`,
     complain,
+    unread: {
+      textAt: (path) => unreadNow() && unreadAt(row, restOf(row, path))?.text,
+      keep: (path, text, message) => setUnread(row, restOf(row, path), text, message),
+      forget: (path) => setUnread(row, restOf(row, path)),
+    },
     focus: focusPath,
     renamed,
     // Of what a step fills, and of the output.
@@ -1153,21 +1225,32 @@ const format = () => model.format.bot;
 /** A step as JSON, with those in it. */
 function jsonForm(row) {
   const text = make("textarea", { id: "json", class: "code", rows: 16, spellcheck: "false", "aria-label": model.say("The step as JSON") });
-  text.value = JSON.stringify(row.step, null, 2);
+  const kept = unreadAt(row, "");
+  text.value = text.applied = kept?.text ?? JSON.stringify(row.step, null, 2);
   const apply = () => {
+    text.applied = text.value;
     let step;
     try {
       step = JSON.parse(text.value);
       if (typeof step !== "object" || step === null || Array.isArray(step)) throw new Error(model.say("a step is an object"));
     } catch (error) {
-      return complain(`${model.say("That is not a step")}: ${error.message}`);
+      return setUnread(row, "", text.value, `${model.say("That is not a step")}: ${error.message}`);
     }
-    complain("");
+    setUnread(row, "");
     model.listAt(draft, row.keys)[row.index] = step;
     choose(step.id);
     changed(undefined, true);
   };
-  return make("div", { "data-path": row.path }, text, make("button", { type: "button", onclick: apply }, "Apply"));
+  // As with other fields, when it is left.
+  text.addEventListener("change", apply);
+  text.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || !event.ctrlKey) return;
+    event.preventDefault();
+    apply();
+  });
+  const isOld = kept && kept.was !== JSON.stringify(row.step);
+  const old = isOld ? make("p", { class: "help" }, model.say("The step was changed since you typed this. Applying it replaces that.")) : undefined;
+  return make("div", { "data-path": row.path }, old, text, make("button", { type: "button", onclick: apply }, "Apply"));
 }
 
 /** Shows and saves a change. `row` is the one whose form it was made in. */
@@ -1179,6 +1262,7 @@ function changed(row, anew = false) {
       return showForm();
     }
     if (selected === row.key) selected = row.step.id;
+    for (const one of unread) if (one.row === row.key) one.row = row.step.id;
     row.key = row.step.id;
   }
   // A field of the output that was dropped there is not declared again.
@@ -1211,7 +1295,7 @@ function renamed(path, from, to) {
 function mark() {
   for (const said of $("form").querySelectorAll(".wrong-here")) said.remove();
   for (const input of $("form").querySelectorAll("[aria-invalid]")) input.removeAttribute("aria-invalid");
-  for (const { path, message, suggestion } of problems) {
+  for (const { path, message, suggestion } of [...problems, ...unreadNow()]) {
     const field = fieldAt(path);
     if (!field) continue;
     unfold(field);
@@ -1391,9 +1475,10 @@ $("form").addEventListener("keydown", (event) => {
 document.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   if (!(event.ctrlKey || event.metaKey) || event.altKey || (key !== "z" && key !== "y") || !draft) return;
-  // What is being typed is undone by the browser.
-  const { applied, value } = document.activeElement ?? {};
-  if (document.querySelector("dialog[open]") || (applied !== undefined && value !== applied)) return;
+  // What is being typed is undone by the browser. Only fields that were applied since have something for the bot to undo.
+  const typing = document.activeElement;
+  const isText = typing?.matches("textarea, input:not([type=checkbox], [type=radio])");
+  if (document.querySelector("dialog[open]") || (isText && (typing.id === "json" || typing.applied === undefined || typing.value !== typing.applied))) return;
   event.preventDefault();
   act(key === "y" || event.shiftKey ? "redo" : "undo");
 });

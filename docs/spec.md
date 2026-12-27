@@ -594,6 +594,9 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 - **EDT-2 (M4)** The JSON file is the only source of truth, so a person and an agent can work on one bot.
   - Each change that leaves the bot valid is saved at once, in `rado fmt` form. One that does not is kept in the form and marked, and
     nothing is written until it is mended. Changes can be undone and redone.
+  - In a text field with something typed, the keys for undoing are the browser's, and never touch the bot. The buttons for undoing and redoing are off when there is nothing to undo or redo.
+  - What was typed and cannot be read, such as invalid JSON, is kept in its field, which says what is wrong. It counts as a problem that is not saved until it is mended.
+  - The browser asks before a tab with something that is not saved is closed or loaded again.
   - Whoever reads the file while rado writes it, here or in another command, gets the old bot or the new one, never a part.
   - What another program writes just as rado saves is not lost: rado puts it back, and its own change counts as one made to an old version. This holds for `rado fmt` and `save` of `rado debug` too, which
     then write nothing and say so. A program that opened the file before that, and begins to write more than 20 ms later, is too late. On Windows, and in folders where two files cannot change places, rado only looks right before it writes.
@@ -603,7 +606,8 @@ The editor is two windows: a web page with the bot, in the person's own browser,
   - If the file is gone, or is no valid bot any more, the editor says so and writes nothing until it is mended or the person has it replaced.
 - **EDT-3 (M4)** Steps appear as a nested list beside a form for the selected step. Forms are generated from ARC-2 definitions, with their help
   and defaults, so a new step type needs no work in the editor. Steps can be added, moved into and out of others, also by dragging them, cut, copied, pasted, renamed and deleted, each with all steps in it. Renaming
-  an input or an output field also changes the references to it. A step can be edited as JSON instead.
+  an input or an output field also changes the references to it. A step can be edited as JSON instead, which is applied like other fields: when it is left, or with "Apply".
+  - A value that can be any JSON is typed as text or as JSON. Choosing the other loses nothing: `10` typed as text becomes the number, and what is no JSON yet waits to be mended.
   - What is copied can be pasted in the editor of another bot. It is the step as JSON, so it can also be pasted from a text. Ids that are there already are made anew.
   - Fields in steps and in the output are the same thing. A new one in a step is declared in the output, with a type that fits how it is read, until
     the person chooses another. Those of the output can be chosen in a step. A field renamed in the only step that fills it is renamed everywhere.

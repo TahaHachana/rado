@@ -1,8 +1,8 @@
 {
   "version": 18,
   "metadata": {
-    "instance_id": "408db425-143e-4c28-b180-456be5bef5f6",
-    "saved_at": "2026-12-27T13:26:27.798184648Z",
+    "instance_id": "8a1002dc-1606-4e72-880b-baa43bb358c0",
+    "saved_at": "2026-12-27T16:08:53.550493384Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -124,6 +124,28 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 110,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-27T15:54:53.777523814Z",
+        "description": "Spec: needs a new line in EDT-9 first (RUN-2 has the formats)\nFrom the review of the editor on 2026-12-27\n\nThe rows are what people come for, and the editor cannot give them out. They have to close it and run `rado run bot.json --out rows.csv`, which goes through the site again. A flow needs a second run too.\n\nWanted: a button at the Rows tab that saves them as CSV, JSON or JSON Lines, written as `rado run --out` does. It takes all rows of the run, from its trace, and not only the last 1,000 that the table shows. It works for the rows of an older run (Runs > \"Show its rows\") and for flows too.\n\nTo decide in the spec: a download of the browser, or a file beside the bot. And what it says for a run that is not over.\n\nDone when: the spec has it; a file from the editor equals that of `rado run --out` for the same rows, also with more than 1,000; and \"First rows\" ends with it.",
+        "due_date": null,
+        "id": "acf9a620-5f5b-4f34-b1bc-45ca528031cc",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 3,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Save the rows from the editor",
+        "updated_at": "2026-12-27T15:54:53.777523814Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 5,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:04:27.190069958Z",
@@ -145,6 +167,28 @@
         "status": "Done",
         "title": "Validate bots: rado check",
         "updated_at": "2026-12-24T14:04:27.190069912Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 111,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-27T15:54:53.785708554Z",
+        "description": "Spec: EDT-3, EDT-17\nFrom the review of the editor on 2026-12-27\n\nA flow has \"Add a stage\" over its stages. For a bot, that button is hidden (`body:not(.flow) #add-stage`), so in the list a step can only be added with the menu of another step or the key +. Neither shows. Only the graph has a + to click. Steps that picking does not offer, such as `scroll`, `wait` or `set`, are hard to find so.\n\nDone when: a bot has \"Add a step\" at the same place, it does what the menu does, the bar still fits at 1024 pixels, and a test adds a step with it.",
+        "due_date": null,
+        "id": "997e43f3-b735-4053-a8cb-b91f58313995",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 4,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Show a button to add a step to a bot",
+        "updated_at": "2026-12-27T15:54:53.785708554Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -172,6 +216,28 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 112,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-27T15:54:53.796134621Z",
+        "description": "Spec: EDT-7, EDT-15\nFrom the review of the editor on 2026-12-27\n\nAfter every full run, the state says \"At the end, after products\" and the blue button is \"Continue\". There is nothing to continue: it only ends the run, and Pick goes away with it. What people want then is to pick more or to run again, and \"Run again\" hides \"Run\" in a menu.\n\nWanted: a state that says that all steps ran, with the number of rows, and that Pick can add more. \"Run again\" is the main button and runs at once, with \"Run to selected\" and \"Start paused\" in a menu beside it. Ending the run is left to Stop.\n\nF8 has to be decided too: at the end it is \"Continue\" today.\n\nDone when: the spec says it, the bar at the end offers no \"Continue\", the guides and their pictures fit, and tests have it.",
+        "due_date": null,
+        "id": "6673ac1f-2c20-494d-859b-5198a82f0541",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 5,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Say what can be done when a run is at its end",
+        "updated_at": "2026-12-27T15:54:53.796134621Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 7,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:16:48.770438480Z",
@@ -195,6 +261,28 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 113,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-27T15:54:53.805480710Z",
+        "description": "Spec: EDT-7\nFrom the review of the editor on 2026-12-27\n\n- Times are in UTC and do not say so: a run at 16:50 in Berlin is listed as 15:50. `ended` in past.js cuts the text of the trace\n- The inputs of a run are in red like an error, also when nothing failed, as `#past-said` always has the class `bad`\n- The run that is still under way or paused \"did not end\"\n\nDone when: times are those of the person's computer; only errors are red; the run under way is called that; and tests have each, the first in a time zone that is not UTC.",
+        "due_date": null,
+        "id": "8a7bf1c7-34df-488e-b4fb-4f519fc48616",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 6,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Mend what the list of runs says",
+        "updated_at": "2026-12-27T15:54:53.805480710Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 8,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:27:14.794650739Z",
@@ -215,6 +303,28 @@
         "status": "Done",
         "title": "Build the runner core",
         "updated_at": "2026-12-24T14:27:14.794650632Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 114,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-27T15:54:53.814153768Z",
+        "description": "Spec: EDT-15, EDT-16\nFrom the review of the editor on 2026-12-27\n\nOn a screen of 1366 by 768, the form of `each` shows its help, the id and three lines about how an id is written. The selector, which is what people came for, is below the edge. Each step begins so.\n\n- The id comes first, though it is made by rado and seldom changed. It could be in the title of the form, to be renamed there\n- The rule for ids shows all the time. It is needed only when an id is wrong, and the error says it then\n- Fields of one line, such as ids and numbers, are text areas with a grip to resize them\n- The tabs and the \"Edit as JSON\" line take more room above it\n\nDone when: at 1366 by 768 with the site shown, the first key of `goto`, `click`, `each` and `extract` is seen without scrolling; F2 still leads to the id; long selectors and texts still wrap; and the pictures of the guides are taken anew.",
+        "due_date": null,
+        "id": "49d3a74f-a2a5-44af-be5a-1dcac64771cd",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 7,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Show what matters first in the form of a step",
+        "updated_at": "2026-12-27T15:54:53.814153768Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -242,6 +352,28 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 115,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-27T15:54:53.824993997Z",
+        "description": "Spec: EDT-4, EDT-5, EDT-12\nFrom the review of the editor on 2026-12-27\n\nA click on a heading in a list gives six buttons that all look alike, from \"Extract the list of 3 div\" to \"Remove it from the page\". The selectors, which newcomers cannot judge, stand above them.\n\n- The first action that fits is not marked as the main one\n- \"Loop over the 3 like its div\" is close to \"Extract the list of 3 div\", but adds no `emit`, so it gives no rows and a warning. Where a list is proposed it could go, or be under \"More\"\n- Once the table of fields is open, \"Extract these from all 3\" looks like the buttons for the single element right below it\n- \"div\" and \"li\" say little to people who do not know HTML\n\nDone when: one button is the main one, also in the table of fields; the seldom used ones and the other selectors are folded away but reached with the keyboard; the loop without rows is not offered beside the list, or the reason to keep it is here; and the guides and tests fit.",
+        "due_date": null,
+        "id": "ea3d4a45-8193-4df4-be32-32e10650aebe",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 8,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Put the likely action first in what was picked",
+        "updated_at": "2026-12-27T15:54:53.824993997Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 10,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:37:41.316015019Z",
@@ -265,6 +397,29 @@
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 116,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-27T15:54:53.832918878Z",
+        "description": "Spec: BOT-4, EDT-1, EDT-11, EDT-20\nFrom the review of the editor on 2026-12-27\n\n- `goto` with an empty `url` is \"Saved\" without a problem, and `rado check` says ok. The run then fails with `\"\" is not a URL`\n- `localhost:8000/products.html` as the first page of a new bot becomes `https://localhost:8000/...`, and fails with ERR_SSL_PROTOCOL_ERROR. Browsers take http for this computer. The same line is in live.rs (address of the site) and bots.rs (new bot)\n\nDone when: an empty `url` is a problem at its field and in `rado check`; an address without a scheme gets http for localhost, 127.0.0.1 and [::1], and https otherwise, in all places by the same function; and tests have each.",
+        "due_date": null,
+        "id": "ed0a4e01-360c-4ed0-a8ae-bf941dfeb487",
+        "labels": [
+          "editor",
+          "format"
+        ],
+        "points": null,
+        "position": 9,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Catch wrong addresses before the run",
+        "updated_at": "2026-12-27T15:54:53.832918878Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
         "card_number": 11,
         "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
         "completed_at": "2026-12-24T14:59:05.135535157Z",
@@ -285,6 +440,28 @@
         "status": "Done",
         "title": "Add page action steps and wait",
         "updated_at": "2026-12-24T14:59:05.135535014Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 117,
+        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
+        "completed_at": null,
+        "created_at": "2026-12-27T15:54:53.843216526Z",
+        "description": "Spec: EDT-1, EDT-7, EDT-9, EDT-15\nFrom the review of the editor on 2026-12-27. Small things, each on its own\n\n- \"Chrome is open\" shows all the time while all is well, though the site is in the editor. Say something only while it opens, is closed or failed, or when settings are ignored\n- Eight tabs under the run, which wrap to two lines at 1100 pixels. \"Files\" shows for bots that save none, and \"Here\", \"Try\" and \"Breakpoints\" are three tabs for debugging that could be one\n- \"Here\" shows the row and the variables as raw JSON with `reason` and `position`. A list of names and values would do\n- An empty \"Rows\" tab is blank. It could say that Run fills it, or that no step gives out a row\n- \"Window\" beside the address does not say what it does. \"Open in a window\" would\n- The form for a new file asks for a name, though the name of the file is known. It could be filled in\n- In run.js, the comment \"Whether the bot keeps logins, and in which file.\" stands above `store` and belongs to `setSession`\n\nDone when: each is done or has a reason here, and the guides, pictures and tests fit.",
+        "due_date": null,
+        "id": "18a76c46-4558-4c9a-b084-3314fb77fc54",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 10,
+        "prefix": "task",
+        "priority": "Low",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Todo",
+        "title": "Remove what is in the way in the editor",
+        "updated_at": "2026-12-27T15:54:53.843216526Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2482,6 +2659,72 @@
         "status": "Done",
         "title": "Accept the flow editor with a person",
         "updated_at": "2026-12-27T13:26:27.797857244Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 107,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T16:08:53.550208128Z",
+        "created_at": "2026-12-27T15:54:53.747927008Z",
+        "description": "Spec: EDT-2, EDT-17\nFrom the review of the editor on 2026-12-27\n\nCtrl+Z in a text field that is not of the form takes back the last change of the bot, not what was typed. Seen in Try > \"A selector\": a duplicated step went away, and the typed selector stayed. In \"Edit as JSON\" it is worse: the form is shown anew, or another tab opens, and what was typed is gone.\n\nCause: the keydown listener on the document in editor.js only leaves fields alone that have `applied`. The fields of Try, the JSON of a step, values, breakpoints, the address of the site and the table of picked fields have none.\n\nUndo and Redo also look usable when there is nothing to undo or redo.\n\nDone when: in every text field with something typed, Ctrl+Z and Ctrl+Shift+Z are the browser's own; the two buttons are disabled when they would do nothing; and tests have Try, the JSON of a step and a field of the form.",
+        "due_date": null,
+        "id": "d52faa65-dfbd-460b-838c-47468e0fbf7d",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 106,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Undo the bot only from where the bot is edited",
+        "updated_at": "2026-12-27T16:08:53.550208091Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 108,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T16:08:53.550209184Z",
+        "created_at": "2026-12-27T15:54:53.761011278Z",
+        "description": "Spec: EDT-2, EDT-3\nFrom the review of the editor on 2026-12-27\n\n- JSON typed under \"Edit as JSON\" is gone without a word when another step is selected before \"Apply\"\n- With \"Not saved: 1 problem\", loading the tab again or closing it drops the change without asking, and then says \"Saved\"\n\nDone when: JSON that was not applied is kept, or applied, or the person is asked; the browser asks before a tab with unsaved changes is left; it does not ask when all is saved; and tests have each.",
+        "due_date": null,
+        "id": "9cd05e8f-fc4d-4216-bae2-10f6aa0af441",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 107,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Do not lose edits that are not saved yet",
+        "updated_at": "2026-12-27T16:08:53.550209154Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 109,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T16:08:53.550209875Z",
+        "created_at": "2026-12-27T15:54:53.767509106Z",
+        "description": "Spec: EDT-2, EDT-3, EDT-8\nFrom the review of the editor on 2026-12-27\n\n1. Choosing \"JSON\" beside the default of an input deletes the default. The choice sets null, which equals the default of the key, so `fields` in form.js leaves the key out. A text default can so never become a JSON one.\n2. After invalid JSON such as `{bad`, \"is not valid JSON. It was not applied.\" shows only until the save right after it calls complain(\"\"). Then the header says \"Saved\" while the field still shows `{bad`.\n3. Found while mending it: the values in the stages of a flow had the first one too, and \"needs exactly one of value, js\" came of it.\n\nDone when: a text default becomes a number or a list by typing it as JSON; what was wrong is said at the field, as for other problems, and stays until it is mended; and tests have both.",
+        "due_date": null,
+        "id": "3a5040f0-4c9f-446d-9b65-0147536ab932",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 108,
+        "prefix": "task",
+        "priority": "High",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Mend typing JSON values in forms",
+        "updated_at": "2026-12-27T16:08:53.550209843Z"
       }
     ],
     "columns": [
@@ -2530,7 +2773,7 @@
     "labels": [],
     "prefixes": [
       {
-        "card_counter": 106,
+        "card_counter": 117,
         "name": "task",
         "sprint_counter": 0
       }

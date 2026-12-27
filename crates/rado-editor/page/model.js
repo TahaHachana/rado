@@ -26,6 +26,16 @@ export function pathTo(path, key) {
   return path ? `${path}.${key}` : key;
 }
 
+/** What is at a path that `pathTo` made, or nothing. */
+export function valueAt(json, path) {
+  for (const [, index, quoted, name] of path.matchAll(/\[(\d+)\]|\[("(?:[^"\\]|\\.)*")\]|([^.[\]]+)/g)) {
+    const key = index ?? name ?? JSON.parse(quoted);
+    if (typeof json !== "object" || json === null || !Object.hasOwn(json, key)) return undefined;
+    json = json[key];
+  }
+  return json;
+}
+
 /** Whether `path` is `outer` or in it. */
 export const isIn = (path, outer) => path === outer || (path.startsWith(outer) && /[.[]/.test(path[outer.length]));
 

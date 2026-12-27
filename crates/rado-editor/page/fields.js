@@ -1,5 +1,6 @@
 // Choosing fields and inputs in the forms of a flow, rather than typing their names (EDT-21).
 
+import { jsonInput, readJson } from "./form.js";
 import { button, make } from "./make.js";
 import { format, pathTo } from "./model.js";
 
@@ -147,9 +148,13 @@ export function pairOf(at, i, all, { here, there }, key, set) {
 /** A value: a field, an input, a text that can have some of them in it, or JSON. `none` says what it is without one. */
 export function valueOf(at, value, { fields, seen, inputs, hasRun, isText, kind: typed = "a text" }, { name, typedInput, none }) {
   const isWhole = typeof value === "string" && whole.test(value);
-  const isJson = value !== undefined && typeof value !== "string" && typed === "a text";
-  const now = value === undefined ? "none" : isWhole ? value : isJson ? "json" : "text";
-  const isAlone = isWhole || now === "none" || typed === null;
+  // JSON that cannot be read yet is not in the value.
+  const isJson = typed === "a text" && ((value !== undefined && typeof value !== "string") || at.unread.textAt(at.path) !== undefined);
+  const now = isJson ? "json" : value === undefined ? "none" : isWhole ? value : "text";
+  const isAlone = !isJson && (isWhole || now === "none" || typed === null);
+  let input;
+  /** Whether JSON is being typed for the first time, so that the value is still the one before. */
+  let isNew = false;
   const groups = () => [
     ...group("Fields", optionsOf(fields, seen, (name) => `\${row.${name}}`)),
     ...group("Inputs", optionsOf(inputs, {}, (name) => `\${input.${name}}`)),
@@ -167,15 +172,26 @@ export function valueOf(at, value, { fields, seen, inputs, hasRun, isText, kind:
   kind.value = now;
   kind.addEventListener("change", () => {
     const to = kind.value;
-    if (to === now) return;
+    if (to === now && !isNew) return;
+    const text = input?.value ?? "";
+    const json = readJson(text);
+    if (to === "json") {
+      if (json !== undefined && json !== null) return at.set(json, true);
+      // The value stays as it is until there is JSON.
+      isNew = true;
+      input = jsonInput(isAlone ? "" : text, at, name);
+      kind.removeAttribute("id");
+      kind.parentElement.replaceChildren(kind, input);
+      return input.focus();
+    }
+    at.unread.forget(at.path);
     if (to === "none") return at.set(undefined, true);
-    if (to === "json") return at.set(null, true);
     if (to !== "text") return at.set(to, true);
-    at.set(typed === "a number" ? 1 : isJson ? JSON.stringify(value) : "", true);
+    at.set(typed === "a number" ? 1 : typeof json === "string" ? json : text, true);
     at.focus(at.path);
   });
   if (isAlone) return make("div", { class: "item" }, kind);
-  const input = typedInput();
+  input = isJson ? jsonInput(value ?? "", at, name) : typedInput();
   if (isJson || typed !== "a text") return make("div", { class: "item" }, kind, input);
   // Where the caret was last.
   const more = make("select", { class: "known", "aria-label": `Put a field into ${name}` }, make("option", { value: "" }, "Put in"), ...groups());

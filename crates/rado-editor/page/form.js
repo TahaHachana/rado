@@ -6,7 +6,7 @@ import { blank, blankVariant, clone, format, isFlow, pathTo, renameKey, stepKeys
 
 /**
  * Where a control is and what it changes. `set` takes the new value, or nothing to leave the key out. `now` is told
- * after each change, and with true when the form must be made anew.
+ * after each change, and with true when the form must be made anew. `unread` has what was typed and cannot be read.
  */
 const inside = (at, key, set) => ({ ...at, path: pathTo(at.path, key), set });
 
@@ -128,8 +128,16 @@ function typed(at, value, key, read, { rows = 1, mode, name } = {}) {
     input.applied = input.value;
     // A key that is there without a text stays as it is until somebody changes it.
     if (input.value === "" && value === "") return;
-    if (input.value === "" && key?.required === false) return at.set(undefined);
-    at.set(read(input.value));
+    let given;
+    if (input.value !== "" || key?.required !== false) {
+      try {
+        given = read(input.value);
+      } catch ({ message }) {
+        return at.unread.keep(at.path, input.value, message);
+      }
+    }
+    at.unread.forget(at.path);
+    at.set(given);
   };
   input.addEventListener("change", apply);
   input.addEventListener("keydown", (event) => {
@@ -446,7 +454,9 @@ function tagged(shape, value, at, name) {
 function data(value, at, name) {
   const sources = at.choices?.sources(at.path);
   if (sources) return valueOf(at, value, sources, { name, typedInput: () => dataInput(value, at, name) });
-  const isText = typeof value === "string";
+  // Whoever types JSON for the first time may not be done.
+  const isText = typeof value === "string" && at.unread.textAt(at.path) === undefined;
+  let input = isText ? dataInput(value, at, name) : jsonInput(value, at, name);
   const kind = make(
     "select",
     { "aria-label": `Kind of ${name}` },
@@ -454,20 +464,48 @@ function data(value, at, name) {
     make("option", { value: "json" }, "JSON"),
   );
   kind.value = isText ? "text" : "json";
-  kind.addEventListener("change", () => (kind.value === "text") !== isText && at.set(kind.value === "text" ? JSON.stringify(value) : null, true));
-  return make("div", { class: "item" }, dataInput(value, at, name), kind);
+  kind.addEventListener("change", () => {
+    // What is typed there now, which `value` may be older than.
+    const text = input.value;
+    const json = readJson(text);
+    if (kind.value === "text") {
+      at.unread.forget(at.path);
+      return at.set(typeof json === "string" ? json : text, true);
+    }
+    if (json !== undefined && json !== null) return at.set(json, true);
+    // It stays a text until there is JSON.
+    const typed = jsonInput(text, at, name);
+    input.replaceWith(typed);
+    input = typed;
+    input.focus();
+  });
+  return make("div", { class: "item" }, input, kind);
+}
+
+/** What a text is as JSON, or nothing if it is none. */
+export function readJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** What JSON is typed in. What cannot be read stays there, and is not applied. */
+export function jsonInput(value, at, name) {
+  const input = typed(at, value === "" ? "" : JSON.stringify(value), undefined, (text) => {
+    const json = readJson(text);
+    if (json === undefined) throw new Error("This is not valid JSON, so it was not applied");
+    return json;
+  }, { name });
+  const text = at.unread.textAt(at.path);
+  if (text !== undefined) input.value = input.applied = text;
+  return input;
 }
 
 export function dataInput(value, at, name) {
   if (typeof value === "string") return typed(at, value, undefined, (text) => text, { name });
-  return typed(at, JSON.stringify(value), undefined, (text) => {
-    try {
-      return JSON.parse(text);
-    } catch {
-      at.complain(`${text} is not valid JSON. It was not applied.`);
-      return value;
-    }
-  }, { name });
+  return jsonInput(value, at, name);
 }
 
 /** The form of a step. */
