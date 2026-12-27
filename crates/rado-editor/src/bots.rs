@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use rado_bot::{Bot, Checked, Reference, Text};
 use rado_run::history::{History, fit, runs};
-use rado_run::{Again, FlowHistory, SessionOptions};
+use rado_run::{Again, FlowHistory, INPUTS, SessionOptions};
 use serde_json::{Map, Value, json};
 
 use crate::state::Failure;
@@ -321,6 +321,21 @@ pub fn samples(runs_in: &Path, file: &Path) -> Value {
     samples.into()
 }
 
+/// Puts what the bot got in the run in `folder` among the others, and returns its place. That run
+/// may be of a flow that is not over, or of a row far down.
+pub fn take(given: &mut Vec<Given>, folder: &Path) -> Result<usize, String> {
+    let gone = || "that run is not kept any more".to_owned();
+    let summary = std::fs::read_to_string(folder.join("summary.json")).map_err(|_| gone())?;
+    let summary = serde_json::from_str(&summary).map_err(|_| gone())?;
+    let taken = Given::of(folder, &summary).ok_or_else(gone)?;
+    let known = given.iter().position(|given| given.row == taken.row);
+    match known {
+        Some(at) => given[at] = taken,
+        None => given.push(taken),
+    }
+    Ok(known.unwrap_or(given.len() - 1))
+}
+
 /// What the bot of a stage got in the last run of the flow, for each row. If it did not run then,
 /// this is worked out from the rows that came to it, or without any, from what is always the same.
 /// Runs are in `runs_in`.
@@ -347,15 +362,12 @@ pub fn given(runs_in: &Path, file: &Path, flow: &Value, id: &str) -> Vec<Given> 
                 // The stage may have had another bot then.
                 && bot.as_deref().is_some_and(|bot| is_of(summary, bot))
         };
-        let mut here: Vec<_> = all.iter().map(|(_, run)| run).filter(is_here).collect();
+        let mut here: Vec<_> = all.iter().filter(|(_, run)| is_here(&run)).collect();
         // The newest is first, and counts if a row was tried again.
-        here.sort_by_key(|run| run["row"].as_u64());
-        here.dedup_by_key(|run| run["row"].as_u64());
-        let given = here.into_iter().take(ROWS).filter_map(|run| {
-            let mut inputs = run["inputs"].as_object()?.clone();
-            inputs.retain(|_, value| !value.is_null());
-            Some(Given::new(run["row"].as_u64(), inputs))
-        });
+        here.sort_by_key(|(_, run)| run["row"].as_u64());
+        here.dedup_by_key(|(_, run)| run["row"].as_u64());
+        let given = here.into_iter().take(ROWS);
+        let given = given.filter_map(|(folder, run)| Given::of(folder, run));
         let given: Vec<_> = given.collect();
         if !given.is_empty() {
             return given;
@@ -396,6 +408,13 @@ pub fn given(runs_in: &Path, file: &Path, flow: &Value, id: &str) -> Vec<Given> 
 }
 
 impl Given {
+    /// What a run of the bot got. A secret is not in it.
+    fn of(folder: &Path, summary: &Value) -> Option<Self> {
+        let inputs = std::fs::read_to_string(folder.join(INPUTS)).ok()?;
+        let inputs = serde_json::from_str(&inputs).ok()?;
+        Some(Self::new(summary["row"].as_u64(), inputs))
+    }
+
     fn new(row: Option<u64>, inputs: Map<String, Value>) -> Self {
         let text = inputs.values().map(|value| match value {
             Value::String(text) => text.clone(),
@@ -460,5 +479,39 @@ fn resolved(value: &Value, row: &Value, flow: &Value) -> Option<Value> {
         }
         Value::Array(items) => items.iter().map(|item| resolved(item, row, flow)).collect(),
         value => Some(value.clone()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edt_24_what_a_run_got_is_taken_among_the_rows() {
+        let folder = std::env::temp_dir().join(format!("rado-taken-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let write = |name: &str, value: Value| {
+            std::fs::write(folder.join(name), value.to_string()).unwrap();
+        };
+        let given = |row: u64, text: &str| {
+            let inputs = json!({ "url": text });
+            Given::new(Some(row), inputs.as_object().unwrap().clone())
+        };
+        let mut all = vec![given(0, "a"), given(1, "old")];
+        // A secret is masked in the summary, and must not be typed like that.
+        let summary = |row: u64| json!({ "row": row, "inputs": { "url": "new", "key": "***" } });
+        write("inputs.json", json!({ "url": "new" }));
+        for (row, expected) in [(1, 1), (250, 2)] {
+            write("summary.json", summary(row));
+            assert_eq!(take(&mut all, &folder), Ok(expected));
+            assert_eq!(all[expected].row, Some(row));
+            assert_eq!(
+                Value::from(all[expected].inputs.clone()),
+                json!({ "url": "new" })
+            );
+        }
+        assert_eq!(all.len(), 3);
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(take(&mut all, &folder).is_err());
     }
 }

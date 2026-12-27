@@ -11,7 +11,7 @@ import { Menu } from "./menu.js";
 import * as model from "./model.js";
 import { Past } from "./past.js";
 import { showPicked } from "./pick.js";
-import { Run } from "./run.js";
+import { Run, placeIn } from "./run.js";
 import "./split.js";
 import { Site } from "./site.js";
 import { chooseTab, walkTabs } from "./tabs.js";
@@ -128,7 +128,7 @@ const told = {
     else if (draft) save();
     // Its bots may have changed since it was read, and a new one has no stage yet.
     if (model.isFlow() && draft) save();
-    if (draft) goToStep();
+    const failure = draft && goToStep();
     told.window(window);
     // A flow has none of its own.
     site.show(model.isFlow() ? null : pages);
@@ -141,6 +141,8 @@ const told = {
     run.setStore(store);
     run.setDid(did);
     run.show(now_);
+    showFailed();
+    if (failure) run.toFailure(failure.step, failure.at);
   },
   run(now) {
     // What was picked is on a page that is gone then.
@@ -155,7 +157,10 @@ const told = {
   files: (files) => (files.files.length ? run.moreFiles(files) : run.setFiles(files)),
   session: (session) => run.setSession(session),
   store: (store) => run.setStore(store),
-  did: (did) => run.setDid(did),
+  did(did) {
+    run.setDid(did);
+    showFailed();
+  },
   log: (line) => run.log(line),
   picked: (about) => showPick(about),
   site(about) {
@@ -198,7 +203,7 @@ const told = {
   from(from) {
     const rows = from?.rows ?? [];
     $("from").hidden = rows.length < 2;
-    $("from").lastElementChild.replaceChildren(...rows.map((text, i) => make("option", { value: i }, `row ${i + 1}: ${text}`)));
+    $("from").lastElementChild.replaceChildren(...rows.map(({ number, text }, i) => make("option", { value: i }, `row ${number}: ${text}`)));
     $("from").lastElementChild.value = from?.row ?? 0;
   },
   /** The file is no bot any more. */
@@ -476,6 +481,14 @@ function showPick(about) {
     isInLoop: () => placeOf().isInLoop,
     use(selector) {
       const step = selectedRow()?.step;
+      const { place } = run.now;
+      const field = place?.error && place.step === step?.id && step.do === "extract" ? step.fields[place.error.facts?.field] : undefined;
+      if (field) {
+        const name = place.error.facts.field;
+        field.at = selector;
+        changed(undefined, true);
+        return `It is the selector of ${name} in ${step.id} now`;
+      }
       const key = step && ["at", "next"].find((key) => model.definition(step)?.keys.some(({ name }) => name === key));
       if (!key) return "The selected step has no selector of its own";
       step[key] = selector;
@@ -773,6 +786,7 @@ function showTree() {
   const shown = rows();
   const chosen = shown.filter(isChosen).map((row) => row.key);
   tree.show(shown, selected, wrong, warned, new Set(chosen));
+  showFailed();
   $("several").hidden = chosen.length < 2 || part !== "step";
   $("several").textContent = `${chosen.length} ${model.say("steps")} are selected. This is the form of ${selected}.`;
   chooseTab($("forms"), (tab) => tab.dataset.form === part);
@@ -951,16 +965,16 @@ async function findBots() {
 
 window.addEventListener("focus", () => model.isFlow() && findBots());
 
-/** The step to select in the bot that opens next. */
+/** The step to select in the bot that opens next, and whether it is to run to where that failed. */
 let toStep = null;
 
-/** Opens the bot of a stage here, instead of the flow: at a step and with a row, if there are any. */
-async function openBot(stage = selectedRow()?.step, to = null, row = undefined) {
+/** Opens the bot of a stage here, instead of the flow: `to` a step, and with what it got for a row or in a run, if there are any. */
+async function openBot(stage = selectedRow()?.step, to = null, { row, run } = {}) {
   await ready();
   if (!model.isFlow() || stage?.do !== "bot" || !stage.bot) return;
   toStep = to;
   try {
-    await ask("openBot", { flow: draft, stage: stage.id, bot: stage.bot, row });
+    await ask("openBot", { flow: draft, stage: stage.id, bot: stage.bot, row, run });
     complain("");
   } catch (error) {
     toStep = null;
@@ -968,20 +982,55 @@ async function openBot(stage = selectedRow()?.step, to = null, row = undefined) 
   }
 }
 
-/** Selects the step that the bot was opened for. */
+/** Selects the step that the bot was opened for. Returns it if the bot is to run to where it failed. */
 function goToStep() {
-  if (toStep === null || model.isFlow()) return;
-  const id = toStep;
+  if (toStep === null || model.isFlow()) return undefined;
+  const to = toStep;
   toStep = null;
-  if (rows().some(({ key }) => key === id)) select(id);
-  else complain(`The bot has no step ${id} any more`);
+  if (rows().some(({ key }) => key === to.step)) {
+    select(to.step);
+    return to.isFailed ? to : undefined;
+  }
+  complain(`The bot has no step ${to.step} any more`);
+  return undefined;
+}
+
+/** The errors that are shown, as a text. */
+let shownFailed = "";
+
+/** Shows the errors that the selected stage had in the last run (EDT-24). */
+function showFailed() {
+  const stage = model.isFlow() && draft && part === "step" ? selectedRow()?.step : undefined;
+  const did = stage && Object.hasOwn(run.last.steps, stage.id) ? run.last.steps[stage.id] : undefined;
+  const errors = did?.errors ?? [];
+  const text = JSON.stringify([stage?.id, errors, did?.absorbed]);
+  // What is there already stays, as somebody may be about to click it.
+  if (text === shownFailed) return;
+  shownFailed = text;
+  $("failed").hidden = !errors.length;
+  $("failed").replaceChildren(
+    make("p", {}, "Errors of the last run"),
+    make("ul", {}, ...errors.map((error) => {
+      const { position, message, facts = {} } = error;
+      const where = position ? placeIn(error) : "";
+      const said = make("span", {}, where ? `${where[0].toUpperCase()}${where.slice(1)}: ${message}` : message);
+      if (!facts.run || !facts.botStep) return make("li", {}, said);
+      const open = () => {
+        const now = selectedRow()?.step;
+        if (now?.bot !== facts.bot) return complain(`${now?.id} has another bot now`);
+        return openBot(now, { step: facts.botStep, at: facts.botPosition, isFailed: true }, { run: facts.run });
+      };
+      return make("li", {}, said, " ", make("button", { type: "button", "aria-label": `Open the bot there${where && `, ${where}`}`, onclick: open }, "Open the bot there"));
+    })),
+    ...(errors.length >= 20 ? [make("p", { class: "help" }, "There may be more. See the log.")] : []),
+  );
 }
 
 /** Opens the bot of a stage where it read a value. */
 function openStep(id, step, row) {
   const stage = rows().find(({ key }) => key === id)?.step;
   if (stage?.do !== "bot") return complain(`The flow has no bot at ${id} any more`);
-  return openBot(stage, step, row ?? undefined);
+  return openBot(stage, { step }, { row: row ?? undefined });
 }
 
 const stageBefore = ({ keys, index }) => (index ? model.listAt(draft, keys)[index - 1] : undefined);

@@ -168,6 +168,9 @@ code, .code { font-family: ui-monospace, monospace; font-size: 13px; }
 .tagged > div { padding-left: 12px; border-left: 2px solid var(--line); }
 
 #problems { list-style: none; margin: 0 0 12px; padding: 0; }
+#failed { margin: 0 0 12px; padding: 4px 10px; border: 1px solid var(--line); border-left: 4px solid var(--bad); }
+#failed :is(p, ul) { margin: 4px 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+#failed li { padding: 4px 0; }
 #problems button { width: 100%; text-align: left; border: 0; margin-bottom: 2px; color: var(--bad); background: var(--bad-back); }
 dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
 #type-filter { width: 100%; margin-bottom: 8px; }

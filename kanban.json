@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "08fa9269-494a-4f9c-8dea-a37727a86a44",
-    "saved_at": "2026-12-27T06:08:15.871138432Z",
+    "saved_at": "2026-12-27T06:20:55.330019823Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -285,29 +285,6 @@
         "status": "Done",
         "title": "Add rado run",
         "updated_at": "2026-12-24T14:32:11.376797518Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 93,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-26T16:16:01.815941455Z",
-        "description": "Spec: EDT-24\nAfter: Make and open the bots of a flow in the editor; Run a flow in the editor\n\nDone when: a flow whose bot has a broken selector shows the error at its stage with the row; \"Open the bot there\" runs the bot with the inputs of that row to the step that failed; and once it is mended by picking, the flow runs through, all in one window.",
-        "due_date": null,
-        "id": "1f2aae54-edf5-44c9-ace9-97d9ba2da8fc",
-        "labels": [
-          "M6b",
-          "editor"
-        ],
-        "points": null,
-        "position": 8,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Go from an error in a flow to the step of its bot",
-        "updated_at": "2026-12-26T16:16:01.815941455Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2228,6 +2205,29 @@
         "status": "Done",
         "title": "Draw a flow as a graph",
         "updated_at": "2026-12-27T06:08:15.870590367Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 93,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-27T06:20:55.329817350Z",
+        "created_at": "2026-12-26T16:16:01.815941455Z",
+        "description": "Spec: EDT-24\nAfter: Make and open the bots of a flow in the editor; Run a flow in the editor\n\nDone when: a flow whose bot has a broken selector shows the error at its stage with the row; \"Open the bot there\" runs the bot with the inputs of that row to the step that failed; and once it is mended by picking, the flow runs through, all in one window.",
+        "due_date": null,
+        "id": "1f2aae54-edf5-44c9-ace9-97d9ba2da8fc",
+        "labels": [
+          "M6b",
+          "editor"
+        ],
+        "points": null,
+        "position": 89,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Go from an error in a flow to the step of its bot",
+        "updated_at": "2026-12-27T06:20:55.329817295Z"
       }
     ],
     "columns": [

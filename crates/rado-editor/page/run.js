@@ -15,7 +15,10 @@ const LINES = 300;
 const sizeOf = (bytes) => (bytes < 1000 ? `${bytes} bytes` : bytes < 1e6 ? `${(bytes / 1000).toFixed(1)} kB` : `${(bytes / 1e6).toFixed(1)} MB`);
 
 /** The keys of a failed or absorbed step's error that say most. */
-const about = (error) => [error.step && `${error.step}${error.position ? ` in ${error.position}` : ""}`, error.message].filter(Boolean).join(": ");
+const about = (error) => [error.step && `${error.step}${error.position ? ` in ${placeIn(error)}` : ""}`, error.message].filter(Boolean).join(": ");
+
+/** Where it was. Rows of a flow are counted from 1, as in the tables. */
+export const placeIn = ({ position }) => (isFlow() ? position.replace(/^row (\d+)$/, (_, n) => `row ${Number(n) + 1}`) : position);
 
 export class Run {
   /**
@@ -192,6 +195,17 @@ export class Run {
     }
   }
 
+  /** Runs the bot to where its step `id` failed, `at` a place in its loops. */
+  async toFailure(id, at) {
+    this.entering = undefined;
+    try {
+      await this.ready();
+      await this.ask("run", { to: id, at, failed: true, full: $("keep-pages").checked });
+    } catch (error) {
+      this.complain(error.message);
+    }
+  }
+
   /** Lets the run go on. */
   async go(name) {
     const id = this.selected()?.id;
@@ -313,6 +327,8 @@ export class Run {
       this.entering = undefined;
       if (id === place.step && place.reason === "step") this.command("step");
     }
+    // It ended here, and is not only shown again.
+    if (isFlow() && was.state === "running" && was.id === now.id && summary?.error?.step && !$("form").contains(document.activeElement)) this.select(summary.error.step);
     if (isPaused) {
       // At the end, only a step that was just picked and run moves the place. It is selected already, and by now
       // the person may have chosen another.

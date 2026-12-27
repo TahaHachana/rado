@@ -708,6 +708,10 @@ People make flows here, and agents over MCP (AGT-10). Nobody has to write or rea
     - What is worked out anew comes from the rows that the run kept, the first 1,000 after each stage, and it says if there were more. Scripts run as in FLW-10.
     - `store` compares with its file as it was before the last run, of which that run keeps a copy. The file itself is not changed.
 - **EDT-24 (M6b)** An error shows at its stage, with its row. "Open the bot there" opens the bot with the inputs of that run, and runs it to where it failed, so that it can be mended and the flow run again.
+  - The form of a stage has the errors of the last run above it: the first 20, and the one that ended the run. When a run ends with an error, its stage is selected. Rows are counted from 1 in the editor, as in its tables.
+  - The bot pauses at the step that failed, in the same round of its loops, also if the bot itself would go on after the error. If it does not fail this time, the run pauses after the step and says so.
+  - What is picked there can take the place of the selector that failed, also of the one of a field.
+  - A secret input is not taken from the run, as runs do not keep it (SAF-1). It is given under Values or by the environment, as for any run of the bot.
 
 ## 9. Safety
 
