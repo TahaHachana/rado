@@ -1,4 +1,5 @@
   // How elements are described and told apart, for `tree.js` and `pick.js`.
+/* TEXTS */
   const SKIP = new Set('script style noscript template head svg math link meta base br hr wbr param source track'.split(' '));
   // Parts of a text, when they have no attributes.
   const FORMAT = new Set('b i em strong br small sup sub u s mark code wbr abbr span font'.split(' '));
@@ -282,7 +283,7 @@
   const cut = (text) => (text.length > 2000 ? text.slice(0, 2000) + '...' : text);
   const textOf = (node) => {
     if (!node.children.length) return cut(node.textContent.trim());
-    if (isSimple(node)) return cut(node.innerText.trim());
+    if (isSimple(node)) return cut(readText(node));
     return cut(ownText(node));
   };
 
@@ -308,7 +309,7 @@
     if (tag === 'img') return { kind: 'image', text: get('alt'), to: get('src') };
     if (tag === 'iframe' || tag === 'frame') return { kind: 'iframe', text: get('title'), to: get('src') };
     if (tag === 'label' && node.control && isShown(node.control)) return null;
-    const text = textOf(node) || (/^h[1-6]$/.test(tag) ? cut(node.innerText.trim()) : '');
+    const text = textOf(node) || (/^h[1-6]$/.test(tag) ? cut(readText(node)) : '');
     if (text) return { kind: tag, text, ...(tag === 'time' && { to: get('datetime') }) };
     if (node.shadowRoot || PARTS.has(tag)) return { kind: tag, text: get('aria-label'), part: true };
     return null;

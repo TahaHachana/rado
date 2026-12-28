@@ -73,7 +73,7 @@ function(limit, root) {
             .map((name) => ['.' + CSS.escape(name), shown.filter((other) => other.classList.contains(name)).length])
             .filter(([, count]) => count < shown.length)
             .slice(0, 4),
-          others: others.map((other) => cut(other.innerText.trim())),
+          others: others.map((other) => cut(readText(other))),
         };
         const at = lines.length;
         if (!add(line)) return;

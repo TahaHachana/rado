@@ -1,4 +1,4 @@
-// Defines `textsIn(element)`, the texts that stand directly in an element, and
+// Defines `readText(element)`, all of its text (STP-3), `textsIn(element)`, the texts that stand directly in it, and
 // `textBetween(start, end)`, the text from the element `start` up to the element `end` (STP-19).
 const spaces = /[ \t\n\r\f]+/g;
 
@@ -12,7 +12,7 @@ const textsIn = (element) => {
   return texts.map((text) => text.replace(spaces, ' ').trim()).filter(Boolean);
 };
 
-const textBetween = (start, end) => {
+const textBetween = (start, end, isAlone) => {
   let text = '';
   // How many line breaks come before the next text.
   let breaks = 0;
@@ -58,7 +58,7 @@ const textBetween = (start, end) => {
   };
   // What follows `start` in its parent, then what follows that in its own, up to `end`.
   for (let node = start; node && !isOver; ) {
-    if (!goOn(node)) break;
+    if (!goOn(node) || isAlone) break;
     while (node && !node.nextSibling) {
       node = node.parentNode;
       if (node?.nodeType === 1 && !/^(inline|contents|table-cell)/.test(getComputedStyle(node).display)) line(1);
@@ -66,4 +66,37 @@ const textBetween = (start, end) => {
     node = node?.nextSibling;
   }
   return text.trim();
+};
+
+// Whether an element folds away what is in it, or leaves it out until it is scrolled to. That is not
+// laid out, so `innerText` lacks it.
+const folds = (node) => {
+  if (node.localName === 'details' && !node.open) return true;
+  const how = getComputedStyle(node).contentVisibility;
+  return how === 'hidden' || (how === 'auto' && !node.innerText?.trim());
+};
+
+// Whether an element is in what is folded away or left out, and would show without that.
+const isFolded = (node) => {
+  if (node.checkVisibility({ contentVisibilityAuto: true })) return false;
+  let isIn = false;
+  for (let inner = node; ; ) {
+    if (getComputedStyle(inner).display === 'none') return false;
+    const outer = inner.assignedSlot ?? inner.parentElement ?? inner.parentNode?.host;
+    if (!outer) return isIn;
+    const isSummary = outer.localName === 'details' && inner === outer.querySelector(':scope > summary');
+    if (!isSummary && folds(outer)) isIn = true;
+    inner = outer;
+  }
+};
+
+const readText = (node) => {
+  const shown = node.innerText;
+  // Elements that are not HTML, such as SVG, have no innerText.
+  if (shown === undefined) return node.textContent.trim();
+  const length = (text) => text.replace(/\s+/g, '').length;
+  if (length(shown) >= length(node.textContent)) return shown.trim();
+  const holdsFolded = () =>
+    [node, ...node.querySelectorAll('*')].some((inner) => folds(inner) && (inner.checkVisibility() || isFolded(inner)));
+  return isFolded(node) || holdsFolded() ? textBetween(node, undefined, true) : shown.trim();
 };

@@ -297,6 +297,36 @@ async fn edt_5_what_only_the_last_lack_is_optional() {
     assert_eq!(link["optional"], true, "{link:#}");
 }
 
+/// The answers of a FAQ are what people came for.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_5_what_is_folded_away_is_proposed() {
+    let item = |n| {
+        format!(
+            "<details class=faq><summary>Question {n}</summary><p class=answer>Answer {n}</p><p class=draft style='display:none'>Draft {n}</p></details>"
+        )
+    };
+    let items: String = (1..4).map(item).collect();
+    let html = format!(
+        "<!doctype html><title>F</title><section>{items}</section><iframe id=in src=/inner></iframe>"
+    );
+    let mut shop = Shop::with(&html).await;
+    shop.control.pick(true).await.unwrap();
+    let told = shop.pick("document.querySelector('summary')").await;
+    let fields = told["lists"][0]["fields"].as_array().unwrap();
+    let values: Vec<_> = fields.iter().map(|field| &field["values"]).collect();
+    assert_eq!(
+        values,
+        [
+            &json!(["Question 1", "Question 2", "Question 3"]),
+            &json!(["Answer 1", "Answer 2", "Answer 3"]),
+        ],
+        "{fields:#?}"
+    );
+    assert_eq!(fields[1]["keep"], true);
+    let found = shop.control.find(json!("p.answer")).await.unwrap();
+    assert_eq!(found["elements"][0]["text"], "Answer 1", "{found:#}");
+}
+
 /// A label needs no colon where there are several lines of that kind.
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_6_lines_with_a_label_need_no_colon() {

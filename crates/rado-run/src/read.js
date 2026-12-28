@@ -8,8 +8,7 @@ function(fields, ...ends) {
   /* QUERY */
   const doc = this.ownerDocument || this;
   const getters = {
-    // Elements that are not HTML, such as SVG, have no innerText.
-    text: (node) => (node.innerText ?? node.textContent).trim(),
+    text: (node) => readText(node),
     html: (node) => node.innerHTML,
     value: (node) => (typeof node.value === 'string' ? node.value : null),
     attr: (node, name) => node.getAttribute(name),

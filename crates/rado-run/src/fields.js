@@ -1,5 +1,4 @@
   // Proposes what to read from items that are alike, for `pick.js` (EDT-5). Needs `selectors.js`.
-  const readText = (node) => (node.innerText ?? node.textContent).trim();
   // Names that say how something looks, not what it is.
   const isLook = (name) => /^(text|m[trblxy]?|p[trblxy]?|col|row|flex|grid|font|bg|w|h|d|float|pull|align|border|rounded|btn|items?|justify)(-|$)/.test(name);
 
@@ -151,7 +150,7 @@
 
     const visit = (node, item) => {
       const tag = node.localName;
-      if (SKIP.has(tag) || /^(button|input|select|textarea|iframe|frame)$/.test(tag) || isGone(node)) return;
+      if (SKIP.has(tag) || /^(button|input|select|textarea|iframe|frame)$/.test(tag) || (isGone(node) && !isFolded(node))) return;
       const names = namesOf(node, item);
       if (tag === 'img') {
         const isLater = !node.getAttribute('src') || node.getAttribute('src').startsWith('data:');

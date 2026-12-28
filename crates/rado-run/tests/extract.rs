@@ -295,6 +295,48 @@ fn fields(fields: Value) -> Value {
     json!([{ "id": "read", "do": "extract", "fields": fields }, { "id": "save", "do": "emit" }])
 }
 
+/// The browser has no `innerText` for it, and rows lost it without a word.
+#[tokio::test]
+async fn stp_3_what_is_folded_away_is_read() {
+    let page = "<details id=one><summary>Price?</summary><p id=a>From  <b>5</b>
+            <span style='display:none'>old</span></p><p style='text-transform:uppercase'>net</p>and more</details>
+        <div id=skipped style='content-visibility:hidden'>later <i>on</i></div>
+        <div id=none style='display:none'>None</div>
+        <div id=mixed>seen <span style='display:none'>not</span><script>1</script></div>
+        <div id=menu>seen <div style='display:none'><details><summary>x</summary>y</details></div></div>
+        <div style='height:5000px'></div><div style='content-visibility:auto'><p id=below>below</p></div>";
+    let texts = "#a, #one, #skipped, #skipped i, #none, #mixed, #menu, #below";
+    let expected = json!([
+        "Price?\n\nFrom 5\n\nNET\n\nand more",
+        "From 5",
+        "later on",
+        "on",
+        "None",
+        "seen",
+        "seen",
+        "below",
+    ]);
+    let (rows, error) = read_on(
+        page,
+        fields(json!({ "l": { "at": texts, "all": true }, "a": { "at": "#a" } })),
+        false,
+    )
+    .await;
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(rows[0]["l"], expected);
+    assert_eq!(rows[0]["a"], "From 5");
+
+    // An open one gives the same, by way of the browser.
+    let open = page.replace("<details id=one>", "<details id=one open>");
+    let (rows, _) = read_on(
+        &open,
+        fields(json!({ "l": { "at": texts, "all": true } })),
+        false,
+    )
+    .await;
+    assert_eq!(rows[0]["l"], expected);
+}
+
 #[tokio::test]
 async fn stp_19_texts_that_stand_directly_in_an_element() {
     let page = "<div id=a>

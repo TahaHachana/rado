@@ -234,6 +234,7 @@ while it still loads, as when a login is asked for, is followed to the page that
   an error unless `optional`, which gives null, or an empty list with `all`. So is an attribute, value or style that the
   element does not have. The step waits until everything that is not optional is there, then reads all fields at the same
   moment. It does not wait for optional fields, `count` or `exists`; put a `wait` before it if they load late.
+  - The text is that which the page shows, together with what is folded away in it, such as in a closed `<details>`, as a person would open that to read it, and with what `content-visibility: auto` leaves out until it is scrolled to. What picking proposes has it too (EDT-5).
 - **STP-4 (M1)** `clean` is a list applied in order: `trim`, `strip_html`, `replace`, `match`, `prefix`, `suffix`, `lower`, `upper`,
   `cut_before`, `cut_after`, `round`, `floor`, `ceil`, `date`. Text from `get: "text"` is already trimmed.
   Operations without arguments are written as a string, `"trim"`; the others as an object with one key: `{ "replace": [regex,

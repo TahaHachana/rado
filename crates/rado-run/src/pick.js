@@ -66,7 +66,7 @@ function(isInLoop, root) {
     text: '',
     ...read(this),
     tag: this.localName,
-    shown: squeeze((this.innerText ?? '').slice(0, 500)),
+    shown: squeeze(readText(this).slice(0, 500)),
     selectors: waysTo(this, context).map((way) => prefix + way),
     lists,
     number: numberIn(readText(this)),

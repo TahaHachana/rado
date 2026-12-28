@@ -986,9 +986,9 @@ impl<'r> Run<'r> {
     /// it is the first, which takes away the outlines from before.
     async fn describe(&mut self, element: &Element, outline: Option<bool>) -> Value {
         let show = if outline.is_some() { OUTLINE } else { 0 };
-        let script = include_str!("describe.js");
+        let script = include_str!("describe.js").replace("/* TEXTS */", include_str!("texts.js"));
         let args = [show.into(), outline.unwrap_or_default().into()];
-        let described = timeout(LIMIT, element.handle.evaluate::<Value>(script, &args));
+        let described = timeout(LIMIT, element.handle.evaluate::<Value>(&script, &args));
         let Ok(Ok(mut element)) = described.await else {
             return json!({ "gone": true });
         };

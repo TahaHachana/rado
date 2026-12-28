@@ -275,3 +275,18 @@ async fn agt_4_only_what_is_alike_is_a_group() {
     );
     line(&tree, "b", "Lamp");
 }
+
+/// Long pages leave out what is far down until it is scrolled to, and the browser has no text for it.
+#[tokio::test]
+async fn agt_4_texts_that_are_not_drawn_yet() {
+    let item = |n| format!("<li class=item><p class=name>Lamp <b>number</b> {n}</p></li>");
+    let items: String = (1..5).map(item).collect();
+    let html = format!(
+        "<h1>Top</h1><div style='height:9000px'></div><div style='content-visibility:auto'><h2>Far <b class=x>down</b></h2><ul>{items}</ul></div>"
+    );
+    let tree = read_html(&html).await;
+    line(&tree, "p", "Lamp number 1");
+    line(&tree, "h2", "Far");
+    let group = tree.lines.iter().find(|line| line.kind == "group").unwrap();
+    assert_eq!(group.others[0], "Lamp number 2", "{group:#?}");
+}

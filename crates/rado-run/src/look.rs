@@ -24,7 +24,9 @@ static TREE: LazyLock<String> = LazyLock::new(|| with_selectors(include_str!("tr
 
 /// `script` with the code that makes selectors in it.
 pub(crate) fn with_selectors(script: &str) -> String {
-    script.replace("/* SELECTORS */", include_str!("selectors.js"))
+    script
+        .replace("/* SELECTORS */", include_str!("selectors.js"))
+        .replace("/* TEXTS */", include_str!("texts.js"))
 }
 
 /// What can be seen in an element.
