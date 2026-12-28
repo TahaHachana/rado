@@ -75,7 +75,7 @@ async fn edt_11_the_picture_is_quick() {
         IDLE,
     )
     .await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     open.tab.locator("#address").fill(&site).await.unwrap();
     open.press(&["Enter"]).await;
     open.is_titled("start").await;
@@ -189,7 +189,7 @@ async fn edt_14_a_long_run_does_not_slow_the_graph() {
     steps.extend(after);
     let bot = json!({ "rado": 1, "name": "long", "output": { "text": { "type": "string" } }, "steps": steps });
     let open = Open::new("graph-long", Some(bot), IDLE).await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     open.tab.locator("#as-graph").click().await.unwrap();
     // How long the page is busy with one thing, from the start to the end of the run.
     let script = "(async () => {

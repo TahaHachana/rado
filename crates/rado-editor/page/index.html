@@ -40,7 +40,7 @@
       <button type="button" data-go="reload" title="Load the page again" aria-label="Load the page again">↻</button>
       <input id="address" aria-label="The page's address" autocomplete="off" spellcheck="false">
       <select id="site-tabs" aria-label="Tab" hidden></select>
-      <button type="button" id="to-window" title="Show the site in a Chrome window of its own, with its logins. This ends the run.">Window</button>
+      <button type="button" id="to-window" title="Show the site in a Chrome window of its own, with its logins. This ends the run.">Open in a window</button>
     </form>
     <p id="unshown" role="status" hidden><span></span> <button type="button" id="unshown-window">Open the site in a window</button></p>
     <div id="screen">
@@ -126,11 +126,9 @@
     <div id="views" role="tablist" aria-label="About the run">
       <button type="button" role="tab" data-view="rows">Rows</button>
       <button type="button" role="tab" data-view="after">After the stage</button>
-      <button type="button" role="tab" data-view="files">Files</button>
-      <button type="button" role="tab" data-view="here">Here</button>
+      <button type="button" role="tab" data-view="files" hidden>Files</button>
       <button type="button" role="tab" data-view="picked">Picked</button>
-      <button type="button" role="tab" data-view="try">Try</button>
-      <button type="button" role="tab" data-view="breaks">Breakpoints</button>
+      <button type="button" role="tab" data-view="debug">Debug</button>
       <button type="button" role="tab" data-view="values">Values</button>
       <button type="button" role="tab" data-view="log">Log</button>
       <button type="button" role="tab" data-view="past">Runs</button>
@@ -144,6 +142,7 @@
           <button type="button" data-format="jsonl" title="Download all rows of the run, each as JSON in a line" aria-label="Save as JSON Lines">JSON Lines</button>
         </span>
       </div>
+      <p id="rows-none" class="help" role="status"></p>
       <div id="rows-box"><table id="rows" aria-label="Rows"><thead></thead><tbody></tbody></table></div>
     </div>
     <div data-panel="after" id="after-panel" role="tabpanel" aria-label="Rows after the stage">
@@ -160,22 +159,23 @@
       <ol id="files"></ol>
       <div id="file-shown" role="status"></div>
     </div>
-    <div data-panel="here" role="tabpanel" aria-label="Here">
-      <section data-command="where"><h3>Step and page</h3><pre></pre></section>
-      <section data-command="row"><h3>Row</h3><pre></pre></section>
-      <section data-command="vars"><h3>Variables and inputs</h3><pre></pre></section>
-    </div>
     <div data-panel="picked" id="pick-panel" role="tabpanel" aria-label="Picked"><p>Turn on Pick while the run is paused, and click an element of the site.</p></div>
     <template id="pick-help"><p>Turn on Pick while the run is paused, and click an element of the site.</p></template>
-    <div data-panel="try" role="tabpanel" aria-label="Try">
+    <div data-panel="debug" role="tabpanel" aria-label="Debug">
+      <p id="here-none" class="help">While the run is paused, its step, row and variables show here.</p>
+      <div id="here" hidden>
+        <section data-command="where"><h3>Step and page</h3><div></div></section>
+        <section data-command="row"><h3>Row</h3><div></div></section>
+        <section data-command="vars"><h3>Variables and inputs</h3><div></div></section>
+      </div>
+      <h3>Try</h3>
       <label for="find">A selector, from the current element</label>
       <div class="line"><input id="find" class="code" autocomplete="off" spellcheck="false"> <button type="button" data-command="find">Find</button></div>
       <label for="try-step">A step that is not in the bot, as JSON</label>
       <textarea id="try-step" class="code" rows="3" spellcheck="false"></textarea>
       <div class="line"><button type="button" data-command="run">Run it here</button> <button type="button" id="take-step">Take the selected step</button></div>
       <pre id="tried" role="status"></pre>
-    </div>
-    <div data-panel="breaks" role="tabpanel" aria-label="Breakpoints">
+      <h3>Breakpoints</h3>
       <label><input type="checkbox" id="break-errors"> Pause at errors that the bot would absorb too</label>
       <ul id="break-list"></ul>
       <form id="break-add" class="line">

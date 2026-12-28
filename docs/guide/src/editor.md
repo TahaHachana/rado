@@ -29,7 +29,7 @@ rado edit shop.json
 ![The form for a new file. “A bot” is chosen rather than “A flow”, with the name “shop” and the address of the first page.](pictures/create-light.png)
 ![The form for a new file. “A bot” is chosen rather than “A flow”, with the name “shop” and the address of the first page.](pictures/create-dark.png)
 
-Leave it at a bot, call it `shop`, give it the first page `http://localhost:8000/products.html`, and choose **Create**.
+Leave it at a bot with the name `shop`, give it the first page `http://localhost:8000/products.html`, and choose **Create**.
 
 ## The list
 
@@ -159,7 +159,7 @@ editor remembers which view you used last.
 **The site**
 
 - It is the page that the bot works in. Use it as in any browser: click, scroll, type and log in. F6 takes the keyboard back to the steps.
-- If something does not work there, such as a login with a passkey, choose **Window** above it. The site moves to a Chrome window of its own, and
+- If something does not work there, such as a login with a passkey, choose **Open in a window** above it. The site moves to a Chrome window of its own, and
   **Show the site here** brings it back. Both end the run, but logins stay.
 
 **The look**

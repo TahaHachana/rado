@@ -238,9 +238,15 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 #forms { border-bottom: 0; }
 [data-panel] { flex: 1; min-height: 0; overflow: auto; padding: 8px 0; }
 [data-panel=rows], [data-panel=after] { display: flex; flex-direction: column; overflow: hidden; }
-[data-panel=here] { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 16px; }
-[data-panel=here] section { min-width: 0; }
-[data-panel=here] h3 { margin: 0 0 4px; padding: 0; border: 0; }
+#here { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 16px; }
+#here section { min-width: 0; }
+[data-panel=debug] h3 { margin: 12px 0 4px; padding: 0; border: 0; }
+#here h3 { margin-top: 0; }
+#here dl { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr); gap: 2px 12px; margin: 0; }
+#here dt { color: var(--quiet); }
+#here dd { margin: 0; }
+#here :is(dt, dd) { white-space: pre-wrap; overflow-wrap: anywhere; }
+:is(#here-none, #rows-none) { margin: 0; }
 [data-panel] pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 :is(#rows-box, #after-box) { flex: 1; min-height: 0; overflow: auto; }
 :is(#rows, #after) { border-collapse: collapse; }
@@ -360,7 +366,7 @@ body:not(.flow) [data-view=after] { display: none; }
 #after.plain :is(.new, .changed) { background: none; }
 #after.plain ins { font-weight: normal; }
 #after.plain thead .new { background: var(--back); }
-.flow :is([data-view=files], [data-view=here], [data-view=picked], [data-view=try], [data-view=breaks], [data-view=past]) { display: none; }
+.flow :is([data-view=files], [data-view=picked], [data-view=debug], [data-view=past]) { display: none; }
 body:not(.flow) #try-flow { display: none; }
 #try-flow { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; }
 #try-rows { width: 4em; }

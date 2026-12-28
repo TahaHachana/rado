@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "00ada87e-b784-45e0-88e3-1605c58ad46f",
-    "saved_at": "2026-12-28T07:05:40.746921451Z",
+    "saved_at": "2026-12-28T07:16:23.473109977Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -285,28 +285,6 @@
         "status": "Done",
         "title": "Add page action steps and wait",
         "updated_at": "2026-12-24T14:59:05.135535014Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 117,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-27T15:54:53.843216526Z",
-        "description": "Spec: EDT-1, EDT-7, EDT-9, EDT-15\nFrom the review of the editor on 2026-12-27. Small things, each on its own\n\n- \"Chrome is open\" shows all the time while all is well, though the site is in the editor. Say something only while it opens, is closed or failed, or when settings are ignored\n- Eight tabs under the run, which wrap to two lines at 1100 pixels. \"Files\" shows for bots that save none, and \"Here\", \"Try\" and \"Breakpoints\" are three tabs for debugging that could be one\n- \"Here\" shows the row and the variables as raw JSON with `reason` and `position`. A list of names and values would do\n- An empty \"Rows\" tab is blank. It could say that Run fills it, or that no step gives out a row\n- \"Window\" beside the address does not say what it does. \"Open in a window\" would\n- The form for a new file asks for a name, though the name of the file is known. It could be filled in\n- In run.js, the comment \"Whether the bot keeps logins, and in which file.\" stands above `store` and belongs to `setSession`\n\nDone when: each is done or has a reason here, and the guides, pictures and tests fit.",
-        "due_date": null,
-        "id": "18a76c46-4558-4c9a-b084-3314fb77fc54",
-        "labels": [
-          "editor"
-        ],
-        "points": null,
-        "position": 10,
-        "prefix": "task",
-        "priority": "Low",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Remove what is in the way in the editor",
-        "updated_at": "2026-12-27T15:54:53.843216526Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2771,6 +2749,28 @@
         "status": "Done",
         "title": "Read the text of what is folded away",
         "updated_at": "2026-12-28T07:05:40.746680113Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 117,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-28T07:16:23.472465094Z",
+        "created_at": "2026-12-27T15:54:53.843216526Z",
+        "description": "Spec: EDT-1, EDT-7, EDT-9, EDT-15\nFrom the review of the editor on 2026-12-27. Small things, each on its own\n\n- \"Chrome is open\" shows all the time while all is well, though the site is in the editor. Say something only while it opens, is closed or failed, or when settings are ignored\n- Eight tabs under the run, which wrap to two lines at 1100 pixels. \"Files\" shows for bots that save none, and \"Here\", \"Try\" and \"Breakpoints\" are three tabs for debugging that could be one\n- \"Here\" shows the row and the variables as raw JSON with `reason` and `position`. A list of names and values would do\n- An empty \"Rows\" tab is blank. It could say that Run fills it, or that no step gives out a row\n- \"Window\" beside the address does not say what it does. \"Open in a window\" would\n- The form for a new file asks for a name, though the name of the file is known. It could be filled in\n- In run.js, the comment \"Whether the bot keeps logins, and in which file.\" stands above `store` and belongs to `setSession`\n\nDone when: each is done or has a reason here, and the guides, pictures and tests fit.",
+        "due_date": null,
+        "id": "18a76c46-4558-4c9a-b084-3314fb77fc54",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 118,
+        "prefix": "task",
+        "priority": "Low",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Remove what is in the way in the editor",
+        "updated_at": "2026-12-28T07:16:23.472464985Z"
       }
     ],
     "columns": [

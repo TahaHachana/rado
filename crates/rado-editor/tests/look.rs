@@ -111,7 +111,7 @@ async fn edt_15_both_looks_have_enough_contrast() {
     let page = "<ul><li><b>1</b></li><li><i>2</i></li></ul>";
     let url = serve(&[("/", 200, page)]).await;
     let open = Open::new("contrast", Some(bot(&url)), IDLE).await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     open.stands_out("the list").await;
     let summary = "#tree > :nth-child(6) .summary";
     open.has(summary, "p exists and not: li is missing").await;
@@ -119,7 +119,7 @@ async fn edt_15_both_looks_have_enough_contrast() {
     open.start("").await;
     open.runs_until("Failed at read").await;
     open.stands_out("a failed step in the graph").await;
-    for view in ["files", "here", "try", "breaks", "values", "log", "past"] {
+    for view in ["debug", "values", "log", "past"] {
         open.click(&format!("[data-view={view}]")).await;
         open.stands_out(view).await;
     }
@@ -152,7 +152,7 @@ async fn edt_15_forms_are_short_and_the_bar_shows_what_can_be_done() {
     let page = "<ul><li><b>1</b></li><li><i>2</i></li></ul>";
     let url = serve(&[("/", 200, page)]).await;
     let open = Open::new("short", Some(bot(&url)), IDLE).await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     let fields = "[...document.querySelectorAll('#form .field > :is(label, .label)')].filter((e) => e.checkVisibility()).map((e) => e.textContent).join(', ')";
     open.select("click").await;
     assert_eq!(open.tab.evaluate::<String>(fields).await.unwrap(), "id, at");
@@ -239,7 +239,7 @@ async fn edt_15_every_step_type_has_its_own_icon() {
 async fn edt_17_a_step_has_a_menu_and_the_bot_has_tabs() {
     let url = serve(&[("/", 200, "<ul><li><b>1</b></li></ul>")]).await;
     let open = Open::new("menu", Some(bot(&url)), IDLE).await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     let menu = open.tab.locator("#step-menu");
     let is_shown = async |is: bool| {
         let menu = expect(&menu);

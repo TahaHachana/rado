@@ -445,7 +445,7 @@ async fn edt_14_a_run_is_followed_in_the_graph() {
         ] },
     ] });
     let open = Open::new("graph-run", Some(bot), IDLE).await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     open.turns_to_graph().await;
     open.signs("").await;
     open.select("out").await;
@@ -524,7 +524,7 @@ async fn edt_14_a_run_is_followed_in_the_graph() {
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_16_the_steps_get_as_much_room_as_wanted() {
     let open = Open::new("graph-room", Some(small()), IDLE).await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     let live = open.tab.locator("#bot.live");
     expect(&live).to_have_count(1).await.unwrap();
     let size = async || -> (f64, f64) {

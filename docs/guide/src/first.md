@@ -23,7 +23,7 @@ A **bot** is a file that says where to go and what to read there. Start one:
 rado edit books.json
 ```
 
-The editor opens in your browser, and asks what you want to make. Leave it at a bot, enter `books` as the name and `books.toscrape.com` as the
+The editor opens in your browser, and asks what you want to make. Leave it at a bot with the name `books`, enter `books.toscrape.com` as the
 first page, and choose **Create**. Then choose **Run**. The shop shows at the top left.
 
 ## Click on what you want

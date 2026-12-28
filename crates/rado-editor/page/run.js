@@ -17,16 +17,25 @@ const sizeOf = (bytes) => (bytes < 1000 ? `${bytes} bytes` : bytes < 1e6 ? `${(b
 /** The keys of a failed or absorbed step's error that say most. */
 const about = (error) => [error.step && `${error.step}${error.position ? ` in ${placeIn(error)}` : ""}`, error.message].filter(Boolean).join(": ");
 
+const prefixed = (prefix, values) => Object.fromEntries(Object.entries(values).map(([name, value]) => [`${prefix}.${name}`, value]));
+
+/** Names and their values, or what to say if there are none. */
+const listOf = (values, none) => {
+  const all = Object.entries(values ?? {});
+  if (!all.length) return make("p", { class: "help" }, none);
+  return make("dl", {}, ...all.flatMap(([name, value]) => [make("dt", {}, name), make("dd", {}, written(value))]));
+};
+
 /** Where it was. Rows of a flow are counted from 1, as in the tables. */
 export const placeIn = ({ position }) => (isFlow() ? position.replace(/^row (\d+)$/, (_, n) => `row ${Number(n) + 1}`) : position);
 
 export class Run {
   /**
    * `ask` asks rado; `ready` is awaited before it is asked to run anything, so that it has the latest bot; `selected`
-   * is the selected step, if one is; `wrong` says why a flow cannot run, if so; `select` selects one by its id, and `typeOf` says of which type it is; `past` shows runs that are over; `openStep` opens the bot of a stage at a step.
+   * is the selected step, if one is; `wrong` says why a flow cannot run, if so; `gives` is whether a step of the bot gives out rows; `select` selects one by its id, and `typeOf` says of which type it is; `past` shows runs that are over; `openStep` opens the bot of a stage at a step.
    */
-  constructor({ ask, complain, ready, wrong, selected, select, typeOf, tree, past, openStep }) {
-    Object.assign(this, { ask, complain, ready, wrong, selected, select, typeOf, tree, past, openStep });
+  constructor({ ask, complain, ready, wrong, gives, selected, select, typeOf, tree, past, openStep }) {
+    Object.assign(this, { ask, complain, ready, wrong, gives, selected, select, typeOf, tree, past, openStep });
     this.after = new After({ ask, openStep });
     this.now = { state: "none" };
     this.breakpoints = [];
@@ -128,6 +137,7 @@ export class Run {
   view(name) {
     chooseTab($("views"), (tab) => tab.dataset.view === name);
     for (const panel of document.querySelectorAll("[data-panel]")) panel.hidden = panel.dataset.panel !== name;
+    this.offerFiles();
     if (name === "values") this.findFiles();
     if (name === "after") this.after.show(this.selected()?.id);
     if (name === "past" && this.past) this.past.list();
@@ -328,8 +338,11 @@ export class Run {
       this.showHere();
     } else {
       this.asked = undefined;
-      for (const box of document.querySelectorAll("[data-panel=here] pre")) box.textContent = "";
+      for (const box of document.querySelectorAll("#here section > div")) box.replaceChildren();
     }
+    $("here").hidden = !isPaused;
+    $("here-none").hidden = isPaused;
+    this.sayEmpty();
   }
 
   sayState() {
@@ -378,6 +391,7 @@ export class Run {
   setDid(did) {
     this.last = did;
     this.sayNone();
+    this.sayEmpty();
     this.follow();
     if (isFlow()) this.after.soon();
   }
@@ -444,16 +458,27 @@ export class Run {
   /** Where the run is paused: the element, the row and the variables. */
   async showHere() {
     const asked = (this.asked = {});
-    for (const box of document.querySelectorAll("[data-panel=here] [data-command]")) {
-      let text;
+    const lists = {
+      where: ({ step, position, url, element }) => [listOf({
+        step,
+        ...(position && { in: position }),
+        page: url,
+        ...(element && { element: element.gone ? "is not in the page any more" : element.html }),
+      })],
+      row: (row) => [listOf(row, "Nothing is in the row yet.")],
+      vars: ({ vars, inputs }) => [listOf({ ...prefixed("var", vars), ...prefixed("input", inputs) }, "There are none.")],
+    };
+    for (const box of document.querySelectorAll("#here [data-command]")) {
+      const { command } = box.dataset;
+      let shown;
       try {
-        text = JSON.stringify(await this.ask("command", { name: box.dataset.command, params: {} }), null, 2);
+        shown = lists[command](await this.ask("command", { name: command, params: {} }));
       } catch (error) {
-        text = error.message;
+        shown = [error.message];
       }
       // It went on meanwhile.
       if (this.asked !== asked) return;
-      box.querySelector("pre").textContent = text;
+      box.lastElementChild.replaceChildren(...shown);
     }
   }
 
@@ -474,6 +499,25 @@ export class Run {
     $("origin").textContent = "";
     this.count(total);
     if (rows.length) this.moreRows({ total, rows });
+    this.sayEmpty();
+  }
+
+  /** Says why there are no rows, unless something else does already. */
+  sayEmpty() {
+    const { state, summary } = this.now;
+    const isOld = this.rowsOf !== undefined;
+    const isSaid = this.rows?.length || (!isOld && $("origin").textContent);
+    const text = () => {
+      if (isOld) return "That run gave no rows.";
+      if (!isFlow() && !this.gives()) return "No step gives out a row yet. Pick can add one while the run is paused, or add the step emit after those that read something.";
+      if (state === "starting" || state === "running" || (state === "paused" && !this.isAtEnd())) return "No rows yet.";
+      if (state === "paused" || (state === "ended" && !summary.error)) return "The run gave no rows.";
+      return state === "ended" ? "The run failed before it gave a row." : say("Run fills this with the rows of the bot.");
+    };
+    const said = isSaid ? "" : text();
+    // A screen reader reads it again each time that it is set.
+    if ($("rows-none").textContent !== said) $("rows-none").textContent = said;
+    $("rows-none").hidden = !said;
   }
 
   count(total) {
@@ -519,6 +563,7 @@ export class Run {
 
   moreRows({ total, rows }) {
     this.count(total);
+    $("rows-none").hidden = true;
     const box = $("rows-box");
     const isAtEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
     this.rows = [...this.rows, ...rows].slice(-ROWS);
@@ -592,6 +637,12 @@ export class Run {
     $("saved-files").hidden = !total;
     $("saved-files").textContent = `${total} file${total === 1 ? "" : "s"}`;
     $("views").querySelector("[data-view=files]").textContent = total ? `Files (${total})` : "Files";
+    this.offerFiles();
+  }
+
+  /** Has a tab for the files if there are some, or while the person looks at it. */
+  offerFiles() {
+    $("views").querySelector("[data-view=files]").hidden = !$("files").children.length && document.querySelector("[data-panel=files]").hidden;
   }
 
   /** Shows a picture that was saved, or where another file is. */
@@ -613,7 +664,6 @@ export class Run {
     if (this.wanted === wanted) $("file-shown").replaceChildren(...shown);
   }
 
-  /** Whether the bot keeps logins, and in which file. */
   /** Asks for something about the file of `store`, and says there what is wrong. */
   async store(method, params = {}) {
     try {
@@ -635,6 +685,7 @@ export class Run {
     $("store-sure").firstElementChild.textContent = `Forget ${rows === 1 ? "the row" : `all ${count}`}? Everything is new for the next run then.`;
   }
 
+  /** Whether the bot keeps logins, and in which file. */
   setSession({ isNeeded, file, why }) {
     const [open, input] = [$("session-file"), $("session-path")];
     open.hidden = !isNeeded;

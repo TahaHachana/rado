@@ -592,7 +592,8 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 
 - **EDT-1 (M4)** `rado edit bot.json` serves the editor on this computer, opens it in the default browser, and opens a visible Chrome window
   for the site being scraped. It prints the editor's address too; `--no-open` does only that, and `--headless`, `--profile` and `--connect` are as for `rado debug`. A file that does not exist is started as a new bot, after
-  asking for its name and first URL. The command ends with Ctrl-C, or a minute (`--idle`) after the editor's last tab is closed. If the window needs values that the bot has no defaults for, or was closed, the editor says so.
+  asking for its name and first URL. The command ends with Ctrl-C, or a minute (`--idle`) after the editor's last tab is closed. If the window needs values that the bot has no defaults for, or was closed, the editor says so. While all is well, it says nothing of Chrome.
+  - The name for a new file is filled in from that of the file, and can be changed.
   - An address that is typed without `http://` or `https://`, here, for a new bot of a flow (EDT-20) or for the site (EDT-11), gets `http://` if it is on this computer (`localhost`, `127.0.0.1` or `[::1]`), as in browsers, and `https://` otherwise.
 - **EDT-2 (M4)** The JSON file is the only source of truth, so a person and an agent can work on one bot.
   - Each change that leaves the bot valid is saved at once, in `rado fmt` form. One that does not is kept in the form and marked, and
@@ -637,11 +638,13 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 - **EDT-7 (M4)** Everything in DBG-1 to DBG-4 has a control, and breakpoints are set in the list of steps. A finished run can be browsed as a timeline:
   each step with what it did, its error, and the page as it was (TRC-3): at errors, or after every step if that was asked for before the run. A run that
   failed opens at the error. The page's HTML is shown as text only.
+  - What is for debugging is in one tab: where the run is paused, with the row, the variables and the inputs as lists of names and values, a selector or step to try, and the breakpoints. The tab for files is only there if the run saved some.
   - The list of runs has when each started, in the time zone of the person's computer, and how it went. The one that still runs or is paused is under way. Only errors are in red.
 - **EDT-8 (M4)** Inputs, output fields and settings have forms too. Values for a run are typed in the editor; a secret one is kept in
   memory only, and is never shown again nor written anywhere (SAF-1).
 - **EDT-9 (M4)** The rows show as a table while the bot runs, up to the last 1,000. Selecting a value shows the step and selector that it came from (TRC-4).
   - All rows of the run, also more than those, are saved as CSV, JSON or JSON Lines, as a download of the browser. The file is as `rado run --out` writes it (RUN-2), and named after the bot, such as `shop-rows.csv`. The site is not opened again.
+  - Without rows, it says why: the bot did not run yet, it has no step that gives out a row, or the run gave none.
   - This holds for the rows of an older run that are shown, and for those of a flow. Of a run that is not over, it is the rows so far, and the editor says so.
 - **EDT-10 (M4)** The editor is part of the `rado` command: plain HTML, CSS and JavaScript, with no build step, no outside
   requests and no framework. All of it can be used with the keyboard. It is quick with a bot of 300 steps: a change shows within 100 ms.

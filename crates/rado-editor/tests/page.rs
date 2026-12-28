@@ -27,7 +27,7 @@ async fn edt_1_the_editor_shows_the_bot() {
     });
     let open = Open::new("shows", Some(bot), IDLE).await;
     open.has("#name", evil).await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     let rows = [
         "goto open https://example.com",
         "▾each items li",
@@ -72,6 +72,8 @@ async fn edt_1_the_editor_shows_the_bot() {
 async fn edt_1_a_new_bot_is_started() {
     let open = Open::new("new", None, IDLE).await;
     let name = open.tab.locator("[name=name]");
+    let stem = open.file.file_stem().unwrap().to_str().unwrap();
+    expect(&name).to_have_value(stem).await.unwrap();
     name.fill("shop").await.unwrap();
     let url = open.tab.locator("[name=url]");
     url.fill("not a page").await.unwrap();
@@ -89,7 +91,7 @@ async fn edt_1_a_new_bot_is_started() {
         .to_be_hidden()
         .await
         .unwrap();
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     let written = std::fs::read_to_string(&open.file).unwrap();
     let bot = Bot::parse(&written).unwrap();
     assert_eq!(written, bot.to_text());

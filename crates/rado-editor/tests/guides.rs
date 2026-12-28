@@ -1005,7 +1005,7 @@ async fn doc_8_two_shops_are_compared_with_a_flow() {
     me.says("**A flow, which connects bots and works on their rows**");
     me.clicks_on("[name=kind][value=flow]").await;
     let name = me.open.tab.locator("#create [name=name]");
-    me.says("call it `price-watch`");
+    me.says("leave the name `price-watch`");
     name.fill("price-watch").await.unwrap();
     me.chooses("Create").await;
     me.open.has("#name", "price-watch").await;

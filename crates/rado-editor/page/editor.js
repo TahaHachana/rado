@@ -127,6 +127,8 @@ const told = {
     if (model.isFlow()) findBots(), findSamples();
     $("file").textContent = file;
     $("create").hidden = bot !== null;
+    // What was typed there stays.
+    $("create").elements.name.defaultValue = file.split(/[\\/]/).at(-1).replace(/\.json$/i, "");
     $("bot").hidden = bot === null;
     // After a lost connection, a draft of the same version goes on.
     if (bot && (!draft || now !== version)) told.bot({ bot, version: now, warnings });
@@ -222,11 +224,12 @@ const told = {
     const words = {
       closed: draft && !model.isFlow() ? "Chrome is closed" : "",
       opening: "Chrome is opening",
-      open: "Chrome is open",
+      open: ignoredSettings.length ? "Chrome is open" : "",
       failed: "Chrome is not open",
     };
     const ignored = ignoredSettings.length ? `, without the settings ${ignoredSettings.join(", ")}` : "";
-    $("window").textContent = words[state] + ignored;
+    $("window").textContent = words[state] && words[state] + ignored;
+    $("window").dataset.state = state;
     $("to-editor").hidden = !isOwn;
     $("open-window").hidden = !draft || model.isFlow() || (state !== "closed" && state !== "failed");
     complain(errors.map((error) => error.message).join("\n"));
@@ -816,6 +819,7 @@ const run = new Run({
   openStep,
   selected: () => selectedRow()?.step,
   typeOf: (id) => rows().find(({ step }) => step?.id === id)?.step.do,
+  gives: () => !draft || model.allSteps(model.stepsOf(draft)).some((step) => step.do === "emit"),
   wrong: () => problems.length && "Something is wrong with the flow, so it cannot run yet. See the problems of its stages.",
   select: (id) => rows().some((row) => row.key === id) && select(id),
 });
@@ -861,6 +865,7 @@ function showTree() {
   if (model.isFlow()) run.follows(selectedRow()?.step?.id, false);
   // Finding the row takes a while, so once for each.
   showHistory();
+  run.sayEmpty();
   const typed = unreadNow();
   const all = [...problems, ...typed, ...warnings.map((warning) => ({ ...warning, kind: "warning" }))].map((problem) => ({ ...problem, row: rowOf(problem.path) }));
   const wrong = new Set();

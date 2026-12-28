@@ -604,7 +604,7 @@ async fn edt_3_steps_are_dragged_in_the_list() {
         })
         .await
         .unwrap();
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     let live = open.tab.locator("#bot.live");
     expect(&live).to_have_count(1).await.unwrap();
     let now = async || shape(&open.saved().await["steps"]);
@@ -684,7 +684,7 @@ async fn edt_17_several_steps_are_changed_at_once() {
         height: 1200,
     };
     open.tab.set_viewport(size).await.unwrap();
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     let live = open.tab.locator("#bot.live");
     expect(&live).to_have_count(1).await.unwrap();
     let now = async || shape(&open.saved().await["steps"]);
@@ -844,7 +844,7 @@ async fn edt_2_undoing_in_a_text_field_leaves_the_bot_alone() {
     expect(&off).to_have_count(1).await.unwrap();
 
     // Try has nothing to do with the bot.
-    open.clicks("[data-view=try]").await;
+    open.clicks("[data-view=debug]").await;
     open.clicks("#find").await;
     open.press(&["h", "2", "Control+z"]).await;
     assert_ne!(open.value("#find").await, "h2");

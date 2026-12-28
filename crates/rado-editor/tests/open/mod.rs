@@ -129,6 +129,13 @@ impl Open {
         shown.to_have_text(text).await.unwrap();
     }
 
+    /// Waits until Chrome is open for the site, which the editor says nothing of.
+    pub async fn has_chrome(&self) {
+        let shown = self.tab.locator("#window[data-state=open]");
+        let shown = expect(&shown).with_timeout(Duration::from_secs(20));
+        shown.to_have_text("").await.unwrap();
+    }
+
     pub async fn ended(self) {
         let served = tokio::time::timeout(Duration::from_secs(10), self.served).await;
         served.expect("the editor ends").unwrap().unwrap();

@@ -79,7 +79,7 @@ impl Open {
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_7_a_broken_bot_is_mended_and_goes_on() {
     let open = Open::new("mend", Some(bot(&shop().await, "em")), IDLE).await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     open.start("").await;
     open.is("Failed at read in books[0]").await;
     open.has("#tree [aria-current] .id", "read").await;
@@ -170,12 +170,57 @@ async fn edt_15_the_end_of_a_run_says_what_can_be_done() {
     open.end().await;
 }
 
+/// Only what there is something to say of shows (EDT-1, EDT-7, EDT-9).
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_7_what_is_empty_says_why_or_is_not_there() {
+    let mut without = bot(&shop().await, "b");
+    let steps = without["steps"][1]["steps"].as_array_mut().unwrap();
+    let out = steps.pop().unwrap();
+    assert_eq!(out["do"], "emit");
+    let open = Open::new("empty", Some(without), IDLE).await;
+    open.has_chrome().await;
+    let tabs = "[...document.querySelectorAll('#views [role=tab]')].filter((tab) => tab.checkVisibility()).map((tab) => tab.textContent).join(', ')";
+    let tabs: String = open.tab.evaluate(tabs).await.unwrap();
+    assert_eq!(tabs, "Rows, Debug, Values, Log, Runs");
+    open.contains("#rows-none", "No step gives out a row yet")
+        .await;
+    open.view("debug").await;
+    open.contains("#here-none", "While the run is paused").await;
+
+    // It follows the bot.
+    open.select("read").await;
+    open.view("rows").await;
+    open.act("add").await;
+    open.tab.locator("#type-filter").fill("emit").await.unwrap();
+    open.press(&["Enter"]).await;
+    open.has("#rows-none", "Run fills this with the rows of the bot.")
+        .await;
+    open.start("paused").await;
+    open.is("Paused before open").await;
+    open.has("#rows-none", "No rows yet.").await;
+    open.view("debug").await;
+    open.contains("#here [data-command=row]", "Nothing is in the row yet")
+        .await;
+    for (key, step) in [("F11", "books"), ("F11", "read"), ("F10", "emit")] {
+        open.press(&[key]).await;
+        open.is(&format!("Paused before {step}")).await;
+    }
+    open.contains("#here [data-command=row]", "Book 0").await;
+    open.press(&["F8"]).await;
+    open.is("All steps ran").await;
+    open.view("rows").await;
+    open.count(4).await;
+    let none = open.tab.locator("#rows-none");
+    expect(&none).to_be_hidden().await.unwrap();
+    open.end().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_7_every_command_has_a_control() {
     let open = Open::new("commands", Some(bot(&shop().await, "b")), IDLE).await;
     open.start("paused").await;
     open.is("Paused before open").await;
-    open.view("breaks").await;
+    open.view("debug").await;
     open.select("out").await;
     open.tab
         .locator("#break-add input")
@@ -203,15 +248,13 @@ async fn edt_7_every_command_has_a_control() {
     open.is("Paused before books").await;
     open.press(&["F11"]).await;
     open.is("Paused before read in books[0]").await;
-    open.view("here").await;
-    open.contains("[data-panel=here] [data-command=where] pre", "books[0]")
+    open.view("debug").await;
+    open.contains("#here [data-command=where] dl", "books[0]")
         .await;
     open.press(&["F10"]).await;
     open.is("Paused before out in books[0]").await;
-    open.contains("[data-panel=here] [data-command=row] pre", "Book 0")
-        .await;
+    open.contains("#here [data-command=row] dl", "Book 0").await;
 
-    open.view("try").await;
     open.tab.locator("#find").fill("b").await.unwrap();
     open.press(&["Enter"]).await;
     open.contains("#tried", "Book 0").await;
@@ -222,12 +265,11 @@ async fn edt_7_every_command_has_a_control() {
         .await
         .unwrap();
     open.click("button[data-command=run]").await;
-    open.contains("[data-panel=here] [data-command=row] pre", "tried")
-        .await;
+    open.contains("#here [data-command=row] dl", "tried").await;
 
     open.press(&["F8"]).await;
     open.is("Paused before out in books[2]").await;
-    open.view("breaks").await;
+    open.view("debug").await;
     open.click("#break-list [data-command=clear]").await;
     expect(&open.tab.locator("#break-list li"))
         .to_have_count(0)
@@ -342,10 +384,9 @@ async fn edt_8_a_secret_is_found_nowhere() {
         .unwrap();
     open.start("paused").await;
     open.is("Paused before open").await;
-    open.view("here").await;
-    open.contains("[data-panel=here] [data-command=vars] pre", "\"count\": 7")
+    open.view("debug").await;
+    open.contains("#here [data-command=vars] dl", "input.count7")
         .await;
-    open.view("try").await;
     open.command("continue").await;
     open.is("All steps ran").await;
     open.tab.locator("#find").fill("body").await.unwrap();

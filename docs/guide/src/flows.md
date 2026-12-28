@@ -26,7 +26,7 @@ cd watch
 rado edit price-watch.json
 ```
 
-Choose **A flow, which connects bots and works on their rows**, call it `price-watch`, and choose **Create**. A flow is a list of **stages**. Each stage gets the
+Choose **A flow, which connects bots and works on their rows**, leave the name `price-watch`, and choose **Create**. A flow is a list of **stages**. Each stage gets the
 rows of the one before it.
 
 ## The products of the first shop

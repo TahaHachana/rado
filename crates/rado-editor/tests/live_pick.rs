@@ -454,7 +454,7 @@ async fn edt_12_picking_shows_the_page_of_the_run() {
     ]);
     let bot = json!({ "rado": 1, "name": "tabs", "steps": steps });
     let open = Open::new("live-pick-tab", Some(bot), IDLE).await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     open.start("").await;
     open.is("All steps ran").await;
     // The person looks at something else.

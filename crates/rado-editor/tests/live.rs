@@ -128,7 +128,7 @@ async fn site() -> String {
 async fn edt_11_a_person_uses_the_site_in_the_editor_alone() {
     let site = site().await;
     let open = Open::new("live", Some(bot(&site)), IDLE).await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     open.until("!document.getElementById('picture').hidden")
         .await;
     // Typed as people do.
@@ -237,7 +237,7 @@ async fn edt_11_the_page_of_the_bot_shows() {
         { "id": "title", "do": "reload" } ] }),
     );
     let open = Open::new("live-bot", Some(bot), IDLE).await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     open.select("title").await;
     open.start("to").await;
     open.shows_address(&format!("{site}/next")).await;
@@ -293,7 +293,7 @@ impl Open {
     async fn on(name: &str, page: &str) -> (Self, String) {
         let site = serve(&[("/", 200, page), ("/in", 200, LOGIN)]).await;
         let open = Open::new(name, Some(bot(&site)), IDLE).await;
-        open.has("#window", "Chrome is open").await;
+        open.has_chrome().await;
         open.goes(&site).await;
         (open, site)
     }
@@ -399,7 +399,7 @@ async fn edt_11_dialogs_of_steps_are_dismissed() {
     let steps = bot["steps"].as_array_mut().unwrap();
     steps.push(json!({ "id": "ask", "do": "click", "at": "#c" }));
     let open = Open::new("asks-bot", Some(bot), IDLE).await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     open.start("").await;
     let state = open.tab.locator("#run-state");
     expect(&state)
@@ -451,7 +451,7 @@ async fn edt_11_moving_to_a_window_and_back_keeps_the_login() {
         ..Default::default()
     };
     let open = Open::with("moves", Some(bot(&site)), IDLE, options).await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     open.goes(&format!("{site}/in#login")).await;
     open.is_titled("who=ada,ada,ada").await;
     open.goes(&format!("{site}/in")).await;
@@ -465,7 +465,7 @@ async fn edt_11_moving_to_a_window_and_back_keeps_the_login() {
             .await
             .unwrap();
         expect(&site_).to_be_hidden().await.unwrap();
-        open.has("#window", "Chrome is open").await;
+        open.has_chrome().await;
         // Nothing is kept from here, so what comes back was in the window.
         open.clicks_on("#to-editor").await;
         open.is_titled("who=ada,ada,ada").await;
@@ -483,14 +483,14 @@ async fn edt_11_without_a_display_the_site_stays() {
         ..Default::default()
     };
     let open = Open::with("stays", Some(bot("https://example.com")), IDLE, options).await;
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     open.clicks_on("#to-window").await;
     expect(&open.tab.locator("#problem"))
         .with_timeout(Duration::from_secs(40))
         .to_contain_text("no window can be opened: ")
         .await
         .unwrap();
-    open.has("#window", "Chrome is open").await;
+    open.has_chrome().await;
     let site = open.tab.locator("#site");
     expect(&site).to_be_visible().await.unwrap();
     open.end().await;

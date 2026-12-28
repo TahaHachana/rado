@@ -41,7 +41,10 @@ async fn edt_1_the_command_ends_with_its_browser() {
         tab.goto(address).await.unwrap();
         let window = tab.locator("#window");
         let window = expect(&window).with_timeout(Duration::from_secs(20));
-        window.to_have_text("Chrome is open").await.unwrap();
+        window
+            .to_have_attribute("data-state", "open")
+            .await
+            .unwrap();
         assert!(has_chrome(pid).await);
         if interrupted {
             // The site's window can be closed, and opened again.
@@ -50,7 +53,10 @@ async fn edt_1_the_command_ends_with_its_browser() {
             assert!(kill.await.unwrap().success());
             window.to_have_text("Chrome is closed").await.unwrap();
             tab.locator("#open-window").click().await.unwrap();
-            window.to_have_text("Chrome is open").await.unwrap();
+            window
+                .to_have_attribute("data-state", "open")
+                .await
+                .unwrap();
             assert!(has_chrome(pid).await);
             let kill = Command::new("kill")
                 .args(["-INT", &pid.to_string()])
