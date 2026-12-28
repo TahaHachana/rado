@@ -363,7 +363,7 @@ async fn doc_4_first_rows() {
     me.is("All steps ran").await;
 
     me.is_sized(1300, 1600).await;
-    let list = "Extract the list of 20 li";
+    let list = "Extract the list of 20 items";
     me.picks(&site, "h3 a", list).await;
     me.chooses(list).await;
     me.unticks("link").await;
@@ -434,7 +434,7 @@ async fn doc_4_making_a_bot_in_the_editor() {
     // The list.
     me.chooses("Run").await;
     me.is("All steps ran").await;
-    let list = "Extract the list of 3 div";
+    let list = "Extract the list of 3 items";
     me.picks(&products, ".product h2", list).await;
     me.takes("pick", &["#site"]).await;
     me.chooses(list).await;
@@ -464,7 +464,7 @@ async fn doc_4_making_a_bot_in_the_editor() {
     me.picks(&lamp, ".description", "Extract its text").await;
     me.chooses("Extract its text").await;
     me.said("Added extract-2, and it worked").await;
-    let list = "Extract the list of 2 li";
+    let list = "Extract the list of 2 items";
     me.still_picks().await;
     me.picks(&lamp, ".variants li", list).await;
     me.chooses(list).await;
@@ -529,7 +529,7 @@ async fn doc_4_a_list_over_many_pages() {
     me.chooses("Create").await;
     me.chooses("Run").await;
     me.is("All steps ran").await;
-    let list = "Extract the list of 2 blockquote";
+    let list = "Extract the list of 2 items";
     me.picks(&first, "blockquote p", list).await;
     me.chooses(list).await;
     me.chooses("Extract these from all 2").await;
@@ -622,7 +622,7 @@ async fn doc_7_saving_pictures_in_the_editor() {
     let page = "catalogue.html";
     let catalogue = format!("{site}/{page}");
     let me = Reader::starts("files.md", "pictures.json", "pictures", &site, page).await;
-    let each = "Save the picture of each of the 2 li";
+    let each = "Save the picture of each of the 2 items";
     me.picks(&catalogue, ".item img", each).await;
     me.chooses(each).await;
     me.said("Added each, and it worked").await;
@@ -641,7 +641,7 @@ async fn doc_7_files_that_belong_to_a_row() {
     let site = example_pages().await;
     let page = "catalogue.html";
     let me = Reader::starts("files.md", "catalogue.json", "catalogue", &site, page).await;
-    let list = "Extract the list of 2 li";
+    let list = "Extract the list of 2 items";
     me.picks(&format!("{site}/{page}"), ".item h2", list).await;
     me.chooses(list).await;
     me.says("proposes `image`, `title` and `link`");
@@ -683,7 +683,7 @@ async fn doc_7_a_page_as_it_was() {
     let page = "products.html";
     let me = Reader::starts("files.md", "sheets.json", "sheets", &site, page).await;
     let products = format!("{site}/{page}");
-    let list = "Extract the list of 3 div";
+    let list = "Extract the list of 3 items";
     me.picks(&products, ".product h2", list).await;
     me.chooses(list).await;
     me.chooses("Extract these from all 3").await;
@@ -1015,7 +1015,7 @@ async fn doc_8_two_shops_are_compared_with_a_flow() {
     let address = "http://localhost:8000/products.html";
     let products = at("products");
     me.makes_a_bot("Products", Some((address, &products))).await;
-    let list = "Extract the list of 3 div";
+    let list = "Extract the list of 3 items";
     me.picks(&products, ".product h2", list).await;
     me.chooses(list).await;
     me.says("Only `title` and `link` are ticked");
@@ -1061,7 +1061,7 @@ async fn doc_8_two_shops_are_compared_with_a_flow() {
     let address = "http://localhost:8000/market.html";
     let market = at("market");
     me.makes_a_bot("Market", Some((address, &market))).await;
-    let list = "Extract the list of 3 tr";
+    let list = "Extract the list of 3 rows";
     me.picks(&market, "a", list).await;
     me.chooses(list).await;
     me.chooses("Extract these from all 3").await;

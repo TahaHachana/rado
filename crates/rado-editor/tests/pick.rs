@@ -76,6 +76,21 @@ impl Site {
         path: &str,
         steps: Option<Value>,
     ) -> Self {
+        Self::until(name, pages, path, steps, "All steps ran").await
+    }
+
+    /// With steps that fail.
+    async fn failing(name: &str, pages: &[(&str, u16, &str)], steps: Value) -> Self {
+        Self::until(name, pages, "/", Some(steps), "Failed at").await
+    }
+
+    async fn until(
+        name: &str,
+        pages: &[(&str, u16, &str)],
+        path: &str,
+        steps: Option<Value>,
+        state: &str,
+    ) -> Self {
         let base = serve(pages).await;
         let options = rado_cdp::LaunchOptions::default();
         let chrome =
@@ -126,7 +141,7 @@ impl Site {
             .click()
             .await
             .unwrap();
-        open.is("All steps ran").await;
+        open.is(state).await;
         let (browser, page) = join(&address, &base).await;
         let site = Self {
             open,
@@ -279,9 +294,6 @@ async fn edt_4_steps_are_made_of_what_is_picked() {
         .await
         .unwrap();
 
-    site.pick(".book .title", "ul > li:nth-of-type(1) > b")
-        .await;
-    site.act("each", "each").await;
     site.pick("[rel=next]", "a[rel='next']").await;
     let first = site
         .open
@@ -314,13 +326,10 @@ async fn edt_4_steps_are_made_of_what_is_picked() {
                 "more": { "at": "a[href='/2']", "get": "attr:href" },
             } },
             { "id": "click", "do": "click", "at": "button" },
-            { "id": "each", "do": "each", "at": "li.book", "steps": [
-                { "id": "extract-2", "do": "extract", "fields": { "title": { "at": "b.title" } } },
-            ] },
             { "id": "paginate", "do": "paginate", "next": "a[rel='next']", "steps": [] },
         ])
     );
-    let types = json!({ "search": { "type": "string" }, "more": { "type": "url" }, "title": { "type": "string" } });
+    let types = json!({ "search": { "type": "string" }, "more": { "type": "url" } });
     assert_eq!(bot["output"], types);
     // This run has nothing left to run, but the next one runs them.
     let calls = "performance.getEntriesByType('navigation').length + document.querySelectorAll('h1').length";
@@ -479,6 +488,7 @@ async fn edt_6_a_selector_shows_what_it_matches_as_it_is_typed() {
     let open = &site.open;
     site.start().await;
     site.pick(".book .title", "b.title").await;
+    site.click("#pick-more > summary").await;
     let second = open
         .tab
         .locator("#pick-selectors label:nth-of-type(2) input");
@@ -664,7 +674,7 @@ async fn edt_3_the_list_detail_bot_is_made_without_json() {
     expect(&picked).to_have_count(0).await.unwrap();
     site.point(".price").await;
     expect(&picked).to_have_text("p.price").await.unwrap();
-    site.click("[data-step=extract]:nth-of-type(2)").await;
+    site.click("[data-step=extract]").await;
     site.open
         .has("#pick-said", "Added extract-2, and it worked")
         .await;
@@ -763,7 +773,7 @@ async fn edt_18_the_picture_of_each_product_is_saved() {
     assert_eq!(titles[0], "Save the picture");
     assert_eq!(titles.last().unwrap(), "Remove it from the page");
     assert!(
-        titles.contains(&"Save the picture of each of the 3 li".to_owned()),
+        titles.contains(&"Save the picture of each of the 3 items".to_owned()),
         "{titles:?}"
     );
 
@@ -822,6 +832,7 @@ async fn edt_18_more_steps_fit_what_is_picked() {
     site.act("download", "download").await;
     site.open.has("#saved-files", "1 file").await;
     site.pick("#banner", "#banner").await;
+    site.click("#pick-more > summary").await;
     site.act("remove", "remove").await;
     expect(&site.page.locator("#banner"))
         .to_have_count(0)
@@ -910,4 +921,73 @@ async fn edt_18_a_session_file_is_chosen_for_the_run() {
     assert!(kept.contains("ada"), "{kept}");
     open.stop.notify_one();
     open.ended().await;
+}
+
+/// The one button that a newcomer should choose looks like it.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_4_the_likely_action_is_the_main_one() {
+    let page = "<!doctype html><title>Shop</title><nav><a href=/>Home</a> <a rel=next href=/two>Next</a></nav>
+        <label>Name <input name=who></label><p id=price>Price: 49.00 EUR</p><p id=ages>For ages 3 and up</p><button>Search</button>
+        <ul><li class=book><b class=title>One</b> <a href=/1>more</a></li><li class=book><b class=title>Two</b> <a href=/2>more</a></li></ul>";
+    let click = json!([{ "id": "go", "do": "click", "at": "#gone", "timeout": 200 }]);
+    let site = Site::at("pick-main", &[("/", 200, page)], "/", json!([])).await;
+    let open = &site.open;
+    let main = "[...document.querySelectorAll('[data-panel=picked] button.main')].filter((b) => b.checkVisibility()).map((b) => b.textContent).join(', ')";
+    let main = async || open.tab.evaluate::<String>(main).await.unwrap();
+    for (css, selector, title) in [
+        ("[name=who]", "input[name='who']", "Fill"),
+        ("#price", "#price", "Extract its number"),
+        ("#ages", "#ages", "Extract its text"),
+        ("button", "button", "Click"),
+        (
+            "[rel=next]",
+            "a[rel='next']",
+            "Go through the pages with it",
+        ),
+        (
+            ".title",
+            "ul > li:nth-of-type(1) > b",
+            "Extract the list of 2 items",
+        ),
+    ] {
+        site.pick(css, selector).await;
+        assert_eq!(main().await, title, "{css}");
+    }
+
+    // What is seldom wanted is folded away, and reached with the keyboard. A loop without rows is not there.
+    let shows = "['[data-step=remove]', '#pick-use', '#pick-selectors'].map((one) => document.querySelector(`[data-panel=picked] ${one}`).checkVisibility()).join(' ')";
+    let shows = async || open.tab.evaluate::<String>(shows).await.unwrap();
+    assert_eq!(shows().await, "false false false");
+    let each = open.tab.locator("[data-panel=picked] [data-step=each]");
+    expect(&each).to_have_count(0).await.unwrap();
+    open.tab
+        .locator("#pick-more > summary")
+        .focus()
+        .await
+        .unwrap();
+    open.press(&["Enter", "Tab"]).await;
+    assert_eq!(shows().await, "true true true");
+    let focused = "document.activeElement.dataset.step";
+    let focused: String = open.tab.evaluate(focused).await.unwrap();
+    assert_eq!(focused, "remove");
+
+    // The table of fields has a main button of its own, and nothing for the single element beside it.
+    site.click("[data-list]").await;
+    assert_eq!(main().await, "Extract these from all 2");
+    let single = open.tab.locator("[data-panel=picked] [data-step=extract]");
+    expect(&single).to_be_hidden().await.unwrap();
+    site.click("#pick-back").await;
+    assert_eq!(main().await, "Extract the list of 2 items");
+    expect(&single).to_be_visible().await.unwrap();
+    site.end().await;
+
+    // A step that failed waits for another selector.
+    let site = Site::failing("pick-main-put", &[("/", 200, page)], click).await;
+    site.pick("button", "button").await;
+    let put = site.open.tab.locator("[data-panel=picked] button.main");
+    expect(&put)
+        .to_have_text("Put the selector in the selected step")
+        .await
+        .unwrap();
+    site.end().await;
 }

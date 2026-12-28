@@ -34,7 +34,7 @@ rows of the one before it.
 1. Choose **Add a stage**, and then **Run a bot**.
 2. There is no bot yet, so choose **New bot**. Call it `Products`, give it the address `http://localhost:8000/products.html`, and choose **Create**. The editor
    shows the new bot now. The button **← price-watch** at the top leads back to the flow at any time.
-3. Make the bot as usual. Choose **Run**, then **Pick**, and click the name “Lamp”. Choose **Extract the list of 3 div**. Only `title` and `link` are
+3. Make the bot as usual. Choose **Run**, then **Pick**, and click the name “Lamp”. Choose **Extract the list of 3 items**. Only `title` and `link` are
    ticked, which is right: the third one, `name`, is “Details” for every product. Choose **Extract these from all 3**.
 4. Choose **← price-watch**.
 
@@ -65,7 +65,7 @@ The second shop writes “LAMP” where the first one writes “Lamp”. To comp
 1. Choose **Add a stage**, and then **Add what another source knows about each row**. This stage, `join`, has stages of its own, which get the rows of
    the other shop. The editor says what is still missing. That is fine until you are done here.
 2. Select **No stages** below `join`, and add a bot as before: call it `Market`, with the address `http://localhost:8000/market.html`. **Run** it, **Pick** the name “CHAIR”,
-   and choose **Extract the list of 3 tr** and **Extract these from all 3**. Go back to the flow.
+   and choose **Extract the list of 3 rows** and **Extract these from all 3**. Go back to the flow.
 3. Add a bot for each of these rows: call it `Offer`. **Run** it, **Pick** the price “112,00 €”, and choose **Extract its number**. rado sees that this shop writes
    a comma where the other has a point. Choose **Add emit** again, and go back.
 4. Add the stage **Set or change fields**. Under **Change a field**, choose `name`. Then choose **Add to clean**, and `lower`.

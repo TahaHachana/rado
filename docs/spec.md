@@ -618,10 +618,13 @@ The editor is two windows: a web page with the bot, in the person's own browser,
   "Go through the pages with it" takes a loop with `emit` that is right before into the new `paginate`, with one undo for both, and says to run the bot again. An empty one says that it has no steps yet.
   "Go to its page" adds a `visit` for a link, and runs the bot again until it is in there, so that what is on that page can be picked. A number in a text can be extracted as one (STP-10).
   Iframes and open shadow roots work too, and an icon that `::before` draws stands for its element. If the step that was added fails, the editor says so, also when the person looks elsewhere by then. Outlines never change the document. Picking ends when the run goes on.
+  - The likely action comes first, and is the only main button: the selector for a step that lacks one or just failed, going through the pages for a link to the next one, using a field or button, or else the list that the element is in. A number comes before its text where the text is little else.
+  - What is seldom wanted, and the other selectors, are folded away under "More". Lists are said to have items or rows, and not `li` or `div`.
 - **EDT-5 (M4)** "Extract table or list" builds the loop, `extract` and `emit` from one example element. It proposes a field for each text, link and image
   in the element, with a name, type and the first values, to keep, rename or drop. What only some of the elements have becomes optional, what can be
   there several times a list, and prices and counts numbers (STP-10). What is the same in all, such as "Read more", is proposed as dropped. Header rows of tables name the fields, and are no rows.
   Inside another loop, a list goes into a field of its row instead (`into`). All fields can be kept or dropped at once.
+  - While its fields are chosen, the actions for the single element are hidden, and "Back" leads to them. A loop that gives no rows is only offered where no list can be extracted.
   - When a field is read but no `emit` gives out its row, the warning has a button that adds one: at the end of the loop that each row is of, or else of the bot.
 - **EDT-6 (M4)** Suggested selectors favour stable attributes and text over position, and are those of `look` (AGT-4). Several are offered, best first, for a new step
   or in place of that of the selected one. While the run is paused, a selector shows live, as it is typed, how many elements it matches from the current one, and outlines the first.

@@ -113,7 +113,7 @@ impl Open {
     async fn added(&self, id: &str) {
         self.has("#pick-said", &format!("Added {id}, and it worked"))
             .await;
-        let rest = self.tab.locator("#pick-selectors");
+        let rest = self.tab.locator("#pick-found");
         expect(&rest).to_be_hidden().await.unwrap();
         let outline = self.tab.locator("#picked-outline");
         expect(&outline).to_be_hidden().await.unwrap();
@@ -163,8 +163,7 @@ impl Open {
 
         self.starts_to_pick().await;
         self.pick((10.0, 15.0), &format!("{detail}p.price")).await;
-        self.clicks_on("#picked [data-step=extract]:nth-of-type(2)")
-            .await;
+        self.clicks_on("#picked [data-step=extract]").await;
         self.added("extract-2").await;
         self.pick((10.0, 55.0), &format!("{detail}p.description"))
             .await;
@@ -347,8 +346,7 @@ async fn edt_20_bots_are_made_and_opened_from_their_flow() {
     open.is("All steps ran").await;
     open.starts_to_pick().await;
     open.pick((10.0, 15.0), "p.price").await;
-    open.clicks_on("#picked [data-step=extract]:nth-of-type(2)")
-        .await;
+    open.clicks_on("#picked [data-step=extract]").await;
     open.added("extract").await;
     open.select("extract").await;
     open.press(&["+"]).await;

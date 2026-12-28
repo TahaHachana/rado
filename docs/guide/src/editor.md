@@ -37,10 +37,10 @@ Leave it at a bot, call it `shop`, give it the first page `http://localhost:8000
 2. Choose **Pick**, and click the name of the first product, “Lamp”. While you pick, clicks do nothing on the site itself. The editor shows
    what can be done with the element:
 
-   ![The name “Lamp” is outlined in the site. Below it are its selectors and buttons, such as “Extract the list of 3 div” and “Extract its text”.](pictures/pick-light.png)
-   ![The name “Lamp” is outlined in the site. Below it are its selectors and buttons, such as “Extract the list of 3 div” and “Extract its text”.](pictures/pick-dark.png)
+   ![The name “Lamp” is outlined in the site. Below it are buttons for what can be done with it. The main one is “Extract the list of 3 items”, and another “Extract its text”.](pictures/pick-light.png)
+   ![The name “Lamp” is outlined in the site. Below it are buttons for what can be done with it. The main one is “Extract the list of 3 items”, and another “Extract its text”.](pictures/pick-dark.png)
 
-3. Choose **Extract the list of 3 div**. The editor proposes a field for each text and link in the products, with their first values.
+3. Choose **Extract the list of 3 items**. The editor proposes a field for each text and link in the products, with their first values.
    Rename `title` to `name`, and untick `link`:
 
    ![A table of the proposed fields, with a tick, a name, a type and the first values of each. Only the first, “name”, is ticked: Lamp, Chair and Clock.](pictures/list-light.png)
@@ -49,7 +49,7 @@ Leave it at a bot, call it `shop`, give it the first page `http://localhost:8000
 4. Choose **Extract these from all 3**. Three steps are added and run, and three rows appear under **Rows**. `each` goes through the
    products, `extract` reads the name of one, and `emit` gives out its row.
 
-Under **Selector**, the editor offers several ways to find what you picked again, the best first. Choose another if the first does not fit all
+Under **More**, the editor offers several ways to find what you picked again, the best first. Choose another if the first does not fit all
 products. `div.product > a` is any link in a product. One with a text of this product in it, such as `text_is('Lamp')`, finds only this one, and one
 with `nth-of-type(3)` counts, so it finds something else where a line is missing.
 
@@ -62,7 +62,7 @@ The price is on the page of the product. The bot has to open that page before it
 3. **Pick** the price, and choose **Extract its number**.
 4. **Pick** is still on, and stays on until the bot goes on. So only click the description, and choose **Extract its text**. Choosing **Pick**
    again would turn it off, and a click would then go to the site.
-5. Click the first variant, “White”, and choose **Extract the list of 2 li**. A list inside a product goes into one field of its row, here
+5. Click the first variant, “White”, and choose **Extract the list of 2 items**. A list inside a product goes into one field of its row, here
    `variants`. Choose **Extract these from all 2**.
 
 The bold names in the form of `extract` are those of the fields, and of the columns later. Write another there if one says little. The run under way still has the
@@ -109,7 +109,7 @@ rado edit quotes.json
 ```
 
 1. Call it `quotes`, give it the first page `http://localhost:8000/quotes-1.html`, and choose **Create**. Then choose **Run**.
-2. **Pick** the text of the first quote, and choose **Extract the list of 2 blockquote**. Then choose **Extract these from all 2**. These are the rows of the
+2. **Pick** the text of the first quote, and choose **Extract the list of 2 items**. Then choose **Extract these from all 2**. These are the rows of the
    first page.
 3. **Pick** is still on, so click the link “Next”, and choose **Go through the pages with it**. This adds the step `paginate`, and puts
    the loop into it: what is in there is done on every page.

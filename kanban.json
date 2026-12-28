@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "00ada87e-b784-45e0-88e3-1605c58ad46f",
-    "saved_at": "2026-12-28T06:03:28.451677640Z",
+    "saved_at": "2026-12-28T06:24:59.630986803Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -239,28 +239,6 @@
         "status": "Done",
         "title": "Add rado run",
         "updated_at": "2026-12-24T14:32:11.376797518Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 115,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-27T15:54:53.824993997Z",
-        "description": "Spec: EDT-4, EDT-5, EDT-12\nFrom the review of the editor on 2026-12-27\n\nA click on a heading in a list gives six buttons that all look alike, from \"Extract the list of 3 div\" to \"Remove it from the page\". The selectors, which newcomers cannot judge, stand above them.\n\n- The first action that fits is not marked as the main one\n- \"Loop over the 3 like its div\" is close to \"Extract the list of 3 div\", but adds no `emit`, so it gives no rows and a warning. Where a list is proposed it could go, or be under \"More\"\n- Once the table of fields is open, \"Extract these from all 3\" looks like the buttons for the single element right below it\n- \"div\" and \"li\" say little to people who do not know HTML\n\nDone when: one button is the main one, also in the table of fields; the seldom used ones and the other selectors are folded away but reached with the keyboard; the loop without rows is not offered beside the list, or the reason to keep it is here; and the guides and tests fit.",
-        "due_date": null,
-        "id": "ea3d4a45-8193-4df4-be32-32e10650aebe",
-        "labels": [
-          "editor"
-        ],
-        "points": null,
-        "position": 8,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Put the likely action first in what was picked",
-        "updated_at": "2026-12-27T15:54:53.824993997Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2725,6 +2703,28 @@
         "status": "Done",
         "title": "Show what matters first in the form of a step",
         "updated_at": "2026-12-28T06:03:28.451442049Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 115,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-28T06:24:59.630309812Z",
+        "created_at": "2026-12-27T15:54:53.824993997Z",
+        "description": "Spec: EDT-4, EDT-5, EDT-12\nFrom the review of the editor on 2026-12-27\n\nA click on a heading in a list gives six buttons that all look alike, from \"Extract the list of 3 div\" to \"Remove it from the page\". The selectors, which newcomers cannot judge, stand above them.\n\n- The first action that fits is not marked as the main one\n- \"Loop over the 3 like its div\" is close to \"Extract the list of 3 div\", but adds no `emit`, so it gives no rows and a warning. Where a list is proposed it could go, or be under \"More\"\n- Once the table of fields is open, \"Extract these from all 3\" looks like the buttons for the single element right below it\n- \"div\" and \"li\" say little to people who do not know HTML\n\nDone when: one button is the main one, also in the table of fields; the seldom used ones and the other selectors are folded away but reached with the keyboard; the loop without rows is not offered beside the list, or the reason to keep it is here; and the guides and tests fit.",
+        "due_date": null,
+        "id": "ea3d4a45-8193-4df4-be32-32e10650aebe",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 114,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Put the likely action first in what was picked",
+        "updated_at": "2026-12-28T06:24:59.630309698Z"
       }
     ],
     "columns": [

@@ -15,17 +15,25 @@ export function nameOf(about, taken) {
 
 const isButton = /^(button|submit|reset|image|file|hidden|checkbox|radio)$/;
 
-/** How a value is read from it: what people call that, `get`, and the type of the field. */
-function readings({ tag, kind, options, number }) {
+/** Whether a text is little more than a number, such as `Price: 49.00 EUR`. One in a name or a sentence is not what is wanted of it. */
+const isMostlyNumber = (text) => !/\p{L}{4}/u.test(text.replace(/^[^:]*:/, ""));
+
+/** How many a list has, in words for people who do not know HTML. */
+const countOf = ({ count, tag }) => `${count} ${tag === "tr" ? "rows" : "items"}`;
+
+/** How a value is read from it, the likely way first: what people call that, `get`, and the type of the field. */
+function readings({ tag, kind, options, number, text: read, shown }) {
   const text = { of: "text", type: "string" };
   if (kind === "link") return [text, { of: "address", get: "attr:href", type: "url" }];
   if (tag === "img") return [{ of: "address", get: "attr:src", type: "url" }];
   if (options || tag === "textarea" || (tag === "input" && !isButton.test(kind))) return [{ of: "value", get: "value", type: "string" }];
-  return number ? [text, { of: "number", ...number }] : [text];
+  if (!number) return [text];
+  const asNumber = { of: "number", ...number };
+  return isMostlyNumber(shown || read) ? [asNumber, text] : [text, asNumber];
 }
 
 /**
- * The steps that fit what was picked: `{ title, step, output, trial, isEntered }`. `trial` is what is run at once, if that is
+ * The steps that fit what was picked, the likely ones first: `{ title, step, output, trial, isEntered, isSeldom }`. `trial` is what is run at once, if that is
  * another step; `isEntered` says to go into it instead. `input` is a file that it needs from the person. `value` is what
  * the person typed for a field, and `inputs` are the names of inputs that there are.
  */
@@ -53,39 +61,46 @@ export function stepsFor(about, at, value, taken, inputs) {
     );
   } else if (checked !== undefined) steps.unshift({ title: checked ? "Untick" : "Tick", step: { do: "check", at, ...(checked && { checked: false }) } });
   else if (tag === "textarea" || (tag === "input" && !isButton.test(kind))) steps.unshift({ title: "Fill", step: { do: "fill", at, value } });
-  steps.push({ title: "Click", step: { do: "click", at } });
+  const click = { title: "Click", step: { do: "click", at } };
+  if (kind === "button") steps.unshift(click);
+  else steps.push(click);
   for (const list of lists) {
     const [reading] = readings(about);
-    const step = { do: "each", at: list.selector, steps: [{ do: "extract", fields: { [name]: read(list.inner, reading) } }] };
-    steps.push({ title: `Loop over the ${list.count} like its ${list.tag}`, step, output: { [name]: { type: reading.type } }, trial: { ...step, max: 3 } });
+    // It gives no rows by itself, so it is only for a list that cannot be extracted.
+    if (!list.fields.length) {
+      const step = { do: "each", at: list.selector, steps: [{ do: "extract", fields: { [name]: read(list.inner, reading) } }] };
+      steps.push({ title: `Loop over the ${countOf(list)}`, step, output: { [name]: { type: reading.type } }, trial: { ...step, max: 3 } });
+    }
     if (tag === "img" || about.isFile) {
       const step = { do: "each", at: list.selector, steps: [save(list.inner), { do: "emit" }] };
-      steps.push({ title: `Save the ${tag === "img" ? "picture" : "file"} of each of the ${list.count} ${list.tag}`, step, output: file, trial: { ...step, max: 3 } });
+      steps.push({ title: `Save the ${tag === "img" ? "picture" : "file"} of each of the ${countOf(list)}`, step, output: file, trial: { ...step, max: 3 } });
     }
   }
-  if (kind === "link") steps.unshift({ title: "Go to its page", step: { do: "visit", at, steps: [] }, isEntered: true });
+  // A file has no page.
+  if (kind === "link") steps.splice(about.isFile ? 1 : 0, 0, { title: "Go to its page", step: { do: "visit", at, steps: [] }, isEntered: true });
   if (kind === "link" || kind === "button") {
     const step = { do: "paginate", next: at, steps: [] };
     const paginate = { title: "Go through the pages with it", step, trial: { ...step, max: 2 } };
     if (about.isNext) steps.unshift(paginate);
-    else steps.push(paginate);
+    else steps.push({ ...paginate, isSeldom: true });
   }
-  steps.push({ title: "Remove it from the page", step: { do: "remove", at } });
+  steps.push({ title: "Remove it from the page", step: { do: "remove", at }, isSeldom: true });
   return steps;
 }
 
 /**
  * Shows what was picked in `panel`. `add` adds a step, and runs it if its second argument says so; `use` puts a selector in the
- * selected step; `isInLoop` says whether a new step would be in one; `outline` shows a selector in the page and says what it matches.
+ * selected step, and `isWanted` says whether that waits for one; `isInLoop` says whether a new step would be in one; `outline` shows a selector in the page and says what it matches.
  */
-export function showPicked(panel, about, { taken, inputs, add, use, isInLoop, outline }) {
+export function showPicked(panel, about, { taken, inputs, add, use, isWanted, isInLoop, outline }) {
   const said = make("p", { role: "status", id: "pick-said" });
   let [selector] = about.selectors;
+  const found = make("code", {}, selector);
   const offered = about.selectors.map((one, i) => {
     const input = make("input", { type: "radio", name: "picked-selector", value: one });
     input.checked = i === 0;
     input.addEventListener("change", async () => {
-      selector = one;
+      selector = found.textContent = one;
       said.textContent = await outline(one);
     });
     return make("label", {}, input, " ", make("code", {}, one));
@@ -155,14 +170,29 @@ export function showPicked(panel, about, { taken, inputs, add, use, isInLoop, ou
     table.replaceChildren(
       ...(isInto ? [make("div", { class: "line" }, make("label", { for: "pick-into" }, "A list in each row, named"), into)] : []),
       make("table", {}, make("thead", {}, make("tr", {}, make("th", { scope: "col" }, make("label", {}, all, " Keep")), ...head)), make("tbody", {}, ...lines.map(({ row }) => row))),
-      make("button", { type: "button", id: "pick-build", onclick: build }, `Extract these from all ${list.count}`),
+      make("div", { class: "line" },
+        make("button", { type: "button", class: "main", id: "pick-build", onclick: build }, `Extract these from all ${list.count}`),
+        make("button", { type: "button", id: "pick-back", title: "Back to what can be done with the element", onclick: back }, "Back")),
     );
+    single.hidden = true;
     panel.classList.add("lists");
     lines[0]?.input.focus();
     outline(list.selector);
   };
-  const lists = about.lists.filter((list) => list.fields.length).map((list) =>
-    make("button", { type: "button", "data-list": list.selector, onclick: () => propose(list) }, `Extract the list of ${list.count} ${list.tag}`));
+  const back = () => {
+    table.replaceChildren();
+    single.hidden = false;
+    panel.classList.remove("lists");
+    said.textContent = "";
+    single.querySelector("button").focus();
+    outline(selector);
+  };
+  const proposed = about.lists.filter((list) => list.fields.length);
+  const lists = proposed.map((list) => {
+    // One in another can have as many.
+    const isAlone = proposed.filter((other) => countOf(other) === countOf(list)).length === 1;
+    return make("button", { type: "button", "data-list": list.selector, title: list.selector, onclick: () => propose(list) }, `Extract the list of ${countOf(list)}${isAlone ? "" : `: ${list.selector}`}`);
+  });
 
   const isField = stepsFor(about, selector, "", taken(), inputs()).some(({ step }) => step.do === "fill" || step.do === "select");
   let value;
@@ -176,18 +206,32 @@ export function showPicked(panel, about, { taken, inputs, add, use, isInLoop, ou
     said.textContent = now.checked ? "Running it" : "";
     said.textContent = await add(chosen, now.checked);
   };
-  const buttons = stepsFor(about, selector, "", taken(), inputs()).map(({ title, step }, i) =>
-    make("button", { type: "button", "data-step": step.do, onclick: () => act(i) }, title));
+  const offers = stepsFor(about, selector, "", taken(), inputs()).map(({ title, step, isSeldom }, i) =>
+    ({ isSeldom, button: make("button", { type: "button", "data-step": step.do, onclick: () => act(i) }, title) }));
+  const buttons = (seldom) => offers.filter(({ isSeldom = false }) => isSeldom === seldom).map(({ button }) => button);
+  const put = make("button", { type: "button", id: "pick-use", onclick: async () => (said.textContent = await use(selector)) }, "Put the selector in the selected step");
+  // What is used rather than read is seldom picked for the list that it is in.
+  const isUsed = about.isNext || isField || about.checked !== undefined || about.kind === "button" || (about.tag === "input" && about.kind === "file");
+  const isPut = isWanted();
+  const likely = [...(isPut ? [put] : []), ...(isUsed ? [...buttons(false), ...lists] : [...lists, ...buttons(false)])];
+  likely[0].classList.add("main");
   const name = about.text || about.shown || about.names[0] || "";
-  panel.classList.remove("lists");
-  panel.replaceChildren(
-    make("p", {}, make("strong", {}, about.kind), name ? ` “${name.length > 120 ? `${name.slice(0, 120)}...` : name}”` : ""),
-    make("fieldset", { id: "pick-selectors" }, make("legend", {}, "Selector"), ...offered),
+  const single = make("div", {},
+    make("p", { class: "help", id: "pick-found" }, "Found by ", found),
     // The next element may have more or fewer before it.
     ...(isInLoop() && /:nth-of-type\(/.test(selector) ? [make("p", { class: "help", id: "pick-counts" }, "It is only found by counting, which may give something else for the next one. Check the rows.")] : []),
     ...(value ? [make("div", { class: "line" }, make("label", { for: "pick-value" }, about.options ? "Option" : "Value"), value)] : []),
-    ...(lists.length ? [make("div", { class: "line" }, ...lists), table] : []),
-    make("div", { class: "line" }, ...buttons, make("button", { type: "button", id: "pick-use", onclick: async () => (said.textContent = await use(selector)) }, "Put the selector in the selected step")),
+    make("div", { class: "line" }, ...likely),
+    make("details", { class: "more", id: "pick-more" },
+      make("summary", {}, "More ", make("span", { class: "help" }, "other actions and selectors")),
+      make("div", { class: "line" }, ...buttons(true), ...(isPut ? [] : [put])),
+      make("fieldset", { id: "pick-selectors" }, make("legend", {}, "Selector"), ...offered)),
+  );
+  panel.classList.remove("lists");
+  panel.replaceChildren(
+    make("p", {}, make("strong", {}, about.kind), name ? ` “${name.length > 120 ? `${name.slice(0, 120)}...` : name}”` : ""),
+    single,
+    table,
     make("label", {}, now, " Run a new step at once"),
     said,
   );

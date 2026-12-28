@@ -22,7 +22,7 @@ rado edit pictures.json
 ```
 
 1. Leave it at a bot, call it `pictures`, give it the first page `http://localhost:8000/catalogue.html`, and choose **Create**. Then choose **Run**.
-2. Choose **Pick**, and click the picture of the lamp. Choose **Save the picture of each of the 2 li**.
+2. Choose **Pick**, and click the picture of the lamp. Choose **Save the picture of each of the 2 items**.
 3. Choose **2 files** above the steps. Under **Files** are `lamp.svg` and `chair.svg`. Click one to see it, and where it is.
 
 **Pick** offers **Save the file** for a link to a file too.
@@ -36,7 +36,7 @@ rado edit catalogue.json
 ```
 
 1. Leave it at a bot again, call it `catalogue`, give it the same first page, and choose **Create**. Then choose **Run**.
-2. **Pick** the name “Lamp”, and choose **Extract the list of 2 li**. The editor proposes `image`, `title` and `link`.
+2. **Pick** the name “Lamp”, and choose **Extract the list of 2 items**. The editor proposes `image`, `title` and `link`.
 3. Rename `image` to `picture`, and `link` to `manual`. Change the type of both from `url` to `file`. As a `url`, you would get only the address.
 4. Choose **Extract these from all 2**.
 
@@ -84,7 +84,7 @@ rado edit sheets.json
 ```
 
 1. Call the bot `sheets`, give it the first page `http://localhost:8000/products.html`, choose **Create**, and then **Run**.
-2. **Pick** the name “Lamp”, and choose **Extract the list of 3 div** and **Extract these from all 3**.
+2. **Pick** the name “Lamp”, and choose **Extract the list of 3 items** and **Extract these from all 3**.
 3. Click the step `emit`. Choose the **▾** beside **Run again**, and then **Run to selected**. **Pick** the link “Details” of the lamp, and choose **Go to its page**.
 4. The step `visit` has no steps yet. Click **No steps** below it, press the key **+**, and choose **pdf**.
 5. In the form, write `${row.title}` in `name`, and `row.sheet` in `to`. The path of the file then goes to the field `sheet` of the row.

@@ -29,7 +29,7 @@ first page, and choose **Create**. Then choose **Run**. The shop shows at the to
 ## Click on what you want
 
 1. Choose **Pick**, and click the name of the first book, “A Light in the ...”.
-2. The editor sees that there are 20 like it. Choose **Extract the list of 20 li**. (`li` is what the page calls an entry of a list.)
+2. The editor sees that there are 20 like it. Choose **Extract the list of 20 items**.
 3. A table shows what can be read of each book. Untick `link` and `image`, so that `name` and `priceColor` are left, and call
    the second one `price`.
 

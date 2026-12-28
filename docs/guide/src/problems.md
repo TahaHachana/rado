@@ -46,7 +46,7 @@ If it worked before, the site has changed. Pick the element again in the editor,
 
 The selector fits only the element that you picked. It may have a text of that one in it, such as `a:text_is('Lamp')`, or count to a place, such as
 `li:nth-of-type(3)`, where another has a line less. The run is paused at the one that failed, so choose **Pick**, click the element there, and choose
-another under **Selector**: best one without the text of this one, or with the label in front of a value, such as `li:text_start('Web:') > a`.
+another under **More**: best one without the text of this one, or with the label in front of a value, such as `li:text_start('Web:') > a`.
 **Put the selector in the selected step** writes it into the step that failed. Then choose **Retry**.
 
 If only some have the element at all, tick **optional** instead.

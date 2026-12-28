@@ -544,6 +544,15 @@ function showPick(about) {
       return said;
     },
     isInLoop: () => placeOf().isInLoop,
+    isWanted() {
+      const step = selectedRow()?.step;
+      const def = step && model.definition(step);
+      const key = ["at", "next"].find((key) => def?.keys.some(({ name }) => name === key));
+      const { place } = run.now;
+      if (place?.error && place.step === step?.id) return Boolean(key ?? step.fields?.[place.error.facts?.field]);
+      if (!key) return false;
+      return step[key] === "" || (def.oneOf.includes(key) && def.oneOf.every((name) => step[name] === undefined));
+    },
     use(selector) {
       const step = selectedRow()?.step;
       const { place } = run.now;
