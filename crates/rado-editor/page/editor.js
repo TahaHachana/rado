@@ -975,9 +975,9 @@ function formOf(row) {
   if (!row.step) return [make("h2", {}, model.say("No steps")), make("p", {}, model.isFlow() ? "Say where the rows come from." : "Drag steps here, or add one."), make("button", { type: "button", onclick: () => pick() }, model.say("Add a step"))];
   const def = model.definition(row.step);
   const isJson = $("as-json").checked;
-  const title = make("h2", {}, icon(row.step.do), model.isFlow() ? titleOf(row.step.do) : make("code", {}, row.step.do));
-  if (isJson || !def) return [title, jsonForm(row)];
-  return [title, make("p", { class: "help" }, def.help), ...forms.stepForm(row.step, def, at)];
+  const title = [icon(row.step.do), model.isFlow() ? titleOf(row.step.do) : make("code", {}, row.step.do)];
+  if (isJson || !def) return [make("h2", {}, ...title), jsonForm(row)];
+  return [forms.stepTitle(row.step, at, ...title), make("p", { class: "help" }, def.help), ...forms.stepForm(row.step, def, at)];
 }
 
 const botOf = (step) => bots.find(({ bot }) => bot === step?.bot);

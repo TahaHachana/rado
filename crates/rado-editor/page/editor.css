@@ -148,7 +148,6 @@ code, .code { font-family: ui-monospace, monospace; font-size: 13px; }
 [role=treeitem]:is(:hover, [aria-selected=true]) > .menu { opacity: 1; }
 .summary { overflow: hidden; text-overflow: ellipsis; }
 
-#json-switch { float: right; }
 #form { display: grid; gap: 12px; max-width: 720px; }
 #form > * { margin-top: 0; min-width: 0; }
 .field { display: grid; gap: 2px; min-width: 0; }
@@ -157,6 +156,13 @@ code, .code { font-family: ui-monospace, monospace; font-size: 13px; }
 .field.boolean > p { grid-column: 1 / -1; }
 .field > label, .field > .label { font-weight: 600; }
 .field select, .field button { justify-self: start; }
+/* These grow with their text, so there is nothing to drag. */
+#form textarea[rows="1"] { resize: none; }
+.field > input[inputmode=numeric] { justify-self: start; width: 12em; max-width: 100%; }
+#form > .title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.title > label { margin-left: 8px; color: var(--quiet); font-weight: 400; }
+.title > input { flex: 1; min-width: 100px; max-width: 260px; }
+.title > .wrong-here { width: 100%; }
 .help { margin: 0; color: var(--quiet); font-size: 13px; }
 .wrong-here { margin: 0; color: var(--bad); }
 [aria-invalid=true]:is(input, select, textarea) { outline: 2px solid var(--bad); }
@@ -228,7 +234,8 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 [role=tab] { border: 0; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; background: none; }
 [role=tab][aria-selected=true] { border-color: var(--main); font-weight: 600; }
 [role=tab].wrong { color: var(--bad); }
-#forms { padding: 4px 16px 0; }
+#forms-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 16px; padding: 4px 16px 0; border-bottom: 1px solid var(--line); }
+#forms { border-bottom: 0; }
 [data-panel] { flex: 1; min-height: 0; overflow: auto; padding: 8px 0; }
 [data-panel=rows], [data-panel=after] { display: flex; flex-direction: column; overflow: hidden; }
 [data-panel=here] { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 16px; }

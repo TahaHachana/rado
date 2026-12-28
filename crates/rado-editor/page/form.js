@@ -110,10 +110,12 @@ const add = (text, at, act) => button(text, text, () => {
 });
 
 /** What can be typed for a value. `key` says what it is when left out. */
-function typed(at, value, key, read, { rows = 1, mode, name } = {}) {
-  const input = make("textarea", {
+function typed(at, value, key, read, { rows = 1, mode, name, isLine = mode === "numeric" } = {}) {
+  // A text can be long, and wraps.
+  const input = make(isLine ? "input" : "textarea", {
     id: `in:${at.path}`,
-    rows,
+    rows: isLine ? undefined : rows,
+    autocomplete: isLine ? "off" : undefined,
     class: rows > 1 ? "code" : undefined,
     spellcheck: "false",
     inputmode: mode,
@@ -508,13 +510,25 @@ export function dataInput(value, at, name) {
   return jsonInput(value, at, name);
 }
 
-/** The form of a step. */
+/** The title of a step's form, with its id to be renamed there. */
+export function stepTitle(step, at, ...title) {
+  const [key] = format.common;
+  const here = inside(at, key.name, (id) => {
+    step[key.name] = id;
+    at.changed();
+  });
+  const input = typed(here, step[key.name], key, (text) => text, { isLine: true });
+  // How it is written is said when it is wrong.
+  input.title = key.help;
+  return make("div", { class: "field title", "data-path": here.path }, make("h2", {}, ...title), make("label", { for: input.id }, key.name), input);
+}
+
+/** The form of a step, under its title. */
 export function stepForm(step, def, at) {
-  const [id, ...common] = format.common;
+  const [, ...common] = format.common;
   const alternatives = stepKeys(def).filter((key) => key.shape.of.is === "list");
   const own = def.keys.filter((key) => !stepKeys(def).includes(key) || alternatives.includes(key));
-  const form = object({ ...def, keys: [id, ...own, ...common] }, step, at);
-  // After the id.
-  if (def.oneOf.length) form.splice(1, 0, make("p", { class: "help" }, `Give one of ${def.oneOf.join(" and ")}.`));
+  const form = object({ ...def, keys: [...own, ...common] }, step, at);
+  if (def.oneOf.length) form.unshift(make("p", { class: "help" }, `Give one of ${def.oneOf.join(" and ")}.`));
   return form;
 }

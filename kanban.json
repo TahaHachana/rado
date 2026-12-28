@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "00ada87e-b784-45e0-88e3-1605c58ad46f",
-    "saved_at": "2026-12-28T05:52:38.220789017Z",
+    "saved_at": "2026-12-28T06:03:28.451677640Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -215,28 +215,6 @@
         "status": "Done",
         "title": "Build the runner core",
         "updated_at": "2026-12-24T14:27:14.794650632Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 114,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-27T15:54:53.814153768Z",
-        "description": "Spec: EDT-15, EDT-16\nFrom the review of the editor on 2026-12-27\n\nOn a screen of 1366 by 768, the form of `each` shows its help, the id and three lines about how an id is written. The selector, which is what people came for, is below the edge. Each step begins so.\n\n- The id comes first, though it is made by rado and seldom changed. It could be in the title of the form, to be renamed there\n- The rule for ids shows all the time. It is needed only when an id is wrong, and the error says it then\n- Fields of one line, such as ids and numbers, are text areas with a grip to resize them\n- The tabs and the \"Edit as JSON\" line take more room above it\n\nDone when: at 1366 by 768 with the site shown, the first key of `goto`, `click`, `each` and `extract` is seen without scrolling; F2 still leads to the id; long selectors and texts still wrap; and the pictures of the guides are taken anew.",
-        "due_date": null,
-        "id": "49d3a74f-a2a5-44af-be5a-1dcac64771cd",
-        "labels": [
-          "editor"
-        ],
-        "points": null,
-        "position": 7,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Show what matters first in the form of a step",
-        "updated_at": "2026-12-27T15:54:53.814153768Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2725,6 +2703,28 @@
         "status": "Done",
         "title": "Mend what the list of runs says",
         "updated_at": "2026-12-28T05:52:38.220565856Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 114,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-28T06:03:28.451442086Z",
+        "created_at": "2026-12-27T15:54:53.814153768Z",
+        "description": "Spec: EDT-15, EDT-16\nFrom the review of the editor on 2026-12-27\n\nOn a screen of 1366 by 768, the form of `each` shows its help, the id and three lines about how an id is written. The selector, which is what people came for, is below the edge. Each step begins so.\n\n- The id comes first, though it is made by rado and seldom changed. It could be in the title of the form, to be renamed there\n- The rule for ids shows all the time. It is needed only when an id is wrong, and the error says it then\n- Fields of one line, such as ids and numbers, are text areas with a grip to resize them\n- The tabs and the \"Edit as JSON\" line take more room above it\n\nDone when: at 1366 by 768 with the site shown, the first key of `goto`, `click`, `each` and `extract` is seen without scrolling; F2 still leads to the id; long selectors and texts still wrap; and the pictures of the guides are taken anew.",
+        "due_date": null,
+        "id": "49d3a74f-a2a5-44af-be5a-1dcac64771cd",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 113,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Show what matters first in the form of a step",
+        "updated_at": "2026-12-28T06:03:28.451442049Z"
       }
     ],
     "columns": [

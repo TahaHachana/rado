@@ -408,7 +408,9 @@ async fn edt_19_every_key_of_every_stage_has_a_control() {
             );
             let count = open.tab.locator(&control).count().await.unwrap();
             assert!(count > 0, "{} {}", def.name, key.name);
-            assert!(help.contains(&key.help), "{} {}", def.name, key.name);
+            // That of the id is in its title.
+            let is_said = key.name == "id" || help.contains(&key.help);
+            assert!(is_said, "{} {}", def.name, key.name);
         }
     }
     open.end().await;
@@ -618,7 +620,7 @@ impl Open {
         self.focus_list().await;
         self.add(words).await;
         let old = self.chosen().await;
-        let input = self.tab.locator("#form .field:first-of-type textarea");
+        let input = self.tab.locator("#form .title input");
         input.fill(id).await.unwrap();
         self.press(&["Enter"]).await;
         assert_ne!(old, id);

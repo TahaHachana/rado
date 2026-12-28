@@ -348,3 +348,85 @@ async fn edt_17_a_button_adds_a_step() {
     assert_eq!(open.tab.evaluate::<String>(after).await.unwrap(), "emit");
     open.end().await;
 }
+
+/// What people came for is seen at once, also on a small screen.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_15_the_first_key_is_seen_without_scrolling() {
+    let page = "<ul><li><b>1</b></li><li><i>2</i></li></ul>";
+    let url = serve(&[("/", 200, page)]).await;
+    let long = "main > section.offers ul.list > li.item".repeat(6);
+    let bot = json!({ "rado": 1, "name": "small", "output": { "name": { "type": "string" } }, "steps": [
+        { "id": "open", "do": "goto", "url": url },
+        { "id": "go", "do": "click", "at": "b", "retry": 2 },
+        { "id": "all", "do": "each", "at": "li", "steps": [
+            { "id": "read", "do": "extract", "fields": { "name": { "at": "b" } } },
+            { "id": "out", "do": "emit" },
+        ] },
+    ] });
+    let open = Open::new("small", Some(bot), IDLE).await;
+    let size = rado_cdp::Viewport {
+        width: 1366,
+        height: 768,
+    };
+    open.tab.set_viewport(size).await.unwrap();
+    let live = open.tab.locator("#bot.live");
+    expect(&live).to_have_count(1).await.unwrap();
+    for (id, path) in [
+        ("open", "steps[0].url"),
+        ("go", "steps[1].at"),
+        ("all", "steps[2].at"),
+        ("read", "steps[2].steps[0].fields.name.at"),
+    ] {
+        open.select(id).await;
+        let seen = format!(
+            "(() => {{ const part = document.getElementById('of-step'); const [box, input] = [part, document.getElementById('in:{path}')].map((e) => e.getBoundingClientRect()); return [part.scrollTop, input.bottom - box.top - part.clientHeight]; }})()"
+        );
+        let (scrolled, over): (f64, f64) = open.tab.evaluate(&seen).await.unwrap();
+        assert!(
+            scrolled == 0.0 && over <= 0.0,
+            "{id}: {over} below the edge"
+        );
+    }
+
+    // F2 leads to the id, whose rule is only said when it is wrong.
+    let rule = "a lowercase letter";
+    open.select("go").await;
+    let form = open.tab.locator("#form");
+    let text = form.text_content().await.unwrap().unwrap();
+    assert!(!text.contains(rule), "{text}");
+    open.press(&["F2", "Control+a"]).await;
+    let focused: String = open
+        .tab
+        .evaluate("document.activeElement.id")
+        .await
+        .unwrap();
+    assert_eq!(focused, "in:steps[1].id");
+    open.write("Go").await;
+    open.press(&["Enter"]).await;
+    expect(&open.tab.locator("#form .title .wrong-here"))
+        .to_contain_text(rule)
+        .await
+        .unwrap();
+    open.press(&["Control+a"]).await;
+    open.write("press").await;
+    open.press(&["Enter"]).await;
+    assert_eq!(open.saved().await["steps"][1]["id"], "press");
+
+    // Ids and numbers have one line, and a long selector has several without a grip.
+    let kinds = "['id', 'retry', 'at'].map((key) => document.getElementById(`in:steps[1].${key}`).tagName).join(' ')";
+    let kinds: String = open.tab.evaluate(kinds).await.unwrap();
+    assert_eq!(kinds, "INPUT INPUT TEXTAREA");
+    let height = "document.getElementById('in:steps[1].at').offsetHeight";
+    let before: u32 = open.tab.evaluate(height).await.unwrap();
+    open.set("in:steps[1].at", &long).await;
+    let (after, resize): (u32, String) = open
+        .tab
+        .evaluate(&format!(
+            "[{height}, getComputedStyle(document.getElementById('in:steps[1].at')).resize]"
+        ))
+        .await
+        .unwrap();
+    assert!(after > before * 2, "{before} {after}");
+    assert_eq!(resize, "none");
+    open.end().await;
+}

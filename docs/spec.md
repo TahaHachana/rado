@@ -683,6 +683,8 @@ Editor 2, from what the first person who used the editor said:
   - The session file is asked for only if the bot has a `session` step, is kept until the editor ends, and is not for a joined browser or one with a profile.
 - **EDT-15 (M4b)** A form shows first what the step needs and what is set, and the rest folded away under "More". The run bar shows only what can be done now. Step types have icons and
   colours, which are never the only sign of something. There is a light and a dark look, and both have enough contrast (WCAG AA).
+  - The id of a step is in the title of its form, to be renamed there, and F2 leads to it. How an id is written is said when one is wrong. So the first key of a step is seen without scrolling, also on a screen of 1366 by 768 with the site shown.
+  - What has only one line, such as an id or a number, is typed in a field of one line. Selectors and other texts wrap, and their fields grow with them.
   - A few keys that people often want show too, though they are not set. "More" names what is in it, and opens by itself for a problem or for what is being typed.
   - While there is a run, "Run again" starts it anew at once, and the other ways to start one are in a menu beside it. The bar does not flicker while a person steps.
   - Once all steps ran, the editor says so, with how many rows there are and that picking can add more. There is nothing to continue then, so "Run again" is the main button, and "Stop" ends the run. If a step was added after the last one and did not run yet, the run is paused before it, and can be continued.

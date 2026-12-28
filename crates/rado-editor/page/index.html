@@ -105,17 +105,19 @@
     </div>
   </section>
   <section id="step" aria-label="The selected step and the bot">
-    <div id="forms" role="tablist" aria-label="What to change">
-      <button type="button" role="tab" data-form="step">Step</button>
-      <button type="button" role="tab" data-form="/inputs">Inputs</button>
-      <button type="button" role="tab" data-form="/output">Output</button>
-      <button type="button" role="tab" data-form="/settings">Settings</button>
+    <div id="forms-bar">
+      <div id="forms" role="tablist" aria-label="What to change">
+        <button type="button" role="tab" data-form="step">Step</button>
+        <button type="button" role="tab" data-form="/inputs">Inputs</button>
+        <button type="button" role="tab" data-form="/output">Output</button>
+        <button type="button" role="tab" data-form="/settings">Settings</button>
+      </div>
+      <label id="json-switch"><input type="checkbox" id="as-json"> Edit as JSON</label>
     </div>
     <div id="of-step">
       <ul id="problems" aria-label="Problems"></ul>
       <div id="failed" hidden></div>
       <p id="several" class="help" role="status" hidden></p>
-      <label id="json-switch"><input type="checkbox" id="as-json"> Edit as JSON</label>
       <div id="form"></div>
     </div>
   </section>
