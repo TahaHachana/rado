@@ -382,9 +382,14 @@ export class Run {
     if (isFlow()) this.after.soon();
   }
 
+  /** Whether a run is under way, also if it is paused. */
+  isGoing() {
+    return ["starting", "running", "paused"].includes(this.now.state);
+  }
+
   /** Shows on the steps what they did in a run that is over, unless one is under way. */
   showDid(run, name, did) {
-    if (["starting", "running", "paused"].includes(this.now.state)) return;
+    if (this.isGoing()) return;
     this.older = run === this.now.id ? undefined : { name, did };
     this.follow();
   }

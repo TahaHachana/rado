@@ -271,7 +271,8 @@ dialog { width: min(560px, 90vw); max-height: 80vh; border: 1px solid var(--line
 #past-step { min-width: 0; }
 #past-step img { max-width: 100%; border: 1px solid var(--line); }
 #past-step p { margin: 0 0 8px; overflow-wrap: anywhere; }
-#past-said { margin: 0 0 8px; white-space: pre-line; overflow-wrap: anywhere; }
+#past-said { margin: 0 0 8px; }
+#past-said p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 #problems .mend { width: auto; margin: 0 0 6px; color: inherit; background: var(--soft); }
 #problems .warning { color: inherit; background: none; border: 1px solid var(--line); border-left: 4px solid #e8a33d; }
 .filled { margin: 0; color: var(--quiet); }

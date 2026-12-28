@@ -795,6 +795,7 @@ const past = new Past({
   select: (id) => rows().some((row) => row.key === id) && select(id),
   showRows: (id, all) => run.showRows(id, all),
   showDid: (id, name, did) => run.showDid(id, name, did),
+  going: () => (run.isGoing() ? run.now.id : undefined),
 });
 
 const run = new Run({

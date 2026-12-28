@@ -4,15 +4,18 @@ import { button, make } from "./make.js";
 
 const $ = (id) => document.getElementById(id);
 
-const ended = ({ ok, interrupted, rows, started, run }) => {
-  const how = ok === undefined ? "did not end" : interrupted ? "ended early" : ok ? "ok" : "failed";
-  return `${started?.slice(0, 19).replace("T", " ") ?? run}  ${how}${rows === undefined ? "" : `, ${rows} row${rows === 1 ? "" : "s"}`}`;
+/** When it was on the person's clock, such as `2026-12-27 16:50:00`, which is how Swedish has it. */
+const local = (time) => new Date(time).toLocaleString("sv");
+
+const about = ({ ok, interrupted, rows, started, run }, isGoing) => {
+  const how = isGoing ? "under way" : ok === undefined ? "did not end" : interrupted ? "ended early" : ok ? "ok" : "failed";
+  return `${started ? local(started) : run}  ${how}${rows === undefined ? "" : `, ${rows} row${rows === 1 ? "" : "s"}`}`;
 };
 
 export class Past {
-  /** `ask` asks rado; `select` selects a step of the bot; `showRows` shows the rows of a run, and `showDid` what its steps did. */
-  constructor({ ask, complain, select, showRows, showDid }) {
-    Object.assign(this, { ask, complain, select, showRows, showDid });
+  /** `ask` asks rado; `select` selects a step of the bot; `showRows` shows the rows of a run, and `showDid` what its steps did; `going` has the id of the run under way, if one is. */
+  constructor({ ask, complain, select, showRows, showDid, going }) {
+    Object.assign(this, { ask, complain, select, showRows, showDid, going });
     this.items = [];
     $("past-run").addEventListener("change", () => this.open($("past-run").value));
     $("past-failed").addEventListener("change", () => this.steps());
@@ -65,25 +68,40 @@ export class Past {
       return this.complain(error.message);
     }
     this.runs = runs;
-    $("past-run").replaceChildren(...runs.map((run) => make("option", { value: run.run }, ended(run))));
+    const going = this.going();
+    $("past-run").replaceChildren(...runs.map((run) => make("option", { value: run.run }, about(run, run.run === going))));
     $("past").hidden = !runs.length;
     $("past-none").hidden = runs.length > 0;
     const isThere = runs.some(({ run }) => run === this.run);
     if (runs.length && (!isThere || runs[0].run !== this.latest)) await this.open(runs[0].run);
-    else if (isThere) $("past-run").value = this.run;
+    else if (isThere) {
+      $("past-run").value = this.run;
+      // It may have ended since.
+      this.say();
+    }
     this.latest = runs[0]?.run;
   }
 
   async open(run) {
     this.run = run;
     $("past-run").value = run;
-    const { ok, error, inputs } = this.runs.find((other) => other.run === run) ?? {};
-    const given = Object.entries(inputs ?? {}).map(([name, value]) => `${name}=${JSON.stringify(value)}`);
-    $("past-said").textContent = [error?.message, given.length ? `Inputs: ${given.join(", ")}` : ""].filter(Boolean).join("\n");
+    const { ok, error } = this.say();
     $("past-failed").checked = ok === false && Boolean(error);
     $("past-step").replaceChildren();
     const [did] = await Promise.all([this.asked("did", {}), this.steps()]);
     if (did) this.showDid(run, $("past-run").selectedOptions[0]?.text ?? run, did);
+  }
+
+  /** Shows the error and the inputs of the run, and returns what is known of it. */
+  say() {
+    const about = this.runs.find((other) => other.run === this.run) ?? {};
+    const { error, inputs } = about;
+    const given = Object.entries(inputs ?? {}).map(([name, value]) => `${name}=${JSON.stringify(value)}`);
+    $("past-said").replaceChildren(
+      ...(error?.message ? [make("p", { class: "bad" }, error.message)] : []),
+      ...(given.length ? [make("p", {}, `Inputs: ${given.join(", ")}`)] : []),
+    );
+    return about;
   }
 
   /** Shows the steps, and what failed last if only those that failed are shown. */

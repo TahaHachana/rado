@@ -581,6 +581,65 @@ async fn edt_7_a_failed_run_shows_its_cause() {
     open.end().await;
 }
 
+/// The list says when runs were on the person's clock and how they went, and only errors are red.
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_7_the_list_of_runs_says_how_they_went() {
+    let mut bot = bot(&format!("{}/?q=${{input.what}}", shop().await), "b");
+    bot["inputs"] = json!({ "what": { "type": "string", "default": "b" } });
+    let open = Open::new("said", Some(bot), IDLE).await;
+    let said = "[...document.querySelectorAll('#past-said p')].map((p) => `${p.className}: ${p.textContent}`).join('; ')";
+    let red = "(() => { const probe = document.createElement('p'); probe.className = 'bad'; document.body.append(probe); const { color } = getComputedStyle(probe); probe.remove(); return [...document.querySelectorAll('#past-said, #past-said p')].filter((e) => getComputedStyle(e).color === color).map((e) => e.textContent).join('; '); })()";
+
+    // The run under way is called that, and then how it ended.
+    open.start("paused").await;
+    open.is("Paused before open").await;
+    open.view("past").await;
+    let run = "#past-run option:first-child";
+    open.contains(run, "  under way").await;
+    open.command("continue").await;
+    open.is("All steps ran").await;
+    open.command("stop").await;
+    open.contains(run, "  ok, 4 rows").await;
+    // Its inputs are no error.
+    open.has("#past-said", r#"Inputs: what="b""#).await;
+    assert_eq!(open.tab.evaluate::<String>(red).await.unwrap(), "");
+
+    // One that fails has both.
+    open.select("read").await;
+    open.set("in:steps[1].steps[0].fields.price.at", "em").await;
+    open.start("").await;
+    open.is("Failed at read in books[0]").await;
+    open.command("stop").await;
+    open.contains(run, "  ended early, 0 rows").await;
+    open.contains("#past-said .bad", "nothing matched em").await;
+    let shown: String = open.tab.evaluate(said).await.unwrap();
+    assert!(shown.ends_with(r#"; : Inputs: what="b""#), "{shown}");
+    let shown: String = open.tab.evaluate(red).await.unwrap();
+    assert!(!shown.is_empty() && !shown.contains("Inputs"), "{shown}");
+
+    // In India, it is another day by then.
+    let runs = rado_run::history::runs(&open.folder);
+    let (folder, mut summary) = runs.into_iter().next().unwrap();
+    let started = summary["started"].as_str().unwrap();
+    assert!(started.ends_with('Z'), "{started}");
+    summary["started"] = "2026-12-27T19:50:07.123Z".into();
+    std::fs::write(folder.join("summary.json"), summary.to_string()).unwrap();
+    let options = rado_cdp::ContextOptions {
+        timezone_id: Some("Asia/Kolkata".into()),
+        ..Default::default()
+    };
+    let browser = common::browser().await.unwrap();
+    let context = browser.new_context(options).await.unwrap();
+    let there = context.new_page().await.unwrap();
+    there.goto(&open.address).await.unwrap();
+    there.locator("[data-view=past]").click().await.unwrap();
+    expect(&there.locator(run))
+        .to_contain_text("2026-12-28 01:20:07  ended early")
+        .await
+        .unwrap();
+    open.end().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_7_a_run_with_10000_steps_opens_within_a_second() {
     let page = "<body><script>for (let i = 0; i < 5000; i++) document.body.append(document.createElement('p'))</script>";

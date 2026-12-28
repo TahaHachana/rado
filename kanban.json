@@ -1,8 +1,8 @@
 {
   "version": 18,
   "metadata": {
-    "instance_id": "8a1002dc-1606-4e72-880b-baa43bb358c0",
-    "saved_at": "2026-12-27T16:44:16.192127495Z",
+    "instance_id": "00ada87e-b784-45e0-88e3-1605c58ad46f",
+    "saved_at": "2026-12-28T05:52:38.220789017Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -192,28 +192,6 @@
         "status": "Done",
         "title": "Build the selector engine",
         "updated_at": "2026-12-24T14:16:48.770438427Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 113,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-27T15:54:53.805480710Z",
-        "description": "Spec: EDT-7\nFrom the review of the editor on 2026-12-27\n\n- Times are in UTC and do not say so: a run at 16:50 in Berlin is listed as 15:50. `ended` in past.js cuts the text of the trace\n- The inputs of a run are in red like an error, also when nothing failed, as `#past-said` always has the class `bad`\n- The run that is still under way or paused \"did not end\"\n\nDone when: times are those of the person's computer; only errors are red; the run under way is called that; and tests have each, the first in a time zone that is not UTC.",
-        "due_date": null,
-        "id": "8a7bf1c7-34df-488e-b4fb-4f519fc48616",
-        "labels": [
-          "editor"
-        ],
-        "points": null,
-        "position": 6,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Mend what the list of runs says",
-        "updated_at": "2026-12-27T15:54:53.805480710Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2725,6 +2703,28 @@
         "status": "Done",
         "title": "Say what can be done when a run is at its end",
         "updated_at": "2026-12-27T16:44:16.191698353Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 113,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-28T05:52:38.220565891Z",
+        "created_at": "2026-12-27T15:54:53.805480710Z",
+        "description": "Spec: EDT-7\nFrom the review of the editor on 2026-12-27\n\n- Times are in UTC and do not say so: a run at 16:50 in Berlin is listed as 15:50. `ended` in past.js cuts the text of the trace\n- The inputs of a run are in red like an error, also when nothing failed, as `#past-said` always has the class `bad`\n- The run that is still under way or paused \"did not end\"\n\nDone when: times are those of the person's computer; only errors are red; the run under way is called that; and tests have each, the first in a time zone that is not UTC.",
+        "due_date": null,
+        "id": "8a7bf1c7-34df-488e-b4fb-4f519fc48616",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 112,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Mend what the list of runs says",
+        "updated_at": "2026-12-28T05:52:38.220565856Z"
       }
     ],
     "columns": [
