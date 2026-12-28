@@ -483,3 +483,31 @@ async fn stp_16_remove_and_style_change_every_match() {
         "an optional one is not waited for"
     );
 }
+
+/// What is in a closed `<details>` has a box, but nobody sees it or can click it.
+#[tokio::test(flavor = "multi_thread")]
+async fn stp_2_what_is_folded_away_is_not_visible() {
+    let page = "<details><summary>More</summary><button onclick='this.textContent = `done`'>in</button></details><button>out</button>";
+    let count =
+        json!({ "do": "extract", "fields": { "b": { "at": "button:visible", "get": "count" } } });
+    let click = |timeout: u32| json!({ "do": "click", "at": "details button", "timeout": timeout });
+    let opens = format!(
+        "{page}<script>setTimeout(() => document.querySelector('details').open = true, 700)</script>"
+    );
+    let open = json!({ "do": "click", "at": "summary" });
+    let more = json!({ "do": "load_more", "at": "details button", "max": 3, "pause": 10 });
+    let text = json!({ "do": "js", "to": "row.a", "code": "document.querySelector('details button').textContent" });
+    let (folded, unfolded, waited, never, loaded) = tokio::join!(
+        row(page, vec![count.clone()]),
+        row(page, vec![open, count]),
+        row(&opens, vec![click(5000), read("details button")]),
+        error(page, vec![click(300)]),
+        row(page, vec![more, text]),
+    );
+    assert_eq!(folded["b"], "1");
+    assert_eq!(unfolded["b"], "2");
+    assert_eq!(waited["a"], "done");
+    assert!(never.message.contains("not visible"), "{}", never.message);
+    // The end of a list often hides its button.
+    assert_eq!(loaded["a"], "in");
+}

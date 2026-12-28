@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "00ada87e-b784-45e0-88e3-1605c58ad46f",
-    "saved_at": "2026-12-28T06:48:28.852548483Z",
+    "saved_at": "2026-12-28T06:56:53.808983169Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -75,29 +75,6 @@
         "status": "Done",
         "title": "Copy the CDP types and their generator from agito",
         "updated_at": "2026-12-24T13:55:26.459147717Z"
-      },
-      {
-        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
-        "card_number": 118,
-        "column_id": "1c654bbb-f83f-4f61-8e1c-f19ea0467895",
-        "completed_at": null,
-        "created_at": "2026-12-28T06:40:56.367625040Z",
-        "description": "Spec: STP-2\nFound while testing the card 115 on 2026-12-28\n\n`is_visible.js` in rado-cdp looks at `display`, `visibility`, `opacity` and the box. What is in a closed `<details>` is hidden by `content-visibility`, and still has a box, so it counts as visible. In the editor's test, `to_be_hidden` failed for a button in the closed \"More\", while `checkVisibility()` in the page said false. `selectors.js` in rado-run uses `checkVisibility` already, so the two do not agree.\n\n`IS_VISIBLE` is also used by pages.rs and select.rs in rado-run, so `:visible` and steps that wait for a visible element may be wrong on such pages. That was not tried yet.\n\nDone when: what is in a closed `<details>`, or under `content-visibility: hidden`, is not visible for locators, `:visible` and the steps that wait for it; its `<summary>` still is; what `content-visibility: auto` leaves out until it is scrolled to still counts as visible; and tests have each.",
-        "due_date": null,
-        "id": "0c24977a-95b0-499e-aacc-7a7c50e4fea2",
-        "labels": [
-          "driver",
-          "runner"
-        ],
-        "points": null,
-        "position": 1,
-        "prefix": "task",
-        "priority": "Medium",
-        "sprint_id": null,
-        "sprint_logs": [],
-        "status": "Todo",
-        "title": "Take what is folded away for hidden",
-        "updated_at": "2026-12-28T06:43:13.322849416Z"
       },
       {
         "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
@@ -2748,6 +2725,29 @@
         "status": "Done",
         "title": "Catch wrong addresses before the run",
         "updated_at": "2026-12-28T06:48:28.852323077Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 118,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-28T06:56:53.808749312Z",
+        "created_at": "2026-12-28T06:40:56.367625040Z",
+        "description": "Spec: STP-2\nFound while testing the card 115 on 2026-12-28\n\n`is_visible.js` in rado-cdp looks at `display`, `visibility`, `opacity` and the box. What is in a closed `<details>` is hidden by `content-visibility`, and still has a box, so it counts as visible. In the editor's test, `to_be_hidden` failed for a button in the closed \"More\", while `checkVisibility()` in the page said false. `selectors.js` in rado-run uses `checkVisibility` already, so the two do not agree.\n\n`IS_VISIBLE` is also used by pages.rs and select.rs in rado-run, so `:visible` and steps that wait for a visible element may be wrong on such pages. That was not tried yet.\n\nDone when: what is in a closed `<details>`, or under `content-visibility: hidden`, is not visible for locators, `:visible` and the steps that wait for it; its `<summary>` still is; what `content-visibility: auto` leaves out until it is scrolled to still counts as visible; and tests have each.",
+        "due_date": null,
+        "id": "0c24977a-95b0-499e-aacc-7a7c50e4fea2",
+        "labels": [
+          "driver",
+          "runner"
+        ],
+        "points": null,
+        "position": 116,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Take what is folded away for hidden",
+        "updated_at": "2026-12-28T06:56:53.808749274Z"
       }
     ],
     "columns": [

@@ -241,6 +241,40 @@ async fn checkboxes_and_selects() -> rado_cdp::Result<()> {
     Ok(())
 }
 
+/// Such parts have a box and no style of their own that hides them.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_folded_away_is_hidden() -> rado_cdp::Result<()> {
+    let page = common::page().await?;
+    page.set_content(
+        r#"<details id=closed><summary>More</summary><p><b>in</b></p></details>
+           <details id=open open><summary>Less</summary><p><b>in</b></p></details>
+           <div style="content-visibility: hidden"><i id=skipped>x</i></div>
+           <div style="height: 5000px"></div>
+           <div style="content-visibility: auto"><i id=below>x</i></div>"#,
+    )
+    .await?;
+    let mut wrong = Vec::new();
+    for (selector, shows) in [
+        ("#closed", true),
+        ("#closed summary", true),
+        ("#closed p", false),
+        ("#closed b", false),
+        ("#open b", true),
+        ("#skipped", false),
+        // It shows once it is scrolled to.
+        ("#below", true),
+    ] {
+        if page.locator(selector).is_visible().await? != shows {
+            wrong.push(selector);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+    page.locator("#closed summary").click().await?;
+    expect(&page.locator("#closed b")).to_be_visible().await?;
+    page.locator("#below").click().await?;
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn waits_for_elements_to_appear_and_disappear() -> rado_cdp::Result<()> {
     let page = common::page().await?;

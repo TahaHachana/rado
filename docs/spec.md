@@ -197,7 +197,7 @@ error still names the innermost step. Each attempt starts with the row and varia
 `fail` step and a lost browser always end the run.
 
 **STP-2 (M1)** Steps wait for what they need: the element exists and, for actions, is visible, enabled, still and
-uncovered. There is no general "wait until the page is idle": `goto` is done when the document is parsed, and fails with
+uncovered. What is folded away, such as in a closed `<details>`, is not visible, here and for `:visible`. There is no general "wait until the page is idle": `goto` is done when the document is parsed, and fails with
 `http_error` on a status of 400 or more. An `each` that finds no elements in time fails with `not_found`.
 When an action such as `click` or `press` makes the page open another, the step waits for it in the same way, with
 `navigationTimeout`. A page that only navigates later, after a request of its own, needs a `wait`. One that a script leaves

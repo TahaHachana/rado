@@ -597,7 +597,7 @@ impl Locator {
         if checks.visible && !self.eval::<bool>(&handle, IS_VISIBLE, &[]).await? {
             return Ok(Err((
                 "visible",
-                Some("element was found but is not visible (display:none, visibility:hidden, zero size, or opacity:0)".into()),
+                Some("element was found but is not visible (display:none, visibility:hidden, zero size, opacity:0, or folded away)".into()),
             )));
         }
         if checks.enabled && !self.eval::<bool>(&handle, IS_ENABLED, &[]).await? {
