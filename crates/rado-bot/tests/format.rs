@@ -558,6 +558,24 @@ fn arc_2_everything_defined_has_help() {
 }
 
 #[test]
+fn bot_4_an_empty_address_is_reported() {
+    assert_eq!(
+        problems(json!([
+            { "id": "a", "do": "goto", "url": "" },
+            { "id": "b", "do": "visit", "url": " ", "steps": [] },
+            { "id": "c", "do": "download", "url": "", "to": "row.x" },
+            { "id": "d", "do": "goto", "url": "${input.x}" },
+            { "id": "e", "do": "goto", "url": "/next" },
+        ])),
+        [
+            "steps[0].url: an address cannot be empty",
+            "steps[1].url: an address cannot be empty",
+            "steps[2].url: an address cannot be empty",
+        ]
+    );
+}
+
+#[test]
 fn bot_4_mistakes_in_selectors_are_reported() {
     assert_eq!(
         problems(json!([

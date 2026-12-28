@@ -120,6 +120,7 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
 - **BOT-4 (M1)** Unknown keys, wrong types and unknown step types are errors. All problems are reported at once, each
   with its JSON path, line, and a suggestion when one is close. A key given twice is an error too. `rado check bot.json`
   prints them (`-` reads standard input); with `--json` it prints `{ "ok": false, "errors": [...] }`.
+  An empty selector or `url` is an error too, since no run could use it.
 - **BOT-5 (M1)** Settings left at their default are omitted. `rado fmt` writes one canonical form, and formatting twice
   changes nothing. Each step starts on its own line, and other values stay on one line when they fit in 100 columns. It
   rewrites the file, or with `-` goes from standard input to standard output; `--check` only says whether it would change
@@ -591,6 +592,7 @@ The editor is two windows: a web page with the bot, in the person's own browser,
 - **EDT-1 (M4)** `rado edit bot.json` serves the editor on this computer, opens it in the default browser, and opens a visible Chrome window
   for the site being scraped. It prints the editor's address too; `--no-open` does only that, and `--headless`, `--profile` and `--connect` are as for `rado debug`. A file that does not exist is started as a new bot, after
   asking for its name and first URL. The command ends with Ctrl-C, or a minute (`--idle`) after the editor's last tab is closed. If the window needs values that the bot has no defaults for, or was closed, the editor says so.
+  - An address that is typed without `http://` or `https://`, here, for a new bot of a flow (EDT-20) or for the site (EDT-11), gets `http://` if it is on this computer (`localhost`, `127.0.0.1` or `[::1]`), as in browsers, and `https://` otherwise.
 - **EDT-2 (M4)** The JSON file is the only source of truth, so a person and an agent can work on one bot.
   - Each change that leaves the bot valid is saved at once, in `rado fmt` form. One that does not is kept in the form and marked, and
     nothing is written until it is mended. Changes can be undone and redone.

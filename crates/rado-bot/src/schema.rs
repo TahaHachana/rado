@@ -70,6 +70,7 @@ fn shape(shape_of: &Shape, defs: &mut Map<String, Value>) -> Value {
     match shape_of {
         Shape::Json | Shape::Data => json!({}),
         Shape::Text => json!({ "type": "string" }),
+        Shape::Address => json!({ "type": "string", "pattern": r"\S" }),
         Shape::String(StringKind::Matching(pattern, _)) => {
             json!({ "type": "string", "pattern": pattern })
         }

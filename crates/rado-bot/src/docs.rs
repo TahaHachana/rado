@@ -78,7 +78,7 @@ fn type_name(shape: &Shape) -> String {
     match shape {
         Shape::Json => "any JSON value".into(),
         Shape::Data => "any JSON value; its strings may contain ${...}".into(),
-        Shape::Text => "text; may contain ${...}".into(),
+        Shape::Text | Shape::Address => "text; may contain ${...}".into(),
         Shape::String(StringKind::Any) => "text".into(),
         Shape::String(StringKind::JavaScript) => "JavaScript".into(),
         Shape::String(StringKind::Regex) => "regular expression".into(),

@@ -164,12 +164,36 @@ pub fn address(url: &str) -> Result<String, String> {
     if url.is_empty() {
         return Err("a bot needs the address of a page".into());
     }
-    let url = match url.contains("://") {
-        true => url.to_owned(),
-        false => format!("https://{url}"),
-    };
+    let url = with_scheme(url);
     url::Url::parse(&url).map_err(|_| format!("{url:?} is not the address of a page"))?;
     Ok(url)
+}
+
+/// An address as people type it, with `http` for this computer and `https` for others where it has no
+/// scheme (EDT-1).
+pub fn with_scheme(typed: &str) -> String {
+    let typed = typed.trim();
+    let is_scheme = |text: &str| {
+        text.chars()
+            .all(|c| c.is_alphanumeric() || "+-.".contains(c))
+    };
+    if typed
+        .split_once("://")
+        .is_some_and(|(first, _)| is_scheme(first))
+    {
+        return typed.to_owned();
+    }
+    let local = format!("http://{typed}");
+    let is_here = url::Url::parse(&local).is_ok_and(|url| match url.host() {
+        Some(url::Host::Domain(name)) => name == "localhost",
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    });
+    match is_here {
+        true => local,
+        false => format!("https://{typed}"),
+    }
 }
 
 /// A bot that only opens a page.
@@ -485,6 +509,28 @@ fn resolved(value: &Value, row: &Value, flow: &Value) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edt_1_this_computer_is_opened_without_https() {
+        for (typed, whole) in [
+            ("localhost:8000/a.html", "http://localhost:8000/a.html"),
+            (" LOCALHOST ", "http://LOCALHOST"),
+            ("127.0.0.1:80", "http://127.0.0.1:80"),
+            ("[::1]:8000/", "http://[::1]:8000/"),
+            ("https://localhost", "https://localhost"),
+            ("example.com/a", "https://example.com/a"),
+            ("localhost.example.com", "https://localhost.example.com"),
+            (
+                "example.com/?to=http://localhost",
+                "https://example.com/?to=http://localhost",
+            ),
+            ("file:///etc/passwd", "file:///etc/passwd"),
+        ] {
+            assert_eq!(with_scheme(typed), whole);
+            assert!(address(typed).is_ok(), "{typed}");
+        }
+        assert!(address(" ").is_err());
+    }
 
     #[test]
     fn edt_24_what_a_run_got_is_taken_among_the_rows() {

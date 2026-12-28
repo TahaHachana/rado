@@ -188,6 +188,34 @@ impl Format for Text {
     }
 }
 
+/// The address of a page or file, which cannot be empty (BOT-4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Address(pub Text);
+
+impl std::ops::Deref for Address {
+    type Target = Text;
+    fn deref(&self) -> &Text {
+        &self.0
+    }
+}
+
+impl Format for Address {
+    fn shape() -> Shape {
+        Shape::Address
+    }
+    fn read(json: &Value, reader: &mut Reader) -> Option<Self> {
+        let text = Text::read(json, reader)?;
+        if text.to_string().trim().is_empty() {
+            reader.problem("an address cannot be empty");
+            return None;
+        }
+        Some(Self(text))
+    }
+    fn write(&self) -> Value {
+        self.0.write()
+    }
+}
+
 /// A value given as it is, or as one `${...}` reference to it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Templated<T> {

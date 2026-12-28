@@ -9,7 +9,8 @@ use crate::format::{Format, ObjectDef, Shape};
 use crate::reader::Reader;
 use crate::scope::Use;
 use crate::value::{
-    Data, Files, Get, JavaScript, Parallel, Pattern, Selector, StepId, Target, Templated, Text,
+    Address, Data, Files, Get, JavaScript, Parallel, Pattern, Selector, StepId, Target, Templated,
+    Text,
 };
 
 /// One, for loops that take every element unless told otherwise.
@@ -215,13 +216,13 @@ steps! {
     /// Open a URL in this page.
     Goto = "goto" {
         /// The URL.
-        url: Text,
+        url: Address,
     },
 
     /// Open a link or URL in a new tab, run steps there, and close it. The page stays as it is.
     Visit = "visit" {
         /// The URL to open.
-        url: Option<Text> = None,
+        url: Option<Address> = None,
         /// The link to open.
         at: Option<Selector> = None,
         /// What to do in the new tab.
@@ -334,7 +335,7 @@ steps! {
         /// The link, picture or other element with the file.
         at: Option<Selector> = None,
         /// The address of the file.
-        url: Option<Text> = None,
+        url: Option<Address> = None,
         /// Click the element, and save the file that the page then offers. For links that only work by JavaScript.
         click: bool = false,
         /// The name for the file; the site's when left out. Without an ending such as `.jpg`, it gets that of the file.
@@ -394,7 +395,7 @@ steps! {
         /// Remove all cookies of the site.
         clear: bool = false,
         /// An address of the site; that of the page when left out. Needed before the first `goto`.
-        url: Option<Text> = None,
+        url: Option<Address> = None,
         /// Where the value that was read goes.
         to: Option<Target> = None,
     } one_of [read, set, remove, clear],

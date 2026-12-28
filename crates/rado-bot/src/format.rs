@@ -28,6 +28,8 @@ pub enum Shape {
     Data,
     /// A string that may contain `${...}`.
     Text,
+    /// An address, which is such a string and not empty.
+    Address,
     /// A string taken as written.
     String(StringKind),
     /// A whole number from `min` to `max`.

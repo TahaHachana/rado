@@ -281,11 +281,7 @@ fn nothing() -> Value {
 /// The address that a person typed, if it may be opened (SAF-3).
 fn address_of(typed: &str) -> Result<String, Failure> {
     let typed = typed.trim();
-    let has_scheme = typed.contains("://");
-    let address = match has_scheme {
-        true => typed.to_owned(),
-        false => format!("https://{typed}"),
-    };
+    let address = crate::bots::with_scheme(typed);
     let wrong = || Failure::Other(format!("{typed:?} is not the address of a page"));
     let address = url::Url::parse(&address).map_err(|_| wrong())?;
     match address.scheme() {
@@ -380,6 +376,10 @@ mod tests {
         assert_eq!(
             open("http://localhost:8000").as_deref(),
             Some("http://localhost:8000/")
+        );
+        assert_eq!(
+            open("localhost:8000/a").as_deref(),
+            Some("http://localhost:8000/a")
         );
         for typed in [
             "file:///etc/passwd",

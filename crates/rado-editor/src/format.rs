@@ -59,7 +59,7 @@ fn shape(of: &Shape, named: &mut Map<String, Value>) -> Value {
     match of {
         Shape::Json => json!({ "is": "json" }),
         Shape::Data => json!({ "is": "data" }),
-        Shape::Text | Shape::String(StringKind::Any) => json!({ "is": "text" }),
+        Shape::Text | Shape::Address | Shape::String(StringKind::Any) => json!({ "is": "text" }),
         Shape::String(StringKind::JavaScript) => json!({ "is": "code" }),
         Shape::String(StringKind::Regex) => {
             json!({ "is": "text", "hint": "A regular expression." })

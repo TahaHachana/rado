@@ -99,6 +99,41 @@ async fn edt_1_a_new_bot_is_started() {
     open.ended().await;
 }
 
+/// A server on this computer seldom has https. An address that is missing is said before the run (BOT-4).
+#[tokio::test(flavor = "multi_thread")]
+async fn edt_1_a_page_on_this_computer_is_opened() {
+    let site = common::serve(&[("/", 200, "<title>here</title>")]).await;
+    let port = site.rsplit(':').next().unwrap();
+    let open = Open::new("new-here", None, IDLE).await;
+    let fill = async |name: &str, text: &str| {
+        let field = open.tab.locator(&format!("#create [name={name}]"));
+        field.fill(text).await.unwrap();
+    };
+    fill("name", "here").await;
+    fill("url", &format!("localhost:{port}/")).await;
+    open.tab.locator("#create button").click().await.unwrap();
+    open.has("#name", "here").await;
+    let bot = open.saved().await;
+    let url = format!("http://localhost:{port}/");
+    assert_eq!(bot["steps"][0]["url"], url);
+    open.start("").await;
+    let state = open.tab.locator("#run-state");
+    let state = expect(&state).with_timeout(Duration::from_secs(20));
+    state.to_contain_text("All steps ran").await.unwrap();
+
+    open.set("in:steps[0].url", "").await;
+    open.has("#saved", "Not saved: 1 problem").await;
+    open.has(
+        "#form [data-path='steps[0].url'] .wrong-here",
+        "an address cannot be empty",
+    )
+    .await;
+    open.set("in:steps[0].url", &url).await;
+    open.saved().await;
+    open.stop.notify_one();
+    open.ended().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn edt_1_a_file_that_appears_meanwhile_is_not_replaced() {
     let open = Open::new("meanwhile", None, IDLE).await;
