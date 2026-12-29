@@ -300,7 +300,8 @@ export class Run {
     // A step often takes no time, and buttons that go and come back at once would only flicker.
     clearTimeout(this.waiting);
     if (was.state === "paused" && state === "running") {
-      this.inBar ??= $("run-bar").contains(document.activeElement) ? document.activeElement : undefined;
+      this.inBar = $("run-bar").contains(document.activeElement) ? document.activeElement : undefined;
+      this.standIn = undefined;
       for (const element of $("run-bar").querySelectorAll("[data-command]:not([data-command=stop]), #pick")) element.disabled = true;
       this.waiting = setTimeout(() => this.showBar(), 300);
     } else {
@@ -430,8 +431,11 @@ export class Run {
     const isPaused = state === "paused";
     const isGoing = isPaused || state === "running";
     const failed = isPaused && place.reason === "error";
-    const had = this.inBar ?? document.activeElement;
-    this.inBar = undefined;
+    // A button that is disabled or hidden loses the keyboard, which is then on its stand-in or nowhere.
+    const active = document.activeElement;
+    const isMoved = ![this.inBar, this.standIn ?? document.body].includes(active);
+    const had = isMoved ? active : (this.inBar ?? active);
+    this.inBar = this.standIn = undefined;
     const can = { stop: isGoing, pause: state === "running" && !isFlow(), retry: failed, skip: failed };
     const isAtEnd = this.isAtEnd();
     can.continue = isPaused && !isAtEnd;
@@ -451,8 +455,11 @@ export class Run {
     starts.hidden = state === "starting" || (isGoing && isFlow());
     // Whoever uses the keyboard goes on from there.
     if (!$("run-bar").contains(had)) return;
-    if (had.checkVisibility()) had.focus();
-    else [...$("run-bar").querySelectorAll("button:not([data-command=stop])")].find((button) => button.checkVisibility())?.focus();
+    if (had.checkVisibility()) return had.focus();
+    const standIn = [...$("run-bar").querySelectorAll("button:not([data-command=stop])")].find((button) => button.checkVisibility());
+    standIn?.focus();
+    // Once the run pauses, the keyboard goes back.
+    if (state === "running") [this.inBar, this.standIn] = [had, standIn];
   }
 
   /** Where the run is paused: the element, the row and the variables. */

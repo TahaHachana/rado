@@ -213,6 +213,61 @@ async fn edt_15_forms_are_short_and_the_bar_shows_what_can_be_done() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn edt_15_the_keyboard_comes_back_after_a_slow_step() {
+    let url = serve(&[("/", 200, "<p>1</p>")]).await;
+    let slow = |id: &str| json!({ "id": id, "do": "wait", "ms": 1000 });
+    let bot = json!({ "rado": 1, "name": "slow", "steps": [
+        { "id": "open", "do": "goto", "url": url },
+        slow("first"),
+        { "id": "when", "do": "if", "when": { "exists": "p" }, "steps": [slow("inner"), slow("last")] },
+        slow("second"),
+        slow("third"),
+        slow("fourth"),
+        slow("fifth"),
+    ] });
+    let open = Open::new("slow", Some(bot), IDLE).await;
+    open.has_chrome().await;
+    open.start("paused").await;
+    open.runs_until("Paused before open").await;
+    let focused = "document.activeElement.dataset.command ?? document.activeElement.id";
+    let focused = async || open.tab.evaluate::<String>(focused).await.unwrap();
+    let focus = async |selector: &str| open.tab.locator(selector).focus().await.unwrap();
+    let pause = open.tab.locator("[data-command=pause]");
+    for (command, is_slow, place) in [
+        ("step", false, "first"),
+        ("step", true, "when"),
+        ("step", false, "inner"),
+        ("out", true, "second"),
+        ("over", true, "third"),
+    ] {
+        focus(&format!("[data-command={command}]")).await;
+        open.press(&["Enter"]).await;
+        if is_slow {
+            expect(&pause).to_be_visible().await.unwrap();
+            assert_eq!(focused().await, "pause");
+        }
+        open.runs_until(&format!("Paused before {place}")).await;
+        assert_eq!(focused().await, command);
+    }
+    // Who goes elsewhere meanwhile stays there, also before the bar changes.
+    focus("[data-command=step]").await;
+    open.press(&["Enter"]).await;
+    expect(&pause).to_be_visible().await.unwrap();
+    focus("[data-command=stop]").await;
+    open.runs_until("Paused before fourth").await;
+    assert_eq!(focused().await, "stop");
+    focus("[data-command=step]").await;
+    open.press(&["Enter"]).await;
+    let leave = "new Promise((go) => { const look = () => document.querySelector('[data-command=step]').disabled ? go(document.getElementById('look').focus()) : setTimeout(look, 5); look(); })";
+    open.tab.evaluate::<Value>(leave).await.unwrap();
+    expect(&pause).to_be_visible().await.unwrap();
+    assert_eq!(focused().await, "look");
+    open.runs_until("Paused before fifth").await;
+    assert_eq!(focused().await, "look");
+    open.end().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn edt_15_every_step_type_has_its_own_icon() {
     let open = Open::new(
         "icons",

@@ -1,8 +1,8 @@
 {
   "version": 18,
   "metadata": {
-    "instance_id": "00ada87e-b784-45e0-88e3-1605c58ad46f",
-    "saved_at": "2026-12-28T07:16:23.473109977Z",
+    "instance_id": "17cd77af-aeaf-4a55-8131-c102af37e9fb",
+    "saved_at": "2026-12-29T06:57:35.544922119Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -2771,6 +2771,28 @@
         "status": "Done",
         "title": "Remove what is in the way in the editor",
         "updated_at": "2026-12-28T07:16:23.472464985Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 120,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-29T06:57:35.544361859Z",
+        "created_at": "2026-12-28T07:17:58.612538872Z",
+        "description": "Spec: EDT-15\nFound in CI on 2026-12-28, in the run for the card 118 (52243612230)\n\n`edt_15_forms_are_short_and_the_bar_shows_what_can_be_done` failed once at `tests/look.rs:192`: after Enter on \"Step\", the focus was on \"Continue\". The card 118 did not touch this.\n\nLikely cause, read from the code and not reproduced yet: `show` in run.js waits 300 ms before it changes the bar for a run that goes on. If the step takes longer, `showBar` hides \"Step\" and gives the focus to the first button that shows, \"Pause\". When the run pauses again, \"Pause\" is hidden, and the focus goes to the first button, \"Continue\". Enter then runs the bot on, instead of one step.\n\nDone when: it is reproduced with a step that takes longer than 300 ms; the focus is on \"Step\" again once the run pauses after it, also for \"Over\" and \"Out\"; a person who moved the focus meanwhile keeps it where they put it; and a test has a slow step.",
+        "due_date": null,
+        "id": "99cefdb9-39ec-4b61-8d4c-0f51a1ea7e6d",
+        "labels": [
+          "editor"
+        ],
+        "points": null,
+        "position": 119,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Keep the keyboard on Step when a step is slow",
+        "updated_at": "2026-12-29T06:57:35.544361765Z"
       }
     ],
     "columns": [
@@ -2819,7 +2841,7 @@
     "labels": [],
     "prefixes": [
       {
-        "card_counter": 119,
+        "card_counter": 120,
         "name": "task",
         "sprint_counter": 0
       }
