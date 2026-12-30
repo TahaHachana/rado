@@ -2,7 +2,7 @@
   "version": 18,
   "metadata": {
     "instance_id": "05ba5595-49f0-4673-b2d7-5c0f42e54157",
-    "saved_at": "2026-12-30T08:56:59.462986864Z",
+    "saved_at": "2026-12-30T09:44:12.945104424Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -2816,6 +2816,28 @@
         "status": "Done",
         "title": "Let requests that are not blocked go on without waiting",
         "updated_at": "2026-12-30T08:56:59.462764952Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 122,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-30T09:44:12.944585345Z",
+        "created_at": "2026-12-30T09:16:21.848170092Z",
+        "description": "Spec: TRC-6, BOT-8, PERF-4\n\nWhat is blocked decides how much faster a bot gets, much more than how it is blocked (card 121). Now nothing says what a site loads: the trace has the last 50 requests of a page, and only at errors.\n\n`requests.json` in the folder of a run, and `rado trace [run] --requests`.\n\nWhere to start: rado-run/src/capture.rs already listens to the requests of a page. rado-cdp has the bytes (`encodedDataLength`) and the times in its events, but gives them only to the HAR, so `Request` needs them once it has ended. A blocked request fails with `ERR_BLOCKED_BY_CLIENT`; check that this tells it from others that fail.\n\nTake care of: new tabs, from their first request on; frames of other sites, which have sessions of their own; tabs that close with requests open; redirects, where one id has several requests; and memory in long runs, so add up while it runs rather than keep every request.\n\nNot in this card: showing it in the editor, and to agents. Decide on that once the table has been of use. The guide waits for the release: \"Common problems\" should then lead from a slow bot to `--requests`, and from there to `block`.\n\nDone when: a test with two hosts, a new tab, a frame, `parallel`, a blocked and a failed request gives the right numbers; a secret in an address is not in the file; the table and `--json` are tested; and PERF-4 still holds.",
+        "due_date": null,
+        "id": "d296e86e-a2c1-4f2d-b674-2e12d06f356b",
+        "labels": [
+          "M6"
+        ],
+        "points": null,
+        "position": 121,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Show what a run loaded, by host and kind",
+        "updated_at": "2026-12-30T09:44:12.944585236Z"
       }
     ],
     "columns": [
@@ -2864,7 +2886,7 @@
     "labels": [],
     "prefixes": [
       {
-        "card_counter": 121,
+        "card_counter": 122,
         "name": "task",
         "sprint_counter": 0
       }

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::event::is_at;
-use crate::trace::RUNS;
+use crate::trace::{REQUESTS, RUNS};
 
 /// How many iterations of a loop are shown whatever happened in them.
 const FIRST: usize = 3;
@@ -156,6 +156,79 @@ fn ending(summary: &Value) -> String {
     };
     let s = if rows == 1 { "" } else { "s" };
     format!("{how}, {rows} row{s}{absorbed}, {seconds:.1} s")
+}
+
+/// What the pages of the run in `folder` loaded, by host and kind (TRC-6).
+pub fn requests(folder: &Path) -> Result<Vec<Value>, String> {
+    let Ok(text) = std::fs::read_to_string(folder.join(REQUESTS)) else {
+        let folder = folder.display();
+        return Err(format!(
+            "{folder} does not say what its pages loaded: the run has not ended, or an older rado made it"
+        ));
+    };
+    serde_json::from_str(&text).map_err(|e| format!("{REQUESTS} in {}: {e}", folder.display()))
+}
+
+/// The same as a table for people, with a total.
+pub fn requests_text(loads: &[Value]) -> String {
+    if loads.is_empty() {
+        return "The run loaded nothing from the web.\n".into();
+    }
+    let number = |load: &Value, key: &str| load[key].as_u64().unwrap_or_default();
+    let sum = |key| loads.iter().map(|load| number(load, key)).sum::<u64>();
+    let heads = [
+        "host", "kind", "requests", "blocked", "failed", "size", "time",
+    ];
+    let mut lines = vec![heads.map(str::to_owned)];
+    for load in loads {
+        let text = |key: &str| clean(load[key].as_str().unwrap_or_default());
+        lines.push([
+            text("host"),
+            text("kind"),
+            number(load, "requests").to_string(),
+            number(load, "blocked").to_string(),
+            number(load, "failed").to_string(),
+            size(number(load, "bytes")),
+            match number(load, "ms") {
+                ms @ 0..1000 => format!("{ms} ms"),
+                ms => format!("{:.1} s", ms as f64 / 1000.0),
+            },
+        ]);
+    }
+    // Times are not added up, since much loads at the same time.
+    lines.push([
+        "all".into(),
+        String::new(),
+        sum("requests").to_string(),
+        sum("blocked").to_string(),
+        sum("failed").to_string(),
+        size(sum("bytes")),
+        String::new(),
+    ]);
+    let width = |i: usize| lines.iter().map(|line| line[i].chars().count()).max();
+    let widths: Vec<_> = (0..heads.len()).filter_map(width).collect();
+    let mut out = String::from(
+        "The time is how long something loaded, not how much sooner the run ends without it.\n\n",
+    );
+    for line in &lines {
+        let cells = line.iter().zip(&widths).enumerate();
+        let cells = cells.map(|(i, (cell, width))| match i {
+            0 | 1 => format!("{cell:<width$}"),
+            _ => format!("{cell:>width$}"),
+        });
+        let line = cells.collect::<Vec<_>>().join("  ");
+        out.push_str(line.trim_end());
+        out.push('\n');
+    }
+    out
+}
+
+fn size(bytes: u64) -> String {
+    match bytes {
+        0..1_000 => format!("{bytes} B"),
+        1_000..1_000_000 => format!("{:.1} kB", bytes as f64 / 1e3),
+        _ => format!("{:.1} MB", bytes as f64 / 1e6),
+    }
 }
 
 /// What happened in one run.

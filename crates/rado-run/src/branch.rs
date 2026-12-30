@@ -93,6 +93,8 @@ impl Drop for Saved {
 impl Told {
     fn of(event: &Event<'_>, files: &Files) -> Option<Self> {
         Some(match event {
+            // Only the run itself tells of it, at its start.
+            Event::Loads(_) => return None,
             Event::Started(start) => Self::Started(Start::of(start)),
             Event::Reached(start) => Self::Reached(Start::of(start)),
             Event::Ended(end) => Self::Ended(Box::new(End {
@@ -283,7 +285,7 @@ impl<'r> Run<'r> {
         let (plan, options, step) = (self.plan, self.options, each.step);
         let page = self.page.clone();
         let first = self.first.clone();
-        let log = self.log.clone();
+        let (log, loads) = (self.log.clone(), self.loads.clone());
         let row = match each.into {
             Some(_) => Row::default(),
             None => self.row.clone(),
@@ -313,6 +315,7 @@ impl<'r> Run<'r> {
             };
             let mut run = Run::begin(plan, options, &page, log, &mut hear);
             run.first = first;
+            run.loads = loads;
             run.row = row;
             run.fields = fields;
             run.vars = vars;

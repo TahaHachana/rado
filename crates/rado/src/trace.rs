@@ -31,10 +31,14 @@ pub struct Args {
     /// Show all about the event with this number, and where its files are.
     #[arg(long, value_name = "N", conflicts_with_all = ["step", "at", "failed", "row"])]
     event: Option<u64>,
+    /// Show what the pages loaded, by host and kind, to find what is worth a `block`.
+    #[arg(long, conflicts_with_all = ["step", "at", "failed", "row", "event"])]
+    requests: bool,
     /// List the runs, newest first.
-    #[arg(long, conflicts_with_all = ["run", "step", "at", "failed", "row", "event"])]
+    #[arg(long, conflicts_with_all = ["run", "step", "at", "failed", "row", "event", "requests"])]
     list: bool,
-    /// Print the events as JSON, one per line; with --list, the runs.
+    /// Print the events as JSON, one per line; with --list, the runs, and with
+    /// --requests, what was loaded.
     #[arg(long)]
     json: bool,
 }
@@ -69,6 +73,13 @@ fn show(args: &Args) -> Result<String, String> {
     if FlowHistory::is_in(&folder) {
         return show_flow(args, folder, &filter);
     }
+    if args.requests {
+        let loads = history::requests(&folder)?;
+        return Ok(match args.json {
+            true => lines(&loads.iter().collect::<Vec<_>>()),
+            false => history::requests_text(&loads),
+        });
+    }
     let run = History::read(folder)?;
     let events = match args.event {
         Some(n) if args.json => run.events_of(n)?,
@@ -80,9 +91,9 @@ fn show(args: &Args) -> Result<String, String> {
 }
 
 fn show_flow(args: &Args, folder: PathBuf, filter: &Filter) -> Result<String, String> {
-    if args.event.is_some() {
-        let message = "--event is for the run of a bot; `rado trace` with the run of a flow and \
-                       --step shows the runs of its bots";
+    if args.event.is_some() || args.requests {
+        let message = "--event and --requests are for the run of a bot; `rado trace` with the run of \
+                       a flow and --step shows the runs of its bots";
         return Err(message.into());
     }
     let run = FlowHistory::read(folder)?;

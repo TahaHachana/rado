@@ -458,5 +458,11 @@ async fn run_6_an_interruption_ends_all_and_keeps_the_rows() {
     assert_eq!(items(&rows), ["1a", "1b", "4a", "4b"]);
     let runs = folder.runs().await;
     let interrupted = runs.iter().filter(|run| run["interrupted"] == true);
-    assert_eq!((runs.len(), interrupted.count()), (4, 2));
+    assert_eq!((runs.len(), interrupted.clone().count()), (4, 2));
+    // What those loaded is known too (TRC-6).
+    for run in interrupted {
+        let id = run["run"].as_str().unwrap();
+        let (code, out, _) = folder.rado(&["trace", id, "--requests"]).await;
+        assert!(code == 0 && out.contains("document"), "{out}");
+    }
 }

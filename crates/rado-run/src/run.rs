@@ -13,6 +13,7 @@ use indexmap::IndexMap;
 use rado_bot as bot;
 use rado_bot::selector::Query;
 use rado_bot::{Action, Bot, Data, Field, OnError, Reference, Selector, Step, Templated, Text};
+use rado_cdp::network::Loads;
 use rado_cdp::{NavigateOptions, Page, Response, WaitUntil};
 use serde_json::{Map, Value, json};
 use tokio::time::Instant;
@@ -253,7 +254,14 @@ impl<'b> Plan<'b> {
             Capture::Never => Log::default(),
             _ => Log::of(page),
         };
+        let loads = (options.capture != Capture::Never).then(Loads::default);
+        if let Some(loads) = &loads {
+            page.count_loads(loads);
+            // Nothing ran that this could end.
+            let _ = on_event(Event::Loads(loads));
+        }
         let mut run = Run::begin(self, options, page, log, on_event);
+        run.loads = loads;
         let _ends = Ends(options.debugger.as_ref());
         let result = run.steps(&self.bot.steps).await;
         run.finish_robots().await;
@@ -400,6 +408,8 @@ pub(crate) struct Run<'r> {
     pub(crate) facts: Map<String, Value>,
     /// The requests and messages of the page.
     pub(crate) log: Log,
+    /// What all pages of the run load.
+    pub(crate) loads: Option<Loads>,
     /// What the page showed when the current step failed.
     pub(crate) files: Option<Arc<PageFiles>>,
     /// Where files that the bot saves go.
@@ -468,6 +478,7 @@ impl<'r> Run<'r> {
             current: 0,
             facts: Map::new(),
             log,
+            loads: None,
             files: None,
             files_folder: Files::new(options.files.as_deref(), plan.files()),
             kept: HashMap::new(),
@@ -1232,6 +1243,9 @@ impl<'r> Run<'r> {
         let outer_log = self.log.clone();
         if self.options.capture != Capture::Never {
             self.log = Log::of(&page);
+        }
+        if let Some(loads) = &self.loads {
+            page.count_loads(loads);
         }
         let result = async {
             prepare(self.plan, &page).await?;

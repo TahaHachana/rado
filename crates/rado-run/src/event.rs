@@ -5,6 +5,7 @@ use std::ops::Deref;
 use std::sync::Arc;
 use std::time::Duration;
 
+use rado_cdp::network::Loads;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -23,6 +24,8 @@ const LIST: usize = 20;
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Event<'e> {
+    /// The run starts, and adds up what its pages load here, if it keeps pages at all (TRC-6).
+    Loads(&'e Loads),
     /// A step that holds others starts.
     Started(&'e StepStart<'e>),
     /// A step that holds no others starts. Traces leave it out, since its end says the same.

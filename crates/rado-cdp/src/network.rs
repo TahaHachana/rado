@@ -1,13 +1,13 @@
 //! Network: requests and responses as they happen, routing (interception and mocking), and
 //! HAR recording.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::cdp::{fetch, network};
 use base64::Engine;
@@ -65,6 +65,7 @@ struct RequestData {
     resource_type: String,
     frame_id: Option<String>,
     page: Weak<PageInner>,
+    bytes: AtomicU64,
     response: Mutex<Option<Arc<ResponseData>>>,
     state: watch::Sender<RequestState>,
 }
@@ -100,6 +101,7 @@ impl Request {
                 resource_type: resource_type_name(resource_type),
                 frame_id,
                 page,
+                bytes: AtomicU64::new(0),
                 response: Mutex::new(None),
                 state,
             }),
@@ -183,6 +185,19 @@ impl Request {
             RequestState::Failed(reason) => Some(reason.clone()),
             _ => None,
         }
+    }
+
+    /// How many bytes came over the network so far, headers too. 0 for what was in a cache.
+    pub fn bytes(&self) -> u64 {
+        self.inner.bytes.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn set_bytes(&self, bytes: f64) {
+        self.inner.bytes.store(bytes as u64, Ordering::Relaxed);
+    }
+
+    pub(crate) fn add_bytes(&self, bytes: u64) {
+        self.inner.bytes.fetch_add(bytes, Ordering::Relaxed);
     }
 
     pub(crate) fn set_response(&self, data: Arc<ResponseData>) {
@@ -793,6 +808,184 @@ pub(crate) enum NetworkEvent {
     Response(Response),
     RequestFinished(Request),
     RequestFailed(Request),
+}
+
+/// Adds up what pages load, by host and kind of resource, for as long as somebody holds it. See
+/// [`Page::count_loads`].
+#[derive(Debug, Clone, Default)]
+pub struct Loads(Arc<Mutex<Counts>>);
+
+/// What pages loaded from one host, of one kind.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Load {
+    /// With the port, unless it is the usual one.
+    pub host: String,
+    /// `document`, `stylesheet`, `script`, `image`, `media`, `font`, `fetch` or `other`.
+    pub kind: &'static str,
+    pub requests: u64,
+    /// How many of them were blocked.
+    pub blocked: u64,
+    /// How many failed otherwise. One that the page gave up, or whose tab closed, did not.
+    pub failed: u64,
+    /// How many bytes came over the network.
+    pub bytes: u64,
+    /// For how long at least one was open.
+    pub ms: u64,
+}
+
+type Source = (String, &'static str);
+
+#[derive(Debug, Default)]
+struct Counts {
+    /// The requests that have not ended, by page and id.
+    open: HashMap<(String, String), (Source, Request)>,
+    sources: BTreeMap<Source, Count>,
+    /// Pages that others opened. Nobody else may hold them, and one that is gone hears nothing.
+    opened: Vec<Page>,
+}
+
+#[derive(Debug, Default)]
+struct Count {
+    requests: u64,
+    blocked: u64,
+    failed: u64,
+    bytes: u64,
+    /// The time until no request was open.
+    time: Duration,
+    /// How many are open, and since when there are any.
+    open: u64,
+    since: Option<Instant>,
+}
+
+impl Loads {
+    /// What was loaded so far, the most bytes first. Requests that are still open count.
+    pub fn list(&self) -> Vec<Load> {
+        let counts = self.0.lock().unwrap();
+        let mut open = HashMap::<&Source, u64>::new();
+        for (source, request) in counts.open.values() {
+            *open.entry(source).or_default() += request.bytes();
+        }
+        let load = |(source, count): (&Source, &Count)| Load {
+            host: source.0.clone(),
+            kind: source.1,
+            requests: count.requests,
+            blocked: count.blocked,
+            failed: count.failed,
+            bytes: count.bytes + open.get(source).copied().unwrap_or_default(),
+            ms: (count.time + count.since.map_or(Duration::ZERO, |at| at.elapsed())).as_millis()
+                as u64,
+        };
+        let mut loads: Vec<_> = counts.sources.iter().map(load).collect();
+        loads.sort_by_key(|load| std::cmp::Reverse((load.bytes, load.requests)));
+        loads
+    }
+
+    pub(crate) fn downgrade(&self) -> WeakLoads {
+        WeakLoads(Arc::downgrade(&self.0))
+    }
+
+    /// Hears of a request of the page with this target.
+    pub(crate) fn hear(&self, page: &str, event: &NetworkEvent) {
+        let (request, failure) = match event {
+            NetworkEvent::Request(request) => {
+                let Some(source) = source(request) else {
+                    return;
+                };
+                let mut counts = self.0.lock().unwrap();
+                let count = counts.sources.entry(source.clone()).or_default();
+                count.requests += 1;
+                count.open += 1;
+                count.since.get_or_insert_with(Instant::now);
+                let key = (page.to_owned(), request.id().to_owned());
+                if let Some(old) = counts.open.insert(key, (source, request.clone())) {
+                    counts.end(old, None);
+                }
+                return;
+            }
+            NetworkEvent::Response(_) => return,
+            NetworkEvent::RequestFinished(request) => (request, None),
+            NetworkEvent::RequestFailed(request) => (request, request.failure()),
+        };
+        let mut counts = self.0.lock().unwrap();
+        let key = (page.to_owned(), request.id().to_owned());
+        if let Some(ended) = counts.open.remove(&key) {
+            counts.end(ended, failure.as_deref());
+        }
+    }
+
+    /// Keeps a page that another opened, until it closes.
+    pub(crate) fn keep(&self, page: &Page) {
+        self.0.lock().unwrap().opened.push(page.clone());
+    }
+
+    /// Ends all requests of a page that closed.
+    pub(crate) fn page_closed(&self, page: &str) {
+        let mut counts = self.0.lock().unwrap();
+        let closed: Vec<_> = counts
+            .opened
+            .extract_if(.., |of| of.target_id() == page)
+            .collect();
+        let ended: Vec<_> = counts.open.extract_if(|(of, _), _| of == page).collect();
+        for (_, request) in ended {
+            counts.end(request, None);
+        }
+        // The last hold on a page may go with these, which must not happen under the lock.
+        drop(counts);
+        drop(closed);
+    }
+}
+
+impl Counts {
+    fn end(&mut self, (source, request): (Source, Request), failure: Option<&str>) {
+        let Some(count) = self.sources.get_mut(&source) else {
+            return;
+        };
+        count.bytes += request.bytes();
+        match failure {
+            // Chrome says after a dot who did it.
+            Some(why) if why.starts_with("net::ERR_BLOCKED_BY_CLIENT") => count.blocked += 1,
+            None | Some("net::ERR_ABORTED") => {}
+            Some(_) => count.failed += 1,
+        }
+        count.open -= 1;
+        if count.open == 0 {
+            count.time += count.since.take().map_or(Duration::ZERO, |at| at.elapsed());
+        }
+    }
+}
+
+/// Where a request goes, and what for. Only addresses of the web have a host.
+fn source(request: &Request) -> Option<Source> {
+    let url = url::Url::parse(request.url()).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    let host = url.host_str()?;
+    let host = match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_owned(),
+    };
+    let kind = match request.resource_type() {
+        "Document" => "document",
+        "Stylesheet" => "stylesheet",
+        "Script" => "script",
+        "Image" => "image",
+        "Media" => "media",
+        "Font" => "font",
+        "XHR" | "Fetch" => "fetch",
+        _ => "other",
+    };
+    Some((host, kind))
+}
+
+/// [`Loads`] that nobody may hold any more.
+#[derive(Clone)]
+pub(crate) struct WeakLoads(Weak<Mutex<Counts>>);
+
+impl WeakLoads {
+    pub fn upgrade(&self) -> Option<Loads> {
+        self.0.upgrade().map(Loads)
+    }
 }
 
 /// Per-page network bookkeeping.

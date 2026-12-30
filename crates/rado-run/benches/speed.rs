@@ -1,5 +1,5 @@
 //! Measures the targets of the spec (PERF) on local pages:
-//! `cargo bench -p rado-run --features integration`. PERF-7 alone, which is quick:
+//! `cargo bench -p rado-run --features integration`. PERF-4 and PERF-7 can be measured alone:
 //! `cargo bench -p rado-run --features integration --bench speed -- PERF-7`.
 #![allow(missing_docs)]
 
@@ -349,13 +349,19 @@ async fn main() {
     });
     let five = each(split.collect());
 
+    // On its own it can be measured more often, as the times vary by more than the trace adds.
+    let only_trace = std::env::args().any(|arg| arg == "PERF-4");
+    let (runs, slow) = match only_trace {
+        true => (5 * RUNS, 1),
+        false => (RUNS, SLOW_RUNS),
+    };
     let mut times = vec![Vec::new(); 7];
-    for i in 0..RUNS {
+    for i in 0..runs {
         times[1].push(rows(&base, &one, false, false).await);
         times[2].push(rows(&base, &one, false, true).await);
         times[3].push(rows(&base, &five, false, false).await);
         times[4].push(rows(&base, &five, false, true).await);
-        if i < SLOW_RUNS {
+        if i < slow {
             times[0].push(start(&base).await);
             times[5].push(rows(&base, &one, true, false).await);
             times[6].push(rows(&base, &five, true, false).await);
@@ -377,6 +383,9 @@ async fn main() {
     for (name, i) in [("1 step", 1), ("5 steps", 3)] {
         let added = (middles[i + 1] / middles[i] - 1.0) * 100.0;
         println!("PERF-4: the trace adds {added:.0}% with {name}, target 10%");
+    }
+    if only_trace {
+        return;
     }
 
     let shop = shop().await;

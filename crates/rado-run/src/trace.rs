@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use rado_cdp::network::Loads;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value, json};
 
@@ -15,11 +16,14 @@ use crate::capture::PageFiles;
 use crate::event::{Event, key, write as write_json};
 use crate::flow::{FlowEvent, FlowPlan};
 use crate::run::Plan;
+use crate::secret::Secrets;
 
 /// Where runs are kept, from the folder rado runs in.
 pub const RUNS: &str = ".rado/runs";
 /// The file with the inputs of a run, for `--inputs`.
 pub const INPUTS: &str = "inputs.json";
+/// The file with what the pages of a run loaded.
+pub(crate) const REQUESTS: &str = "requests.json";
 /// The file with rows after each stage of a flow.
 pub(crate) const PASSED: &str = "stages.jsonl";
 /// The file of the stages `store` as it was before the run.
@@ -39,6 +43,7 @@ pub struct Trace {
     about: Map<String, Value>,
     shared: Arc<Mutex<Shared>>,
     writer: JoinHandle<io::Result<()>>,
+    secrets: Secrets,
 }
 
 /// What the run and the writer share.
@@ -47,6 +52,8 @@ struct Shared {
     pending: Pending,
     /// How many rows were kept after each stage.
     passed: BTreeMap<String, usize>,
+    /// What the pages load.
+    loads: Option<Loads>,
     /// Whether nothing more will come.
     is_over: bool,
 }
@@ -92,7 +99,8 @@ impl Trace {
             about.insert("stage".into(), flow.stage.as_str().into());
             about.extend(flow.row.map(|row| ("row".to_owned(), row.into())));
         }
-        let trace = Self::start(folder, plan.id(), about, "bot.json", source)?;
+        let mut trace = Self::start(folder, plan.id(), about, "bot.json", source)?;
+        trace.secrets = plan.secrets.clone();
         if plan.flow.is_some() {
             // To run it again on its own. A secret comes from the environment then too.
             let declared = &plan.bot().inputs;
@@ -167,6 +175,7 @@ impl Trace {
             about,
             shared,
             writer,
+            secrets: Secrets::default(),
         })
     }
 
@@ -203,6 +212,10 @@ impl Trace {
             return;
         }
         let mut shared = self.shared.lock().unwrap();
+        if let Event::Loads(loads) = event {
+            shared.loads = Some((*loads).clone());
+            return;
+        }
         let Pending {
             events,
             rows,
@@ -232,6 +245,7 @@ impl Trace {
                 key(events, "from", &InOrder(from));
                 events.push(b'}');
             }
+            Event::Loads(_) => return,
             // The events of their steps say the same.
             Event::Reached(_) | Event::Absorbed(_) | Event::LoopEnded { .. } => return,
             Event::Saved { .. } | Event::Warning(_) => return,
@@ -290,12 +304,24 @@ impl Trace {
     /// Finishes the trace with how the run went, and deletes older runs of the same bot but for
     /// the last `keep`, this one included (TRC-5). With 0, none is deleted.
     pub fn end(self, summary: &Map<String, Value>, keep: usize) -> io::Result<()> {
-        self.shared.lock().unwrap().is_over = true;
+        let loads = {
+            let mut shared = self.shared.lock().unwrap();
+            shared.is_over = true;
+            shared.loads.take()
+        };
         self.writer.thread().unpark();
         let written = self.writer.join();
         let mut about = self.about;
         for (key, value) in summary {
             about.insert(key.clone(), value.clone());
+        }
+        if let Some(loads) = loads {
+            let loads = loads.list().into_iter().map(|mut load| {
+                load.host = self.secrets.mask(&load.host);
+                serde_json::to_string(&load).expect("it is JSON")
+            });
+            let loads = loads.collect::<Vec<_>>().join(",\n");
+            fs::write(self.folder.join(REQUESTS), format!("[{loads}]\n"))?;
         }
         write_summary(&self.folder, &about)?;
         written.unwrap_or_else(|_| Err(io::Error::other("the writer stopped")))?;

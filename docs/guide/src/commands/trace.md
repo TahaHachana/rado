@@ -31,5 +31,6 @@ rado trace --failed
 | `--failed` | Show the steps or stages that failed. |
 | `--row <N>` | Show the steps that filled this row, counting from 1; of a flow, also the stages. |
 | `--event <N>` | Show all about the event with this number, and where its files are. |
+| `--requests` | Show what the pages loaded, by host and kind, to find what is worth a `block`. |
 | `--list` | List the runs, newest first. |
-| `--json` | Print the events as JSON, one per line; with `--list`, the runs. |
+| `--json` | Print the events as JSON, one per line; with `--list`, the runs, and with `--requests`, what was loaded. |

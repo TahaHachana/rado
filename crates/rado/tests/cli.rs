@@ -287,3 +287,50 @@ fn val_4_check_warns_of_what_is_never_output() {
     );
     assert!(warning.get("code").is_none(), "{warning}");
 }
+
+#[test]
+fn trc_6_trace_shows_what_was_loaded() {
+    let folder = std::env::temp_dir().join(format!("rado-requests-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("summary.json"), "{}").unwrap();
+    let run = folder.to_str().unwrap();
+    let (code, out) = rado(&["trace", run, "--requests"], "");
+    assert_eq!(code, Some(2));
+    assert!(out.contains("does not say what its pages loaded"), "{out}");
+
+    let entries = concat!(
+        r#"{"host":"cdn.test","kind":"image","requests":84,"blocked":0,"failed":0,"bytes":6200000,"ms":2100}"#,
+        "\n",
+        r#"{"host":"ads.test:81","kind":"script","requests":31,"blocked":3,"failed":2,"bytes":1100,"ms":40}"#,
+        "\n",
+    );
+    let list = entries.trim().replace('\n', ",\n");
+    std::fs::write(folder.join("requests.json"), format!("[{list}]")).unwrap();
+    let (code, out) = rado(&["trace", run, "--requests"], "");
+    assert_eq!(code, Some(0), "{out}");
+    let table = "
+host         kind    requests  blocked  failed    size   time
+cdn.test     image         84        0       0  6.2 MB  2.1 s
+ads.test:81  script        31        3       2  1.1 kB  40 ms
+all                       115        3       2  6.2 MB
+";
+    assert!(out.ends_with(table), "{out}");
+    assert!(out.starts_with("The time is how long something loaded"));
+
+    let (code, out) = rado(&["trace", run, "--requests", "--json"], "");
+    let read = |text: &str| -> Vec<serde_json::Value> {
+        let lines = text.lines();
+        lines
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    };
+    assert_eq!((code, read(&out)), (Some(0), read(entries)));
+    let (code, _) = rado(&["trace", run, "--requests", "--failed"], "");
+    assert_eq!(code, Some(2));
+
+    std::fs::write(folder.join("requests.json"), "[]").unwrap();
+    let (_, out) = rado(&["trace", run, "--requests"], "");
+    assert_eq!(out, "The run loaded nothing from the web.\n");
+    std::fs::remove_dir_all(&folder).unwrap();
+}

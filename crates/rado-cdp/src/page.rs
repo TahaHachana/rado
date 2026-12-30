@@ -440,6 +440,8 @@ pub(crate) struct PageInner {
     error_handlers: Mutex<Vec<ErrorHandler>>,
     dialog_handlers: Mutex<Vec<DialogHandler>>,
     network_handlers: Mutex<NetworkHandlers>,
+    /// Who adds up what this page loads. Those that it opens have the same.
+    loads: Mutex<Vec<crate::network::WeakLoads>>,
     popup_handlers: Mutex<Vec<PageHandler>>,
     file_chooser_handlers: Mutex<Vec<FileChooserHandler>>,
     download_handlers: Mutex<Vec<DownloadHandler>>,
@@ -468,6 +470,9 @@ impl PageInner {
             return;
         }
         let _ = self.events.send(PageEvent::Closed);
+        for loads in self.loads() {
+            loads.page_closed(&self.target_id);
+        }
         let handlers = std::mem::take(&mut *self.close_handlers.lock().unwrap());
         for handler in handlers {
             handler();
@@ -495,6 +500,9 @@ impl PageInner {
 
     /// Tells handlers and waiters that this page opened `popup`.
     pub(crate) fn notify_popup(&self, popup: &Page) {
+        for loads in self.loads() {
+            loads.keep(popup);
+        }
         let handlers = self.popup_handlers.lock().unwrap().clone();
         for handler in handlers {
             handler(popup);
@@ -502,9 +510,18 @@ impl PageInner {
         let _ = self.events.send(PageEvent::Popup(popup.clone()));
     }
 
+    fn loads(&self) -> Vec<crate::network::Loads> {
+        let loads = self.loads.lock().unwrap();
+        loads.iter().filter_map(|loads| loads.upgrade()).collect()
+    }
+
     /// Calls network handlers and wakes waiters, outside any lock.
     fn dispatch_network(&self, events: Vec<NetworkEvent>) {
+        let loads = self.loads();
         for event in events {
+            for loads in &loads {
+                loads.hear(&self.target_id, &event);
+            }
             {
                 let handlers = self.network_handlers.lock().unwrap();
                 match &event {
@@ -561,6 +578,7 @@ const PAGE_EVENTS: &[&str] = &[
     "Runtime.exceptionThrown",
     "Network.requestWillBeSent",
     "Network.responseReceived",
+    "Network.dataReceived",
     "Network.loadingFinished",
     "Network.loadingFailed",
     "Fetch.requestPaused",
@@ -600,6 +618,9 @@ impl Page {
             error_handlers: Mutex::new(Vec::new()),
             dialog_handlers: Mutex::new(Vec::new()),
             network_handlers: Mutex::new(NetworkHandlers::default()),
+            loads: Mutex::new(opener.map_or_else(Vec::new, |opener| {
+                opener.inner.loads.lock().unwrap().clone()
+            })),
             popup_handlers: Mutex::new(Vec::new()),
             file_chooser_handlers: Mutex::new(Vec::new()),
             download_handlers: Mutex::new(Vec::new()),
@@ -1642,6 +1663,14 @@ impl Page {
             .push(Arc::new(handler));
     }
 
+    /// Adds what this page loads from now on to `loads`, and all that the pages load that it
+    /// opens, from their first request on.
+    pub fn count_loads(&self, loads: &crate::network::Loads) {
+        let mut all = self.inner.loads.lock().unwrap();
+        all.retain(|loads| loads.upgrade().is_some());
+        all.push(loads.downgrade());
+    }
+
     /// Calls `handler` for every response, once its headers arrive.
     pub fn on_response(&self, handler: impl Fn(&Response) + Send + Sync + 'static) {
         self.inner
@@ -2000,29 +2029,14 @@ impl std::fmt::Debug for Page {
     }
 }
 
-/// Turns on the domains a page or iframe session reports through.
-async fn enable_session(session: &Arc<dyn Session>) -> Result<()> {
-    session.send(&cdp_page::EnableParams::default()).await?;
-    session
-        .send(&cdp_page::SetLifecycleEventsEnabledParams { enabled: true })
-        .await?;
-    session.send(&runtime::EnableParams::default()).await?;
-    session.send(&network::EnableParams::default()).await?;
-    Ok(())
-}
-
 fn auto_attach_params() -> target::SetAutoAttachParams {
     target::SetAutoAttachParams {
         auto_attach: true,
-        wait_for_debugger_on_start: false,
+        // Else the first requests of a frame would be neither seen nor blocked.
+        wait_for_debugger_on_start: true,
         flatten: Some(true),
         ..Default::default()
     }
-}
-
-async fn attach_iframes(session: &Arc<dyn Session>) -> Result<()> {
-    session.send(&auto_attach_params()).await?;
-    Ok(())
 }
 
 fn viewport_params(viewport: Viewport) -> emulation::SetDeviceMetricsOverrideParams {
@@ -2072,9 +2086,21 @@ async fn adopt_iframe(page: Page, session_id: String, frame_id: String) {
     }
     page.start_pump(session.clone(), Some(session_id.clone()));
     let setup = async {
-        enable_session(&session).await?;
-        page.sync_fetch_on(&session).await?;
-        attach_iframes(&session).await?;
+        // Sent at once, as for a page: it may not answer before it goes on.
+        let s = &session;
+        let batch: Vec<SetupStep<'_>> = vec![
+            step(s, cdp_page::EnableParams::default()),
+            step(
+                s,
+                cdp_page::SetLifecycleEventsEnabledParams { enabled: true },
+            ),
+            step(s, runtime::EnableParams::default()),
+            step(s, network::EnableParams::default()),
+            Box::pin(page.sync_fetch_on(s)),
+            step(s, auto_attach_params()),
+            step(s, runtime::RunIfWaitingForDebuggerParams {}),
+        ];
+        futures::future::try_join_all(batch).await?;
         let tree = session
             .send(&cdp_page::GetFrameTreeParams::default())
             .await?;
@@ -2339,6 +2365,15 @@ async fn event_pump(
                         e.session_id,
                         e.target_info.target_id,
                     ));
+                } else if e.waiting_for_debugger {
+                    // Such as a worker, which is left alone.
+                    let registry = inner.context.browser().registry().clone();
+                    tokio::spawn(async move {
+                        let session = registry.create_session(&e.session_id);
+                        let go_on = runtime::RunIfWaitingForDebuggerParams {};
+                        let _ = session.send(&go_on).await;
+                        registry.remove_session(&e.session_id);
+                    });
                 }
             }
             "Target.detachedFromTarget" => {
@@ -2375,6 +2410,7 @@ async fn event_pump(
                     {
                         let data = ResponseData::from_cdp(redirect, &e.request_id, session.clone());
                         previous.set_response(data.clone());
+                        previous.set_bytes(redirect.encoded_data_length);
                         previous.finish(RequestStateUpdate::Finished);
                         out.push(NetworkEvent::Response(Response::new(
                             data,
@@ -2410,6 +2446,7 @@ async fn event_pump(
                     let request = net.requests.get(&e.request_id).cloned();
                     if let Some(r) = &request {
                         r.set_response(data.clone());
+                        r.set_bytes(e.response.encoded_data_length);
                     }
                     Response::new(data, request)
                 };
@@ -2422,6 +2459,17 @@ async fn event_pump(
                         .insert(e.loader_id.clone(), response.clone());
                 }
                 inner.dispatch_network(vec![NetworkEvent::Response(response)]);
+            }
+            "Network.dataReceived" => {
+                let net = inner.network.lock().unwrap();
+                let request = params["requestId"]
+                    .as_str()
+                    .and_then(|id| net.requests.get(id));
+                if let (Some(request), Some(bytes)) =
+                    (request, params["encodedDataLength"].as_u64())
+                {
+                    request.add_bytes(bytes);
+                }
             }
             "Network.loadingFinished" | "Network.loadingFailed" => {
                 let Some(id) = params["requestId"].as_str() else {
@@ -2442,6 +2490,10 @@ async fn event_pump(
                     net.requests.remove(id)
                 };
                 let Some(request) = request else { continue };
+                // Of one that failed, what came until then counts.
+                if let Some(bytes) = params["encodedDataLength"].as_f64() {
+                    request.set_bytes(bytes);
+                }
                 if failed {
                     request.finish(RequestStateUpdate::Failed(error));
                     inner.dispatch_network(vec![NetworkEvent::RequestFailed(request)]);

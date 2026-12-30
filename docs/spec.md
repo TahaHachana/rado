@@ -130,7 +130,7 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
   `file`, `list` (with `items`) and `object` (with `fields`). Inputs can have `default`, `required` and `secret`.
 - **BOT-8 (M1)** Optional `settings`: `viewport`, `userAgent`, `locale`, `headers`, `timeout`, `navigationTimeout`, `delay`
   between navigations, `block` (`urls`: patterns; `types`: `image`, `media`, `font`, `stylesheet`, `script`), `initScript`, `proxy`, and from M5 `robots` (RUN-10).
-  - Only requests that `block` may be about wait for rado: those of its `types`, and those whose address may fit its `urls`. All others go on without it (PERF-7). Frames whose address fits `urls` are blocked too, and so are pages.
+  - Only requests that `block` may be about wait for rado: those of its `types`, and those whose address may fit its `urls`. All others go on without it (PERF-7). Frames whose address fits `urls` are blocked too, and so are pages. In frames it holds from their first request on, also in those of other sites.
 - **BOT-9 (M1)** Any step may have `note`, a comment that has no effect.
 
 ### Values
@@ -455,6 +455,7 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
   | `events.jsonl` | One line per event |
   | `rows.jsonl` | The rows, whatever `--out` says |
   | `summary.json` | The bot's path and name, the inputs, when it started, and once it ends what RUN-1's summary has |
+  | `requests.json` | What the pages loaded, by host and kind (TRC-6) |
   | `files/` | Screenshots, HTML and page logs, named after the event: `17.png`, `17.html`, `17.json` |
 
   `.rado` ignores itself in git. Events are on disk within a second, so a killed run can still be read. If the trace
@@ -492,6 +493,15 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 - **TRC-5 (M2)** When a run ends, older runs of the same bot file are deleted, but for the last 20 (`--keep n`). The runs of one batch
   (RUN-6) count as one. Only folders that rado made are deleted, and never one of a run that may still be going: one without an end
   in its summary, that wrote something in the last day. Bots from standard input go by their name.
+- **TRC-6 (M6)** A run says what its pages loaded, so that a person can see what is worth a `block` (BOT-8). When it ends, `requests.json` in its folder has one entry
+  for each host and kind of resource: how many requests, how many of them were blocked or failed otherwise, the `bytes` that came over the network, and `ms`, the time during which at least one was open.
+  - Kinds have the words of `block`, and `document`, `fetch` and `other` for what `block` has no word for.
+  - All tabs and frames of the run count, those of `parallel` and those that a click opens too, but not what a worker loads. What came from a cache counts as a request with 0 bytes. A request that is still open at the end counts until then. Only `http:` and `https:` addresses count.
+  - One that the page gave up, or whose tab closed, did not fail. An answer such as 404 is no failure here either, since it was loaded.
+  - A run that is interrupted has it too, since a slow run is often ended so. One that was killed has none.
+  - It has hosts and no whole addresses, since those can hold secrets. With `--trace off` there is none.
+  - `rado trace [run] --requests` shows it as a table, the most bytes first, with a total. `--json` prints the entries. It names no entry as safe to block: that a page works without its scripts or styles cannot be told from here.
+  - `ms` says how long something loaded, not how much sooner the run would end without it, and the text above the table says so.
 
 ### Errors
 

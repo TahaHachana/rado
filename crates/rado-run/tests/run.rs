@@ -394,6 +394,10 @@ async fn bot_8_settings_apply() {
     let headers = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let sent = headers.clone();
     page.on_request(move |request| {
+        // Chrome's own page in the blocked frame has pictures that are asked of nobody.
+        if request.url().starts_with("data:") {
+            return;
+        }
         let header = request.header("X-Run").map(str::to_owned);
         sent.lock().unwrap().push(header);
     });

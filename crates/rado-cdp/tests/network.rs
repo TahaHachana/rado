@@ -220,6 +220,37 @@ async fn only_what_a_route_is_about_pauses() -> rado_cdp::Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn loads_know_caches_and_workers_still_run() -> rado_cdp::Result<()> {
+    let text = "x".repeat(5000);
+    let worker = "postMessage('works')";
+    let url = serve(&[
+        ("/", 200, "<p>1</p>"),
+        ("/text", 200, &text),
+        ("/worker.js", 200, worker),
+    ])
+    .await;
+    let page = common::page().await?;
+    page.goto(&url).await?;
+    let loads = rado_cdp::network::Loads::default();
+    page.count_loads(&loads);
+    let script = "(async () => {
+        for (const cache of ['no-cache', 'force-cache']) await (await fetch('/text', { cache })).text();
+        const worker = new Worker('/worker.js');
+        return new Promise((done) => (worker.onmessage = ({ data }) => done(data)));
+    })()";
+    assert_eq!(page.evaluate::<String>(script).await?, "works");
+    let list = loads.list();
+    let fetched = list.iter().find(|load| load.kind == "fetch").unwrap();
+    assert_eq!((fetched.requests, fetched.failed), (2, 0), "{list:?}");
+    // The second came from the cache.
+    assert!((5000..6000).contains(&fetched.bytes), "{list:?}");
+    // What nobody holds is not counted for.
+    drop(loads);
+    assert_eq!(page.evaluate::<String>(script).await?, "works");
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn routes_continue_with_changes() -> rado_cdp::Result<()> {
     let page = common::page().await?;
     page.goto(&app().await).await?;
