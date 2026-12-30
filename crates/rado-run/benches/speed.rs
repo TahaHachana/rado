@@ -1,5 +1,6 @@
 //! Measures the targets of the spec (PERF) on local pages:
-//! `cargo bench -p rado-run --features integration`.
+//! `cargo bench -p rado-run --features integration`. PERF-7 alone, which is quick:
+//! `cargo bench -p rado-run --features integration --bench speed -- PERF-7`.
 #![allow(missing_docs)]
 
 #[path = "../../rado-cdp/tests/common/mod.rs"]
@@ -20,6 +21,8 @@ const SLOW_RUNS: usize = 3;
 /// How many detail pages PERF-5 has, and how long each takes to answer.
 const PAGES: usize = 40;
 const ANSWER: Duration = Duration::from_millis(200);
+/// How many files the page of PERF-7 has.
+const FILES: usize = 200;
 
 /// 1,000 rows of 5 fields.
 fn table() -> String {
@@ -162,6 +165,60 @@ async fn details(base: &str, parallel: usize) -> Duration {
     time
 }
 
+/// A page with `FILES` scripts, a quarter of them in `/some/`.
+async fn files() -> String {
+    let path = |i: usize| {
+        format!(
+            "/{}/{i}.js",
+            if i.is_multiple_of(4) { "some" } else { "most" }
+        )
+    };
+    let tags: String = (0..FILES)
+        .map(|i| format!("<script async src={}></script>", path(i)))
+        .collect();
+    let mut routes = vec![(
+        "/".to_owned(),
+        format!("<!doctype html><title>t</title>{tags}"),
+    )];
+    routes.extend((0..FILES).map(|i| (path(i), format!("window.a{i} = 1"))));
+    let routes: Vec<_> = routes
+        .iter()
+        .map(|(path, body)| (path.as_str(), 200, body.as_str()))
+        .collect();
+    common::serve(&routes).await
+}
+
+/// The time to open the page with many files, in a browser that has none of them yet.
+async fn many_files(url: &str, block: &Value) -> Duration {
+    let mut bot = bot(&json!([{ "id": "open", "do": "goto", "url": url }])).to_json();
+    bot["settings"] = json!({ "block": block });
+    let bot = Bot::parse(&bot.to_string()).unwrap();
+    let plan = Plan::new(&bot, &Map::new()).unwrap();
+    let session = Session::open(&plan, &SessionOptions::default())
+        .await
+        .unwrap();
+    let page = session.page().clone();
+    let started = Instant::now();
+    let summary = plan
+        .run(&page, &Options::default(), &mut |_| Next::Continue(()))
+        .await;
+    page.wait_for_load_state(rado_cdp::WaitUntil::Load, None)
+        .await
+        .unwrap();
+    let time = started.elapsed();
+    assert!(summary.error.is_none(), "{:?}", summary.error);
+    let loaded = "Object.keys(window).filter((name) => /^a\\d+$/.test(name)).length";
+    let loaded: usize = page.evaluate(loaded).await.unwrap();
+    let blocked = if block["urls"].is_null() {
+        0
+    } else {
+        FILES / 4
+    };
+    assert_eq!(loaded, FILES - blocked);
+    session.close().await;
+    time
+}
+
 /// A file with 100,000 rows, half of them with a URL that was there before.
 fn prices() -> String {
     let mut file = String::from("name,price,shop,url\n");
@@ -241,8 +298,37 @@ fn report(name: &str, mut times: Vec<Duration>, target: Option<f64>) -> f64 {
     middle
 }
 
+/// PERF-7.
+async fn blocks() {
+    let files = files().await;
+    let blocks = [
+        ("  a page with 200 files, no block", json!({})),
+        (
+            "PERF-7: a block that fits none",
+            json!({ "types": ["font"] }),
+        ),
+        ("  a block that fits 50", json!({ "urls": ["**/some/*"] })),
+    ];
+    let mut times = vec![Vec::new(); blocks.len()];
+    for _ in 0..RUNS {
+        for ((_, block), times) in blocks.iter().zip(&mut times) {
+            times.push(many_files(&files, block).await);
+        }
+    }
+    let mut middles = Vec::new();
+    for ((name, _), times) in blocks.iter().zip(times) {
+        middles.push(report(name, times, None));
+    }
+    let added = (middles[1] - middles[0]) / FILES as f64;
+    let verdict = if added <= 0.25 { "met" } else { "MISSED" };
+    println!("PERF-7: that adds {added:.2} ms a request, target 0.25 ms, {verdict}");
+}
+
 #[tokio::main]
 async fn main() {
+    if std::env::args().any(|arg| arg == "PERF-7") {
+        return blocks().await;
+    }
     let base = common::serve(&[("/", 200, &table())]).await;
     let fields = json!({
         "name": { "at": ".a a" },
@@ -301,6 +387,8 @@ async fn main() {
     }
     let one = report("  40 detail pages, one by one", one, None);
     report("PERF-5: the same, 8 at a time", eight, Some(one / 4.0));
+
+    blocks().await;
 
     let file = std::env::temp_dir().join(format!("rado-speed-{}.csv", std::process::id()));
     std::fs::write(&file, prices()).unwrap();

@@ -1,8 +1,8 @@
 {
   "version": 18,
   "metadata": {
-    "instance_id": "17cd77af-aeaf-4a55-8131-c102af37e9fb",
-    "saved_at": "2026-12-29T06:57:35.544922119Z",
+    "instance_id": "05ba5595-49f0-4673-b2d7-5c0f42e54157",
+    "saved_at": "2026-12-30T08:56:59.462986864Z",
     "writer_version": "0.13.1",
     "writer_commit": "31c784413e00e53dcedce69f3b1d89e34d6db22d"
   },
@@ -2793,6 +2793,29 @@
         "status": "Done",
         "title": "Keep the keyboard on Step when a step is slow",
         "updated_at": "2026-12-29T06:57:35.544361765Z"
+      },
+      {
+        "board_id": "4c84f0f6-fb85-453a-b671-c00e1e00cfce",
+        "card_number": 121,
+        "column_id": "3cf1bca9-dba7-4d00-93a9-d4a8ded02fd8",
+        "completed_at": "2026-12-30T08:56:59.462764986Z",
+        "created_at": "2026-12-29T07:08:55.332027427Z",
+        "description": "Spec: BOT-8, PERF-7\n\nWith `block` in the settings, Chrome paused every request until rado answered. Now only those that `block` may be about pause: `RoutePattern::any_of` in rado-cdp gives `Fetch.enable` one pattern for each type and URL.\n\nMeasured in December 2026 on a Linux desktop, a local page with 200 small scripts: 113 ms without `block`, 150 ms with one that fits none before this, 145 ms after. Most of the cost is that `Fetch` is on at all, about 0.15 ms a request, even if nothing pauses. So the first target, 10%, could not be held, and PERF-7 is now at most 0.25 ms a request.\n\nNot used, after trying it with Chrome 159: `Network.setBlockedURLs`. It costs nothing that can be measured, but it lets iframes and navigations through, knows no kinds of resource, and cannot say all of rado's globs (`*` stands for `/` too, and a pattern without a query fits any).\n\nDone when: the numbers are in the spec, and PERF-7 says what can be held; a test shows that a request that `block` is not about is not paused, and one that it is about is blocked, by type and by URL, also with `?` in the pattern, in a frame and in a new tab; and the tests of routes and credentials pass as before.",
+        "due_date": null,
+        "id": "ae7a5475-caa6-4cc8-8281-4e2daf1fe921",
+        "labels": [
+          "M6",
+          "driver"
+        ],
+        "points": null,
+        "position": 120,
+        "prefix": "task",
+        "priority": "Medium",
+        "sprint_id": null,
+        "sprint_logs": [],
+        "status": "Done",
+        "title": "Let requests that are not blocked go on without waiting",
+        "updated_at": "2026-12-30T08:56:59.462764952Z"
       }
     ],
     "columns": [
@@ -2841,7 +2864,7 @@
     "labels": [],
     "prefixes": [
       {
-        "card_counter": 120,
+        "card_counter": 121,
         "name": "task",
         "sprint_counter": 0
       }

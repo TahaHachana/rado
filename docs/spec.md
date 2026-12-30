@@ -130,6 +130,7 @@ selector inference from `agito-recorder` (EDT-4, EDT-6).
   `file`, `list` (with `items`) and `object` (with `fields`). Inputs can have `default`, `required` and `secret`.
 - **BOT-8 (M1)** Optional `settings`: `viewport`, `userAgent`, `locale`, `headers`, `timeout`, `navigationTimeout`, `delay`
   between navigations, `block` (`urls`: patterns; `types`: `image`, `media`, `font`, `stylesheet`, `script`), `initScript`, `proxy`, and from M5 `robots` (RUN-10).
+  - Only requests that `block` may be about wait for rado: those of its `types`, and those whose address may fit its `urls`. All others go on without it (PERF-7). Frames whose address fits `urls` are blocked too, and so are pages.
 - **BOT-9 (M1)** Any step may have `note`, a comment that has no effect.
 
 ### Values
@@ -438,6 +439,9 @@ Targets are proposals until measured. Benchmarks use local pages, so the network
 - **PERF-4 (M2)** The default trace adds under 10% to run time, measured with the 1,000 rows of PERF-1.
 - **PERF-5 (M5)** With detail pages that answer after 200 ms, a list of 40 with `"parallel": 8` (RUN-7) takes at most a quarter of the time that it takes one by one.
 - **PERF-6 (M6)** 100,000 rows from a file go through `set`, `filter`, `unique` and `group` without a script in at most 2 s, and a stage with `js` handles 10,000 rows a second.
+- **PERF-7 (M6)** `block` adds at most 0.25 ms for each request that it is not about, measured with a page of 200 small files.
+  - It was 0.15 ms in December 2026: 145 ms rather than 113 ms for the page. Nearly all of that is Chrome's, which hands each request on once any of them may be paused.
+  - Chrome's own list of blocked URLs costs nothing, but it lets frames and pages through and cannot say all patterns, so rado does not use it.
 
 ## 6. Debugging
 

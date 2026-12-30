@@ -18,7 +18,7 @@ use tokio::sync::watch;
 
 use crate::error::{Error, ErrorKind, Result};
 use crate::frame::Frame;
-use crate::page::{Page, PageInner, UrlMatcher};
+use crate::page::{Page, PageInner, UrlMatcher, glob_matches};
 use crate::transport::Session;
 
 /// How long `body()` waits for a response to finish loading.
@@ -591,24 +591,70 @@ async fn continue_request(
 type RouteFuture = Pin<Box<dyn Future<Output = ()> + Send>>;
 type RouteHandlerFn = Arc<dyn Fn(Arc<Route>) -> RouteFuture + Send + Sync>;
 
-/// Which URLs a route intercepts: a glob (`**/api/**`), a regex, a predicate, or a plain
-/// string matching any URL that contains it.
+/// Which requests a route intercepts: by URL, with a glob (`**/api/**`), a regex, a predicate, or
+/// a plain string matching any URL that contains it, or as [`RoutePattern::any_of`] says.
 #[derive(Clone)]
-pub struct RoutePattern(UrlMatcher);
+pub struct RoutePattern(Matcher);
+
+#[derive(Clone)]
+enum Matcher {
+    Url(UrlMatcher),
+    AnyOf {
+        types: Vec<network::ResourceType>,
+        globs: Vec<String>,
+    },
+}
 
 impl RoutePattern {
-    /// Whether `url` matches the pattern.
-    pub fn matches(&self, url: &str) -> bool {
+    /// Requests for one of these kinds of resource, or with a URL that one of the globs matches
+    /// as a whole. While a page has only such routes, no other request waits for an answer.
+    pub fn any_of(types: Vec<network::ResourceType>, globs: Vec<String>) -> Self {
+        Self(Matcher::AnyOf { types, globs })
+    }
+
+    /// Whether a request for `url`, a resource of this kind, matches the pattern.
+    pub fn matches(&self, url: &str, kind: network::ResourceType) -> bool {
         match &self.0 {
-            UrlMatcher::Glob(p) if !p.contains('*') => url == p || url.contains(p.as_str()),
-            m => m.matches(url),
+            Matcher::Url(UrlMatcher::Glob(p)) if !p.contains('*') => url.contains(p.as_str()),
+            Matcher::Url(m) => m.matches(url),
+            Matcher::AnyOf { types, globs } => {
+                types.contains(&kind) || globs.iter().any(|glob| glob_matches(glob, url))
+            }
+        }
+    }
+
+    /// What Chrome is to pause for this: all that matches, and maybe more.
+    fn pauses(&self) -> Vec<fetch::RequestPattern> {
+        match &self.0 {
+            Matcher::Url(_) => vec![pause(None, None)],
+            Matcher::AnyOf { types, globs } => {
+                let types = types.iter().map(|kind| pause(None, Some(*kind)));
+                let globs = globs.iter().map(|glob| pause(Some(wildcards(glob)), None));
+                types.chain(globs).collect()
+            }
         }
     }
 }
 
+/// Requests with this URL, in Chrome's wildcards, and of this kind.
+fn pause(url: Option<String>, kind: Option<network::ResourceType>) -> fetch::RequestPattern {
+    fetch::RequestPattern {
+        url_pattern: Some(url.unwrap_or_else(|| "*".into())),
+        resource_type: kind,
+        request_stage: Some(fetch::RequestStage::Request),
+    }
+}
+
+/// A glob in Chrome's wildcards. There `*` stands for `/` too, so it may match more, never less.
+fn wildcards(glob: &str) -> String {
+    glob.replace('\\', r"\\")
+        .replace('?', r"\?")
+        .replace("**", "*")
+}
+
 impl<T: Into<UrlMatcher>> From<T> for RoutePattern {
     fn from(m: T) -> Self {
-        RoutePattern(m.into())
+        RoutePattern(Matcher::Url(m.into()))
     }
 }
 
@@ -637,17 +683,18 @@ where
     }
 }
 
-/// The last-registered route matching `url` wins, page routes before context routes.
+/// The last-registered route matching the request wins, page routes before context routes.
 pub(crate) fn find_route(
     page_routes: &[RouteEntry],
     context_routes: &[RouteEntry],
     url: &str,
+    kind: network::ResourceType,
 ) -> Option<RouteEntry> {
     page_routes
         .iter()
         .rev()
         .chain(context_routes.iter().rev())
-        .find(|r| r.pattern.matches(url))
+        .find(|r| r.pattern.matches(url, kind))
         .cloned()
 }
 
@@ -689,12 +736,25 @@ pub(crate) async fn handle_paused(
 }
 
 /// What a session's `Fetch` domain is on for.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct FetchMode {
-    /// Requests pause for routes.
-    pub routes: bool,
+    /// The requests that pause.
+    pub pauses: Vec<fetch::RequestPattern>,
     /// Authentication challenges are answered with the context's credentials.
     pub auth: bool,
+}
+
+impl FetchMode {
+    pub fn new<'a>(routes: impl Iterator<Item = &'a RouteEntry>, auth: bool) -> Self {
+        let all = pause(None, None);
+        let mut pauses: Vec<_> = routes.flat_map(|route| route.pattern.pauses()).collect();
+        // Chrome answers auth challenges only for paused requests, so credentials pause every
+        // request too; one no route matches goes on at once.
+        if auth || pauses.contains(&all) {
+            pauses = vec![all];
+        }
+        Self { pauses, auth }
+    }
 }
 
 /// The answer to an authentication challenge: the credentials, on the first try for a
@@ -906,13 +966,40 @@ mod tests {
     #[test]
     fn route_patterns() {
         let p: RoutePattern = "/api/users".into();
-        assert!(p.matches("http://h/api/users?x=1"));
-        assert!(!p.matches("http://h/api/orders"));
+        let other = network::ResourceType::Other;
+        assert!(p.matches("http://h/api/users?x=1", other));
+        assert!(!p.matches("http://h/api/orders", other));
         let p: RoutePattern = "**/*.png".into();
-        assert!(p.matches("http://h/a/b.png"));
-        assert!(!p.matches("http://h/a/b.jpg"));
+        assert!(p.matches("http://h/a/b.png", other));
+        assert!(!p.matches("http://h/a/b.jpg", other));
         let p: RoutePattern = regex::Regex::new(r"/items/\d+$").unwrap().into();
-        assert!(p.matches("http://h/items/42"));
+        assert!(p.matches("http://h/items/42", other));
+        let p = RoutePattern::any_of(vec![network::ResourceType::Font], vec!["**/a/*".into()]);
+        assert!(p.matches("http://h/x", network::ResourceType::Font));
+        assert!(p.matches("http://h/a/b", other));
+        assert!(!p.matches("http://h/a/b/c", other));
+    }
+
+    #[test]
+    fn only_what_routes_may_match_pauses() {
+        let some = |globs: &[&str]| {
+            let globs = globs.iter().map(|glob| (*glob).to_owned()).collect();
+            let pattern = RoutePattern::any_of(vec![network::ResourceType::Image], globs);
+            make_route_entry(pattern, |_r| async {})
+        };
+        let all = vec![pause(None, None)];
+        let image = pause(None, Some(network::ResourceType::Image));
+        let url = |url: &str| pause(Some(url.into()), None);
+        assert!(FetchMode::new([].iter(), false).pauses.is_empty());
+        let routes = [some(&[r"**/a?b=*\"]), some(&["http://h/"])];
+        assert_eq!(
+            FetchMode::new(routes.iter(), false).pauses,
+            [image.clone(), url(r"*/a\?b=*\\"), image, url("http://h/")]
+        );
+        assert_eq!(FetchMode::new(routes.iter(), true).pauses, all);
+        let any = make_route_entry("/api".into(), |_r| async {});
+        let routes = [some(&[]), any];
+        assert_eq!(FetchMode::new(routes.iter(), false).pauses, all);
     }
 
     #[test]
@@ -924,19 +1011,25 @@ mod tests {
             find_route(
                 &[a.clone(), b.clone()],
                 std::slice::from_ref(&c),
-                "http://h/a"
+                "http://h/a",
+                network::ResourceType::Other
             )
             .unwrap()
             .id,
             b.id
         );
         assert_eq!(
-            find_route(&[a], std::slice::from_ref(&c), "http://h/z")
-                .unwrap()
-                .id,
+            find_route(
+                &[a],
+                std::slice::from_ref(&c),
+                "http://h/z",
+                network::ResourceType::Other
+            )
+            .unwrap()
+            .id,
             c.id
         );
-        assert!(find_route(&[], &[], "http://h/z").is_none());
+        assert!(find_route(&[], &[], "http://h/z", network::ResourceType::Other).is_none());
     }
 
     #[test]

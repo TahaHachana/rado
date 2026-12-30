@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rado_bot::ResourceType;
-use rado_cdp::page::glob_matches;
+use rado_cdp::cdp::network;
+use rado_cdp::network::RoutePattern;
 use rado_cdp::storage::StorageState;
 use rado_cdp::{
     Browser, BrowserContext, ConnectOptions, ContextOptions, FulfillOptions, LaunchOptions,
@@ -350,26 +351,14 @@ pub(crate) async fn prepare(plan: &Plan<'_>, page: &Page) -> rado_cdp::Result<()
     if let Some(script) = &settings.init_script {
         page.add_init_script(script.0.clone()).await?;
     }
-    let block = settings.block.clone();
-    // Without a route, requests do not wait for rado.
+    let block = &settings.block;
     if !block.urls.is_empty() || !block.types.is_empty() {
-        page.route("**", move |route: Arc<Route>| {
-            let request = route.request();
-            let blocked = block
-                .urls
-                .iter()
-                .any(|glob| glob_matches(glob, request.url()))
-                || block
-                    .types
-                    .iter()
-                    .any(|t| name(*t) == request.resource_type());
-            async move {
-                // The page may close meanwhile.
-                let _ = match blocked {
-                    true => route.abort(Some("blockedbyclient")).await,
-                    false => route.continue_(Default::default()).await,
-                };
-            }
+        let types = block.types.iter().map(|kind| of_chrome(*kind)).collect();
+        // Requests that this is not about do not wait for rado (PERF-7).
+        let pattern = RoutePattern::any_of(types, block.urls.clone());
+        page.route(pattern, |route: Arc<Route>| async move {
+            // The page may close meanwhile.
+            let _ = route.abort(Some("blockedbyclient")).await;
         })
         .await?;
     }
@@ -377,13 +366,13 @@ pub(crate) async fn prepare(plan: &Plan<'_>, page: &Page) -> rado_cdp::Result<()
 }
 
 /// The protocol's name for a kind of resource.
-fn name(kind: ResourceType) -> &'static str {
+fn of_chrome(kind: ResourceType) -> network::ResourceType {
     match kind {
-        ResourceType::Image => "Image",
-        ResourceType::Media => "Media",
-        ResourceType::Font => "Font",
-        ResourceType::Stylesheet => "Stylesheet",
-        ResourceType::Script => "Script",
+        ResourceType::Image => network::ResourceType::Image,
+        ResourceType::Media => network::ResourceType::Media,
+        ResourceType::Font => network::ResourceType::Font,
+        ResourceType::Stylesheet => network::ResourceType::Stylesheet,
+        ResourceType::Script => network::ResourceType::Script,
     }
 }
 

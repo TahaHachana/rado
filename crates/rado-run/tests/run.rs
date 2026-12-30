@@ -355,12 +355,13 @@ async fn saf_3_only_web_pages_are_opened() {
 
 #[tokio::test]
 async fn bot_8_settings_apply() {
-    let html = "<img src=/a.png><script src=/lib/a.js></script><script src=/b.js></script>";
+    let html = "<img src=/a.png><script src=/lib/a.js></script><script src=/b.js></script><script src='/c.js?v=1'></script><iframe src=/lib/frame></iframe>";
     let base = common::serve(&[
         ("/", 200, html),
         ("/a.png", 200, "x"),
         ("/lib/a.js", 200, "window.a = 1"),
         ("/b.js", 200, "window.b = 1"),
+        ("/lib/frame", 200, "<script>parent.framed = 1</script>"),
         ("/list", 200, LIST),
     ])
     .await;
@@ -376,7 +377,7 @@ async fn bot_8_settings_apply() {
         "locale": "fr-FR",
         "headers": { "X-Run": "${run.id}" },
         "delay": 300,
-        "block": { "types": ["image"], "urls": ["**/lib/*"] },
+        "block": { "types": ["image"], "urls": ["**/lib/*", "**/c.js?v=*"] },
         "initScript": "window.early = document.readyState",
     });
     let bot = Bot::parse(&json.to_string()).unwrap();
@@ -409,18 +410,18 @@ async fn bot_8_settings_apply() {
     let found: Value = page
         .evaluate(
             "({ size: [innerWidth, innerHeight], agent: navigator.userAgent, \
-             language: navigator.language, a: window.a ?? null, b: window.b, early: window.early })",
+             language: navigator.language, a: window.a ?? null, framed: window.framed ?? null, b: window.b, early: window.early })",
         )
         .await
         .unwrap();
     assert_eq!(
         found,
         json!({ "size": [700, 500], "agent": "rado 2", "language": "fr-FR",
-                "a": null, "b": 1, "early": "loading" })
+                "a": null, "framed": null, "b": 1, "early": "loading" })
     );
     let requests = requests.lock().unwrap().join(" ");
     assert!(
-        requests.contains("/b.js") && !requests.contains("a.png"),
+        requests.contains("/b.js") && !requests.contains("a.png") && !requests.contains("c.js"),
         "{requests}"
     );
 

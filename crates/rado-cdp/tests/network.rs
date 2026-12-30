@@ -144,6 +144,82 @@ async fn routes_abort_and_report_failures() -> rado_cdp::Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn only_what_a_route_is_about_pauses() -> rado_cdp::Result<()> {
+    let html = "<img src=/a.png><script src=/lib/a.js></script><script src=/lib/deep/b.js></script>\
+                <script src='/c.js?v=1'></script><script src=/c.jsxv=1></script><script src=/d.js></script>";
+    let url = serve(&[
+        ("/", 200, html),
+        ("/a.png", 200, "x"),
+        ("/lib/a.js", 200, "window.a = 1"),
+        ("/lib/deep/b.js", 200, "window.b = 1"),
+        ("/c.js", 200, "window.c = 1"),
+        ("/d.js", 200, "window.d = 1"),
+    ])
+    .await;
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let sink = lines.clone();
+    let log = rado_cdp::transport::ProtocolLogOptions {
+        sink: Some(Arc::new(move |line: &str| {
+            sink.lock().unwrap().push(line.to_owned())
+        })),
+        ..Default::default()
+    };
+    let options = rado_cdp::LaunchOptions {
+        protocol_log: Some(log),
+        ..Default::default()
+    };
+    let browser = rado_cdp::launch(options).await?;
+    let context = browser.new_context(Default::default()).await?;
+    let load = NavigateOptions {
+        wait_until: rado_cdp::WaitUntil::Load,
+        ..Default::default()
+    };
+    let paused = |file: &str| {
+        let lines = lines.lock().unwrap();
+        let is_it = |line: &&String| line.contains("Fetch.requestPaused") && line.contains(file);
+        lines.iter().filter(is_it).count()
+    };
+    // The second is a new tab, which has the same.
+    for tab in 1..=2 {
+        let page = context.new_page().await?;
+        let globs = vec!["**/lib/*".to_owned(), "**/c.js?v=*".to_owned()];
+        let types = vec![rado_cdp::cdp::network::ResourceType::Image];
+        let pattern = rado_cdp::network::RoutePattern::any_of(types, globs);
+        page.route(pattern, |route| async move {
+            let _ = route.abort(None).await;
+        })
+        .await?;
+        page.goto_with(&url, load.clone()).await?;
+        let ran: String = page
+            .evaluate("['a', 'b', 'c', 'd'].filter((name) => window[name]).join('')")
+            .await?;
+        assert_eq!(ran, "bd");
+        // The log is written on a thread of its own.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while paused("/c.js?v=1") < tab && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        for file in ["/a.png", "/lib/a.js", "/c.js?v=1"] {
+            assert_eq!(paused(file), tab, "{file}");
+        }
+        // Chrome's `*` stands for `/` too, so this pauses, and goes on.
+        assert_eq!(paused("/lib/deep/b.js"), tab);
+        assert_eq!(paused("/d.js") + paused("/c.jsxv=1"), 0);
+        // A route for any URL pauses all again.
+        if tab == 2 {
+            page.route("/d.js", |_route| async {}).await?;
+            page.goto_with(&url, load.clone()).await?;
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while paused("/d.js") == 0 && Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert_eq!(paused("/d.js"), 1);
+        }
+    }
+    browser.close().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn routes_continue_with_changes() -> rado_cdp::Result<()> {
     let page = common::page().await?;
     page.goto(&app().await).await?;

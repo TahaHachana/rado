@@ -1802,7 +1802,7 @@ impl Page {
     }
 
     /// Intercepts requests whose URL matches `pattern` (a glob like `**/api/**`, a regex, or a
-    /// plain string any matching URL contains). The handler fulfills, continues or aborts the
+    /// plain string any matching URL contains), or that are as [`RoutePattern::any_of`] says. The handler fulfills, continues or aborts the
     /// [`Route`](crate::network::Route); if it does none of these the request goes through
     /// unchanged. The most recently added matching route handles a request.
     ///
@@ -1887,11 +1887,10 @@ impl Page {
     }
 
     pub(crate) async fn sync_fetch_on(&self, session: &Arc<dyn Session>) -> Result<()> {
-        let want = crate::network::FetchMode {
-            routes: !self.inner.network.lock().unwrap().routes.is_empty()
-                || !self.inner.context.inner.routes.lock().unwrap().is_empty(),
-            auth: self.inner.context.options().http_credentials.is_some(),
-        };
+        let mut routes = self.inner.network.lock().unwrap().routes.clone();
+        routes.extend(self.inner.context.inner.routes.lock().unwrap().clone());
+        let auth = self.inner.context.options().http_credentials.is_some();
+        let want = crate::network::FetchMode::new(routes.iter(), auth);
         let key = session.session_id().unwrap_or_default().to_owned();
         let current = self
             .inner
@@ -1900,7 +1899,7 @@ impl Page {
             .unwrap()
             .fetch_sessions
             .get(&key)
-            .copied()
+            .cloned()
             .unwrap_or_default();
         if want == current {
             return Ok(());
@@ -1915,16 +1914,10 @@ impl Page {
                 .remove(&key);
             return Ok(());
         }
-        // Enabling again changes what it is on for. Chrome answers auth challenges only for
-        // paused requests, so credentials pause every request too; one no route matches
-        // goes on at once.
+        // Enabling again changes what it is on for.
         session
             .send(&fetch::EnableParams {
-                patterns: Some(vec![fetch::RequestPattern {
-                    url_pattern: Some("*".into()),
-                    resource_type: None,
-                    request_stage: Some(fetch::RequestStage::Request),
-                }]),
+                patterns: Some(want.pauses.clone()),
                 handle_auth_requests: want.auth.then_some(true),
             })
             .await?;
@@ -2469,7 +2462,12 @@ async fn event_pump(
                 let route = {
                     let page_routes = inner.network.lock().unwrap().routes.clone();
                     let context_routes = inner.context.inner.routes.lock().unwrap().clone();
-                    find_route(&page_routes, &context_routes, &e.request.url)
+                    find_route(
+                        &page_routes,
+                        &context_routes,
+                        &e.request.url,
+                        e.resource_type,
+                    )
                 };
                 tokio::spawn(handle_paused(
                     Arc::downgrade(&inner),
