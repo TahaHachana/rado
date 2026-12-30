@@ -227,11 +227,33 @@ Steps wait ten seconds for what they need, and thirty for a page to open. A bot 
 "settings": { "timeout": 30000, "navigationTimeout": 60000 }
 ```
 
-A single step can have a `timeout` of its own. A bot that is itself slow may load much that it does not need. This leaves out pictures and fonts. In the editor, `block` is under **Settings** and **More**:
+A single step can have a `timeout` of its own.
+
+### The bot takes long, though the site answers
+
+It may load much that it does not need, such as pictures, fonts and advertisements. This shows what the pages of the last run loaded, the most first:
+
+```sh
+rado trace --requests
+```
+
+```
+host            kind      requests  blocked  failed    size   time
+localhost:8000  document         1        0       0  1.0 kB  14 ms
+localhost:8000  image            2        0       0   699 B   2 ms
+localhost:8000  other            1        0       0   645 B   1 ms
+all                              4        0       0  2.4 kB
+```
+
+A site with advertisements has many more lines, most of them with other hosts. What the bot does not need can be left out. In the editor, `block` is under
+**Settings** and **More**. This leaves out pictures, fonts, and all from one host:
 
 ```json
-"settings": { "block": { "types": ["image", "font"] } }
+"settings": { "block": { "types": ["image", "font"], "urls": ["https://ads.example.com/**"] } }
 ```
+
+Then run the bot again, and check that it gives the same rows. Without its `script` or `stylesheet`, a page may lack what the bot looks for, or show what is hidden
+otherwise, so try those last. The time in the table is how long something loaded. The bot gets faster by less than that, since much loads at the same time.
 
 ## A cookie banner is in the way
 
